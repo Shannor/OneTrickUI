@@ -83,11 +83,11 @@ describe('Sockets', () => {
     expect(triggers[0]).toHaveAttribute('data-enhanced', 'true');
     expect(triggers[1]).toHaveAttribute('data-enhanced', 'true');
     expect(triggers[0].firstElementChild).toHaveClass(
-      'border-2',
+      'border',
       'border-yellow-500',
     );
     expect(triggers[1].firstElementChild).toHaveClass(
-      'border-2',
+      'border',
       'border-yellow-500',
     );
 
@@ -122,7 +122,7 @@ describe('Sockets', () => {
     const trigger = screen.getByRole('button');
     expect(trigger).toHaveAttribute('data-enhanced', 'true');
     expect(trigger.firstElementChild).toHaveClass(
-      'border-2',
+      'border',
       'border-yellow-500',
     );
     expect(screen.queryByText('Enhanced')).not.toBeInTheDocument();
@@ -150,7 +150,7 @@ describe('Sockets', () => {
     const iconTrigger = screen.getByRole('button');
     expect(iconTrigger).toHaveAttribute('data-catalyst', 'true');
     expect(iconTrigger.firstElementChild).toHaveClass(
-      'border-2',
+      'border',
       'border-yellow-500',
     );
 
@@ -162,7 +162,7 @@ describe('Sockets', () => {
 
     expect(screen.getByText('Ace of Spades Catalyst')).toBeInTheDocument();
     expect(screen.getByRole('button').firstElementChild).toHaveClass(
-      'border-2',
+      'border',
       'border-yellow-500',
     );
     expect(screen.queryByText('Catalyst')).not.toBeInTheDocument();

@@ -119,7 +119,7 @@ function GearItemPillIcon({
   hasYellowBorder,
 }: GearItemPillIconProps) {
   const borderClass = hasYellowBorder
-    ? 'border-2 border-yellow-500 dark:border-yellow-400'
+    ? 'border-yellow-500 dark:border-yellow-400'
     : 'border-border/60';
 
   if (iconUrl) {

@@ -90,7 +90,7 @@ export const Sockets: React.FC<Props> = ({
                       'bg-gray-800 dark:bg-transparent',
                       isIconOnly ? 'h-12 w-12 p-1.5' : 'h-9 w-9 p-1',
                       hasYellowBorder &&
-                        'border-2 border-yellow-500 dark:border-yellow-400',
+                        'border border-yellow-500 dark:border-yellow-400',
                     )}
                   >
                     <AvatarImage src={url} alt={`Icon for ${it.name}`} />

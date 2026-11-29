@@ -215,9 +215,9 @@ export function TrendKpiTabs({
     <div
       role="tablist"
       aria-label="Performance metric selector"
-      className="grid grid-cols-4 border-y border-border md:divide-x md:divide-border/60 md:border-t-0"
+      className="grid grid-cols-4 border-y border-border md:border-t-0"
     >
-      {items.map((item) => {
+      {items.map((item, index) => {
         const isSelected = activeMetric === item.key;
         return (
           <button
@@ -227,7 +227,8 @@ export function TrendKpiTabs({
             aria-selected={isSelected}
             onClick={() => onSelectMetric(item.key)}
             className={cn(
-              'flex min-w-0 items-start border-b-2 px-2 py-2.5 text-left transition-colors sm:px-4 sm:py-3.5 md:px-5 md:py-4 lg:px-6',
+              'flex min-w-0 items-start border-b-2 px-2 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary sm:px-4 sm:py-3.5 md:px-5 md:py-4 lg:px-6',
+              index > 0 && 'md:border-l md:border-l-border/60',
               isSelected
                 ? item.activeBorderClassName
                 : 'border-b-transparent hover:bg-secondary/30',

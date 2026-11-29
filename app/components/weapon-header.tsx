@@ -48,7 +48,7 @@ export const WeaponHeader: React.FC<Props> = ({
               className={cn(
                 'h-auto w-12 rounded-lg object-cover',
                 hasYellowBorder &&
-                  'border-2 border-yellow-500 dark:border-yellow-400',
+                  'border border-yellow-500 dark:border-yellow-400',
               )}
             />
           </TooltipTrigger>

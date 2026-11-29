@@ -118,7 +118,7 @@ export function SimilarLoadoutsPrimaryHeader({
             <Badge
               key={st.stat}
               variant="secondary"
-              className="w-full justify-center px-2.5 py-1 font-mono text-xs sm:w-auto sm:py-0.5"
+              className="w-full justify-center px-2.5 py-1 text-xs tabular-nums sm:w-auto sm:py-0.5"
             >
               {st.stat}: {st.value}
             </Badge>

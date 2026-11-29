@@ -70,7 +70,7 @@ function WeaponAvatar({
       className={cn(
         'shrink-0 border bg-black/40',
         isCompact ? 'h-10 w-10 rounded' : 'h-12 w-12 rounded-md',
-        hasYellowBorder && 'border-2 border-yellow-500 dark:border-yellow-400',
+        hasYellowBorder && 'border-yellow-500 dark:border-yellow-400',
       )}
     >
       <AvatarImage

@@ -125,4 +125,28 @@ describe('TrendKpiTabs', () => {
     expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
     expect(screen.queryAllByTestId('kpi-sparkline')).toHaveLength(0);
   });
+
+  it('applies active bottom border to non-first tabs without divide-border specificity conflict', () => {
+    render(
+      <TrendKpiTabs
+        summary={summary}
+        sparkPoints={sparkPoints}
+        activeMetric="winPct"
+        onSelectMetric={vi.fn()}
+        isSummaryOnly={false}
+      />,
+    );
+
+    const tablist = screen.getByRole('tablist');
+    expect(tablist).not.toHaveClass('md:divide-border/60');
+
+    const kdTab = screen.getByRole('tab', { name: /K\/D/i });
+    const winTab = screen.getByRole('tab', { name: /Win Rate/i });
+    expect(kdTab).not.toHaveClass('md:border-l-border/60');
+    expect(winTab).toHaveClass(
+      'md:border-l',
+      'md:border-l-border/60',
+      'border-b-emerald-500',
+    );
+  });
 });

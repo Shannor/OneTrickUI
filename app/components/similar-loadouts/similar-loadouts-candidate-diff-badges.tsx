@@ -216,7 +216,7 @@ export function SimilarLoadoutCandidateDiffBadges({
                   type="button"
                   className={cn(
                     badgeVariants({ variant: 'outline' }),
-                    'min-h-7 cursor-pointer touch-manipulation px-2.5 py-1 font-mono text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:min-h-0 sm:py-0.5',
+                    'min-h-7 cursor-pointer touch-manipulation px-2.5 py-1 text-xs tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:min-h-0 sm:py-0.5',
                     delta > 0
                       ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
                       : 'border-rose-500/40 bg-rose-500/10 text-rose-600 dark:text-rose-400',

@@ -317,7 +317,7 @@ describe('LoadoutCard', () => {
     const rosePill = screen.getByRole('button', { name: /rose/i });
     expect(rosePill).toHaveAttribute('data-enhanced', 'true');
     expect(screen.getByAltText('Rose')).toHaveClass(
-      'border-2',
+      'border',
       'border-yellow-500',
     );
     expect(screen.getByAltText('Matador 64')).not.toHaveClass(
@@ -385,7 +385,7 @@ describe('LoadoutCard', () => {
     const acePill = screen.getByRole('button', { name: /ace of spades/i });
     expect(acePill).toHaveAttribute('data-catalyst', 'active');
     expect(screen.getByAltText('Ace of Spades')).toHaveClass(
-      'border-2',
+      'border',
       'border-yellow-500',
     );
     expect(screen.queryByText('Catalyst')).not.toBeInTheDocument();

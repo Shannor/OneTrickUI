@@ -92,7 +92,7 @@ describe('GearItemPill', () => {
     const pillButton = screen.getByRole('button', { name: /rose/i });
     expect(pillButton).toHaveAttribute('data-enhanced', 'true');
     expect(screen.getByAltText('Rose')).toHaveClass(
-      'border-2',
+      'border',
       'border-yellow-500',
     );
     expect(screen.queryByText('Enhanced')).not.toBeInTheDocument();
@@ -127,7 +127,7 @@ describe('GearItemPill', () => {
     expect(screen.getByText('Kinetic')).toBeInTheDocument();
     expect(screen.getByText('Rose')).toBeInTheDocument();
     expect(screen.getByAltText('Rose')).toHaveClass(
-      'border-2',
+      'border',
       'border-yellow-500',
     );
     expect(screen.queryByText('Enhanced')).not.toBeInTheDocument();
@@ -169,7 +169,7 @@ describe('GearItemPill', () => {
     const pillButton = screen.getByRole('button', { name: /ace of spades/i });
     expect(pillButton).toHaveAttribute('data-catalyst', 'active');
     expect(screen.getByAltText('Ace of Spades')).toHaveClass(
-      'border-2',
+      'border',
       'border-yellow-500',
     );
     expect(screen.queryByText('Catalyst')).not.toBeInTheDocument();
