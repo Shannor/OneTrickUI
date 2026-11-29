@@ -166,10 +166,9 @@ describe('Weapon (full)', () => {
     );
 
     expect(screen.getByText("Elsie's Rifle")).toBeInTheDocument();
-    expect(screen.getByTestId('weapon-avatar')).toHaveClass(
-      'border-2',
-      'border-yellow-500',
-    );
+    const avatar = screen.getByTestId('weapon-avatar');
+    expect(avatar).toHaveClass('border-2', 'border-yellow-500');
+    expect(avatar).not.toHaveClass('p-0.5');
     expect(
       container.querySelectorAll('button[data-enhanced="true"]'),
     ).toHaveLength(2);

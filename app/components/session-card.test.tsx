@@ -66,10 +66,10 @@ describe('SessionCard', () => {
 
     expect(screen.getByText('Matches')).toBeInTheDocument();
     expect(screen.getByText('5')).toBeInTheDocument();
-    expect(screen.getByText('(3W - 2L)')).toBeInTheDocument();
+    expect(screen.getByText('3W–2L')).toBeInTheDocument();
     expect(screen.getByText('60%')).toBeInTheDocument();
     expect(screen.getByText('1.80')).toBeInTheDocument();
-    expect(screen.getByText('(2.40 KDA)')).toBeInTheDocument();
+    expect(screen.getByText('(2.40 Eff)')).toBeInTheDocument();
 
     expect(screen.getByText('Competitive')).toBeInTheDocument();
     expect(screen.getByText('Control')).toBeInTheDocument();
@@ -265,10 +265,10 @@ describe('SessionCard', () => {
     expect(screen.getByText('Fireteam')).toBeInTheDocument();
     expect(screen.getByText('Tragic')).toBeInTheDocument();
     expect(screen.getByText('3/6 matches')).toBeInTheDocument();
-    expect(screen.getByText('2W-1L')).toBeInTheDocument();
+    expect(screen.getByText('2W–1L')).toBeInTheDocument();
     expect(screen.getByText('Nova')).toBeInTheDocument();
     expect(screen.getByText('6 matches')).toBeInTheDocument();
-    expect(screen.getByText('4W-2L')).toBeInTheDocument();
+    expect(screen.getByText('4W–2L')).toBeInTheDocument();
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
   });

@@ -41,7 +41,7 @@ export function CharacterPlate({ character, options }: Props) {
       <div className="relative z-10 my-auto flex min-w-0 flex-1 flex-col justify-center pr-2">
 
         <div className="flex min-w-0 items-center gap-2">
-          <h2 className="truncate text-base font-bold leading-tight tracking-wider text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)] sm:text-lg">
+          <h2 className="truncate font-sans text-base font-bold leading-tight tracking-wider text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)] sm:text-lg">
             {character.class}
           </h2>
           {character.currentTitle && (

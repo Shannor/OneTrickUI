@@ -68,12 +68,16 @@ function WeaponAvatar({
     <Avatar
       data-testid="weapon-avatar"
       className={cn(
-        'shrink-0 border bg-black/40 p-0.5',
-        isCompact ? 'h-10 w-10 rounded' : 'h-12 w-12 rounded-md object-cover',
+        'shrink-0 border bg-black/40',
+        isCompact ? 'h-10 w-10 rounded' : 'h-12 w-12 rounded-md',
         hasYellowBorder && 'border-2 border-yellow-500 dark:border-yellow-400',
       )}
     >
-      <AvatarImage src={icon} alt={`${name} image`} />
+      <AvatarImage
+        src={icon}
+        alt={`${name} image`}
+        className="object-cover"
+      />
       <AvatarFallback
         className={cn(
           'text-xs font-bold',
@@ -117,7 +121,7 @@ function CompactWeaponHeader({
       <div className="flex min-w-0 flex-1 items-center justify-between gap-2">
         <span
           className={cn(
-            'truncate font-heading text-lg font-bold tracking-wide sm:text-xl',
+            'truncate text-base font-semibold tracking-tight sm:text-lg',
             isExotic ? 'text-yellow-500' : 'text-purple-400',
           )}
         >

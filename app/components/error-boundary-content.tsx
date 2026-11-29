@@ -52,7 +52,7 @@ export function ErrorBoundaryContent({ error }: ErrorBoundaryContentProps) {
           </span>
         </div>
 
-        <h1 className="text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
+        <h1 className="text-3xl font-normal tracking-wide text-foreground sm:text-4xl">
           {is404 ? 'Page Not Found' : 'Something Went Wrong'}
         </h1>
 

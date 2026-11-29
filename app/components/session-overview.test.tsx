@@ -69,12 +69,12 @@ describe('SessionOverview', () => {
 
     expect(screen.getByText('Matches')).toBeInTheDocument();
     expect(screen.getByText('1')).toBeInTheDocument();
-    expect(screen.getByText('(1W - 0L)')).toBeInTheDocument();
+    expect(screen.getByText('1W–0L')).toBeInTheDocument();
 
     expect(screen.getByText('Win Rate')).toBeInTheDocument();
     expect(screen.getByText('100%')).toBeInTheDocument();
 
-    expect(screen.getByText('K / D')).toBeInTheDocument();
+    expect(screen.getAllByText('K/D').length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText('2.00')).toBeInTheDocument();
 
     expect(screen.getByText('Efficiency')).toBeInTheDocument();

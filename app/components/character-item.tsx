@@ -49,7 +49,7 @@ export const CharacterItem: FC<Props> = ({
           <div className="flex min-w-0 items-center gap-2">
             <h2
               className={cn(
-                'truncate font-bold leading-tight tracking-wider text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]',
+                'truncate font-sans font-bold leading-tight tracking-wider text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]',
                 isCompactUnchecked
                   ? 'text-sm sm:text-base xl:text-lg'
                   : 'text-base sm:text-lg',

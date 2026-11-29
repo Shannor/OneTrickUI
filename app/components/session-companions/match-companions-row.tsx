@@ -85,7 +85,7 @@ function MatchCompanionItem({ companion }: { companion: MatchCompanion }) {
                 onClick={(event) => event.stopPropagation()}
                 className="inline-flex shrink-0 cursor-pointer touch-manipulation items-baseline gap-1 rounded px-1 py-0.5 tabular-nums transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               >
-                <span className="font-heading text-sm font-bold text-foreground">
+                <span className="text-sm font-bold tabular-nums text-foreground">
                   {companion.kd.toFixed(2)}
                 </span>
                 <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">

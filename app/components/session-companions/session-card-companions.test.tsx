@@ -36,7 +36,7 @@ describe('SessionCardCompanions', () => {
     expect(screen.getByText('Fireteam')).toBeInTheDocument();
     expect(screen.getByText('Tragic')).toBeInTheDocument();
     expect(screen.getByText('3/6 matches')).toBeInTheDocument();
-    expect(screen.getByText('2W-1L')).toBeInTheDocument();
+    expect(screen.getByText('2W–1L')).toBeInTheDocument();
     expect(screen.getByAltText('Tragic emblem')).toHaveAttribute(
       'src',
       'https://www.bungie.net/common/destiny2_content/icons/emblem.jpg',

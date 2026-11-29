@@ -59,15 +59,15 @@ export function ActiveEmblemBanner({
         backgroundPosition: 'left center',
       }}
       className={cn(
-        'relative flex h-[68px] w-full min-w-0 items-center justify-between overflow-hidden rounded-md border-2 border-primary bg-zinc-900 pl-16 pr-2.5 shadow-md sm:h-[76px] sm:pl-24 sm:pr-4',
+        'relative flex h-[64px] w-full min-w-0 items-center justify-between gap-1.5 overflow-hidden rounded-md border-2 border-primary bg-zinc-900 pl-16 pr-2 shadow-md sm:h-[76px] sm:gap-2 sm:pl-24 sm:pr-4',
         className,
       )}
     >
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent via-black/20 to-black/55" />
 
-      <div className="relative z-10 flex min-w-0 flex-1 flex-col justify-center pr-2">
+      <div className="relative z-10 flex min-w-0 flex-1 flex-col justify-center overflow-hidden">
         <div className="flex min-w-0 items-center gap-2">
-          <h2 className="shrink-0 text-base font-bold leading-tight tracking-wider text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] sm:text-lg">
+          <h2 className="truncate font-sans text-sm font-bold leading-tight tracking-wide text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] min-[380px]:text-base sm:text-lg sm:tracking-wider">
             {character.class}
           </h2>
           {character.currentTitle && (
@@ -81,18 +81,18 @@ export function ActiveEmblemBanner({
             </span>
           )}
         </div>
-        <div className="mt-0.5 flex min-w-0 items-center gap-1.5 truncate text-xs font-medium leading-tight text-white/90 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">
-          <span>{character.race}</span>
+        <div className="mt-0.5 flex min-w-0 items-center gap-1 overflow-hidden text-[11px] font-medium leading-tight text-white/90 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] sm:gap-1.5 sm:text-xs">
+          <span className="truncate">{character.race}</span>
           {stackTitleOnMobile && character.currentTitle && (
-            <span className="truncate text-[10px] font-semibold uppercase tracking-wider text-yellow-300 sm:hidden">
+            <span className="hidden truncate text-[10px] font-semibold uppercase tracking-wider text-yellow-300 min-[400px]:inline sm:hidden">
               · {character.currentTitle}
             </span>
           )}
         </div>
       </div>
 
-      <div className="relative z-10 flex shrink-0 items-center gap-2">
-        <span className="text-lg font-extrabold tabular-nums text-yellow-300 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] sm:text-xl">
+      <div className="relative z-10 flex shrink-0 items-center gap-1.5 sm:gap-2">
+        <span className="text-sm font-extrabold tabular-nums text-yellow-300 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] min-[380px]:text-base sm:text-xl">
           {character.light?.toString()}
         </span>
         {rightSlot}
@@ -113,7 +113,7 @@ export function SwapTriggerPill({
   label = 'Swap',
 }: SwapTriggerPillProps) {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-md border border-white/20 bg-black/75 px-2 py-1.5 text-xs font-semibold text-white backdrop-blur-sm transition-colors hover:border-primary hover:bg-black/90 sm:px-2.5">
+    <span className="inline-flex items-center gap-1 rounded-md border border-white/20 bg-black/75 px-1.5 py-1 text-[11px] font-semibold text-white backdrop-blur-sm transition-colors hover:border-primary hover:bg-black/90 min-[380px]:gap-1.5 min-[380px]:px-2 min-[380px]:py-1.5 min-[380px]:text-xs sm:px-2.5">
       <span className="hidden -space-x-1.5 sm:flex">
         {inactive.map((character) =>
           character.emblemURL ? (
@@ -126,7 +126,7 @@ export function SwapTriggerPill({
           ) : null,
         )}
       </span>
-      <span>{label}</span>
+      <span className="hidden min-[380px]:inline">{label}</span>
       <ChevronDown
         className={cn(
           'h-3.5 w-3.5 text-white/75 transition-transform duration-200',

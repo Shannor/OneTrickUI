@@ -23,12 +23,14 @@ describe('Basic Layout Header', () => {
     expect(link).toBeInTheDocument();
     expect(link).toHaveAttribute('href', '/');
 
-    const logos = screen.getAllByAltText('OneTrick logo');
+    const logos = screen.getAllByAltText('1 Trick logo');
     expect(logos).toHaveLength(2);
     logos.forEach((logo) => {
       expect(link).toContainElement(logo);
     });
 
-    expect(screen.getByText('Trick')).toBeInTheDocument();
+    const trickLabel = screen.getByText('Trick');
+    expect(trickLabel).toBeInTheDocument();
+    expect(trickLabel).toHaveClass('font-heading', 'font-normal', 'text-2xl');
   });
 });

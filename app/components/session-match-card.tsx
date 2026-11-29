@@ -92,8 +92,8 @@ export function SessionMatchCard({
     );
     stats.push(
       { label: 'Kills', value: kills.toString() },
-      { label: 'Assists', value: assists.toString() },
       { label: 'Deaths', value: deaths.toString() },
+      { label: 'Assists', value: assists.toString() },
     );
     kdStats.push(
       { label: 'K/D', value: kd.toFixed(2) },
@@ -156,7 +156,7 @@ export function SessionMatchCard({
                   {activityLabel}
                   {modeLabel && <span>{' - ' + modeLabel}</span>}
                 </div>
-                <h3 className="truncate font-heading text-lg font-bold tracking-wide text-foreground transition-colors group-hover:text-primary sm:text-xl lg:text-2xl">
+                <h3 className="truncate text-base font-semibold tracking-tight text-foreground transition-colors group-hover:text-primary sm:text-lg lg:text-xl">
                   {activityDetails.location}
                 </h3>
 

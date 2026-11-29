@@ -84,7 +84,9 @@ export function FireteamPreview({
               <Avatar className="h-8 w-8 rounded-[4px]">
                 <AvatarImage src={character.emblemURL} />
               </Avatar>
-              <h2 className="text-md text-white">{m.displayName}</h2>
+              <h2 className="font-sans text-sm font-medium text-white">
+                {m.displayName}
+              </h2>
             </div>
           );
         })}

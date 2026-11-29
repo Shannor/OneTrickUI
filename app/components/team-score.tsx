@@ -1,6 +1,5 @@
 import React from 'react';
 import type { Team } from '~/api';
-import { Label } from '~/components/label';
 
 interface Props {
   teams: Team[];
@@ -11,14 +10,16 @@ export const TeamScore = ({ teams }: Props) => {
     <div className="flex flex-row gap-6">
       {teams.map((team) => {
         return (
-          <div key={team.id} className="flex flex-row items-center gap-4">
-            <Label
-              className="text-lg font-semibold data-[result=0]:text-blue-500 data-[result=1]:text-red-500"
+          <div key={team.id} className="flex flex-row items-baseline gap-3">
+            <span
+              className="text-lg font-bold tracking-tight data-[result=0]:text-blue-400 data-[result=1]:text-red-400 sm:text-xl"
               data-result={alphaId === team.id ? 0 : 1}
             >
               {alphaId === team.id ? 'Alpha' : 'Bravo'}
-            </Label>
-            <div className="text-lg font-semibold">{team.score}</div>
+            </span>
+            <div className="text-2xl font-bold tabular-nums tracking-tight sm:text-3xl">
+              {team.score}
+            </div>
           </div>
         );
       })}

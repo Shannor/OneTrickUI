@@ -73,9 +73,9 @@ export default function Login() {
       <div className="flex flex-col gap-4 p-6 md:p-10">
         <div className="flex justify-center gap-2 md:justify-start">
           <Link to="/" className="flex items-center gap-2">
-            <Logo className="h-8 w-auto" alt="D2 One Trick logo" />
-            <span className="text-xl font-extrabold uppercase tracking-wider text-foreground">
-              <span className="text-primary"> 1</span> Trick
+            <Logo className="h-8 w-auto" alt="1 Trick logo" />
+            <span className="font-heading text-2xl font-normal uppercase tracking-wider text-foreground">
+              <span className="text-primary">1</span> Trick
             </span>
           </Link>
         </div>
@@ -85,10 +85,10 @@ export default function Login() {
               <div className="flex flex-col items-center gap-2 text-center">
                 <Logo
                   className="mx-auto mb-4 h-16 w-auto"
-                  alt="D2 One Trick logo"
+                  alt="1 Trick logo"
                 />
-                <h1 className="mx-auto text-balance text-4xl font-extrabold uppercase tracking-wider text-foreground drop-shadow-sm md:text-5xl">
-                  <span className="text-primary"> 1</span> Trick
+                <h1 className="mx-auto text-balance font-heading text-4xl font-normal uppercase tracking-wider text-foreground drop-shadow-sm md:text-5xl">
+                  <span className="text-primary">1</span> Trick
                 </h1>
                 <p className="mt-2 text-balance text-sm text-muted-foreground">
                   Follow Bungie SSO to login to your account.

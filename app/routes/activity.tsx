@@ -164,7 +164,7 @@ export function Activity({ loaderData, params }: Route.ComponentProps) {
                   />
                 )}
                 <div className="flex min-w-0 flex-col gap-0.5 sm:gap-1">
-                  <CardTitle className="text-xl font-black tracking-tight drop-shadow-md sm:text-3xl">
+                  <CardTitle className="font-heading text-3xl font-normal tracking-wide drop-shadow-md sm:text-4xl">
                     {activity.location}
                   </CardTitle>
                   <CardDescription className="text-xs font-medium text-neutral-200 drop-shadow sm:text-sm">

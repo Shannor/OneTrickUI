@@ -95,14 +95,14 @@ describe('LoadoutCard', () => {
     expect(screen.getByText('Hand Cannon & Shotgun')).toBeInTheDocument();
     expect(screen.getByText('Solar Hunter')).toBeInTheDocument();
 
-    expect(screen.getByText('Games')).toBeInTheDocument();
+    expect(screen.getByText('Matches')).toBeInTheDocument();
     expect(screen.getByText('20')).toBeInTheDocument();
 
     expect(screen.getByText('Win Rate')).toBeInTheDocument();
     expect(screen.getByText('65%')).toBeInTheDocument();
     expect(screen.getByText('Positive')).toBeInTheDocument();
 
-    expect(screen.getByText('K / D')).toBeInTheDocument();
+    expect(screen.getByText('K/D')).toBeInTheDocument();
     expect(screen.getByText('1.85')).toBeInTheDocument();
 
     expect(screen.getByText('Efficiency')).toBeInTheDocument();

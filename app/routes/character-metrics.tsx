@@ -158,11 +158,11 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
     <div className="flex w-full max-w-full flex-col gap-6 overflow-hidden">
       {metaTags}
 
-      <div className="flex flex-col gap-1 border-b pb-3">
-        <h2 className="scroll-m-20 text-2xl font-semibold tracking-tight sm:text-3xl">
+      <div className="flex flex-col gap-1 border-b pb-4">
+        <h1 className="scroll-m-20 text-3xl font-normal tracking-wide sm:text-4xl">
           {headingTitle}
-        </h2>
-        <p className="text-sm text-muted-foreground">
+        </h1>
+        <p className="text-xs text-muted-foreground sm:text-sm">
           Aggregated performance across recorded sessions and loadouts, showing
           rolling consistency and your strongest build for every Crucible map.
         </p>

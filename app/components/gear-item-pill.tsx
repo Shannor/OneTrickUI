@@ -68,7 +68,7 @@ export function GearItemDetailsSummary({
       <div className="flex flex-col gap-0.5">
         <span
           className={cn(
-            'text-sm font-bold',
+            'text-sm font-semibold',
             isExotic ? 'text-amber-500 dark:text-amber-400' : 'text-foreground',
           )}
         >
@@ -219,7 +219,7 @@ export function GearItemPill({
                 </span>
                 <span
                   className={cn(
-                    'truncate text-sm font-semibold sm:text-xs',
+                    'truncate text-sm font-semibold leading-tight',
                     isExotic
                       ? 'text-amber-500 dark:text-amber-400'
                       : 'text-foreground',
@@ -232,7 +232,7 @@ export function GearItemPill({
               <>
                 <span
                   className={cn(
-                    'truncate text-sm font-bold',
+                    'truncate text-sm font-semibold leading-tight',
                     isExotic
                       ? 'text-amber-500 dark:text-amber-400'
                       : 'text-foreground',

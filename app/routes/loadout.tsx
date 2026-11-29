@@ -258,7 +258,7 @@ export function Loadout({ loaderData }: Route.ComponentProps) {
           />
         ) : (
           <div className="flex w-full flex-col gap-2">
-            <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+            <h2 className="font-sans text-2xl font-bold tracking-tight md:text-3xl">
               {snapshot.name ?? ''}
             </h2>
             {snapshot.description && (

@@ -1,10 +1,12 @@
 import type React from 'react';
-import { Label } from '~/components/label';
 import { cn } from '~/lib/utils';
+
+export type StatSize = 'default' | 'lg';
 
 interface Props {
   label: string;
   value: string;
+  size?: StatSize;
   valueClassName?: string;
   labelClassName?: string;
   className?: string;
@@ -13,26 +15,30 @@ interface Props {
 export const Stat: React.FC<Props> = ({
   label,
   value,
+  size = 'default',
   labelClassName,
   valueClassName,
   className,
 }) => {
   return (
-    <div
-      className={cn(
-        'flex flex-col items-start gap-2 lg:items-center',
-        className,
-      )}
-    >
-      <Label className={labelClassName}>{label}</Label>
-      <h4
+    <div className={cn('flex flex-col items-start gap-1', className)}>
+      <span
         className={cn(
-          'font-heading text-xl font-bold tracking-wide',
+          'text-xs font-semibold uppercase tracking-wider text-muted-foreground',
+          labelClassName,
+        )}
+      >
+        {label}
+      </span>
+      <span
+        className={cn(
+          'font-bold tabular-nums tracking-tight text-foreground',
+          size === 'lg' ? 'text-xl sm:text-2xl' : 'text-lg sm:text-xl',
           valueClassName,
         )}
       >
         {value}
-      </h4>
+      </span>
     </div>
   );
 };

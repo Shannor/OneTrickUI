@@ -62,7 +62,10 @@ describe('CharacterSwitcher', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByRole('heading', { name: 'Hunter' })).toBeInTheDocument();
+    const heading = screen.getByRole('heading', { name: 'Hunter' });
+    expect(heading).toBeInTheDocument();
+    expect(heading).toHaveClass('truncate', 'font-sans');
+    expect(heading).not.toHaveClass('shrink-0');
     expect(screen.getByText('545')).toBeInTheDocument();
 
     const warlockTab = screen.getByRole('link', {

@@ -150,14 +150,14 @@ export function SessionMetrics({ params }: Route.ComponentProps) {
           <span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground sm:text-sm">
             Session Metrics
           </span>
-          <h2 className="scroll-m-20 font-heading text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
+          <h2 className="scroll-m-20 font-heading text-3xl font-normal tracking-wide text-foreground sm:text-4xl">
             Overall
           </h2>
         </div>
         <div className="flex flex-col gap-4 md:flex-row md:gap-0 md:divide-x md:divide-border/60">
-          <Performance stats={stats} className="md:pr-4" />
-          <Performance stats={matchStats} className="md:px-4" />
-          <Performance stats={rawStats} className="md:pl-4" />
+          <Performance stats={stats} size="lg" className="md:pr-6" />
+          <Performance stats={matchStats} size="lg" className="md:px-6" />
+          <Performance stats={rawStats} size="lg" className="md:pl-6" />
         </div>
         <div className="text-sm text-muted-foreground">{overallCaption}</div>
         <MapTelemetryPanel
@@ -171,7 +171,7 @@ export function SessionMetrics({ params }: Route.ComponentProps) {
 
       {data.length > 0 && (
         <div className="flex flex-col gap-12">
-          <h3 className="scroll-m-20 border-b border-border pb-2 font-heading text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+          <h3 className="scroll-m-20 border-b border-border pb-2 font-heading text-2xl font-normal tracking-wide text-foreground sm:text-3xl">
             By Loadout
           </h3>
           <div className="flex flex-col gap-16">
@@ -204,9 +204,21 @@ export function SessionMetrics({ params }: Route.ComponentProps) {
                       ))}
                     </div>
                     <div className="flex flex-col gap-4 md:flex-row md:gap-0 md:divide-x md:divide-border/60">
-                      <Performance stats={stats} className="md:pr-4" />
-                      <Performance stats={matchStats} className="md:px-4" />
-                      <Performance stats={rawStats} className="md:pl-4" />
+                      <Performance
+                        stats={stats}
+                        size="lg"
+                        className="md:pr-6"
+                      />
+                      <Performance
+                        stats={matchStats}
+                        size="lg"
+                        className="md:px-6"
+                      />
+                      <Performance
+                        stats={rawStats}
+                        size="lg"
+                        className="md:pl-6"
+                      />
                     </div>
                     <MapTelemetryPanel
                       data={mapData}
@@ -310,9 +322,12 @@ function getLoadoutData(
       });
 
       matchStats.push({
-        label: 'Win %',
+        label: 'Win Rate',
         value: `${winPercentage.toFixed(0)}%`,
-        valueClassName: winPercentage >= 50 ? 'text-green-500' : 'text-red-500',
+        valueClassName:
+          winPercentage >= 50
+            ? 'text-emerald-600 dark:text-emerald-400'
+            : 'text-red-600 dark:text-red-400',
       });
     }
 

@@ -82,7 +82,7 @@ describe('SessionCompanionsBar', () => {
     const filterBtn = screen.getByRole('button', { name: /tragic/i });
     expect(filterBtn).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByText('3/6 matches')).toBeInTheDocument();
-    expect(screen.getByText('2W-1L')).toBeInTheDocument();
+    expect(screen.getByText('2W–1L')).toBeInTheDocument();
 
     fireEvent.click(filterBtn);
     expect(onToggleCompanion).toHaveBeenCalledWith('user-tragic');

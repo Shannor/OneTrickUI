@@ -56,7 +56,7 @@ export default function Profile() {
         name="description"
         content={`View ${account?.displayName ?? 'the user'}'s Destiny 2 profile, sessions, loadouts, and activities.`}
       />
-      <h1 className="scroll-m-20 text-balance text-center text-4xl font-extrabold tracking-tight">
+      <h1 className="scroll-m-20 text-balance text-center text-4xl font-normal tracking-wide">
         {account?.displayName}
       </h1>
       <div className="flex flex-row gap-4">

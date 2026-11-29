@@ -263,7 +263,7 @@ export function CommunitySessionsHeader({
   return (
     <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
       <div>
-        <h1 className="flex items-center gap-3 text-3xl font-extrabold tracking-tight md:text-4xl">
+        <h1 className="flex items-center gap-3 text-3xl font-normal tracking-wide md:text-4xl">
           <Users className="h-8 w-8 text-primary" />
           Sessions
         </h1>

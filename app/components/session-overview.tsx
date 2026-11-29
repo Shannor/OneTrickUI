@@ -112,35 +112,30 @@ export function SessionOverviewStats({
   return (
     <div className="grid w-full min-w-0 grid-cols-2 gap-x-4 gap-y-3 rounded-lg border bg-card p-4 shadow-sm sm:grid-cols-4 sm:p-5 md:divide-x md:divide-border/60 md:p-6">
       <div className="flex min-w-0 flex-col gap-1 md:pr-4 lg:pr-6">
-        <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground lg:text-sm">
-          <Gamepad2Icon className="h-3.5 w-3.5 shrink-0 text-primary lg:h-4 lg:w-4" />
+        <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+          <Gamepad2Icon className="h-3.5 w-3.5 shrink-0 text-primary" />
           Matches
         </span>
         <div className="flex flex-wrap items-baseline gap-2">
-          <span className="font-heading text-xl font-extrabold tracking-wide text-foreground sm:text-2xl lg:text-3xl">
+          <span className="text-xl font-bold tabular-nums tracking-tight text-foreground sm:text-2xl">
             {gamesCount}
           </span>
-          <WinLossRecord
-            wins={wins}
-            losses={losses}
-            format="spaced-parens"
-            className="text-xs lg:text-sm"
-          />
+          <WinLossRecord wins={wins} losses={losses} className="text-xs" />
         </div>
       </div>
 
       <div className="flex min-w-0 flex-col gap-1 md:px-4 lg:px-6">
-        <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground lg:text-sm">
-          <TrophyIcon className="h-3.5 w-3.5 shrink-0 text-primary lg:h-4 lg:w-4" />
+        <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+          <TrophyIcon className="h-3.5 w-3.5 shrink-0 text-primary" />
           Win Rate
         </span>
         <div className="flex flex-wrap items-baseline gap-2">
-          <span className="font-heading text-xl font-extrabold tracking-wide text-foreground sm:text-2xl lg:text-3xl">
+          <span className="text-xl font-bold tabular-nums tracking-tight text-foreground sm:text-2xl">
             {winRate}%
           </span>
           <span
             className={cn(
-              'text-xs font-semibold lg:text-sm',
+              'text-xs font-semibold',
               isPositiveWinRate
                 ? 'text-emerald-600 dark:text-emerald-400'
                 : 'text-red-600 dark:text-red-400',
@@ -152,24 +147,24 @@ export function SessionOverviewStats({
       </div>
 
       <div className="flex min-w-0 flex-col gap-1 md:px-4 lg:px-6">
-        <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground lg:text-sm">
-          <CrosshairIcon className="h-3.5 w-3.5 shrink-0 text-primary lg:h-4 lg:w-4" />
-          K / D
+        <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+          <CrosshairIcon className="h-3.5 w-3.5 shrink-0 text-primary" />
+          K/D
         </span>
         <div className="flex flex-wrap items-baseline gap-2">
-          <span className="font-heading text-xl font-extrabold tracking-wide text-foreground sm:text-2xl lg:text-3xl">
+          <span className="text-xl font-bold tabular-nums tracking-tight text-foreground sm:text-2xl">
             {kd.toFixed(2)}
           </span>
         </div>
       </div>
 
       <div className="flex min-w-0 flex-col gap-1 md:px-4 lg:px-6">
-        <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground lg:text-sm">
-          <SwordsIcon className="h-3.5 w-3.5 shrink-0 text-primary lg:h-4 lg:w-4" />
+        <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+          <SwordsIcon className="h-3.5 w-3.5 shrink-0 text-primary" />
           Efficiency
         </span>
         <div className="flex flex-wrap items-baseline gap-2">
-          <span className="font-heading text-xl font-extrabold tracking-wide text-foreground sm:text-2xl lg:text-3xl">
+          <span className="text-xl font-bold tabular-nums tracking-tight text-foreground sm:text-2xl">
             {kda.toFixed(2)}
           </span>
         </div>

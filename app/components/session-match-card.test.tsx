@@ -93,4 +93,30 @@ describe('SessionMatchCard', () => {
 
     expect(screen.getAllByText('DEFEAT').length).toBeGreaterThan(0);
   });
+
+  it('renders combat stats in standard K/D/A order (Kills, Deaths, Assists)', () => {
+    render(
+      <MemoryRouter>
+        <SessionMatchCard
+          aggregate={makeAggregate(0)}
+          characterId="char-1"
+          activityPath="/profile/u-1/c/char-1/sessions/s-1/activities/inst-1"
+          onSelect={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+
+    const killsEl = screen.getByText('Kills');
+    const deathsEl = screen.getByText('Deaths');
+    const assistsEl = screen.getByText('Assists');
+
+    expect(
+      killsEl.compareDocumentPosition(deathsEl) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      deathsEl.compareDocumentPosition(assistsEl) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
 });

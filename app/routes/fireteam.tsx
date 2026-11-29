@@ -12,6 +12,7 @@ import {
   FireteamHeader,
   FireteamMemberGrid,
   FireteamMeta,
+  FireteamPageHeader,
   FireteamProvider,
   StartFireteamBar,
 } from '~/components/fireteam';
@@ -138,8 +139,9 @@ export function Fireteam({ loaderData, params }: Route.ComponentProps) {
 
   if (members.length === 0) {
     return (
-      <>
+      <div className="flex w-full flex-col gap-6">
         <FireteamMeta id={id} characterId={characterId} />
+        <FireteamPageHeader />
         <div className="flex w-full flex-col items-center gap-4">
           <Empty
             title="You are currently offline."
@@ -161,7 +163,7 @@ export function Fireteam({ loaderData, params }: Route.ComponentProps) {
             </Link>
           )}
         </div>
-      </>
+      </div>
     );
   }
 

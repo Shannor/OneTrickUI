@@ -121,7 +121,7 @@ export function ArmorSetBonusGroup({
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/40 pb-2.5">
         <div className="flex min-w-0 items-center gap-2">
           <ShieldCheckIcon className="h-4 w-4 shrink-0 text-primary" />
-          <h4 className="truncate font-heading text-xl font-bold tracking-wide text-foreground sm:text-2xl">
+          <h4 className="truncate text-lg font-semibold tracking-tight text-foreground sm:text-xl">
             {bonus.setName}
           </h4>
         </div>

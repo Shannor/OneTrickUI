@@ -136,35 +136,30 @@ export function SessionCardSummary({ summary }: { summary: SessionSummary }) {
     <div className="flex w-full min-w-0 flex-col gap-4 lg:gap-5">
       <div className="grid w-full min-w-0 grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3 md:divide-x md:divide-border/60">
         <div className="flex min-w-0 flex-col gap-1 md:pr-4 lg:pr-6">
-          <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground lg:text-sm">
-            <Gamepad2Icon className="h-3.5 w-3.5 shrink-0 text-primary lg:h-4 lg:w-4" />
+          <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <Gamepad2Icon className="h-3.5 w-3.5 shrink-0 text-primary" />
             Matches
           </span>
           <div className="flex flex-wrap items-baseline gap-2">
-            <span className="font-heading text-xl font-extrabold tracking-wide text-foreground sm:text-2xl lg:text-3xl">
+            <span className="text-xl font-bold tabular-nums tracking-tight text-foreground sm:text-2xl">
               {totalMatches}
             </span>
-            <WinLossRecord
-              wins={wins}
-              losses={losses}
-              format="spaced-parens"
-              className="text-xs lg:text-sm"
-            />
+            <WinLossRecord wins={wins} losses={losses} className="text-xs" />
           </div>
         </div>
 
         <div className="flex min-w-0 flex-col gap-1 md:px-4 lg:px-6">
-          <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground lg:text-sm">
-            <TrophyIcon className="h-3.5 w-3.5 shrink-0 text-primary lg:h-4 lg:w-4" />
+          <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <TrophyIcon className="h-3.5 w-3.5 shrink-0 text-primary" />
             Win Rate
           </span>
           <div className="flex flex-wrap items-baseline gap-2">
-            <span className="font-heading text-xl font-extrabold tracking-wide text-foreground sm:text-2xl lg:text-3xl">
+            <span className="text-xl font-bold tabular-nums tracking-tight text-foreground sm:text-2xl">
               {calculatedWinRate}%
             </span>
             <span
               className={cn(
-                'text-xs font-semibold lg:text-sm',
+                'text-xs font-semibold',
                 isPositiveWinRate
                   ? 'text-emerald-600 dark:text-emerald-400'
                   : 'text-red-600 dark:text-red-400',
@@ -176,17 +171,17 @@ export function SessionCardSummary({ summary }: { summary: SessionSummary }) {
         </div>
 
         <div className="col-span-2 flex min-w-0 flex-col gap-1 sm:col-span-1 md:px-4 lg:px-6">
-          <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground lg:text-sm">
-            <CrosshairIcon className="h-3.5 w-3.5 shrink-0 text-primary lg:h-4 lg:w-4" />
-            K / D
+          <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <CrosshairIcon className="h-3.5 w-3.5 shrink-0 text-primary" />
+            K/D
           </span>
           <div className="flex flex-wrap items-baseline gap-2">
-            <span className="font-heading text-xl font-extrabold tracking-wide text-foreground sm:text-2xl lg:text-3xl">
+            <span className="text-xl font-bold tabular-nums tracking-tight text-foreground sm:text-2xl">
               {summary.kdRatio == null ? '--' : summary.kdRatio.toFixed(2)}
             </span>
             {summary.kdaRatio != null && (
-              <span className="text-xs text-muted-foreground lg:text-sm">
-                ({summary.kdaRatio.toFixed(2)} KDA)
+              <span className="text-xs text-muted-foreground">
+                ({summary.kdaRatio.toFixed(2)} Eff)
               </span>
             )}
           </div>
@@ -306,7 +301,7 @@ export function SessionCardFallback({ session }: { session: Session }) {
     <div className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground lg:text-base">
       <Gamepad2Icon className="h-4 w-4 shrink-0 text-primary lg:h-5 lg:w-5" />
       <span>Matches:</span>
-      <span className="font-heading text-lg font-bold text-foreground">
+      <span className="text-base font-bold tabular-nums text-foreground">
         {gamesCount}
       </span>
     </div>

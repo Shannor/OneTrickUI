@@ -101,7 +101,7 @@ export function StartFireteamBar({ children }: StartFireteamBarProps) {
     >
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-col gap-0.5">
-          <h2 className="text-base font-semibold tracking-tight">
+          <h2 className="font-sans text-base font-semibold tracking-tight">
             Start Fireteam Sessions
           </h2>
           <p className="text-xs text-muted-foreground sm:text-sm">

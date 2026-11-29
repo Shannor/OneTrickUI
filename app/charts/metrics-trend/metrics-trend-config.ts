@@ -56,24 +56,24 @@ export const METRIC_METADATA: Record<
   { title: string; subtitle: string }
 > = {
   kd: {
-    title: 'K/D Ratio by Match',
+    title: 'K/D by Match',
     subtitle:
-      'Each dot is your K/D in a single match; the solid line tracks your 5-game rolling average.',
+      'Each dot is your K/D in a single match; the solid line tracks your 5-match rolling average.',
   },
   kda: {
-    title: 'Efficiency (KDA) by Match',
+    title: 'Efficiency by Match',
     subtitle:
-      'Each dot is your (Kills + Assists) / Deaths in a single match; the solid line tracks your 5-game average.',
+      'Each dot is your (Kills + Assists) / Deaths in a single match; the solid line tracks your 5-match average.',
   },
   winPct: {
-    title: '5-Game Rolling Win Rate',
+    title: '5-Match Rolling Win Rate',
     subtitle:
-      'Tracks your win percentage over your last 5 matches compared against a 50% even win rate.',
+      'Tracks your win rate over your last 5 matches compared against a 50% even win rate.',
   },
   combat: {
-    title: 'Kills, Assists & Deaths (5-Game Avg)',
+    title: 'Kills, Deaths & Assists (5-Match Avg)',
     subtitle:
-      'Tracks your average kills, assists, and deaths per match across a 5-game window.',
+      'Tracks your average kills, deaths, and assists per match across a 5-match window.',
   },
 };
 
