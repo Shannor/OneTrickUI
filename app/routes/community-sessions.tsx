@@ -1,9 +1,10 @@
-import { ChevronLeft, ChevronRight, Users } from 'lucide-react';
+import { Users } from 'lucide-react';
 import { Link, useLoaderData } from 'react-router';
 import { getAuth, getCachedUser } from '~/.server/auth';
 import { getRequestLogger } from '~/.server/logger';
 import { type Profile, type Session, getSessions } from '~/api';
 import { ActiveSessionCard } from '~/components/active-session-card';
+import { PaginationStepper } from '~/components/pagination-stepper';
 import { Button, buttonVariants } from '~/components/ui/button';
 import { useNavigationState } from '~/hooks/use-route-loaders';
 import { cn, getSiteOrigin } from '~/lib/utils';
@@ -416,62 +417,12 @@ export function CommunitySessionsPagination({
   buildPageUrl: (page: number) => string;
 }) {
   return (
-    <nav
-      aria-label="Community sessions pagination"
-      className="flex w-full flex-row items-center justify-between gap-3 border-t pt-4"
-    >
-      {page <= 1 ? (
-        <Button
-          disabled
-          variant="outline"
-          size="sm"
-          className="min-h-11 shrink-0 px-4 text-sm sm:min-h-10"
-        >
-          <ChevronLeft className="mr-1 h-4 w-4" />
-          <span>Previous</span>
-        </Button>
-      ) : (
-        <Button
-          asChild
-          variant="outline"
-          size="sm"
-          className="min-h-11 shrink-0 touch-manipulation px-4 text-sm sm:min-h-10"
-        >
-          <Link to={buildPageUrl(page - 1)}>
-            <ChevronLeft className="mr-1 h-4 w-4" />
-            <span>Previous</span>
-          </Link>
-        </Button>
-      )}
-
-      <span className="whitespace-nowrap text-sm font-semibold tabular-nums text-muted-foreground">
-        Page {page}
-      </span>
-
-      {!hasNextPage ? (
-        <Button
-          disabled
-          variant="outline"
-          size="sm"
-          className="min-h-11 shrink-0 px-4 text-sm sm:min-h-10"
-        >
-          <span>Next</span>
-          <ChevronRight className="ml-1 h-4 w-4" />
-        </Button>
-      ) : (
-        <Button
-          asChild
-          variant="outline"
-          size="sm"
-          className="min-h-11 shrink-0 touch-manipulation px-4 text-sm sm:min-h-10"
-        >
-          <Link to={buildPageUrl(page + 1)}>
-            <span>Next</span>
-            <ChevronRight className="ml-1 h-4 w-4" />
-          </Link>
-        </Button>
-      )}
-    </nav>
+    <PaginationStepper
+      ariaLabel="Community sessions pagination"
+      page={page}
+      prevHref={page > 1 ? buildPageUrl(page - 1) : undefined}
+      nextHref={hasNextPage ? buildPageUrl(page + 1) : undefined}
+    />
   );
 }
 

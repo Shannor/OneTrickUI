@@ -50,4 +50,30 @@ describe('MapMobileList', () => {
       screen.getByRole('link', { name: /Pulse Build/i }),
     ).toHaveAttribute('href', '/profile/u1/c/c1/loadouts/snap-1');
   });
+
+  it('keeps best loadout name truncation and K/D color consistent without loadoutBasePath', () => {
+    render(
+      <MemoryRouter>
+        <MapMobileList rows={[sampleRow]} showBestLoadout />
+      </MemoryRouter>,
+    );
+
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    expect(screen.getByText('Pulse Build')).toHaveClass('truncate');
+    expect(screen.getByText('(2.06)')).toHaveClass(
+      'shrink-0',
+      'text-emerald-600',
+    );
+  });
+
+  it('renders Avg K / D / A footer when showBestLoadout is false', () => {
+    render(
+      <MemoryRouter>
+        <MapMobileList rows={[sampleRow]} showBestLoadout={false} />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('Avg K / D / A')).toBeInTheDocument();
+    expect(screen.getByText('18.5 / 9.0 / 7.9')).toBeInTheDocument();
+  });
 });

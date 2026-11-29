@@ -88,42 +88,66 @@ export function MapMobileRow({
         </div>
       </div>
 
-      {showBestLoadout && map.bestLoadout ? (
-        <div className="flex items-center justify-between gap-2 text-xs">
-          <span className="shrink-0 text-muted-foreground">Top Loadout</span>
-          {loadoutBasePath ? (
-            <Link
-              to={`${loadoutBasePath}/${map.bestLoadout.snapshotId}`}
-              className="inline-flex min-w-0 items-center gap-1 font-medium text-foreground hover:text-primary hover:underline"
-            >
-              <span className="truncate">{map.bestLoadout.name}</span>
-              <span
-                className={cn(
-                  'shrink-0 font-semibold tabular-nums',
-                  map.bestLoadout.kd >= EVEN_KD_TARGET
-                    ? 'text-emerald-600 dark:text-emerald-400'
-                    : 'text-red-600 dark:text-red-400',
-                )}
-              >
-                ({map.bestLoadout.kd.toFixed(2)})
-              </span>
-              <ArrowUpRight className="h-3 w-3 shrink-0 text-muted-foreground" />
-            </Link>
-          ) : (
-            <span className="truncate font-medium text-foreground">
-              {map.bestLoadout.name} ({map.bestLoadout.kd.toFixed(2)})
-            </span>
-          )}
-        </div>
-      ) : !showBestLoadout ? (
-        <div className="flex items-center justify-between gap-2 text-xs">
-          <span className="text-muted-foreground">Avg K / D / A</span>
-          <span className="font-medium tabular-nums text-foreground/90">
-            {map.avgKills.toFixed(1)} / {map.avgDeaths.toFixed(1)} /{' '}
-            {map.avgAssists.toFixed(1)}
-          </span>
-        </div>
-      ) : null}
+      <MapMobileRowFooter
+        map={map}
+        showBestLoadout={showBestLoadout}
+        loadoutBasePath={loadoutBasePath}
+      />
+    </div>
+  );
+}
+
+function MapMobileRowFooter({
+  map,
+  showBestLoadout,
+  loadoutBasePath,
+}: MapMobileRowProps) {
+  if (!showBestLoadout) {
+    return (
+      <div className="flex items-center justify-between gap-2 text-xs">
+        <span className="text-muted-foreground">Avg K / D / A</span>
+        <span className="font-medium tabular-nums text-foreground/90">
+          {map.avgKills.toFixed(1)} / {map.avgDeaths.toFixed(1)} /{' '}
+          {map.avgAssists.toFixed(1)}
+        </span>
+      </div>
+    );
+  }
+
+  if (!map.bestLoadout) return null;
+
+  const loadoutLabel = (
+    <>
+      <span className="truncate">{map.bestLoadout.name}</span>
+      <span
+        className={cn(
+          'shrink-0 font-semibold tabular-nums',
+          map.bestLoadout.kd >= EVEN_KD_TARGET
+            ? 'text-emerald-600 dark:text-emerald-400'
+            : 'text-red-600 dark:text-red-400',
+        )}
+      >
+        ({map.bestLoadout.kd.toFixed(2)})
+      </span>
+    </>
+  );
+
+  return (
+    <div className="flex items-center justify-between gap-2 text-xs">
+      <span className="shrink-0 text-muted-foreground">Top Loadout</span>
+      {loadoutBasePath ? (
+        <Link
+          to={`${loadoutBasePath}/${map.bestLoadout.snapshotId}`}
+          className="inline-flex min-w-0 items-center gap-1 font-medium text-foreground hover:text-primary hover:underline"
+        >
+          {loadoutLabel}
+          <ArrowUpRight className="h-3 w-3 shrink-0 text-muted-foreground" />
+        </Link>
+      ) : (
+        <span className="inline-flex min-w-0 items-center gap-1 font-medium text-foreground">
+          {loadoutLabel}
+        </span>
+      )}
     </div>
   );
 }

@@ -63,7 +63,7 @@ export function MapInsightsCallout({
           <Tooltip>
             <TooltipTrigger
               aria-label={`About ${title}`}
-              className="inline-flex h-6 w-6 shrink-0 touch-manipulation items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="inline-flex h-11 w-11 -my-2.5 shrink-0 touch-manipulation items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:my-0 sm:h-6 sm:w-6"
             >
               <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
             </TooltipTrigger>

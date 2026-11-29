@@ -79,6 +79,8 @@ export function DateRangePicker({
 }: DateRangePickerProps) {
   const [isOpen, setIsOpen] = React.useState(false);
   const isMobile = useIsMobile();
+  const startTimeId = React.useId();
+  const endTimeId = React.useId();
 
   const handlePresetClick = (preset: TimeWindow) => {
     onValueChange(preset);
@@ -110,11 +112,13 @@ export function DateRangePicker({
     part: 'start' | 'end',
     e: React.ChangeEvent<HTMLInputElement>,
   ) => {
+    if (!e.target.value || typeof value === 'string') return;
     const [hours, minutes] = e.target.value.split(':').map(Number);
-    if (typeof value !== 'string' && value?.[part]) {
-      const newDate = setMinutes(setHours(value[part], hours), minutes);
-      onValueChange({ ...value, [part]: newDate });
-    }
+    if (Number.isNaN(hours) || Number.isNaN(minutes)) return;
+    const baseDate = value[part] ?? value.start;
+    if (!baseDate) return;
+    const newDate = setMinutes(setHours(baseDate, hours), minutes);
+    onValueChange({ ...value, [part]: newDate });
   };
 
   return (
@@ -170,19 +174,27 @@ export function DateRangePicker({
               {typeof value !== 'string' && (
                 <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
                   <div>
-                    <label className="text-xs font-medium text-muted-foreground">
+                    <label
+                      htmlFor={startTimeId}
+                      className="text-xs font-medium text-muted-foreground"
+                    >
                       Start Time
                     </label>
                     <TimeInput
+                      id={startTimeId}
                       value={format(value.start, 'HH:mm')}
                       onChange={(e) => handleTimeChange('start', e)}
                     />
                   </div>
                   <div>
-                    <label className="text-xs font-medium text-muted-foreground">
+                    <label
+                      htmlFor={endTimeId}
+                      className="text-xs font-medium text-muted-foreground"
+                    >
                       End Time
                     </label>
                     <TimeInput
+                      id={endTimeId}
                       value={format(value.end ?? value.start, 'HH:mm')}
                       onChange={(e) => handleTimeChange('end', e)}
                     />
