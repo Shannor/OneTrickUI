@@ -182,8 +182,8 @@ export function LoadoutCardSummary({
   const winPercentage = Math.round(winRatio * 100);
   const isPositiveWinRate = winRatio >= 0.5;
   const statValueClassName = cn(
-    'font-heading text-2xl font-extrabold tracking-wide text-foreground',
-    !compact && 'lg:text-3xl',
+    'font-bold tabular-nums tracking-tight text-foreground',
+    compact ? 'text-lg sm:text-xl' : 'text-xl sm:text-2xl',
   );
 
   return (
@@ -194,9 +194,9 @@ export function LoadoutCardSummary({
       )}
     >
       <div className="flex min-w-0 flex-col gap-0.5">
-        <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground sm:text-sm">
-          <Gamepad2Icon className="h-4 w-4 shrink-0 text-primary" />
-          Games
+        <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+          <Gamepad2Icon className="h-3.5 w-3.5 shrink-0 text-primary" />
+          Matches
         </span>
         <div className="flex flex-wrap items-baseline gap-2">
           <span className={statValueClassName}>{gamesCount}</span>
@@ -204,15 +204,15 @@ export function LoadoutCardSummary({
       </div>
 
       <div className="flex min-w-0 flex-col gap-0.5">
-        <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground sm:text-sm">
-          <TrophyIcon className="h-4 w-4 shrink-0 text-primary" />
+        <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+          <TrophyIcon className="h-3.5 w-3.5 shrink-0 text-primary" />
           Win Rate
         </span>
         <div className="flex flex-wrap items-baseline gap-1.5">
           <span className={statValueClassName}>{winPercentage}%</span>
           <span
             className={cn(
-              'text-xs font-semibold sm:text-sm',
+              'text-xs font-semibold',
               isPositiveWinRate
                 ? 'text-emerald-600 dark:text-emerald-400'
                 : 'text-red-600 dark:text-red-400',
@@ -224,8 +224,9 @@ export function LoadoutCardSummary({
       </div>
 
       <div className="flex min-w-0 flex-col gap-0.5">
-        <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground sm:text-sm">
-          <CrosshairIcon className="h-4 w-4 shrink-0 text-primary" />K / D
+        <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+          <CrosshairIcon className="h-3.5 w-3.5 shrink-0 text-primary" />
+          K/D
         </span>
         <div className="flex flex-wrap items-baseline gap-2">
           <span className={statValueClassName}>{kd.toFixed(2)}</span>
@@ -233,8 +234,8 @@ export function LoadoutCardSummary({
       </div>
 
       <div className="flex min-w-0 flex-col gap-0.5">
-        <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground sm:text-sm">
-          <SwordsIcon className="h-4 w-4 shrink-0 text-primary" />
+        <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+          <SwordsIcon className="h-3.5 w-3.5 shrink-0 text-primary" />
           Efficiency
         </span>
         <div className="flex flex-wrap items-baseline gap-2">

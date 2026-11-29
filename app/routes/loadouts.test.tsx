@@ -105,8 +105,8 @@ describe('Loadouts Route Component', () => {
 
     expect(
       screen.getByRole('heading', {
-        level: 2,
-        name: "TestGuardian's Loadouts",
+        level: 1,
+        name: 'My Loadouts',
       }),
     ).toBeInTheDocument();
 
@@ -115,6 +115,38 @@ describe('Loadouts Route Component', () => {
       .map((el) => el.textContent);
     expect(names[0]).toBe('Newer Loadout');
     expect(names[1]).toBe('Older Loadout');
+  });
+
+  it('renders possessive heading for viewer profiles', () => {
+    mockUseProfileData.mockReturnValue({
+      type: 'viewer',
+      profile: {
+        id: 'user-2',
+        displayName: 'ViewedGuardian',
+      },
+    });
+
+    const props = {
+      loaderData: {
+        loadouts: { items: [], count: {}, stats: {} },
+        gameMode: 'allGameModes' as const,
+        minimumGames: 5,
+        page: 1,
+      },
+    } as unknown as ComponentProps<typeof Loadouts>;
+
+    const router = createMemoryRouter([
+      { path: '/', element: <Loadouts {...props} /> },
+    ]);
+
+    render(<RouterProvider router={router} />);
+
+    expect(
+      screen.getByRole('heading', {
+        level: 1,
+        name: "ViewedGuardian's Loadouts",
+      }),
+    ).toBeInTheDocument();
   });
 
   it('renders minimum games note for viewing all loadouts', () => {

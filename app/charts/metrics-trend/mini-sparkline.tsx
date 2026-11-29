@@ -36,6 +36,7 @@ export function MiniSparkline({ values, stroke }: MiniSparklineProps) {
 
   return (
     <svg
+      data-testid="kpi-sparkline"
       width={SPARKLINE_WIDTH}
       height={SPARKLINE_HEIGHT}
       viewBox={`0 0 ${SPARKLINE_WIDTH} ${SPARKLINE_HEIGHT}`}

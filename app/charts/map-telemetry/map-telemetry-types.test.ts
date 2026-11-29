@@ -88,7 +88,7 @@ describe('map-telemetry-types helpers', () => {
       { key: 'all', label: 'All (9)', mobileLabel: 'All (9)' },
       { key: 'strong', label: 'Strong (2)', mobileLabel: 'Strong (2)' },
       { key: 'swap', label: 'Swap Candidates (1)', mobileLabel: 'Swap (1)' },
-      { key: 'multi', label: '2+ Games (5)', mobileLabel: '2+g (5)' },
+      { key: 'multi', label: '2+ Matches (5)', mobileLabel: '2+m (5)' },
     ]);
   });
 });

@@ -65,19 +65,19 @@ describe('MetricsTrendPanel', () => {
     expect(screen.getByText('1.60')).toBeInTheDocument();
     expect(screen.getByText('2.20')).toBeInTheDocument();
     expect(screen.getByText('50%')).toBeInTheDocument();
-    expect(screen.getByText('K/D Ratio by Match')).toBeInTheDocument();
+    expect(screen.getByText('K/D by Match')).toBeInTheDocument();
     expect(screen.getByText('Match K/D (Win / Loss)')).toBeInTheDocument();
     expect(screen.getByText('Your 5-Game Avg')).toBeInTheDocument();
     expect(screen.getByText('1.00 Even K/D')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('tab', { name: /Efficiency/i }));
-    expect(screen.getByText('Efficiency (KDA) by Match')).toBeInTheDocument();
+    expect(screen.getByText('Efficiency by Match')).toBeInTheDocument();
     expect(
       screen.getByText('Match Efficiency (Win / Loss)'),
     ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('tab', { name: /Win Percentage/i }));
-    expect(screen.getByText('5-Game Rolling Win Rate')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: /Win Rate/i }));
+    expect(screen.getByText('5-Match Rolling Win Rate')).toBeInTheDocument();
     expect(screen.getByText('50% Even Win Rate')).toBeInTheDocument();
 
     const last10Btn = screen.getByRole('button', { name: 'Last 10g' });
@@ -124,7 +124,7 @@ describe('MetricsTrendPanel', () => {
       games: 65,
     };
 
-    const { container } = render(
+    render(
       <MetricsTrendPanel
         points={highVolumePoints}
         summary={highVolumeSummary}
@@ -134,21 +134,22 @@ describe('MetricsTrendPanel', () => {
     expect(
       screen.getByLabelText('Performance summary stats'),
     ).toBeInTheDocument();
-    expect(screen.queryByText('K/D Ratio by Match')).not.toBeInTheDocument();
-    expect(container.querySelectorAll('svg')).toHaveLength(0);
+    expect(screen.queryByText('K/D by Match')).not.toBeInTheDocument();
+    expect(screen.queryAllByTestId('kpi-sparkline')).toHaveLength(0);
 
     const summaryOnlyBtn = screen.getByRole('button', { name: 'Summary Only' });
     expect(summaryOnlyBtn).toHaveAttribute('aria-pressed', 'true');
 
     fireEvent.click(screen.getByRole('button', { name: 'Last 25g' }));
-    expect(screen.getByText('K/D Ratio by Match')).toBeInTheDocument();
+    expect(screen.getByText('K/D by Match')).toBeInTheDocument();
     expect(screen.getByText('Match K/D (Win / Loss)')).toBeInTheDocument();
     expect(
       screen.getByRole('tablist', { name: 'Performance metric selector' }),
     ).toBeInTheDocument();
+    expect(screen.getAllByTestId('kpi-sparkline')).toHaveLength(4);
 
     fireEvent.click(screen.getByRole('button', { name: 'Summary Only' }));
-    expect(screen.queryByText('K/D Ratio by Match')).not.toBeInTheDocument();
+    expect(screen.queryByText('K/D by Match')).not.toBeInTheDocument();
   });
 
   it('defaults high-volume hideKpiTabs panels to Last 25g and omits Summary Only preset', () => {

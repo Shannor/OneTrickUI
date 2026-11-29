@@ -151,6 +151,6 @@ describe('ActiveSessionCard', () => {
     expect(screen.getByText('Fireteam')).toBeInTheDocument();
     expect(screen.getByText('Tragic')).toBeInTheDocument();
     expect(screen.getByText('4 matches')).toBeInTheDocument();
-    expect(screen.getByText('3W-1L')).toBeInTheDocument();
+    expect(screen.getByText('3W–1L')).toBeInTheDocument();
   });
 });

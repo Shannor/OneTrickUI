@@ -79,7 +79,7 @@ export function TrendChartHeader({
     <div className="flex flex-col gap-2.5">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <h4 className="font-heading text-lg font-semibold tracking-wide text-foreground sm:text-xl">
+          <h4 className="text-base font-semibold tracking-tight text-foreground sm:text-lg">
             {title}
           </h4>
           <p className="text-xs text-muted-foreground">{subtitle}</p>

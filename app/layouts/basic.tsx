@@ -12,7 +12,7 @@ export function Basic() {
             <div className="flex items-center gap-4">
               <Link to="/" className="flex items-center gap-2">
                 <Logo className="h-8 w-auto" />
-                <span className="font-medium uppercase tracking-wider">
+                <span className="font-heading text-2xl font-normal uppercase tracking-wider">
                   <span className="text-primary">1</span> Trick
                 </span>
               </Link>

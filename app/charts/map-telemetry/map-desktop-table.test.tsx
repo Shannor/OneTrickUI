@@ -72,7 +72,7 @@ describe('MapDesktopTable', () => {
     expect(onSortChange).toHaveBeenCalledWith('kd');
   });
 
-  it('renders Avg K / D / A column when showBestLoadout is false', () => {
+  it('renders Avg K/D/A column when showBestLoadout is false', () => {
     render(
       <MemoryRouter>
         <MapDesktopTable
@@ -84,7 +84,11 @@ describe('MapDesktopTable', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByText('Avg K / D / A')).toBeInTheDocument();
+    expect(screen.getByText('Avg K/D/A')).toBeInTheDocument();
     expect(screen.getByText('18.5 / 9.0 / 7.9')).toBeInTheDocument();
+    expect(screen.getByText('2.06')).toHaveClass('tabular-nums');
+    expect(screen.getByText('2.06')).not.toHaveClass('font-heading');
+    expect(screen.getByText('2.94')).toHaveClass('tabular-nums');
+    expect(screen.getByText('2.94')).not.toHaveClass('font-heading');
   });
 });

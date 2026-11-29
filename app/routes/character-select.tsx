@@ -157,11 +157,11 @@ export function CharacterSelect() {
       <meta name="twitter:image" content={`${origin}/twitter-image.png`} />
       {canonicalUrl && <link rel="canonical" href={canonicalUrl} />}
       <div className="flex w-full max-w-xl flex-col items-center gap-6 text-center">
-        <h2 className="w-full scroll-m-20 break-words border-b pb-2 text-2xl font-semibold tracking-tight sm:text-3xl">
+        <h1 className="w-full scroll-m-20 break-words border-b pb-3 text-3xl font-normal tracking-wide sm:text-4xl">
           {type === 'viewer'
             ? `Which character do you want to view for ${profile.displayName}?`
             : `Welcome, ${profile.displayName}`}
-        </h2>
+        </h1>
         <CharacterPicker characters={characters}>
           {(current) => {
             const isDisabled = !current;

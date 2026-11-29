@@ -68,7 +68,7 @@ export function GearItemDetailsSummary({
       <div className="flex flex-col gap-0.5">
         <span
           className={cn(
-            'text-sm font-bold',
+            'text-sm font-semibold',
             isExotic ? 'text-amber-500 dark:text-amber-400' : 'text-foreground',
           )}
         >
@@ -119,7 +119,7 @@ function GearItemPillIcon({
   hasYellowBorder,
 }: GearItemPillIconProps) {
   const borderClass = hasYellowBorder
-    ? 'border-2 border-yellow-500 dark:border-yellow-400'
+    ? 'border-yellow-500 dark:border-yellow-400'
     : 'border-border/60';
 
   if (iconUrl) {
@@ -219,7 +219,7 @@ export function GearItemPill({
                 </span>
                 <span
                   className={cn(
-                    'truncate text-sm font-semibold sm:text-xs',
+                    'truncate text-sm font-semibold leading-tight',
                     isExotic
                       ? 'text-amber-500 dark:text-amber-400'
                       : 'text-foreground',
@@ -232,7 +232,7 @@ export function GearItemPill({
               <>
                 <span
                   className={cn(
-                    'truncate text-sm font-bold',
+                    'truncate text-sm font-semibold leading-tight',
                     isExotic
                       ? 'text-amber-500 dark:text-amber-400'
                       : 'text-foreground',

@@ -560,7 +560,7 @@ export async function generateSessionOgPng({
                   color: '#94a3b8',
                 }}
               >
-                K / D Ratio
+                K/D
               </span>
               <span
                 style={{

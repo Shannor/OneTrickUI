@@ -93,11 +93,7 @@ export function MapInsightItem({
       <span className={cn('font-semibold tabular-nums', kdClassName)}>
         {map.kd.toFixed(2)}
       </span>
-      <WinLossRecord
-        wins={map.wins}
-        losses={map.loses}
-        format="numeric-parens"
-      />
+      <WinLossRecord wins={map.wins} losses={map.loses} />
       {showSwapLink && map.bestLoadout && loadoutBasePath && (
         <Link
           to={`${loadoutBasePath}/${map.bestLoadout.snapshotId}`}

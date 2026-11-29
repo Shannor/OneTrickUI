@@ -15,18 +15,18 @@ export function getWinLossColorClass(wins: number, losses: number): string {
 export function formatWinLossRecord(
   wins: number,
   losses: number,
-  format: WinLossRecordFormat = 'compact',
+  format: WinLossRecordFormat = 'en-dash',
 ): string {
   switch (format) {
     case 'spaced-parens':
       return `(${wins}W - ${losses}L)`;
-    case 'en-dash':
-      return `${wins}W–${losses}L`;
+    case 'compact':
+      return `${wins}W-${losses}L`;
     case 'numeric-parens':
       return `(${wins}-${losses})`;
-    case 'compact':
+    case 'en-dash':
     default:
-      return `${wins}W-${losses}L`;
+      return `${wins}W–${losses}L`;
   }
 }
 
@@ -40,7 +40,7 @@ export interface WinLossRecordProps {
 export function WinLossRecord({
   wins,
   losses,
-  format = 'compact',
+  format = 'en-dash',
   className,
 }: WinLossRecordProps) {
   return (

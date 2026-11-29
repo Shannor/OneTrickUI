@@ -154,7 +154,7 @@ export function MapDesktopTable({
               />
             </th>
             <th className="px-5 py-2.5 font-semibold uppercase tracking-wider text-muted-foreground">
-              {showBestLoadout ? 'Top Loadout on Map' : 'Avg K / D / A'}
+              {showBestLoadout ? 'Top Loadout on Map' : 'Avg K/D/A'}
             </th>
           </tr>
         </thead>
@@ -170,7 +170,7 @@ export function MapDesktopTable({
               <td className="px-3 py-2.5">
                 <MapSignalPill signal={map.signal} />
               </td>
-              <td className="px-3 py-2.5 font-medium text-foreground/90">
+              <td className="px-3 py-2.5 text-sm font-semibold tabular-nums text-foreground/90">
                 {map.count}
               </td>
               <td className="px-3 py-2.5">
@@ -178,7 +178,7 @@ export function MapDesktopTable({
                   <WinRateBar winPct={map.winPct} />
                   <span
                     className={cn(
-                      'w-10 font-semibold',
+                      'w-11 text-sm font-bold tabular-nums',
                       map.winPct >= EVEN_WIN_RATE_PCT
                         ? 'text-emerald-600 dark:text-emerald-400'
                         : 'text-red-600 dark:text-red-400',
@@ -199,7 +199,7 @@ export function MapDesktopTable({
                   <KdBulletBar kd={map.kd} />
                   <span
                     className={cn(
-                      'font-bold',
+                      'text-sm font-bold tabular-nums',
                       map.kd >= EVEN_KD_TARGET
                         ? 'text-emerald-600 dark:text-emerald-400'
                         : 'text-red-600 dark:text-red-400',
@@ -209,7 +209,7 @@ export function MapDesktopTable({
                   </span>
                 </div>
               </td>
-              <td className="px-3 py-2.5 font-bold text-sky-600 dark:text-sky-400">
+              <td className="px-3 py-2.5 text-sm font-bold tabular-nums text-sky-600 dark:text-sky-400">
                 {map.kda.toFixed(2)}
               </td>
               <td className="px-5 py-2.5 text-xs">

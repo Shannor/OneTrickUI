@@ -266,12 +266,11 @@ export function Sidebar() {
         header={
           <div className="flex w-full flex-row items-center gap-4">
             <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
-              <Logo className="h-10 w-auto" alt="D2 One Trick logo" />
+              <Logo className="h-10 w-auto" alt="1 Trick logo" />
             </div>
             <div className="grid flex-1 text-left leading-tight">
-              <span className="truncate font-heading text-xl font-bold tracking-wider">
-                <span className="text-primary">1</span>
-                Trick
+              <span className="truncate font-heading text-2xl font-normal uppercase tracking-wider">
+                <span className="text-primary">1</span> Trick
               </span>
             </div>
           </div>

@@ -72,7 +72,7 @@ export function SimilarLoadoutCandidateCard({
             className="h-5 w-5 shrink-0 rounded border-border text-primary focus:ring-primary disabled:opacity-50"
           />
           <div className="flex min-w-0 flex-col gap-0.5">
-            <span className="truncate font-heading text-xl font-bold tracking-wide text-foreground sm:text-2xl">
+            <span className="truncate text-base font-semibold tracking-tight text-foreground sm:text-lg">
               {snapshot.name || 'Loadout'}
             </span>
             <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground sm:text-sm">

@@ -114,11 +114,11 @@ export function Sessions({ params, loaderData }: Route.ComponentProps) {
       <meta name="twitter:description" content={pageDescription} />
       <meta name="twitter:image" content={`${origin}/twitter-image.png`} />
       {canonicalUrl && <link rel="canonical" href={canonicalUrl} />}
-      <div className="flex flex-col justify-between gap-4 md:flex-row">
+      <div className="flex flex-col justify-between gap-4 border-b pb-4 md:flex-row md:items-center">
         <div className="flex flex-col">
-          <h2 className="scroll-m-20 border-b pb-2 text-3xl font-semibold tracking-tight first:mt-0">
+          <h1 className="scroll-m-20 text-3xl font-normal tracking-wide first:mt-0 sm:text-4xl">
             {headingTitle}
-          </h2>
+          </h1>
         </div>
         {isOwner && (
           <div className="flex flex-row gap-4">
@@ -269,7 +269,7 @@ function CurrentSession({
   }
   return (
     <div className="flex flex-col gap-2">
-      <h3 className="text-xs font-bold uppercase tracking-wider text-primary">
+      <h3 className="font-sans text-xs font-semibold uppercase tracking-wider text-primary">
         Active Session
       </h3>
       <SessionCard session={data} onClick={onClick} />

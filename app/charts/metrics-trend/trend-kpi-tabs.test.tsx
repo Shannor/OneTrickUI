@@ -88,18 +88,28 @@ describe('TrendKpiTabs', () => {
       />,
     );
 
-    expect(screen.getByText('1.50')).toBeInTheDocument();
+    expect(screen.getByText('1.50')).toHaveClass(
+      'font-bold',
+      'tabular-nums',
+      'tracking-tight',
+    );
+    expect(screen.getByText('1.50')).not.toHaveClass('font-heading');
     expect(screen.getByText('+0.2')).toBeInTheDocument();
     expect(screen.getByText('6W–4L (+10%)')).toBeInTheDocument();
-    expect(screen.getByText('2.00')).toHaveClass('text-sky-600');
+    expect(screen.getByText('2.00')).toHaveClass('tabular-nums', 'text-sky-600');
+    expect(screen.getByText('2.00')).not.toHaveClass('font-heading');
     expect(screen.getByText('2.00')).not.toHaveClass('text-amber-600');
+    expect(screen.getByText('Win Rate')).toBeInTheDocument();
+    expect(screen.getByText('Avg Combat / Match')).toBeInTheDocument();
+    expect(screen.getByText('Combat')).toBeInTheDocument();
 
+    expect(screen.getAllByTestId('kpi-sparkline')).toHaveLength(4);
     fireEvent.click(screen.getByRole('tab', { name: /Efficiency/i }));
     expect(onSelectMetric).toHaveBeenCalledWith('kda');
   });
 
   it('renders non-interactive summary cells without sparklines when isSummaryOnly is true', () => {
-    const { container } = render(
+    render(
       <TrendKpiTabs
         summary={summary}
         sparkPoints={sparkPoints}
@@ -113,6 +123,30 @@ describe('TrendKpiTabs', () => {
       screen.getByLabelText('Performance summary stats'),
     ).toBeInTheDocument();
     expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
-    expect(container.querySelectorAll('svg')).toHaveLength(0);
+    expect(screen.queryAllByTestId('kpi-sparkline')).toHaveLength(0);
+  });
+
+  it('applies active bottom border to non-first tabs without divide-border specificity conflict', () => {
+    render(
+      <TrendKpiTabs
+        summary={summary}
+        sparkPoints={sparkPoints}
+        activeMetric="winPct"
+        onSelectMetric={vi.fn()}
+        isSummaryOnly={false}
+      />,
+    );
+
+    const tablist = screen.getByRole('tablist');
+    expect(tablist).not.toHaveClass('md:divide-border/60');
+
+    const kdTab = screen.getByRole('tab', { name: /K\/D/i });
+    const winTab = screen.getByRole('tab', { name: /Win Rate/i });
+    expect(kdTab).not.toHaveClass('md:border-l-border/60');
+    expect(winTab).toHaveClass(
+      'md:border-l',
+      'md:border-l-border/60',
+      'border-b-emerald-500',
+    );
   });
 });

@@ -44,7 +44,7 @@ describe('WeaponHeader', () => {
     );
 
     const image = screen.getByAltText('Rose image');
-    expect(image).toHaveClass('border-2', 'border-yellow-500');
+    expect(image).toHaveClass('border', 'border-yellow-500');
 
     const trigger = screen.getByRole('button');
     fireEvent.pointerDown(trigger);
@@ -107,7 +107,7 @@ describe('WeaponHeader', () => {
     );
 
     expect(screen.getByAltText('Ace of Spades image')).toHaveClass(
-      'border-2',
+      'border',
       'border-yellow-500',
     );
     expect(screen.queryByText('Catalyst')).not.toBeInTheDocument();

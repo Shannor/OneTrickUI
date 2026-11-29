@@ -118,7 +118,7 @@ export function SimilarLoadoutsPrimaryHeader({
             <Badge
               key={st.stat}
               variant="secondary"
-              className="w-full justify-center px-2.5 py-1 font-mono text-xs sm:w-auto sm:py-0.5"
+              className="w-full justify-center px-2.5 py-1 text-xs tabular-nums sm:w-auto sm:py-0.5"
             >
               {st.stat}: {st.value}
             </Badge>
@@ -130,42 +130,42 @@ export function SimilarLoadoutsPrimaryHeader({
         data-testid="combined-stats-preview"
         className="mt-0.5 flex flex-col gap-2 border-t border-primary/20 pt-3.5"
       >
-        <h4 className="font-heading text-lg font-bold tracking-wide text-foreground sm:text-xl">
+        <h4 className="text-base font-semibold tracking-tight text-foreground sm:text-lg">
           Combined
         </h4>
         <div className="grid grid-cols-3 gap-3 sm:gap-6">
           <div className="flex flex-col gap-0.5">
             <span className="flex items-center gap-1.5 whitespace-nowrap text-[11px] font-semibold uppercase tracking-wider text-muted-foreground sm:text-xs">
-              <Gamepad2Icon className="h-3.5 w-3.5 shrink-0 text-primary sm:h-4 sm:w-4" />
+              <Gamepad2Icon className="h-3.5 w-3.5 shrink-0 text-primary" />
               Matches
             </span>
             <span
               data-testid="combined-matches-value"
-              className="font-heading text-2xl font-extrabold tracking-wide text-foreground sm:text-3xl"
+              className="text-xl font-bold tabular-nums tracking-tight text-foreground sm:text-2xl"
             >
               {combinedStats.matches}
             </span>
           </div>
           <div className="flex flex-col gap-0.5">
             <span className="flex items-center gap-1.5 whitespace-nowrap text-[11px] font-semibold uppercase tracking-wider text-muted-foreground sm:text-xs">
-              <TrophyIcon className="h-3.5 w-3.5 shrink-0 text-primary sm:h-4 sm:w-4" />
+              <TrophyIcon className="h-3.5 w-3.5 shrink-0 text-primary" />
               Win Rate
             </span>
             <span
               data-testid="combined-winrate-value"
-              className="font-heading text-2xl font-extrabold tracking-wide text-foreground sm:text-3xl"
+              className="text-xl font-bold tabular-nums tracking-tight text-foreground sm:text-2xl"
             >
               {combinedStats.winPercentage}%
             </span>
           </div>
           <div className="flex flex-col gap-0.5">
             <span className="flex items-center gap-1.5 whitespace-nowrap text-[11px] font-semibold uppercase tracking-wider text-muted-foreground sm:text-xs">
-              <CrosshairIcon className="h-3.5 w-3.5 shrink-0 text-primary sm:h-4 sm:w-4" />
+              <CrosshairIcon className="h-3.5 w-3.5 shrink-0 text-primary" />
               K/D
             </span>
             <span
               data-testid="combined-kd-value"
-              className="font-heading text-2xl font-extrabold tracking-wide text-foreground sm:text-3xl"
+              className="text-xl font-bold tabular-nums tracking-tight text-foreground sm:text-2xl"
             >
               {combinedStats.kd.toFixed(2)}
             </span>

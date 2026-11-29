@@ -17,10 +17,22 @@ export const CHANGELOG: ReleaseNote[] = [
   {
     id: '2026-11-28',
     date: 'November 28, 2026',
-    title: 'Clearer Performance Colors & Consistent Chart Accents',
+    title: 'Clearer Performance Colors, Consistent Metrics & Unified Typography',
     summary:
-      'Refined colors across sessions, metrics, and charts so negative stats stand out immediately in red, Efficiency (KDA) has its own dedicated accent, and yellow stays focused on Exotics and Destiny gear.',
+      'Refined colors, typography, and metric labels across sessions, loadouts, maps, and scoreboards so every stat, gear name, and page header reads cleanly and consistently from mobile to desktop.',
     changes: [
+      {
+        type: 'improvement',
+        text: 'Scan stats, map tables, match scoreboards, gear lists, and editable session or loadout titles more comfortably with crisp, aligned numerals and cleaner display headings across Overview, Sessions, Loadouts, Metrics, and Activity Detail.',
+      },
+      {
+        type: 'improvement',
+        text: 'Read consistent metric labels and win-loss records everywhere—K/D, Efficiency, Win Rate, Matches, and W–L records now follow the same format across cards, tables, and charts.',
+      },
+      {
+        type: 'fix',
+        text: 'Compare match lines without mental gymnastics—Session game cards now display Kills, Deaths, and Assists in standard K/D/A order matching the Activity Detail scoreboard.',
+      },
       {
         type: 'improvement',
         text: 'Read negative performance at a glance—negative win rates, negative win-loss records, downward trend deltas, and Competitive relegations now display in clear red across Overview, Sessions, and Loadouts.',

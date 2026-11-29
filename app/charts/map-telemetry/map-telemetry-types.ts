@@ -68,8 +68,8 @@ export function buildMapFilterTabs(counts: {
     },
     {
       key: 'multi',
-      label: `${MIN_MAP_SAMPLE_FOR_SIGNAL}+ Games (${counts.multi})`,
-      mobileLabel: `${MIN_MAP_SAMPLE_FOR_SIGNAL}+g (${counts.multi})`,
+      label: `${MIN_MAP_SAMPLE_FOR_SIGNAL}+ Matches (${counts.multi})`,
+      mobileLabel: `${MIN_MAP_SAMPLE_FOR_SIGNAL}+m (${counts.multi})`,
     },
   ];
 }

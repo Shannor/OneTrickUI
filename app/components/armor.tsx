@@ -70,7 +70,7 @@ export const Armor: React.FC<ArmorProps> = (props) => {
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span
                 className={cn(
-                  'truncate text-sm font-bold sm:text-base',
+                  'truncate text-sm font-semibold tracking-tight sm:text-base',
                   isExotic
                     ? 'text-amber-500 dark:text-amber-400'
                     : 'text-foreground',
@@ -98,7 +98,10 @@ export const Armor: React.FC<ArmorProps> = (props) => {
       <TooltipContent className="flex w-[calc(100vw-2rem)] flex-col gap-2 p-3 sm:w-auto sm:min-w-[230px]">
         <div className="flex flex-col gap-0.5">
           <span
-            className={cn('text-sm font-bold', isExotic && 'text-amber-400')}
+            className={cn(
+              'text-sm font-semibold',
+              isExotic && 'text-amber-400',
+            )}
           >
             {name}
           </span>

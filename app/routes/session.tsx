@@ -362,7 +362,7 @@ export function Session({ loaderData, params }: Route.ComponentProps) {
           />
         ) : (
           <div className="flex w-full flex-col gap-2">
-            <h2 className="font-heading text-2xl font-bold tracking-wide md:text-3xl">
+            <h2 className="font-sans text-2xl font-bold tracking-tight md:text-3xl">
               {session.name ?? ''}
             </h2>
             {session.description && (

@@ -110,7 +110,7 @@ describe('Weapon (compact)', () => {
 
     expect(screen.getByText('Rose')).toBeInTheDocument();
     expect(screen.getByTestId('weapon-avatar')).toHaveClass(
-      'border-2',
+      'border',
       'border-yellow-500',
     );
     expect(screen.queryByText('Enhanced')).not.toBeInTheDocument();
@@ -166,10 +166,9 @@ describe('Weapon (full)', () => {
     );
 
     expect(screen.getByText("Elsie's Rifle")).toBeInTheDocument();
-    expect(screen.getByTestId('weapon-avatar')).toHaveClass(
-      'border-2',
-      'border-yellow-500',
-    );
+    const avatar = screen.getByTestId('weapon-avatar');
+    expect(avatar).toHaveClass('border', 'border-yellow-500');
+    expect(avatar).not.toHaveClass('border-2', 'p-0.5');
     expect(
       container.querySelectorAll('button[data-enhanced="true"]'),
     ).toHaveLength(2);
@@ -220,7 +219,7 @@ describe('Weapon (full)', () => {
     );
 
     expect(screen.getByTestId('weapon-avatar')).toHaveClass(
-      'border-2',
+      'border',
       'border-yellow-500',
     );
     expect(
@@ -237,7 +236,7 @@ describe('Weapon (full)', () => {
     );
 
     expect(screen.getByTestId('weapon-avatar')).toHaveClass(
-      'border-2',
+      'border',
       'border-yellow-500',
     );
     expect(

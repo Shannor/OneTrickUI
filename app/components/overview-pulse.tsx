@@ -236,9 +236,9 @@ export function OverviewHeader({
     <div className="flex flex-col justify-between gap-4 border-b pb-4 md:flex-row md:items-center">
       <div className="flex min-w-0 flex-col gap-1">
         <div className="flex flex-wrap items-center gap-2.5">
-          <h2 className="scroll-m-20 text-2xl font-semibold tracking-tight sm:text-3xl">
+          <h1 className="scroll-m-20 text-3xl font-normal tracking-wide sm:text-4xl">
             {isOwner ? 'Welcome' : 'Viewing'} {profile.displayName}!
-          </h2>
+          </h1>
           {activeSession && (
             <Badge className="animate-pulse gap-1.5 bg-primary px-2.5 py-0.5 text-xs text-primary-foreground">
               <RadioIcon className="h-3 w-3" />
@@ -323,7 +323,7 @@ export function RecentFormPulse({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <ActivityIcon className="h-4 w-4 text-primary" />
-          <h3 className="text-xs font-bold uppercase tracking-widest text-muted-foreground sm:text-sm">
+          <h3 className="font-sans text-xs font-semibold uppercase tracking-wider text-muted-foreground sm:text-sm">
             Recent Form ({stats.sessionsCount}{' '}
             {stats.sessionsCount === 1 ? 'Session' : 'Sessions'})
           </h3>
@@ -344,15 +344,14 @@ export function RecentFormPulse({
             Recent Matches
           </span>
           <div className="flex flex-wrap items-baseline justify-end gap-2 sm:justify-start sm:gap-2.5">
-            <span className="font-heading text-2xl font-extrabold tracking-wide text-foreground sm:text-3xl">
+            <span className="text-xl font-bold tabular-nums tracking-tight text-foreground sm:text-2xl">
               {stats.totalMatches}
             </span>
             {(stats.wins > 0 || stats.losses > 0) && (
               <WinLossRecord
                 wins={stats.wins}
                 losses={stats.losses}
-                format="spaced-parens"
-                className="text-xs sm:text-sm"
+                className="text-xs"
               />
             )}
           </div>
@@ -364,7 +363,7 @@ export function RecentFormPulse({
             Recent Win Rate
           </span>
           <div className="flex flex-wrap items-center justify-end gap-2 sm:justify-start sm:gap-2.5">
-            <span className="font-heading text-2xl font-extrabold tracking-wide text-foreground sm:text-3xl">
+            <span className="text-xl font-bold tabular-nums tracking-tight text-foreground sm:text-2xl">
               {stats.winRate == null ? '--' : `${stats.winRate}%`}
             </span>
             {stats.latestWinRateDelta != null &&
@@ -380,7 +379,7 @@ export function RecentFormPulse({
             ) : stats.winRate == null ? null : (
               <span
                 className={cn(
-                  'text-xs font-semibold sm:text-sm',
+                  'text-xs font-semibold',
                   isPositiveWinRate
                     ? 'text-emerald-600 dark:text-emerald-400'
                     : 'text-red-600 dark:text-red-400',
@@ -395,10 +394,10 @@ export function RecentFormPulse({
         <div className="flex min-w-0 items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0 sm:flex-col sm:items-start sm:justify-start sm:gap-1 sm:py-0 md:pl-6">
           <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             <CrosshairIcon className="h-3.5 w-3.5 shrink-0 text-primary" />
-            Avg K / D
+            Avg K/D
           </span>
           <div className="flex flex-wrap items-center justify-end gap-2 sm:justify-start sm:gap-2.5">
-            <span className="font-heading text-2xl font-extrabold tracking-wide text-foreground sm:text-3xl">
+            <span className="text-xl font-bold tabular-nums tracking-tight text-foreground sm:text-2xl">
               {stats.avgKd == null ? '--' : stats.avgKd.toFixed(2)}
             </span>
             {stats.latestKdDelta != null && stats.latestKdDelta !== 0 && (

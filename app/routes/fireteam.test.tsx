@@ -371,4 +371,26 @@ describe('Fireteam Route Component', () => {
       '/profile/user-2/c/char-2-titan/sessions/sess-race-2',
     );
   });
+
+  it('renders Fireteam Overview page header even when player is offline', () => {
+    const props = {
+      loaderData: {
+        members: [],
+        fireteamMemWithCharacters: {},
+      },
+      params: { id: 'user-1', characterId: 'char-1' },
+    } as unknown as ComponentProps<typeof Fireteam>;
+
+    const router = createMemoryRouter(
+      [{ path: '/fireteam', element: <Fireteam {...props} /> }],
+      { initialEntries: ['/fireteam'] },
+    );
+
+    render(<RouterProvider router={router} />);
+
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Fireteam Overview' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('You are currently offline.')).toBeInTheDocument();
+  });
 });

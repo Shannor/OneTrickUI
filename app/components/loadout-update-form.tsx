@@ -42,7 +42,7 @@ export function LoadoutUpdateForm({
         name="name"
         defaultValue={defaultName ?? ''}
         placeholder="Loadout Name"
-        className="min-h-11 border-none bg-transparent px-1 py-1 text-2xl font-semibold tracking-tight shadow-none focus-visible:ring-1 focus-visible:ring-ring md:text-3xl"
+        className="h-auto min-h-11 border-none bg-transparent px-1 py-1 font-sans text-2xl font-bold tracking-tight shadow-none focus-visible:ring-1 focus-visible:ring-ring md:text-3xl"
       />
       <Textarea
         name="description"

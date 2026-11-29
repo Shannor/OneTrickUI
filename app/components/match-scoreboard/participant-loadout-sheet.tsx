@@ -250,8 +250,12 @@ function SessionOnlyWeaponBody({ weapons }: SessionOnlyWeaponBodyProps) {
                 className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between"
               >
                 <div className="flex min-w-0 items-center gap-2.5">
-                  <Avatar className="h-9 w-9 shrink-0 rounded-md border bg-black/40 p-0.5">
-                    <AvatarImage src={iconUrl} alt={name} />
+                  <Avatar className="h-9 w-9 shrink-0 rounded-md border bg-black/40">
+                    <AvatarImage
+                      src={iconUrl}
+                      alt={name}
+                      className="object-cover"
+                    />
                     <AvatarFallback className="rounded-md text-xs font-bold">
                       {name.charAt(0).toUpperCase()}
                     </AvatarFallback>

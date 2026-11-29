@@ -1,3 +1,10 @@
+import {
+  ActivityIcon,
+  CrosshairIcon,
+  type LucideIcon,
+  SwordsIcon,
+  TrophyIcon,
+} from 'lucide-react';
 import { getWinLossColorClass } from '~/components/win-loss-record';
 import {
   EVEN_KD_TARGET,
@@ -14,6 +21,7 @@ export interface KpiItemDescriptor {
   key: TrendMetricKey;
   label: string;
   mobileLabel: string;
+  icon: LucideIcon;
   primaryValue: string;
   subText?: string | null;
   subPositive?: boolean;
@@ -36,8 +44,9 @@ export function buildKpiItems(
   return [
     {
       key: 'kd',
-      label: 'K/D Ratio',
+      label: 'K/D',
       mobileLabel: 'K/D',
+      icon: CrosshairIcon,
       primaryValue: summary.kd.toFixed(2),
       subText: kdDeltaText,
       subPositive: (summary.kdDelta ?? 0) >= 0,
@@ -51,8 +60,9 @@ export function buildKpiItems(
     },
     {
       key: 'kda',
-      label: 'Efficiency (KDA)',
+      label: 'Efficiency',
       mobileLabel: 'Eff',
+      icon: SwordsIcon,
       primaryValue: summary.kda.toFixed(2),
       subText: kdaDeltaText,
       subPositive: (summary.kdaDelta ?? 0) >= 0,
@@ -64,8 +74,9 @@ export function buildKpiItems(
     },
     {
       key: 'winPct',
-      label: 'Win Percentage',
+      label: 'Win Rate',
       mobileLabel: 'Win %',
+      icon: TrophyIcon,
       primaryValue: `${summary.winPct}%`,
       subText: `${summary.wins}W–${summary.losses}L${winDeltaText ? ` (${winDeltaText})` : ''}`,
       subPositive: isPositiveWin,
@@ -81,8 +92,9 @@ export function buildKpiItems(
     },
     {
       key: 'combat',
-      label: 'Avg Combat / Game',
-      mobileLabel: 'K / D / A',
+      label: 'Avg Combat / Match',
+      mobileLabel: 'Combat',
+      icon: ActivityIcon,
       primaryValue: `${summary.avgKills.toFixed(1)} / ${summary.avgDeaths.toFixed(1)} / ${summary.avgAssists.toFixed(1)}`,
       subText: `${summary.games} ${summary.games === 1 ? 'Match' : 'Matches'}`,
       subPositive: true,
@@ -104,26 +116,42 @@ export function KpiStatCellContent({
   item,
   showSparkline,
 }: KpiStatCellContentProps) {
+  const Icon = item.icon;
   const defaultSubClassName = item.subPositive
     ? 'text-emerald-600 dark:text-emerald-400'
     : 'text-red-600 dark:text-red-400';
 
+  const valueSizeClassName =
+    item.key === 'combat'
+      ? showSparkline
+        ? 'whitespace-nowrap text-sm sm:text-base lg:text-lg'
+        : 'whitespace-nowrap text-base sm:text-lg lg:text-xl'
+      : 'text-xl sm:text-2xl';
+
   return (
-    <>
-      <div className="min-w-0">
-        <div className="truncate text-xs font-semibold uppercase tracking-wider text-muted-foreground sm:hidden">
-          {item.mobileLabel}
-        </div>
-        <div className="hidden truncate text-xs font-semibold uppercase tracking-wider text-muted-foreground sm:block">
-          {item.label}
-        </div>
-        <div className="mt-0.5 flex flex-wrap items-baseline gap-1.5">
+    <div className="flex w-full min-w-0 flex-col gap-1">
+      <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground sm:hidden">
+        {!showSparkline && (
+          <Icon
+            className="h-3.5 w-3.5 shrink-0 text-primary"
+            aria-hidden="true"
+          />
+        )}
+        <span className="truncate">{item.mobileLabel}</span>
+      </span>
+      <span className="hidden items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground sm:flex">
+        <Icon
+          className="h-3.5 w-3.5 shrink-0 text-primary"
+          aria-hidden="true"
+        />
+        <span className="truncate">{item.label}</span>
+      </span>
+      <div className="flex min-w-0 items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
           <span
             className={cn(
               'font-bold tabular-nums tracking-tight',
-              item.key === 'combat'
-                ? 'text-xs sm:text-base lg:text-xl'
-                : 'text-base sm:text-xl lg:text-2xl',
+              valueSizeClassName,
               item.valueClassName,
             )}
           >
@@ -132,7 +160,7 @@ export function KpiStatCellContent({
           {item.subText && (
             <span
               className={cn(
-                'hidden text-xs font-medium tabular-nums md:inline',
+                'hidden text-xs font-semibold tabular-nums md:inline',
                 item.subClassName ?? defaultSubClassName,
               )}
             >
@@ -140,11 +168,11 @@ export function KpiStatCellContent({
             </span>
           )}
         </div>
+        {showSparkline && (
+          <MiniSparkline values={item.sparkValues} stroke={item.sparkColor} />
+        )}
       </div>
-      {showSparkline && (
-        <MiniSparkline values={item.sparkValues} stroke={item.sparkColor} />
-      )}
-    </>
+    </div>
   );
 }
 
@@ -169,12 +197,12 @@ export function TrendKpiTabs({
     return (
       <div
         aria-label="Performance summary stats"
-        className="grid grid-cols-2 gap-y-3 border-y border-border py-3 sm:grid-cols-4 sm:gap-y-0 md:divide-x md:divide-border md:border-y-0 md:py-0"
+        className="grid grid-cols-2 gap-y-3 border-y border-border py-3 sm:grid-cols-4 sm:gap-y-0 md:divide-x md:divide-border/60 md:border-y-0 md:py-0"
       >
         {items.map((item) => (
           <div
             key={item.key}
-            className="flex min-w-0 items-center justify-between gap-2 px-2 sm:px-3 md:px-5 md:py-4"
+            className="flex min-w-0 items-start px-3 py-1 sm:px-4 sm:py-3 md:px-5 md:py-5 lg:px-6"
           >
             <KpiStatCellContent item={item} showSparkline={false} />
           </div>
@@ -187,9 +215,9 @@ export function TrendKpiTabs({
     <div
       role="tablist"
       aria-label="Performance metric selector"
-      className="grid grid-cols-4 border-y border-border md:divide-x md:divide-border md:border-t-0"
+      className="grid grid-cols-4 border-y border-border md:border-t-0"
     >
-      {items.map((item) => {
+      {items.map((item, index) => {
         const isSelected = activeMetric === item.key;
         return (
           <button
@@ -199,7 +227,8 @@ export function TrendKpiTabs({
             aria-selected={isSelected}
             onClick={() => onSelectMetric(item.key)}
             className={cn(
-              'flex min-w-0 items-center justify-between gap-2 border-b-2 px-1.5 py-2.5 text-left transition-colors sm:px-3 md:px-5 md:py-3.5',
+              'flex min-w-0 items-start border-b-2 px-2 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary sm:px-4 sm:py-3.5 md:px-5 md:py-4 lg:px-6',
+              index > 0 && 'md:border-l md:border-l-border/60',
               isSelected
                 ? item.activeBorderClassName
                 : 'border-b-transparent hover:bg-secondary/30',

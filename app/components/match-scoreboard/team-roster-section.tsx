@@ -62,7 +62,7 @@ export function TeamRosterSection({
         <div className="flex min-w-0 items-center gap-2.5">
           <h4
             className={cn(
-              'font-heading text-xl font-bold tracking-wide sm:text-2xl',
+              'text-lg font-bold tracking-tight sm:text-xl',
               getTeamLabelClass(teamTone),
             )}
           >
@@ -87,7 +87,7 @@ export function TeamRosterSection({
         </div>
 
         {score !== undefined && score !== '' && (
-          <span className="font-heading text-2xl font-bold tabular-nums text-foreground sm:text-3xl">
+          <span className="text-2xl font-bold tabular-nums tracking-tight text-foreground sm:text-3xl">
             {score}
           </span>
         )}

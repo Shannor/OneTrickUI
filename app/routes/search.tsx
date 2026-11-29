@@ -151,7 +151,7 @@ export async function loader({
 export function SearchPageHeader() {
   return (
     <div className="flex flex-col gap-1">
-      <h1 className="flex items-center gap-3 text-2xl font-extrabold tracking-tight sm:text-3xl md:text-4xl">
+      <h1 className="flex items-center gap-3 text-3xl font-normal tracking-wide sm:text-4xl">
         <SearchIcon className="h-7 w-7 shrink-0 text-primary sm:h-8 sm:w-8" />
         <span>Search Guardians</span>
       </h1>
@@ -170,7 +170,7 @@ export function SearchInitialPrompt({ isSignedIn }: { isSignedIn: boolean }) {
         aria-hidden="true"
         className="mb-4 h-11 w-11 text-muted-foreground/60"
       />
-      <h2 className="text-lg font-semibold sm:text-xl">
+      <h2 className="font-sans text-lg font-semibold sm:text-xl">
         Look up any Destiny 2 Guardian
       </h2>
       <p className="mt-2 max-w-lg text-balance text-sm text-muted-foreground">
@@ -241,7 +241,7 @@ export function SearchNoResults({
         aria-hidden="true"
         className="mb-4 h-11 w-11 text-muted-foreground/60"
       />
-      <h2 className="text-lg font-semibold sm:text-xl">
+      <h2 className="font-sans text-lg font-semibold sm:text-xl">
         No Guardians found for &ldquo;{query}&rdquo;
       </h2>
       <p className="mt-2 max-w-lg text-balance text-sm text-muted-foreground">

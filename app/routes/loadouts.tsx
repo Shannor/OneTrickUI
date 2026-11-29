@@ -160,11 +160,13 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
   };
 
   const origin = getSiteOrigin();
-  const headingTitle = profile?.displayName
-    ? `${profile.displayName}'s Loadouts`
-    : 'Loadouts';
+  const headingTitle = isOwner
+    ? 'My Loadouts'
+    : profile?.displayName
+      ? `${profile.displayName}'s Loadouts`
+      : 'Loadouts';
   const pageTitle = `${headingTitle} | 1 Trick`;
-  const pageDescription = `Explore ${profile?.displayName ?? 'Guardian'}'s loadouts with filters for mode and minimum games on 1 Trick.`;
+  const pageDescription = `Explore ${profile?.displayName ?? 'Guardian'}'s loadouts with filters for mode and minimum matches on 1 Trick.`;
   const canonicalUrl = `https://d2onetrick.com${location.pathname}`;
 
   return (
@@ -184,11 +186,11 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
       <meta name="twitter:description" content={pageDescription} />
       <meta name="twitter:image" content={`${origin}/twitter-image.png`} />
       <link rel="canonical" href={canonicalUrl} />
-      <div className="flex flex-row items-center justify-between gap-4">
+      <div className="flex flex-row items-center justify-between gap-4 border-b pb-4">
         <div className="flex flex-col">
-          <h2 className="scroll-m-20 border-b pb-2 text-3xl font-semibold tracking-tight first:mt-0">
+          <h1 className="scroll-m-20 text-3xl font-normal tracking-wide first:mt-0 sm:text-4xl">
             {headingTitle}
-          </h2>
+          </h1>
         </div>
         {isUpdating && (
           <span
@@ -209,14 +211,14 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
 
         <div className="flex flex-col gap-4 md:flex-row md:items-start">
           <div>
-            <FormLabel htmlFor="minimum">Minimum Games</FormLabel>
+            <FormLabel htmlFor="minimum">Minimum Matches</FormLabel>
             <Select
               value={(minimumGames ?? DEFAULT_MINIMUM_GAMES).toString()}
               name="minimum"
               onValueChange={(val) => handleFilterChange('minimum', val)}
             >
               <SelectTrigger className="h-11 w-full touch-manipulation text-sm md:h-10 md:max-w-[200px]">
-                <SelectValue placeholder="Minimum Games" />
+                <SelectValue placeholder="Minimum Matches" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="0">Off</SelectItem>
@@ -243,7 +245,7 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
               <SelectContent>
                 <SelectItem value="created_at">Newest</SelectItem>
                 <SelectItem value="win_rate">Win Rate</SelectItem>
-                <SelectItem value="kd_ratio">K/D Ratio</SelectItem>
+                <SelectItem value="kd_ratio">K/D</SelectItem>
                 <SelectItem value="matches_played">Matches Played</SelectItem>
               </SelectContent>
             </Select>

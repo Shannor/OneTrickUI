@@ -95,14 +95,14 @@ describe('LoadoutCard', () => {
     expect(screen.getByText('Hand Cannon & Shotgun')).toBeInTheDocument();
     expect(screen.getByText('Solar Hunter')).toBeInTheDocument();
 
-    expect(screen.getByText('Games')).toBeInTheDocument();
+    expect(screen.getByText('Matches')).toBeInTheDocument();
     expect(screen.getByText('20')).toBeInTheDocument();
 
     expect(screen.getByText('Win Rate')).toBeInTheDocument();
     expect(screen.getByText('65%')).toBeInTheDocument();
     expect(screen.getByText('Positive')).toBeInTheDocument();
 
-    expect(screen.getByText('K / D')).toBeInTheDocument();
+    expect(screen.getByText('K/D')).toBeInTheDocument();
     expect(screen.getByText('1.85')).toBeInTheDocument();
 
     expect(screen.getByText('Efficiency')).toBeInTheDocument();
@@ -317,7 +317,7 @@ describe('LoadoutCard', () => {
     const rosePill = screen.getByRole('button', { name: /rose/i });
     expect(rosePill).toHaveAttribute('data-enhanced', 'true');
     expect(screen.getByAltText('Rose')).toHaveClass(
-      'border-2',
+      'border',
       'border-yellow-500',
     );
     expect(screen.getByAltText('Matador 64')).not.toHaveClass(
@@ -385,7 +385,7 @@ describe('LoadoutCard', () => {
     const acePill = screen.getByRole('button', { name: /ace of spades/i });
     expect(acePill).toHaveAttribute('data-catalyst', 'active');
     expect(screen.getByAltText('Ace of Spades')).toHaveClass(
-      'border-2',
+      'border',
       'border-yellow-500',
     );
     expect(screen.queryByText('Catalyst')).not.toBeInTheDocument();

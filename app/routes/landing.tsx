@@ -227,9 +227,9 @@ export function Landing({ loaderData }: Route.ComponentProps) {
 
       {/* Hero Section */}
       <div className="container mx-auto flex flex-col gap-4 px-4 pt-4 text-center">
-        <Logo className="mx-auto mb-2 h-16 w-auto" alt="D2 One Trick logo" />
+        <Logo className="mx-auto mb-2 h-16 w-auto" alt="1 Trick logo" />
 
-        <h1 className="mx-auto max-w-4xl text-balance font-heading text-4xl font-extrabold uppercase tracking-wider text-foreground drop-shadow-sm sm:text-5xl md:text-6xl">
+        <h1 className="mx-auto max-w-4xl text-balance font-heading text-4xl font-normal uppercase tracking-wider text-foreground drop-shadow-sm sm:text-5xl md:text-6xl">
           <span className="text-primary">1</span> Trick
         </h1>
 
@@ -272,7 +272,7 @@ export function Landing({ loaderData }: Route.ComponentProps) {
             <CardHeader className="pb-2">
               <div className="flex items-center gap-2 text-primary">
                 <Radio className="h-5 w-5" />
-                <CardTitle className="text-base font-semibold">
+                <CardTitle className="text-xl font-bold">
                   Active Feeds
                 </CardTitle>
               </div>
@@ -289,7 +289,7 @@ export function Landing({ loaderData }: Route.ComponentProps) {
             <CardHeader className="pb-2">
               <div className="flex items-center gap-2 text-primary">
                 <BarChart3 className="h-5 w-5" />
-                <CardTitle className="text-base font-semibold">
+                <CardTitle className="text-xl font-bold">
                   Loadout Analytics
                 </CardTitle>
               </div>
@@ -306,7 +306,7 @@ export function Landing({ loaderData }: Route.ComponentProps) {
             <CardHeader className="pb-2">
               <div className="flex items-center gap-2 text-primary">
                 <Users className="h-5 w-5" />
-                <CardTitle className="text-base font-semibold">
+                <CardTitle className="text-xl font-bold">
                   Community Exploration
                 </CardTitle>
               </div>
@@ -334,7 +334,7 @@ export function Landing({ loaderData }: Route.ComponentProps) {
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <div className="font-heading text-4xl font-bold tracking-wide">
+                <div className="font-heading text-4xl font-normal tracking-wide">
                   {activeCount}
                 </div>
                 <p className="mt-1 text-sm text-muted-foreground">
@@ -355,7 +355,7 @@ export function Landing({ loaderData }: Route.ComponentProps) {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="font-heading text-4xl font-bold tracking-wide">
+              <div className="font-heading text-4xl font-normal tracking-wide">
                 {todayCount}
               </div>
               <p className="mt-1 text-sm text-muted-foreground">
@@ -371,7 +371,7 @@ export function Landing({ loaderData }: Route.ComponentProps) {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="font-heading text-4xl font-bold tracking-wide">
+              <div className="font-heading text-4xl font-normal tracking-wide">
                 {weekCount}
               </div>
               <p className="mt-1 text-sm text-muted-foreground">

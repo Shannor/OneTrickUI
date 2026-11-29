@@ -41,7 +41,7 @@ export function MapFilterToolbar({
   return (
     <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between md:border-b md:border-border md:px-5 md:py-4">
       <div className="min-w-0">
-        <h4 className="font-heading text-lg font-semibold tracking-wide text-foreground sm:text-xl">
+        <h4 className="text-base font-semibold tracking-tight text-foreground sm:text-lg">
           {title}
         </h4>
         <p className="hidden text-xs text-muted-foreground sm:block">
@@ -69,10 +69,10 @@ export function MapFilterToolbar({
               onValueChange={(val) => onSortChange(val as MapSortKey)}
             >
               <SelectTrigger aria-label="Sort maps" className="h-9 text-xs">
-                <SelectValue placeholder="Sort: Games" />
+                <SelectValue placeholder="Sort: Matches" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="count">Sort: Games</SelectItem>
+                <SelectItem value="count">Sort: Matches</SelectItem>
                 <SelectItem value="kd">Sort: K/D</SelectItem>
                 <SelectItem value="winPct">Sort: Win %</SelectItem>
                 <SelectItem value="kda">Sort: Efficiency</SelectItem>

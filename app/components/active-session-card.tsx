@@ -151,7 +151,7 @@ export function ActiveSessionCard({
                 <Gamepad2 className="h-3.5 w-3.5 text-muted-foreground" />
                 Matches
               </span>
-              <span className="font-heading text-lg font-bold tracking-wide text-foreground">
+              <span className="text-base font-bold tabular-nums text-foreground">
                 {(
                   session.summary?.totalMatches ??
                   session.aggregateIds?.length ??
@@ -166,7 +166,7 @@ export function ActiveSessionCard({
                   <Trophy className="h-3.5 w-3.5 text-muted-foreground" />
                   Win Rate
                 </span>
-                <span className="font-heading text-lg font-bold tracking-wide text-foreground">
+                <span className="text-base font-bold tabular-nums text-foreground">
                   {session.summary.winRate <= 1
                     ? Math.round(session.summary.winRate * 100)
                     : Math.round(session.summary.winRate)}
@@ -179,9 +179,9 @@ export function ActiveSessionCard({
               <div className="flex items-center justify-between text-muted-foreground">
                 <span className="flex items-center gap-1.5 uppercase tracking-wider">
                   <Crosshair className="h-3.5 w-3.5 text-muted-foreground" />
-                  K/D Ratio
+                  K/D
                 </span>
-                <span className="font-heading text-lg font-bold tracking-wide text-foreground">
+                <span className="text-base font-bold tabular-nums text-foreground">
                   {session.summary.kdRatio.toFixed(2)}
                 </span>
               </div>

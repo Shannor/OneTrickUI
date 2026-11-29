@@ -15,7 +15,7 @@ export function SimilarLoadoutsScopeNotice() {
 export function SimilarLoadoutsPageHeader() {
   return (
     <div className="flex flex-col gap-1.5">
-      <h2 className="flex items-center gap-2 text-2xl font-bold leading-none tracking-wide sm:text-3xl">
+      <h2 className="flex items-center gap-2 text-2xl font-normal leading-none tracking-wide sm:text-3xl">
         <LayersIcon className="h-5 w-5 text-primary" />
         <span>Compare & Merge Similar Loadouts</span>
       </h2>

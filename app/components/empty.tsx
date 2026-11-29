@@ -28,7 +28,7 @@ export const Empty: React.FC<EmptyProps> = ({
         {icon ?? (
           <CircleAlert className="flex h-16 w-16 self-center text-gray-400" />
         )}
-        <h2 className="text-xl font-semibold">{title}</h2>
+        <h2 className="text-2xl font-normal tracking-wide sm:text-3xl">{title}</h2>
         <p className="text-muted-foreground">{description}</p>
         {children}
       </div>

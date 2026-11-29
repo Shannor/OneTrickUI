@@ -11,7 +11,7 @@ export function Logo({
   className,
   width = 128,
   height = 128,
-  alt = 'OneTrick logo',
+  alt = '1 Trick logo',
 }: LogoProps) {
   return (
     <>

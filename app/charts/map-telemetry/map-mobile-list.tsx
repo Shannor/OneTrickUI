@@ -34,7 +34,7 @@ export function MapMobileRow({
         <div className="shrink-0 text-xs tabular-nums">
           <span
             className={cn(
-              'font-bold',
+              'text-sm font-bold tabular-nums',
               map.kd >= EVEN_KD_TARGET
                 ? 'text-emerald-600 dark:text-emerald-400'
                 : 'text-red-600 dark:text-red-400',
@@ -43,7 +43,7 @@ export function MapMobileRow({
             {map.kd.toFixed(2)}
           </span>{' '}
           <span className="text-muted-foreground">K/D ·</span>{' '}
-          <span className="font-semibold text-sky-600 dark:text-sky-400">
+          <span className="text-sm font-bold tabular-nums text-sky-600 dark:text-sky-400">
             {map.kda.toFixed(2)}
           </span>
         </div>

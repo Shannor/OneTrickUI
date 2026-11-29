@@ -28,6 +28,8 @@ describe('LoadoutUpdateForm', () => {
     const saveButton = screen.getByRole('button', { name: /save/i });
 
     expect(nameInput).toHaveValue('PvP Meta Build');
+    expect(nameInput).toHaveClass('font-sans');
+    expect(nameInput).not.toHaveClass('font-heading');
     expect(descTextarea).toHaveValue('High mobility Titan build');
     expect(saveButton).toBeInTheDocument();
   });
