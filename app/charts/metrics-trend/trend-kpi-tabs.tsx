@@ -124,19 +124,17 @@ export function KpiStatCellContent({
   const valueSizeClassName =
     item.key === 'combat'
       ? showSparkline
-        ? 'whitespace-nowrap text-sm sm:text-base lg:text-lg'
-        : 'whitespace-nowrap text-base sm:text-lg lg:text-xl'
-      : 'text-xl sm:text-2xl';
+        ? 'whitespace-nowrap text-base sm:text-sm md:text-base xl:text-lg'
+        : 'whitespace-nowrap text-base sm:text-base md:text-lg xl:text-xl'
+      : 'whitespace-nowrap text-xl sm:text-2xl';
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-1">
       <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground sm:hidden">
-        {!showSparkline && (
-          <Icon
-            className="h-3.5 w-3.5 shrink-0 text-primary"
-            aria-hidden="true"
-          />
-        )}
+        <Icon
+          className="h-3.5 w-3.5 shrink-0 text-primary"
+          aria-hidden="true"
+        />
         <span className="truncate">{item.mobileLabel}</span>
       </span>
       <span className="hidden items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground sm:flex">
@@ -160,7 +158,7 @@ export function KpiStatCellContent({
           {item.subText && (
             <span
               className={cn(
-                'hidden text-xs font-semibold tabular-nums md:inline',
+                'hidden whitespace-nowrap text-xs font-semibold tabular-nums md:inline',
                 item.subClassName ?? defaultSubClassName,
               )}
             >
@@ -197,12 +195,16 @@ export function TrendKpiTabs({
     return (
       <div
         aria-label="Performance summary stats"
-        className="grid grid-cols-2 gap-y-3 border-y border-border py-3 sm:grid-cols-4 sm:gap-y-0 md:divide-x md:divide-border/60 md:border-y-0 md:py-0"
+        className="grid grid-cols-2 sm:grid-cols-4 sm:divide-x sm:divide-border/60"
       >
-        {items.map((item) => (
+        {items.map((item, index) => (
           <div
             key={item.key}
-            className="flex min-w-0 items-start px-3 py-1 sm:px-4 sm:py-3 md:px-5 md:py-5 lg:px-6"
+            className={cn(
+              'flex min-w-0 items-start px-3.5 py-3 sm:px-3.5 sm:py-3.5 md:px-4 md:py-4 lg:px-5',
+              index % 2 === 1 && 'border-l border-l-border/60 sm:border-l-0',
+              index >= 2 && 'border-t border-t-border/60 sm:border-t-0',
+            )}
           >
             <KpiStatCellContent item={item} showSparkline={false} />
           </div>
@@ -215,7 +217,7 @@ export function TrendKpiTabs({
     <div
       role="tablist"
       aria-label="Performance metric selector"
-      className="grid grid-cols-4 border-y border-border md:border-t-0"
+      className="grid grid-cols-2 border-b border-border sm:grid-cols-4"
     >
       {items.map((item, index) => {
         const isSelected = activeMetric === item.key;
@@ -227,8 +229,10 @@ export function TrendKpiTabs({
             aria-selected={isSelected}
             onClick={() => onSelectMetric(item.key)}
             className={cn(
-              'flex min-w-0 items-start border-b-2 px-2 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary sm:px-4 sm:py-3.5 md:px-5 md:py-4 lg:px-6',
-              index > 0 && 'md:border-l md:border-l-border/60',
+              'flex min-h-11 min-w-0 touch-manipulation items-start border-b-2 px-3.5 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary sm:px-3.5 sm:py-3.5 md:px-4 md:py-4 lg:px-5',
+              index % 2 === 1 && 'border-l border-l-border/60 sm:border-l-0',
+              index >= 2 && 'border-t border-t-border/60 sm:border-t-0',
+              index > 0 && 'sm:border-l sm:border-l-border/60',
               isSelected
                 ? item.activeBorderClassName
                 : 'border-b-transparent hover:bg-secondary/30',

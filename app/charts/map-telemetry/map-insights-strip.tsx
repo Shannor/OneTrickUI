@@ -1,6 +1,12 @@
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, HelpCircle } from 'lucide-react';
 import React from 'react';
 import { Link } from 'react-router';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '~/components/ui/tooltip';
 import { WinLossRecord } from '~/components/win-loss-record';
 import { EVEN_KD_TARGET, type MapTelemetryResult } from '~/lib/metrics';
 import { cn } from '~/lib/utils';
@@ -16,6 +22,7 @@ export type MapCalloutTone = 'strong' | 'swap';
 export interface MapInsightsCalloutProps {
   tone: MapCalloutTone;
   title: string;
+  tooltip?: string;
   hasItems: boolean;
   emptyMessage: string;
   className?: string;
@@ -25,6 +32,7 @@ export interface MapInsightsCalloutProps {
 export function MapInsightsCallout({
   tone,
   title,
+  tooltip,
   hasItems,
   emptyMessage,
   className,
@@ -35,23 +43,38 @@ export function MapInsightsCallout({
   return (
     <div
       className={cn(
-        'border-l-2 pl-3 md:px-5 md:py-3',
+        'border-l-2 pl-3 lg:px-5 lg:py-3.5',
         isStrong ? 'border-emerald-500' : 'border-red-500',
         className,
       )}
     >
-      <div
-        className={cn(
-          'text-xs font-bold uppercase tracking-wider',
-          isStrong
-            ? 'text-emerald-600 dark:text-emerald-400'
-            : 'text-red-600 dark:text-red-400',
+      <div className="flex items-center gap-1.5">
+        <span
+          className={cn(
+            'text-xs font-bold uppercase tracking-wider',
+            isStrong
+              ? 'text-emerald-600 dark:text-emerald-400'
+              : 'text-red-600 dark:text-red-400',
+          )}
+        >
+          {title}
+        </span>
+        {tooltip && (
+          <Tooltip>
+            <TooltipTrigger
+              aria-label={`About ${title}`}
+              className="inline-flex h-6 w-6 shrink-0 touch-manipulation items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
+            </TooltipTrigger>
+            <TooltipContent className="max-w-xs text-xs font-normal leading-relaxed">
+              {tooltip}
+            </TooltipContent>
+          </Tooltip>
         )}
-      >
-        {title}
       </div>
       {hasItems ? (
-        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-foreground/90">
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-foreground/90">
           {children}
         </div>
       ) : (
@@ -88,7 +111,7 @@ export function MapInsightItem({
     );
 
   return (
-    <span className="inline-flex items-center gap-1">
+    <span className="inline-flex flex-wrap items-center gap-1">
       <span className="font-semibold">{map.location}</span>
       <span className={cn('font-semibold tabular-nums', kdClassName)}>
         {map.kd.toFixed(2)}
@@ -99,7 +122,7 @@ export function MapInsightItem({
           to={`${loadoutBasePath}/${map.bestLoadout.snapshotId}`}
           className="inline-flex items-center gap-0.5 text-primary hover:underline"
         >
-          <ArrowRight className="h-3 w-3" />
+          <ArrowRight className="h-3 w-3 shrink-0" />
           <span>Try {map.bestLoadout.name}</span>
         </Link>
       )}
@@ -123,34 +146,38 @@ export function MapInsightsStrip({
   }
 
   return (
-    <div className="grid grid-cols-1 gap-3 border-b border-border/80 pb-3.5 md:grid-cols-2 md:gap-0 md:bg-secondary/20 md:pb-0">
-      <MapInsightsCallout
-        tone="strong"
-        title="Strong Maps (2+ Matches · Keep Equipped)"
-        hasItems={strongMaps.length > 0}
-        emptyMessage="Play 2+ matches on a map with strong ratios to unlock keep-equipped signals."
-        className="md:border-r md:border-r-border/70"
-      >
-        {strongMaps.slice(0, MAX_STRONG_INSIGHT_MAPS).map((map) => (
-          <MapInsightItem key={map.location} map={map} tone="strong" />
-        ))}
-      </MapInsightsCallout>
+    <TooltipProvider delayDuration={150}>
+      <div className="grid grid-cols-1 gap-3.5 border-b border-border/80 bg-secondary/20 px-4 py-3.5 lg:grid-cols-2 lg:gap-0 lg:p-0">
+        <MapInsightsCallout
+          tone="strong"
+          title="Strong Maps"
+          tooltip="Maps with 2+ matches and strong K/D or win rate — keep this loadout equipped."
+          hasItems={strongMaps.length > 0}
+          emptyMessage="Play 2+ matches on a map with strong ratios to unlock keep-equipped signals."
+          className="lg:border-r lg:border-r-border/70"
+        >
+          {strongMaps.slice(0, MAX_STRONG_INSIGHT_MAPS).map((map) => (
+            <MapInsightItem key={map.location} map={map} tone="strong" />
+          ))}
+        </MapInsightsCallout>
 
-      <MapInsightsCallout
-        tone="swap"
-        title="Problem / Swap Candidates (2+ Matches · Low K/D or Win %)"
-        hasItems={swapMaps.length > 0}
-        emptyMessage="No multi-match problem maps flagged in this window."
-      >
-        {swapMaps.slice(0, MAX_SWAP_INSIGHT_MAPS).map((map) => (
-          <MapInsightItem
-            key={map.location}
-            map={map}
-            tone="swap"
-            loadoutBasePath={loadoutBasePath}
-          />
-        ))}
-      </MapInsightsCallout>
-    </div>
+        <MapInsightsCallout
+          tone="swap"
+          title="Swap Candidates"
+          tooltip="Maps with 2+ matches and low K/D or win rate — consider swapping loadouts."
+          hasItems={swapMaps.length > 0}
+          emptyMessage="No multi-match problem maps flagged in this window."
+        >
+          {swapMaps.slice(0, MAX_SWAP_INSIGHT_MAPS).map((map) => (
+            <MapInsightItem
+              key={map.location}
+              map={map}
+              tone="swap"
+              loadoutBasePath={loadoutBasePath}
+            />
+          ))}
+        </MapInsightsCallout>
+      </div>
+    </TooltipProvider>
   );
 }

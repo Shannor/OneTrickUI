@@ -121,7 +121,11 @@ describe('BulkStartResultsSummary', () => {
       screen.getByRole('link', { name: /bravo.*started/i }),
     ).toHaveAttribute('href', '/profile/u2/c/c2/sessions/sess-2');
 
-    fireEvent.click(screen.getByRole('button', { name: /dismiss results/i }));
+    const dismissButton = screen.getByRole('button', {
+      name: /dismiss results/i,
+    });
+    expect(dismissButton).toHaveClass('h-11', 'w-11');
+    fireEvent.click(dismissButton);
     expect(value.dismissResults).toHaveBeenCalledTimes(1);
   });
 });

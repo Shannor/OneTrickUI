@@ -64,7 +64,7 @@ export function WindowPresetPills({
     <div
       role="group"
       aria-label="Match window range"
-      className="inline-flex items-center gap-1 md:rounded-lg md:border md:border-border md:bg-secondary/40 md:p-0.5"
+      className="flex flex-wrap items-center gap-1.5"
     >
       {visiblePresets.map((preset) => {
         const active = windowPreset === preset.value;
@@ -75,10 +75,10 @@ export function WindowPresetPills({
             aria-pressed={active}
             onClick={() => onSelectPreset(preset.value)}
             className={cn(
-              'rounded-md px-2 py-1 text-xs font-medium transition-colors',
+              'inline-flex min-h-11 touch-manipulation items-center justify-center whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors md:min-h-8 md:px-2.5',
               active
-                ? 'font-semibold text-primary md:bg-secondary md:text-foreground'
-                : 'text-muted-foreground hover:text-foreground',
+                ? 'border-primary/50 bg-primary/15 font-semibold text-primary'
+                : 'border-border/70 bg-secondary/20 text-muted-foreground hover:border-border hover:bg-secondary/50 hover:text-foreground',
             )}
           >
             {preset.label}
@@ -101,7 +101,7 @@ export function HighVolumeSummaryBar({
   onSelectPreset,
 }: HighVolumeSummaryBarProps) {
   return (
-    <div className="flex flex-col justify-between gap-2 border-b border-border pb-3 text-xs text-muted-foreground sm:flex-row sm:items-center md:border-b-0 md:border-t md:bg-secondary/20 md:px-5 md:py-2.5">
+    <div className="flex flex-col justify-between gap-3 rounded-b-xl border-t border-border bg-secondary/20 px-4 py-3.5 text-xs text-muted-foreground sm:px-5 lg:flex-row lg:items-center md:px-6">
       <span>
         Showing summary numbers across{' '}
         <span className="font-semibold text-foreground">{totalMatches}</span>{' '}

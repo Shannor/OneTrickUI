@@ -126,7 +126,7 @@ describe('TrendKpiTabs', () => {
     expect(screen.queryAllByTestId('kpi-sparkline')).toHaveLength(0);
   });
 
-  it('applies active bottom border to non-first tabs without divide-border specificity conflict', () => {
+  it('uses a 2-column mobile grid with accessible touch targets and prevents combat value wrapping', () => {
     render(
       <TrendKpiTabs
         summary={summary}
@@ -138,15 +138,22 @@ describe('TrendKpiTabs', () => {
     );
 
     const tablist = screen.getByRole('tablist');
+    expect(tablist).toHaveClass('grid-cols-2', 'sm:grid-cols-4');
     expect(tablist).not.toHaveClass('md:divide-border/60');
 
     const kdTab = screen.getByRole('tab', { name: /K\/D/i });
     const winTab = screen.getByRole('tab', { name: /Win Rate/i });
-    expect(kdTab).not.toHaveClass('md:border-l-border/60');
+    expect(kdTab).toHaveClass('min-h-11');
+    expect(kdTab).not.toHaveClass('sm:border-l-border/60');
     expect(winTab).toHaveClass(
-      'md:border-l',
-      'md:border-l-border/60',
+      'min-h-11',
+      'sm:border-l',
+      'sm:border-l-border/60',
       'border-b-emerald-500',
+    );
+
+    expect(screen.getByText('15.0 / 10.0 / 5.0')).toHaveClass(
+      'whitespace-nowrap',
     );
   });
 });

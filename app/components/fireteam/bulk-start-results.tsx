@@ -48,7 +48,7 @@ export function BulkStartResultsSummary() {
           size="icon"
           onClick={dismissResults}
           aria-label="Dismiss results"
-          className="h-6 w-6 text-muted-foreground hover:text-foreground"
+          className="h-11 w-11 shrink-0 touch-manipulation text-muted-foreground hover:text-foreground sm:h-8 sm:w-8"
         >
           <X className="h-3.5 w-3.5" />
         </Button>

@@ -13,6 +13,7 @@ import {
   ChartTooltip,
   ChartTooltipContent,
 } from '~/components/ui/chart';
+import { useIsMobile } from '~/hooks/use-mobile';
 import { cn } from '~/lib/utils';
 
 const chartConfig = {
@@ -34,8 +35,12 @@ export interface ClassStatsRadarProps {
 }
 
 export function ClassStatsRadar({ className, data }: ClassStatsRadarProps) {
+  const isMobile = useIsMobile();
+
   if (!data || data.length === 0) return null;
   const isNew = Boolean(data.find((it) => it.stat.toLowerCase() === 'super'));
+  const valueFontSize = isMobile ? 12 : 14;
+  const labelFontSize = isMobile ? 11 : 13;
 
   return (
     <ChartContainer
@@ -45,7 +50,11 @@ export function ClassStatsRadar({ className, data }: ClassStatsRadarProps) {
         className,
       )}
     >
-      <RadarChart data={data}>
+      <RadarChart
+        data={data}
+        outerRadius={isMobile ? '58%' : '66%'}
+        margin={{ top: 18, right: 28, bottom: 18, left: 28 }}
+      >
         <ChartTooltip cursor={false} content={<ChartTooltipContent />} />
         <PolarRadiusAxis
           angle={30}
@@ -58,12 +67,15 @@ export function ClassStatsRadar({ className, data }: ClassStatsRadarProps) {
           dataKey="stat"
           tick={({ x, y, textAnchor, index, ...props }) => {
             const d = data[index];
+            const bottomIndex = Math.floor(data.length / 2);
+            const adjustedY =
+              index === 0 ? y - 14 : index === bottomIndex ? y + 6 : y;
             return (
               <text
                 x={x}
-                y={index === 0 ? y - 10 : y}
+                y={adjustedY}
                 textAnchor={textAnchor}
-                fontSize={14}
+                fontSize={valueFontSize}
                 fontWeight={600}
                 {...props}
               >
@@ -76,8 +88,8 @@ export function ClassStatsRadar({ className, data }: ClassStatsRadarProps) {
                 </tspan>
                 <tspan
                   x={x}
-                  dy={'1.1rem'}
-                  fontSize={13}
+                  dy="1.15em"
+                  fontSize={labelFontSize}
                   className="fill-muted-foreground"
                 >
                   {d.stat}

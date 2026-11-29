@@ -211,7 +211,7 @@ export function Sessions({ params, loaderData }: Route.ComponentProps) {
             disabled
             variant="outline"
             size="sm"
-            className="sm:size-default"
+            className="min-h-11 touch-manipulation sm:h-10 sm:min-h-0 sm:px-4 sm:py-2"
           >
             <ChevronLeft />
             <span>Previous</span>
@@ -221,7 +221,7 @@ export function Sessions({ params, loaderData }: Route.ComponentProps) {
             asChild
             variant="outline"
             size="sm"
-            className="sm:size-default"
+            className="min-h-11 touch-manipulation sm:h-10 sm:min-h-0 sm:px-4 sm:py-2"
           >
             <Link to={page - 1 === 1 ? '?' : `?page=${page - 1}`}>
               <ChevronLeft />
@@ -234,7 +234,7 @@ export function Sessions({ params, loaderData }: Route.ComponentProps) {
             asChild
             variant="outline"
             size="sm"
-            className="sm:size-default"
+            className="min-h-11 touch-manipulation sm:h-10 sm:min-h-0 sm:px-4 sm:py-2"
           >
             <Link to={`?page=${page + 1}`}>
               <span>Next</span>
@@ -246,7 +246,7 @@ export function Sessions({ params, loaderData }: Route.ComponentProps) {
             disabled
             variant="outline"
             size="sm"
-            className="sm:size-default"
+            className="min-h-11 touch-manipulation sm:h-10 sm:min-h-0 sm:px-4 sm:py-2"
           >
             <span>Next</span>
             <ChevronRight />

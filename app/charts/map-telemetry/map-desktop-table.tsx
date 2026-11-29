@@ -111,17 +111,17 @@ export function MapDesktopTable({
   loadoutBasePath,
 }: MapDesktopTableProps) {
   return (
-    <div className="hidden overflow-x-auto md:block">
+    <div className="hidden overflow-x-auto xl:block">
       <table className="w-full border-collapse text-sm">
         <thead>
           <tr className="border-b border-border text-left text-xs">
-            <th className="px-5 py-2.5 font-semibold uppercase tracking-wider text-muted-foreground">
+            <th className="whitespace-nowrap px-5 py-2.5 font-semibold uppercase tracking-wider text-muted-foreground">
               Map
             </th>
-            <th className="px-3 py-2.5 font-semibold uppercase tracking-wider text-muted-foreground">
+            <th className="whitespace-nowrap px-3 py-2.5 font-semibold uppercase tracking-wider text-muted-foreground">
               Signal
             </th>
-            <th className="px-3 py-2.5">
+            <th className="whitespace-nowrap px-3 py-2.5">
               <SortableColumnHeader
                 label="Matches"
                 sortKey="count"
@@ -129,7 +129,7 @@ export function MapDesktopTable({
                 onSortChange={onSortChange}
               />
             </th>
-            <th className="px-3 py-2.5">
+            <th className="whitespace-nowrap px-3 py-2.5">
               <SortableColumnHeader
                 label="Win Rate"
                 sortKey="winPct"
@@ -137,7 +137,7 @@ export function MapDesktopTable({
                 onSortChange={onSortChange}
               />
             </th>
-            <th className="px-3 py-2.5">
+            <th className="whitespace-nowrap px-3 py-2.5">
               <SortableColumnHeader
                 label="K/D (vs 1.0 Target)"
                 sortKey="kd"
@@ -145,7 +145,7 @@ export function MapDesktopTable({
                 onSortChange={onSortChange}
               />
             </th>
-            <th className="px-3 py-2.5">
+            <th className="whitespace-nowrap px-3 py-2.5">
               <SortableColumnHeader
                 label="Efficiency"
                 sortKey="kda"
@@ -153,7 +153,7 @@ export function MapDesktopTable({
                 onSortChange={onSortChange}
               />
             </th>
-            <th className="px-5 py-2.5 font-semibold uppercase tracking-wider text-muted-foreground">
+            <th className="whitespace-nowrap px-5 py-2.5 font-semibold uppercase tracking-wider text-muted-foreground">
               {showBestLoadout ? 'Top Loadout on Map' : 'Avg K/D/A'}
             </th>
           </tr>
@@ -173,7 +173,7 @@ export function MapDesktopTable({
               <td className="px-3 py-2.5 text-sm font-semibold tabular-nums text-foreground/90">
                 {map.count}
               </td>
-              <td className="px-3 py-2.5">
+              <td className="whitespace-nowrap px-3 py-2.5">
                 <div className="flex items-center gap-2.5">
                   <WinRateBar winPct={map.winPct} />
                   <span
@@ -190,7 +190,7 @@ export function MapDesktopTable({
                     wins={map.wins}
                     losses={map.loses}
                     format="en-dash"
-                    className="text-xs"
+                    className="whitespace-nowrap text-xs"
                   />
                 </div>
               </td>

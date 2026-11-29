@@ -35,14 +35,14 @@ export function GameModeSelector({
 }: GameModeSelectorProps) {
   return (
     <>
-      <div className={cn('w-40 md:hidden', mobileSelectClassName)}>
+      <div className={cn('w-full sm:w-44 lg:hidden', mobileSelectClassName)}>
         <Select
           value={value}
           onValueChange={(val) => onValueChange(val as GameMode)}
         >
           <SelectTrigger
             aria-label="Game Mode"
-            className="h-11 touch-manipulation text-sm"
+            className="h-11 w-full touch-manipulation text-sm"
           >
             <SelectValue placeholder="All Modes" />
           </SelectTrigger>
@@ -60,7 +60,7 @@ export function GameModeSelector({
         role="group"
         aria-label="Filter by game mode"
         className={cn(
-          'hidden w-fit items-center gap-1 rounded-lg border border-border bg-secondary/40 p-1 md:inline-flex',
+          'hidden w-fit items-center gap-1 rounded-lg border border-border bg-secondary/40 p-1 lg:inline-flex',
           className,
         )}
       >

@@ -297,7 +297,7 @@ export function CommunitySessionsFilterTabs({
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-4 border-b pb-4">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Link
           to={buildFilterUrl('all')}
           className={cn(
@@ -305,6 +305,7 @@ export function CommunitySessionsFilterTabs({
               variant: status === 'all' ? 'default' : 'outline',
               size: 'sm',
             }),
+            'min-h-11 touch-manipulation sm:min-h-9',
           )}
         >
           All Sessions
@@ -316,6 +317,7 @@ export function CommunitySessionsFilterTabs({
               variant: status === 'pending' ? 'default' : 'outline',
               size: 'sm',
             }),
+            'min-h-11 touch-manipulation sm:min-h-9',
           )}
         >
           Active Only
@@ -327,6 +329,7 @@ export function CommunitySessionsFilterTabs({
               variant: status === 'complete' ? 'default' : 'outline',
               size: 'sm',
             }),
+            'min-h-11 touch-manipulation sm:min-h-9',
           )}
         >
           Completed Only
@@ -413,35 +416,62 @@ export function CommunitySessionsPagination({
   buildPageUrl: (page: number) => string;
 }) {
   return (
-    <div className="flex items-center justify-between border-t pt-4">
+    <nav
+      aria-label="Community sessions pagination"
+      className="flex w-full flex-row items-center justify-between gap-3 border-t pt-4"
+    >
       {page <= 1 ? (
-        <Button disabled variant="outline" size="sm">
-          <ChevronLeft className="mr-1 h-4 w-4" /> Previous Page
+        <Button
+          disabled
+          variant="outline"
+          size="sm"
+          className="min-h-11 shrink-0 px-4 text-sm sm:min-h-10"
+        >
+          <ChevronLeft className="mr-1 h-4 w-4" />
+          <span>Previous</span>
         </Button>
       ) : (
-        <Button asChild variant="outline" size="sm">
+        <Button
+          asChild
+          variant="outline"
+          size="sm"
+          className="min-h-11 shrink-0 touch-manipulation px-4 text-sm sm:min-h-10"
+        >
           <Link to={buildPageUrl(page - 1)}>
-            <ChevronLeft className="mr-1 h-4 w-4" /> Previous Page
+            <ChevronLeft className="mr-1 h-4 w-4" />
+            <span>Previous</span>
           </Link>
         </Button>
       )}
 
-      <span className="text-xs font-semibold text-muted-foreground">
+      <span className="whitespace-nowrap text-sm font-semibold tabular-nums text-muted-foreground">
         Page {page}
       </span>
 
       {!hasNextPage ? (
-        <Button disabled variant="outline" size="sm">
-          Next Page <ChevronRight className="ml-1 h-4 w-4" />
+        <Button
+          disabled
+          variant="outline"
+          size="sm"
+          className="min-h-11 shrink-0 px-4 text-sm sm:min-h-10"
+        >
+          <span>Next</span>
+          <ChevronRight className="ml-1 h-4 w-4" />
         </Button>
       ) : (
-        <Button asChild variant="outline" size="sm">
+        <Button
+          asChild
+          variant="outline"
+          size="sm"
+          className="min-h-11 shrink-0 touch-manipulation px-4 text-sm sm:min-h-10"
+        >
           <Link to={buildPageUrl(page + 1)}>
-            Next Page <ChevronRight className="ml-1 h-4 w-4" />
+            <span>Next</span>
+            <ChevronRight className="ml-1 h-4 w-4" />
           </Link>
         </Button>
       )}
-    </div>
+    </nav>
   );
 }
 

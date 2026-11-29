@@ -27,7 +27,7 @@ export function CompactMetricPicker({
     <div
       role="group"
       aria-label="Compact metric selector"
-      className="inline-flex items-center gap-1 rounded-lg border border-border bg-secondary/40 p-0.5"
+      className="flex flex-wrap items-center gap-1.5"
     >
       {COMPACT_METRIC_OPTIONS.map(({ key, label }) => {
         const active = activeMetric === key;
@@ -38,10 +38,10 @@ export function CompactMetricPicker({
             aria-pressed={active}
             onClick={() => onSelectMetric(key)}
             className={cn(
-              'rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
+              'inline-flex min-h-11 touch-manipulation items-center justify-center whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors md:min-h-8 md:px-2.5',
               active
-                ? 'bg-secondary font-semibold text-foreground'
-                : 'text-muted-foreground hover:text-foreground',
+                ? 'border-primary/50 bg-primary/15 font-semibold text-primary'
+                : 'border-border/70 bg-secondary/20 text-muted-foreground hover:border-border hover:bg-secondary/50 hover:text-foreground',
             )}
           >
             {label}
@@ -76,16 +76,16 @@ export function TrendChartHeader({
   compactMetricPicker,
 }: TrendChartHeaderProps) {
   return (
-    <div className="flex flex-col gap-2.5">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-        <div>
+    <div className="flex flex-col gap-3.5">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+        <div className="space-y-1">
           <h4 className="text-base font-semibold tracking-tight text-foreground sm:text-lg">
             {title}
           </h4>
           <p className="text-xs text-muted-foreground">{subtitle}</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           {compactMetricPicker && (
             <CompactMetricPicker
               activeMetric={compactMetricPicker.activeMetric}

@@ -249,7 +249,7 @@ export function Home({ loaderData, params }: Route.ComponentProps) {
                         ? `/profile/${userId}/c/${characterId}/sessions`
                         : 'sessions'
                     }
-                    className="text-sm font-medium text-primary hover:underline"
+                    className="inline-flex min-h-11 shrink-0 touch-manipulation items-center whitespace-nowrap text-sm font-medium text-primary hover:underline sm:min-h-0"
                   >
                     View all sessions
                   </Link>

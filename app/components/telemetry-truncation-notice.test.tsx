@@ -12,5 +12,6 @@ describe('TelemetryTruncationNotice', () => {
     expect(notice).toHaveTextContent(
       'Showing most recent 500 of 1,240 tracked matches.',
     );
+    expect(notice).toHaveClass('rounded-lg', 'border', 'border-border/60');
   });
 });

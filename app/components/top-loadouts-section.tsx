@@ -144,7 +144,7 @@ function TopLoadoutsHeader({
       {showViewAll && (
         <Link
           to={viewAllTo}
-          className="inline-flex min-h-10 touch-manipulation items-center rounded-md px-2.5 py-1.5 text-sm font-semibold text-primary hover:underline"
+          className="inline-flex min-h-11 shrink-0 touch-manipulation items-center whitespace-nowrap rounded-md px-2.5 py-1.5 text-sm font-semibold text-primary hover:underline sm:min-h-10"
         >
           View all loadouts
         </Link>

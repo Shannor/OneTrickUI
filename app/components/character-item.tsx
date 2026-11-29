@@ -30,52 +30,70 @@ export const CharacterItem: FC<Props> = ({
         name="characterId"
       />
       <div
-        style={{
-          backgroundImage: `url(${it.emblemBackgroundURL})`,
-          backgroundSize: 'cover',
-          backgroundPosition: 'left center',
-        }}
         className={cn(
-          'relative flex w-full min-w-0 flex-row items-center justify-between overflow-hidden rounded-md border-2 p-2 transition-all',
+          'group relative flex w-full min-w-0 flex-row items-center justify-between overflow-hidden rounded-md border-2 bg-zinc-900 p-2 transition-all',
           isCompactUnchecked
             ? 'h-12 pl-12 pr-2.5 sm:h-14 sm:pl-20 sm:pr-4 xl:h-[75px] xl:pl-24'
-            : 'h-[75px] pl-20 pr-4 sm:pl-24',
+            : 'h-[75px] pl-16 pr-3 sm:pl-24 sm:pr-4',
           isChecked
-            ? 'border-primary opacity-100 shadow-md grayscale-0'
-            : 'contrast-90 cursor-pointer border-transparent opacity-50 grayscale hover:border-muted-foreground/40 hover:opacity-90 hover:grayscale-0',
+            ? 'border-primary shadow-md'
+            : 'cursor-pointer border-transparent hover:border-muted-foreground/40',
         )}
       >
-        <div className="relative z-10 my-auto flex min-w-0 flex-1 flex-col justify-center pr-2">
-          <div className="flex min-w-0 items-center gap-2">
-            <h2
+        {it.emblemBackgroundURL && (
+          <div
+            aria-hidden="true"
+            style={{
+              backgroundImage: `url(${it.emblemBackgroundURL})`,
+              backgroundSize: 'cover',
+              backgroundPosition: 'left center',
+            }}
+            className={cn(
+              'pointer-events-none absolute inset-0 transition-all',
+              isChecked
+                ? 'opacity-100 grayscale-0'
+                : 'opacity-70 grayscale group-hover:opacity-95 group-hover:grayscale-0',
+            )}
+          />
+        )}
+        <div
+          aria-hidden="true"
+          className={cn(
+            'pointer-events-none absolute inset-0 transition-colors',
+            isChecked
+              ? 'bg-gradient-to-r from-black/20 via-black/30 to-black/55'
+              : 'bg-black/55 group-hover:bg-black/35',
+          )}
+        />
+        <div className="relative z-10 my-auto grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1.5 gap-y-0.5 pr-2 sm:gap-x-2">
+          <h2
+            className={cn(
+              'col-span-2 shrink-0 font-sans font-bold leading-tight tracking-wider text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)] sm:col-span-1 sm:col-start-1 sm:row-start-1',
+              isCompactUnchecked
+                ? 'text-sm sm:text-base xl:text-lg'
+                : 'text-base sm:text-lg',
+            )}
+          >
+            {it.class}
+          </h2>
+          {it.currentTitle && (
+            <span
               className={cn(
-                'truncate font-sans font-bold leading-tight tracking-wider text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]',
-                isCompactUnchecked
-                  ? 'text-sm sm:text-base xl:text-lg'
-                  : 'text-base sm:text-lg',
+                'col-start-2 row-start-2 max-w-full justify-self-start truncate rounded bg-black/60 px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-yellow-300 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)] sm:col-start-2 sm:row-start-1',
+                isCompactUnchecked && 'hidden sm:inline-block',
               )}
             >
-              {it.class}
-            </h2>
-            {it.currentTitle && (
-              <span
-                className={cn(
-                  'shrink-0 rounded bg-black/60 px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-yellow-300 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]',
-                  isCompactUnchecked && 'hidden sm:inline-block',
-                )}
-              >
-                {it.currentTitle}
-              </span>
-            )}
-          </div>
-          <div
+              {it.currentTitle}
+            </span>
+          )}
+          <span
             className={cn(
-              'mt-0.5 truncate text-xs font-medium leading-tight text-white/90 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]',
+              'col-start-1 row-start-2 shrink-0 text-xs font-medium leading-tight text-white/90 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)] sm:col-span-2 sm:col-start-1 sm:row-start-2',
               isCompactUnchecked && 'hidden sm:block',
             )}
           >
             {it.race}
-          </div>
+          </span>
         </div>
 
         <div

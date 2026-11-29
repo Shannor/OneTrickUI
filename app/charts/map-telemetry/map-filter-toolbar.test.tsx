@@ -76,11 +76,46 @@ describe('MapFilterToolbar, MapMobileFilterTabs, and MapPaginationFooter', () =>
       />,
     );
     expect(screen.getByText('1 / 2')).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: 'Previous map page' }),
-    ).toBeDisabled();
+    const prevButton = screen.getByRole('button', {
+      name: 'Previous map page',
+    });
+    const nextButton = screen.getByRole('button', { name: 'Next map page' });
+    expect(prevButton).toBeDisabled();
+    expect(prevButton).toHaveClass('min-h-11', 'min-w-11');
+    expect(nextButton).toHaveClass('min-h-11', 'min-w-11');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Next map page' }));
+    fireEvent.click(nextButton);
     expect(onPageChange).toHaveBeenCalledWith(2);
+  });
+
+  it('applies accessible mobile touch targets to search input and mobile filter tabs', () => {
+    render(
+      <>
+        <MapFilterToolbar
+          title="Map Telemetry"
+          description="Swap insights"
+          sortBy="count"
+          onSortChange={vi.fn()}
+          searchQuery=""
+          onSearchChange={vi.fn()}
+          filter="all"
+          onFilterChange={vi.fn()}
+          filterTabs={tabs}
+        />
+        <MapMobileFilterTabs
+          filter="all"
+          onFilterChange={vi.fn()}
+          filterTabs={tabs}
+        />
+      </>,
+    );
+
+    expect(screen.getByLabelText('Search maps')).toHaveClass(
+      'h-11',
+      'text-base',
+    );
+    expect(screen.getByRole('tab', { name: 'Swap (2)' })).toHaveClass(
+      'min-h-11',
+    );
   });
 });

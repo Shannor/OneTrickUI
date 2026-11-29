@@ -28,8 +28,11 @@ describe('SessionUpdateForm', () => {
     const saveButton = screen.getByRole('button', { name: /save/i });
 
     expect(nameInput).toHaveValue('Trials Grind');
+    expect(nameInput).toHaveClass('min-h-11');
     expect(descTextarea).toHaveValue('Flawless attempt');
+    expect(descTextarea).toHaveClass('text-base', 'sm:text-sm');
     expect(saveButton).toBeInTheDocument();
+    expect(saveButton).toHaveClass('min-h-11');
   });
 
   it('includes hidden sessionId input and correct form action', () => {

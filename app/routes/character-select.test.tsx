@@ -53,8 +53,10 @@ describe('CharacterSelect Route', () => {
       },
     ]);
 
-    render(<RouterProvider router={router} />);
+    const { container } = render(<RouterProvider router={router} />);
 
+    expect(container.firstChild).toHaveClass('flex-1');
+    expect(container.firstChild).not.toHaveClass('min-h-screen');
     expect(screen.getByText(/Welcome, TestGuardian/i)).toBeInTheDocument();
     expect(screen.getByText('Hunter')).toBeInTheDocument();
     expect(screen.getByText('Warlock')).toBeInTheDocument();

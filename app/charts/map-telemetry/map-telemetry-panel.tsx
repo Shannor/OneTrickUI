@@ -106,7 +106,7 @@ export function MapTelemetryPanel({
   return (
     <section
       className={cn(
-        'flex flex-col gap-3 border-0 bg-transparent md:gap-0 md:overflow-hidden md:rounded-xl md:border md:border-border md:bg-card',
+        'flex flex-col overflow-hidden rounded-xl border border-border bg-card',
         className,
       )}
     >
@@ -150,7 +150,7 @@ export function MapTelemetryPanel({
           />
         </>
       ) : (
-        <div className="py-8 text-center text-xs text-muted-foreground md:px-5">
+        <div className="px-3.5 py-8 text-center text-xs text-muted-foreground sm:px-4 md:px-5">
           No maps match the current filter.
         </div>
       )}

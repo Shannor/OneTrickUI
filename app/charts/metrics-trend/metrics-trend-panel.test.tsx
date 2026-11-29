@@ -233,4 +233,19 @@ describe('MetricsTrendPanel', () => {
       'true',
     );
   });
+
+  it('keeps rounded card borders consistently on mobile and desktop viewports', () => {
+    const { container } = render(
+      <MetricsTrendPanel points={mockPoints} summary={mockSummary} />,
+    );
+
+    const section = container.querySelector('section');
+    expect(section).toHaveClass(
+      'rounded-xl',
+      'border',
+      'border-border',
+      'bg-card',
+    );
+    expect(section).not.toHaveClass('border-0');
+  });
 });

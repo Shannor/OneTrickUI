@@ -59,6 +59,7 @@ export function SessionHeaderActions({
             type="submit"
             variant="outline"
             size="sm"
+            className="min-h-11 touch-manipulation sm:min-h-9"
             disabled={!characterId || isSubmitting}
             isLoading={isSubmitting}
           >

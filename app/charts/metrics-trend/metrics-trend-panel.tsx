@@ -127,18 +127,20 @@ export function MetricsTrendPanel({
   return (
     <section
       className={cn(
-        'flex flex-col gap-3 border-0 bg-transparent md:gap-0 md:overflow-hidden md:rounded-xl md:border md:border-border md:bg-card',
+        'flex flex-col rounded-xl border border-border bg-card',
         className,
       )}
     >
       {!hideKpiTabs && (
-        <TrendKpiTabs
-          summary={displayedSummary}
-          sparkPoints={visibleData}
-          activeMetric={activeMetric}
-          onSelectMetric={setActiveMetric}
-          isSummaryOnly={isSummaryOnly}
-        />
+        <div className="overflow-hidden rounded-t-xl">
+          <TrendKpiTabs
+            summary={displayedSummary}
+            sparkPoints={visibleData}
+            activeMetric={activeMetric}
+            onSelectMetric={setActiveMetric}
+            isSummaryOnly={isSummaryOnly}
+          />
+        </div>
       )}
 
       {isSummaryOnly ? (
@@ -148,7 +150,7 @@ export function MetricsTrendPanel({
           onSelectPreset={setWindowPreset}
         />
       ) : (
-        <div className="flex flex-col gap-3 md:p-5">
+        <div className="flex flex-col gap-5 p-4 sm:p-5 md:p-6">
           <TrendChartHeader
             title={titleOverride ?? meta.title}
             subtitle={meta.subtitle}
@@ -167,27 +169,27 @@ export function MetricsTrendPanel({
 
           <ChartContainer
             config={metricsTrendChartConfig}
-            className="aspect-auto h-56 w-full sm:h-64 lg:h-72"
+            className="mt-1 aspect-auto h-60 w-full sm:h-64 lg:h-72"
           >
             <ComposedChart
               accessibilityLayer
               data={visibleData}
               syncId={syncId}
-              margin={{ top: 10, right: 12, left: 0, bottom: 4 }}
+              margin={{ top: 14, right: 16, left: 6, bottom: 8 }}
             >
               <CartesianGrid vertical={false} />
               <XAxis
                 dataKey="shortLabel"
                 tickLine={false}
                 axisLine={false}
-                tickMargin={8}
+                tickMargin={10}
                 minTickGap={28}
               />
               <YAxis
                 tickLine={false}
                 axisLine={false}
                 tickMargin={8}
-                width={36}
+                width={48}
                 domain={
                   activeMetric === 'winPct'
                     ? [0, MAX_WIN_RATE_PCT]
@@ -198,6 +200,12 @@ export function MetricsTrendPanel({
                 }
               />
               <ChartTooltip
+                allowEscapeViewBox={{ x: false, y: false }}
+                wrapperStyle={{
+                  zIndex: 30,
+                  maxWidth: 'calc(100% - 16px)',
+                  pointerEvents: 'none',
+                }}
                 cursor={{
                   stroke: 'hsl(var(--border))',
                   strokeDasharray: '3 3',
