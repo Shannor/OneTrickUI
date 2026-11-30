@@ -22,6 +22,10 @@ export const CHANGELOG: ReleaseNote[] = [
       'Redesigned map telemetry, trend charts, filters, pagination, and Guardian selection across phones, tablets, and laptops so every view reads cleanly without clipping, overflow, or awkward wrapping.',
     changes: [
       {
+        type: 'feature',
+        text: 'Exclude specific fireteam teammates in Session Games and Metrics by clicking a teammate pill twice—making it easy to isolate solo matches or compare custom combinations like playing with one teammate without another.',
+      },
+      {
         type: 'improvement',
         text: 'Scan map performance more easily on phones, tablets, and small laptops with a redesigned stacked Map Telemetry view showing K/D, Efficiency, Win Rate, and full top loadout names, plus quick info tooltips on Strong Maps and Swap Candidates.',
       },
@@ -46,7 +50,8 @@ export const CHANGELOG: ReleaseNote[] = [
   {
     id: '2026-11-28',
     date: 'November 28, 2026',
-    title: 'Clearer Performance Colors, Consistent Metrics & Unified Typography',
+    title:
+      'Clearer Performance Colors, Consistent Metrics & Unified Typography',
     summary:
       'Refined colors, typography, and metric labels across sessions, loadouts, maps, and scoreboards so every stat, gear name, and page header reads cleanly and consistently from mobile to desktop.',
     changes: [

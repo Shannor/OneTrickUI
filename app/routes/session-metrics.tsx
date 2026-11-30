@@ -19,7 +19,7 @@ import {
   generateMapTelemetry,
   timeWindowToCustom,
 } from '~/lib/metrics';
-import { formatSelectedCompanionNames } from '~/lib/session-companions';
+import { formatCompanionFilterPhrase } from '~/lib/session-companions';
 import { Performance } from '~/organisims/performance';
 
 import type { Route } from './+types/session-metrics';
@@ -30,13 +30,18 @@ export function SessionMetrics({ params }: Route.ComponentProps) {
   const { profile } = useOptionalProfileData() ?? {};
   const { characterId, id } = params;
 
-  const { selectedCompanions, filteredAggregates, clearFilters } =
-    useSessionOutletCompanionFilter({
-      session,
-      aggregates,
-      participants,
-      characterId,
-    });
+  const {
+    selectedCompanions,
+    excludedCompanions,
+    hasActiveFilter: hasTeammateFilter,
+    filteredAggregates,
+    clearFilters,
+  } = useSessionOutletCompanionFilter({
+    session,
+    aggregates,
+    participants,
+    characterId,
+  });
 
   const { data, overallItem } = useMemo(() => {
     if (filteredAggregates.length === 0) {
@@ -116,8 +121,10 @@ export function SessionMetrics({ params }: Route.ComponentProps) {
     );
   }
 
-  const hasTeammateFilter = selectedCompanions.length > 0;
-  const selectedNamesLabel = formatSelectedCompanionNames(selectedCompanions);
+  const filterPhrase = formatCompanionFilterPhrase(
+    selectedCompanions,
+    excludedCompanions,
+  );
 
   if (hasTeammateFilter && (!overallItem || filteredAggregates.length === 0)) {
     return (
@@ -125,6 +132,7 @@ export function SessionMetrics({ params }: Route.ComponentProps) {
         {metaTags}
         <EmptyFilteredMatches
           selectedCompanions={selectedCompanions}
+          excludedCompanions={excludedCompanions}
           onClearFilters={clearFilters}
           context="metrics"
         />
@@ -139,7 +147,7 @@ export function SessionMetrics({ params }: Route.ComponentProps) {
   const { stats, matchStats, rawStats, mapData: overallMapData } = overallItem;
   const loadoutBasePath = `/profile/${id}/c/${characterId}/loadouts`;
   const overallCaption = hasTeammateFilter
-    ? `Stats for ${filteredAggregates.length} ${filteredAggregates.length === 1 ? 'match' : 'matches'} with ${selectedNamesLabel}, including games where no snapshot was found.`
+    ? `Stats for ${filteredAggregates.length} ${filteredAggregates.length === 1 ? 'match' : 'matches'} ${filterPhrase}, including games where no snapshot was found.`
     : 'Stats for all games including ones where no snapshot was found.';
 
   return (

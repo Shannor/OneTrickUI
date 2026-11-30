@@ -1,4 +1,12 @@
-import { ChevronDown, ExternalLink, Filter, Users, X } from 'lucide-react';
+import {
+  Ban,
+  Check,
+  ChevronDown,
+  ExternalLink,
+  Filter,
+  Users,
+  X,
+} from 'lucide-react';
 import { Link } from 'react-router';
 import type { CompanionInstance, SessionCompanion } from '~/api';
 import { Button } from '~/components/ui/button';
@@ -15,6 +23,7 @@ import {
 } from '~/components/ui/tooltip';
 import { WinLossRecord } from '~/components/win-loss-record';
 import {
+  type CompanionFilterMode,
   formatSelectedCompanionNames,
   formatSharedMatchCount,
   getCompanionPrimaryEmblem,
@@ -27,9 +36,66 @@ export interface SessionCompanionsBarProps {
   totalMatches?: number;
   filteredCount?: number;
   selectedUserIds: string[];
+  excludedUserIds?: string[];
   onToggleCompanion: (userId: string) => void;
   onClearFilters: () => void;
   className?: string;
+}
+
+const PILL_CONTAINER_CLASSES: Record<CompanionFilterMode, string> = {
+  off: 'border-border/70 bg-muted/30 text-foreground hover:border-border',
+  include:
+    'border-primary bg-primary/10 text-foreground ring-1 ring-primary/40',
+  exclude:
+    'border-red-600/70 bg-red-500/10 text-foreground ring-1 ring-red-500/40 dark:border-red-500/70',
+};
+
+const PILL_BUTTON_INTERACTION_CLASSES: Record<CompanionFilterMode, string> = {
+  off: 'hover:bg-muted/60 focus-visible:ring-primary',
+  include: 'hover:bg-primary/15 focus-visible:ring-primary',
+  exclude:
+    'hover:bg-red-500/15 focus-visible:ring-red-600 dark:focus-visible:ring-red-400',
+};
+
+const PILL_DIVIDER_CLASSES: Record<CompanionFilterMode, string> = {
+  off: 'border-border/60 hover:bg-muted/70',
+  include: 'border-primary/40 hover:bg-primary/15',
+  exclude: 'border-red-500/40 hover:bg-red-500/15',
+};
+
+const PILL_ARIA_PRESSED: Record<CompanionFilterMode, boolean | 'mixed'> = {
+  off: false,
+  include: true,
+  exclude: 'mixed',
+};
+
+function getCompanionPillAriaLabel(
+  companion: SessionCompanion,
+  matchCountLabel: string,
+  filterMode: CompanionFilterMode,
+): string {
+  const details = `${companion.displayName}, ${matchCountLabel}, ${companion.wins}W–${companion.losses}L`;
+  if (filterMode === 'include') {
+    return `Included: with ${details} — click to exclude`;
+  }
+  if (filterMode === 'exclude') {
+    return `Excluded: without ${details} — click to clear`;
+  }
+  return `${details} — click to include`;
+}
+
+function resolveFilterMode(
+  userId: string,
+  selectedSet: Set<string>,
+  excludedSet: Set<string>,
+): CompanionFilterMode {
+  if (selectedSet.has(userId)) {
+    return 'include';
+  }
+  if (excludedSet.has(userId)) {
+    return 'exclude';
+  }
+  return 'off';
 }
 
 export function SessionCompanionsBar({
@@ -37,6 +103,7 @@ export function SessionCompanionsBar({
   totalMatches,
   filteredCount,
   selectedUserIds,
+  excludedUserIds = [],
   onToggleCompanion,
   onClearFilters,
   className,
@@ -46,14 +113,21 @@ export function SessionCompanionsBar({
   }
 
   const selectedSet = new Set(selectedUserIds);
+  const excludedSet = new Set(
+    excludedUserIds.filter((id) => !selectedSet.has(id)),
+  );
   const selectedCompanions = companions.filter((c) =>
     selectedSet.has(c.userId),
   );
-  const hasActiveFilter = selectedCompanions.length > 0;
+  const excludedCompanions = companions.filter((c) =>
+    excludedSet.has(c.userId),
+  );
+  const hasActiveFilter =
+    selectedCompanions.length > 0 || excludedCompanions.length > 0;
   const helperHint =
     companions.length > 1
-      ? 'Select teammates to filter (all selected must be present)'
-      : 'Select a teammate to filter';
+      ? 'Click to include, click again to exclude (all filters apply)'
+      : 'Click to include, click again to exclude';
 
   return (
     <TooltipProvider>
@@ -92,7 +166,11 @@ export function SessionCompanionsBar({
               key={companion.userId}
               companion={companion}
               totalMatches={totalMatches}
-              isSelected={selectedSet.has(companion.userId)}
+              filterMode={resolveFilterMode(
+                companion.userId,
+                selectedSet,
+                excludedSet,
+              )}
               onToggle={() => onToggleCompanion(companion.userId)}
             />
           ))}
@@ -101,34 +179,77 @@ export function SessionCompanionsBar({
         {hasActiveFilter &&
           filteredCount !== undefined &&
           totalMatches !== undefined && (
-            <div className="flex items-center gap-1.5 text-xs text-muted-foreground sm:text-sm">
-              <Filter className="h-3.5 w-3.5 shrink-0 text-primary" />
-              <span>
-                Showing{' '}
-                <span className="font-semibold text-foreground">
-                  {filteredCount} of {totalMatches}
-                </span>{' '}
-                {totalMatches === 1 ? 'match' : 'matches'} with{' '}
-                <span className="font-semibold text-foreground">
-                  {formatSelectedCompanionNames(selectedCompanions)}
-                </span>
-              </span>
-            </div>
+            <CompanionFilterSummary
+              filteredCount={filteredCount}
+              totalMatches={totalMatches}
+              includedCompanions={selectedCompanions}
+              excludedCompanions={excludedCompanions}
+            />
           )}
       </section>
     </TooltipProvider>
   );
 }
 
+function CompanionFilterSummary({
+  filteredCount,
+  totalMatches,
+  includedCompanions,
+  excludedCompanions,
+}: {
+  filteredCount: number;
+  totalMatches: number;
+  includedCompanions: SessionCompanion[];
+  excludedCompanions: SessionCompanion[];
+}) {
+  const isExcludeOnly =
+    includedCompanions.length === 0 && excludedCompanions.length > 0;
+
+  return (
+    <div className="flex items-center gap-1.5 text-xs text-muted-foreground sm:text-sm">
+      <Filter
+        className={cn(
+          'h-3.5 w-3.5 shrink-0',
+          isExcludeOnly ? 'text-red-600 dark:text-red-400' : 'text-primary',
+        )}
+      />
+      <span>
+        Showing{' '}
+        <span className="font-semibold text-foreground">
+          {filteredCount} of {totalMatches}
+        </span>{' '}
+        {totalMatches === 1 ? 'match' : 'matches'}
+        {includedCompanions.length > 0 && (
+          <>
+            {' '}
+            with{' '}
+            <span className="font-semibold text-foreground">
+              {formatSelectedCompanionNames(includedCompanions)}
+            </span>
+          </>
+        )}
+        {excludedCompanions.length > 0 && (
+          <>
+            {includedCompanions.length > 0 ? ', without ' : ' without '}
+            <span className="font-semibold text-red-600 dark:text-red-400">
+              {formatSelectedCompanionNames(excludedCompanions)}
+            </span>
+          </>
+        )}
+      </span>
+    </div>
+  );
+}
+
 function SessionCompanionPill({
   companion,
   totalMatches,
-  isSelected,
+  filterMode,
   onToggle,
 }: {
   companion: SessionCompanion;
   totalMatches?: number;
-  isSelected: boolean;
+  filterMode: CompanionFilterMode;
   onToggle: () => void;
 }) {
   const emblemUrl = getCompanionPrimaryEmblem(companion);
@@ -144,30 +265,57 @@ function SessionCompanionPill({
     <div
       className={cn(
         'flex w-full max-w-full items-stretch overflow-hidden rounded-lg border text-xs transition-colors sm:inline-flex sm:w-auto sm:text-sm',
-        isSelected
-          ? 'border-primary bg-primary/10 text-foreground ring-1 ring-primary/40'
-          : 'border-border/70 bg-muted/30 text-foreground hover:border-border',
+        PILL_CONTAINER_CLASSES[filterMode],
       )}
     >
       <button
         type="button"
-        aria-pressed={isSelected}
+        aria-label={getCompanionPillAriaLabel(
+          companion,
+          matchCountLabel,
+          filterMode,
+        )}
+        aria-pressed={PILL_ARIA_PRESSED[filterMode]}
+        data-filter-state={filterMode}
         onClick={onToggle}
         className={cn(
-          'flex min-h-11 min-w-0 flex-1 cursor-pointer touch-manipulation items-center gap-2.5 px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary sm:min-h-9 sm:flex-initial sm:gap-2 sm:py-1.5',
-          isSelected ? 'hover:bg-primary/15' : 'hover:bg-muted/60',
+          'flex min-h-11 min-w-0 flex-1 cursor-pointer touch-manipulation items-center gap-2.5 px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset sm:min-h-9 sm:flex-initial sm:gap-2 sm:py-1.5',
+          PILL_BUTTON_INTERACTION_CLASSES[filterMode],
         )}
       >
         {emblemUrl && (
           <img
             src={emblemUrl}
             alt={`${companion.displayName} emblem`}
-            className="h-6 w-6 shrink-0 rounded-sm object-cover sm:h-5 sm:w-5"
+            className={cn(
+              'h-6 w-6 shrink-0 rounded-sm object-cover sm:h-5 sm:w-5',
+              filterMode === 'exclude' && 'opacity-65',
+            )}
           />
         )}
         <span className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-initial sm:flex-row sm:items-center sm:gap-2">
-          <span className="truncate text-sm font-semibold sm:max-w-[180px]">
-            {companion.displayName}
+          <span className="flex min-w-0 items-center gap-1.5">
+            {filterMode === 'include' && (
+              <Check
+                aria-hidden="true"
+                className="h-3.5 w-3.5 shrink-0 text-primary"
+              />
+            )}
+            {filterMode === 'exclude' && (
+              <Ban
+                aria-hidden="true"
+                className="h-3.5 w-3.5 shrink-0 text-red-600 dark:text-red-400"
+              />
+            )}
+            <span
+              className={cn(
+                'truncate text-sm font-semibold sm:max-w-[180px]',
+                filterMode === 'exclude' &&
+                  'text-red-700 line-through decoration-red-600/80 dark:text-red-300 dark:decoration-red-400/80',
+              )}
+            >
+              {companion.displayName}
+            </span>
           </span>
           <span className="flex items-center gap-1.5 text-xs tabular-nums sm:text-sm">
             <span className="shrink-0 text-muted-foreground">
@@ -187,7 +335,7 @@ function SessionCompanionPill({
           userId={companion.userId}
           displayName={companion.displayName}
           instance={linkedSessions[0]}
-          isSelected={isSelected}
+          filterMode={filterMode}
         />
       )}
 
@@ -196,7 +344,7 @@ function SessionCompanionPill({
           userId={companion.userId}
           displayName={companion.displayName}
           sessions={linkedSessions}
-          isSelected={isSelected}
+          filterMode={filterMode}
         />
       )}
     </div>
@@ -207,12 +355,12 @@ function SingleSessionLink({
   userId,
   displayName,
   instance,
-  isSelected,
+  filterMode,
 }: {
   userId: string;
   displayName: string;
   instance: CompanionInstance;
-  isSelected: boolean;
+  filterMode: CompanionFilterMode;
 }) {
   const sessionPath = getCompanionSessionPath(userId, instance);
   const classSuffix = instance.class ? ` (${instance.class})` : '';
@@ -225,9 +373,7 @@ function SingleSessionLink({
           aria-label={`View ${displayName}'s session${classSuffix}`}
           className={cn(
             'inline-flex min-h-11 min-w-11 shrink-0 touch-manipulation items-center justify-center border-l px-2.5 text-muted-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary sm:min-h-9 sm:min-w-9',
-            isSelected
-              ? 'border-primary/40 hover:bg-primary/15'
-              : 'border-border/60 hover:bg-muted/70',
+            PILL_DIVIDER_CLASSES[filterMode],
           )}
         >
           <ExternalLink className="h-3.5 w-3.5" />
@@ -246,12 +392,12 @@ function MultiSessionMenu({
   userId,
   displayName,
   sessions,
-  isSelected,
+  filterMode,
 }: {
   userId: string;
   displayName: string;
   sessions: CompanionInstance[];
-  isSelected: boolean;
+  filterMode: CompanionFilterMode;
 }) {
   return (
     <Popover>
@@ -261,9 +407,7 @@ function MultiSessionMenu({
           aria-label={`View ${displayName}'s ${sessions.length} sessions`}
           className={cn(
             'inline-flex min-h-11 shrink-0 cursor-pointer touch-manipulation items-center gap-1 border-l px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary sm:min-h-9',
-            isSelected
-              ? 'border-primary/40 hover:bg-primary/15'
-              : 'border-border/60 hover:bg-muted/70',
+            PILL_DIVIDER_CLASSES[filterMode],
           )}
         >
           <span>{sessions.length} sessions</span>

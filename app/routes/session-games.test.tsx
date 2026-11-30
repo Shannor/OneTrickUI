@@ -823,4 +823,235 @@ describe('SessionGames Route Component', () => {
     expect(screen.getByText('Burnout')).toBeInTheDocument();
     expect(screen.getByText('Cauldron')).toBeInTheDocument();
   });
+
+  it('filters down to solo matches when excluding all companions, supports mixed with/without filters, and clears empty exclusion states', () => {
+    const makeMatch = (
+      idx: number,
+      location: string,
+      withTragic: boolean,
+      withNova: boolean,
+    ) => ({
+      id: `agg-${idx}`,
+      activityDetails: {
+        instanceId: `inst-${idx}`,
+        period: `2026-11-27T20:0${idx}:00Z`,
+        activity: 'Trials of Osiris',
+        mode: 'Trials of Osiris',
+        location,
+        imageUrl: `/map-${idx}.jpg`,
+        activityIcon: '/trials.png',
+        isPrivate: false,
+      },
+      snapshotLinks: {
+        'char-1': { snapshotId: 'snap-owner', confidenceLevel: 'high' },
+        ...(withTragic
+          ? {
+              'char-tragic': {
+                sessionId: 'sess-tragic',
+                confidenceLevel: 'high',
+              },
+            }
+          : {}),
+        ...(withNova
+          ? {
+              'char-nova': {
+                sessionId: 'sess-nova',
+                confidenceLevel: 'high',
+              },
+            }
+          : {}),
+      },
+      performance: {
+        'char-1': {
+          playerStats: {
+            standing: { value: 0 },
+            kills: { value: 10 },
+            deaths: { value: 5 },
+            assists: { value: 2 },
+            fireTeamId: { value: 700 + idx },
+          },
+        },
+        ...(withTragic
+          ? {
+              'char-tragic': {
+                playerStats: {
+                  standing: { value: 0 },
+                  kills: { value: 12 },
+                  deaths: { value: 4 },
+                  assists: { value: 3 },
+                  fireTeamId: { value: 700 + idx },
+                },
+              },
+            }
+          : {}),
+        ...(withNova
+          ? {
+              'char-nova': {
+                playerStats: {
+                  standing: { value: 0 },
+                  kills: { value: 8 },
+                  deaths: { value: 6 },
+                  assists: { value: 5 },
+                  fireTeamId: { value: 700 + idx },
+                },
+              },
+            }
+          : {}),
+      },
+    });
+
+    const baseData = {
+      session: {
+        id: 'session-1',
+        userId: 'user-1',
+        characterId: 'char-1',
+        name: 'Mixed Session',
+        aggregateIds: ['agg-1', 'agg-2', 'agg-3', 'agg-4'],
+        status: 'complete',
+        summary: {
+          totalMatches: 4,
+          companions: [
+            {
+              userId: 'user-tragic',
+              displayName: 'Tragic',
+              sharedMatches: 2,
+              wins: 2,
+              losses: 0,
+              sessions: [
+                {
+                  sessionId: 'sess-tragic',
+                  characterId: 'char-tragic',
+                  class: 'Titan',
+                  sharedMatches: 2,
+                },
+              ],
+            },
+            {
+              userId: 'user-nova',
+              displayName: 'Nova',
+              sharedMatches: 2,
+              wins: 2,
+              losses: 0,
+              sessions: [
+                {
+                  sessionId: 'sess-nova',
+                  characterId: 'char-nova',
+                  class: 'Warlock',
+                  sharedMatches: 2,
+                },
+              ],
+            },
+          ],
+        },
+      },
+      participants: {
+        'char-tragic': {
+          userId: 'user-tragic',
+          displayName: 'Tragic',
+          characterId: 'char-tragic',
+          class: 'Titan',
+        },
+        'char-nova': {
+          userId: 'user-nova',
+          displayName: 'Nova',
+          characterId: 'char-nova',
+          class: 'Warlock',
+        },
+      },
+      snapshots: {
+        'snap-owner': {
+          id: 'snap-owner',
+          characterId: 'char-1',
+          name: 'Owner Build',
+          loadout: {},
+        },
+      },
+    };
+
+    mockUseSessionData.mockReturnValue({
+      ...baseData,
+      aggregates: [
+        makeMatch(1, 'Javelin-4', true, true),
+        makeMatch(2, 'Burnout', true, false),
+        makeMatch(3, 'Cauldron', false, true),
+        makeMatch(4, 'Pacifica', false, false),
+      ],
+    });
+
+    const props = {
+      params: { characterId: 'char-1', id: 'user-1', sessionId: 'session-1' },
+    } as unknown as ComponentProps<typeof SessionGames>;
+
+    // Exclude both companions -> solo match only
+    const soloRouter = createMemoryRouter(
+      [
+        {
+          path: '/profile/user-1/c/char-1/sessions/session-1',
+          element: <SessionGames {...props} />,
+        },
+      ],
+      {
+        initialEntries: [
+          '/profile/user-1/c/char-1/sessions/session-1?excludeTeammate=user-tragic&excludeTeammate=user-nova',
+        ],
+      },
+    );
+    const { unmount: unmountSolo } = render(
+      <RouterProvider router={soloRouter} />,
+    );
+    expect(screen.getByText('Pacifica')).toBeInTheDocument();
+    expect(screen.queryByText('Javelin-4')).not.toBeInTheDocument();
+    expect(screen.queryByText('Burnout')).not.toBeInTheDocument();
+    expect(screen.queryByText('Cauldron')).not.toBeInTheDocument();
+    unmountSolo();
+
+    // Mixed: with Tragic, without Nova -> Burnout only
+    const mixedRouter = createMemoryRouter(
+      [
+        {
+          path: '/profile/user-1/c/char-1/sessions/session-1',
+          element: <SessionGames {...props} />,
+        },
+      ],
+      {
+        initialEntries: [
+          '/profile/user-1/c/char-1/sessions/session-1?teammate=user-tragic&excludeTeammate=user-nova',
+        ],
+      },
+    );
+    const { unmount: unmountMixed } = render(
+      <RouterProvider router={mixedRouter} />,
+    );
+    expect(screen.getByText('Burnout')).toBeInTheDocument();
+    expect(screen.queryByText('Javelin-4')).not.toBeInTheDocument();
+    expect(screen.queryByText('Cauldron')).not.toBeInTheDocument();
+    expect(screen.queryByText('Pacifica')).not.toBeInTheDocument();
+    unmountMixed();
+
+    // Empty exclusion state when excluded teammate was in every match
+    mockUseSessionData.mockReturnValue({
+      ...baseData,
+      aggregates: [makeMatch(1, 'Javelin-4', true, false)],
+    });
+    const emptyExcludeRouter = createMemoryRouter(
+      [
+        {
+          path: '/profile/user-1/c/char-1/sessions/session-1',
+          element: <SessionGames {...props} />,
+        },
+      ],
+      {
+        initialEntries: [
+          '/profile/user-1/c/char-1/sessions/session-1?excludeTeammate=user-tragic',
+        ],
+      },
+    );
+    render(<RouterProvider router={emptyExcludeRouter} />);
+    expect(
+      screen.getByText('No Matches Found without Tragic'),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /show all matches/i }));
+    expect(screen.getByText('Javelin-4')).toBeInTheDocument();
+  });
 });

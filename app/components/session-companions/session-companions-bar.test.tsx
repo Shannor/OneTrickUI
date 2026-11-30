@@ -154,4 +154,84 @@ describe('SessionCompanionsBar', () => {
       '/profile/user-swap/c/char-swap-warlock/sessions/sess-swap-warlock',
     );
   });
+
+  it('renders excluded pill state with semantic red styling, non-color strikethrough + icon, accessible labels, and summary banner', () => {
+    const onToggleCompanion = vi.fn();
+    const onClearFilters = vi.fn();
+
+    renderWithRouter(
+      <SessionCompanionsBar
+        companions={[singleSessionCompanion, multiSessionCompanion]}
+        totalMatches={6}
+        filteredCount={2}
+        selectedUserIds={[]}
+        excludedUserIds={['user-tragic']}
+        onToggleCompanion={onToggleCompanion}
+        onClearFilters={onClearFilters}
+      />,
+    );
+
+    const tragicBtn = screen.getByRole('button', {
+      name: /excluded: without tragic/i,
+    });
+    expect(tragicBtn).toHaveAttribute('aria-pressed', 'mixed');
+    expect(tragicBtn).toHaveAttribute('data-filter-state', 'exclude');
+    expect(tragicBtn).toHaveClass('min-h-11');
+    expect(tragicBtn.parentElement).toHaveClass(
+      'border-red-600/70',
+      'bg-red-500/10',
+      'dark:border-red-500/70',
+    );
+    expect(tragicBtn.querySelector('svg')).toBeInTheDocument();
+
+    const nameEl = tragicBtn.querySelector('.line-through');
+    expect(nameEl).toHaveTextContent('Tragic');
+
+    expect(
+      screen.getByText(
+        (_, node) =>
+          node?.tagName === 'SPAN' &&
+          node.textContent === 'Showing 2 of 6 matches without Tragic',
+      ),
+    ).toBeInTheDocument();
+
+    fireEvent.click(tragicBtn);
+    expect(onToggleCompanion).toHaveBeenCalledWith('user-tragic');
+
+    fireEvent.click(screen.getByRole('button', { name: /clear filter/i }));
+    expect(onClearFilters).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders mixed include and exclude filter states and combined summary copy', () => {
+    renderWithRouter(
+      <SessionCompanionsBar
+        companions={[singleSessionCompanion, multiSessionCompanion]}
+        totalMatches={6}
+        filteredCount={1}
+        selectedUserIds={['user-tragic']}
+        excludedUserIds={['user-swap']}
+        onToggleCompanion={vi.fn()}
+        onClearFilters={vi.fn()}
+      />,
+    );
+
+    const tragicBtn = screen.getByRole('button', {
+      name: /included: with tragic/i,
+    });
+    const swapperBtn = screen.getByRole('button', {
+      name: /excluded: without swapper/i,
+    });
+    expect(tragicBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(tragicBtn).toHaveAttribute('data-filter-state', 'include');
+    expect(swapperBtn).toHaveAttribute('aria-pressed', 'mixed');
+    expect(swapperBtn).toHaveAttribute('data-filter-state', 'exclude');
+    expect(
+      screen.getByText(
+        (_, node) =>
+          node?.tagName === 'SPAN' &&
+          node.textContent ===
+            'Showing 1 of 6 matches with Tragic, without Swapper',
+      ),
+    ).toBeInTheDocument();
+  });
 });

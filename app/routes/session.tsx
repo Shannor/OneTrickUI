@@ -140,6 +140,7 @@ export function Session({ loaderData, params }: Route.ComponentProps) {
   const {
     companions,
     selectedUserIds,
+    excludedUserIds,
     filteredAggregates,
     teammateSearch,
     toggleCompanion: handleToggleCompanion,
@@ -420,6 +421,7 @@ export function Session({ loaderData, params }: Route.ComponentProps) {
                 : undefined
             }
             selectedUserIds={selectedUserIds}
+            excludedUserIds={excludedUserIds}
             onToggleCompanion={handleToggleCompanion}
             onClearFilters={handleClearFilters}
           />

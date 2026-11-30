@@ -305,24 +305,76 @@ export function getCompanionCharacterIds(
 }
 
 export const TEAMMATE_QUERY_PARAM = 'teammate';
+export const EXCLUDE_TEAMMATE_QUERY_PARAM = 'excludeTeammate';
+
+export type CompanionFilterMode = 'off' | 'include' | 'exclude';
+
+const NEXT_COMPANION_FILTER_MODE: Record<
+  CompanionFilterMode,
+  CompanionFilterMode
+> = {
+  off: 'include',
+  include: 'exclude',
+  exclude: 'off',
+};
+
+export function getNextCompanionFilterMode(
+  mode: CompanionFilterMode,
+): CompanionFilterMode {
+  return NEXT_COMPANION_FILTER_MODE[mode];
+}
+
+function parseValidatedParamIds(
+  searchParams: URLSearchParams,
+  paramName: string,
+  validUserIds: Set<string>,
+  disallowedUserIds?: Set<string>,
+): string[] {
+  const seen = new Set<string>();
+  const ids: string[] = [];
+
+  for (const rawId of searchParams.getAll(paramName)) {
+    if (
+      !rawId ||
+      seen.has(rawId) ||
+      !validUserIds.has(rawId) ||
+      disallowedUserIds?.has(rawId)
+    ) {
+      continue;
+    }
+    seen.add(rawId);
+    ids.push(rawId);
+  }
+
+  return ids;
+}
 
 export function parseSelectedTeammateIds(
   searchParams: URLSearchParams,
   companions: SessionCompanion[],
 ): string[] {
   const validUserIds = new Set(companions.map((c) => c.userId));
-  const seen = new Set<string>();
-  const selected: string[] = [];
+  return parseValidatedParamIds(
+    searchParams,
+    TEAMMATE_QUERY_PARAM,
+    validUserIds,
+  );
+}
 
-  for (const rawId of searchParams.getAll(TEAMMATE_QUERY_PARAM)) {
-    if (!rawId || seen.has(rawId) || !validUserIds.has(rawId)) {
-      continue;
-    }
-    seen.add(rawId);
-    selected.push(rawId);
-  }
-
-  return selected;
+export function parseExcludedTeammateIds(
+  searchParams: URLSearchParams,
+  companions: SessionCompanion[],
+): string[] {
+  const validUserIds = new Set(companions.map((c) => c.userId));
+  const includedUserIds = new Set(
+    parseValidatedParamIds(searchParams, TEAMMATE_QUERY_PARAM, validUserIds),
+  );
+  return parseValidatedParamIds(
+    searchParams,
+    EXCLUDE_TEAMMATE_QUERY_PARAM,
+    validUserIds,
+    includedUserIds,
+  );
 }
 
 export function resolveSelectedCompanions(
@@ -336,6 +388,19 @@ export function resolveSelectedCompanions(
     return [];
   }
   return companions.filter((c) => selectedIds.has(c.userId));
+}
+
+export function resolveExcludedCompanions(
+  searchParams: URLSearchParams,
+  companions: SessionCompanion[],
+): SessionCompanion[] {
+  const excludedIds = new Set(
+    parseExcludedTeammateIds(searchParams, companions),
+  );
+  if (excludedIds.size === 0) {
+    return [];
+  }
+  return companions.filter((c) => excludedIds.has(c.userId));
 }
 
 export function formatSelectedCompanionNames(
@@ -358,32 +423,64 @@ export function formatSelectedCompanionNames(
   return `${leading} & ${last}`;
 }
 
+export function formatCompanionFilterPhrase(
+  includedCompanions: SessionCompanion[],
+  excludedCompanions: SessionCompanion[],
+): string {
+  const parts: string[] = [];
+  if (includedCompanions.length > 0) {
+    parts.push(`with ${formatSelectedCompanionNames(includedCompanions)}`);
+  }
+  if (excludedCompanions.length > 0) {
+    parts.push(`without ${formatSelectedCompanionNames(excludedCompanions)}`);
+  }
+  return parts.join(', ');
+}
+
+function hasCompanionInAggregate(
+  aggregate: Aggregate,
+  ownerCharacterId: string,
+  charIds: Set<string>,
+): boolean {
+  for (const charId of charIds) {
+    if (isCompanionInAggregate(aggregate, ownerCharacterId, charId)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function filterAggregatesByCompanions(
   aggregates: Aggregate[],
   ownerCharacterId: string,
   selectedCompanions: SessionCompanion[],
   participants?: Record<string, SessionParticipant>,
+  excludedCompanions: SessionCompanion[] = [],
 ): Aggregate[] {
-  if (selectedCompanions.length === 0) {
+  if (selectedCompanions.length === 0 && excludedCompanions.length === 0) {
     return aggregates;
   }
 
-  const companionCharIdSets = selectedCompanions.map((companion) =>
+  const includedCharIdSets = selectedCompanions.map((companion) =>
     getCompanionCharacterIds(companion, participants),
   );
-  if (companionCharIdSets.some((ids) => ids.size === 0)) {
+  if (includedCharIdSets.some((ids) => ids.size === 0)) {
     return [];
   }
 
-  return aggregates.filter((aggregate) =>
-    companionCharIdSets.every((charIds) => {
-      for (const charId of charIds) {
-        if (isCompanionInAggregate(aggregate, ownerCharacterId, charId)) {
-          return true;
-        }
-      }
-      return false;
-    }),
+  const excludedCharIdSets = excludedCompanions
+    .map((companion) => getCompanionCharacterIds(companion, participants))
+    .filter((ids) => ids.size > 0);
+
+  return aggregates.filter(
+    (aggregate) =>
+      includedCharIdSets.every((charIds) =>
+        hasCompanionInAggregate(aggregate, ownerCharacterId, charIds),
+      ) &&
+      excludedCharIdSets.every(
+        (charIds) =>
+          !hasCompanionInAggregate(aggregate, ownerCharacterId, charIds),
+      ),
   );
 }
 

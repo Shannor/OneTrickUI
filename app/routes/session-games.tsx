@@ -28,13 +28,18 @@ export function SessionGames({ params }: Route.ComponentProps) {
   const activeSessionId = sessionId ?? session?.id;
   const navigate = useNavigate();
 
-  const { selectedCompanions, filteredAggregates, clearFilters } =
-    useSessionOutletCompanionFilter({
-      session,
-      aggregates,
-      participants,
-      characterId,
-    });
+  const {
+    selectedCompanions,
+    excludedCompanions,
+    hasActiveFilter: hasTeammateFilter,
+    filteredAggregates,
+    clearFilters,
+  } = useSessionOutletCompanionFilter({
+    session,
+    aggregates,
+    participants,
+    characterId,
+  });
 
   const sortedFilteredAggregates = useMemo(() => {
     if (filteredAggregates.length === 0) {
@@ -120,8 +125,6 @@ export function SessionGames({ params }: Route.ComponentProps) {
     );
   }
 
-  const hasTeammateFilter = selectedCompanions.length > 0;
-
   return (
     <TooltipProvider>
       <div className="flex flex-col gap-4">
@@ -130,6 +133,7 @@ export function SessionGames({ params }: Route.ComponentProps) {
         {hasTeammateFilter && sortedFilteredAggregates.length === 0 ? (
           <EmptyFilteredMatches
             selectedCompanions={selectedCompanions}
+            excludedCompanions={excludedCompanions}
             onClearFilters={clearFilters}
             context="games"
           />

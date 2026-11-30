@@ -93,6 +93,7 @@ const mockAggregates = [
   makeAgg('m1', ['char-a']),
   makeAgg('m2', ['char-a', 'char-b']),
   makeAgg('m3', ['char-b']),
+  makeAgg('m4-solo', []),
 ];
 
 describe('useSessionCompanionFilter', () => {
@@ -110,7 +111,7 @@ describe('useSessionCompanionFilter', () => {
 
     expect(result.current.companions).toHaveLength(2);
     expect(result.current.selectedUserIds).toEqual([]);
-    expect(result.current.filteredAggregates).toHaveLength(3);
+    expect(result.current.filteredAggregates).toHaveLength(4);
     expect(result.current.teammateSearch).toBe('');
 
     act(() => {
@@ -136,7 +137,7 @@ describe('useSessionCompanionFilter', () => {
       result.current.clearFilters();
     });
     expect(result.current.selectedUserIds).toEqual([]);
-    expect(result.current.filteredAggregates).toHaveLength(3);
+    expect(result.current.filteredAggregates).toHaveLength(4);
     expect(result.current.teammateSearch).toBe('');
   });
 
@@ -167,7 +168,10 @@ describe('useSessionCompanionFilter', () => {
     const sharedState: SessionCompanionFilterState = {
       companions: mockSession.summary?.companions ?? [],
       selectedUserIds: ['user-a'],
+      excludedUserIds: [],
       selectedCompanions: [mockSession.summary!.companions![0]],
+      excludedCompanions: [],
+      hasActiveFilter: true,
       filteredAggregates: [mockAggregates[0]],
       teammateSearch: '?teammate=user-a',
       toggleCompanion: vi.fn(),
@@ -198,5 +202,100 @@ describe('useSessionCompanionFilter', () => {
     );
 
     expect(result.current).toBe(sharedState);
+  });
+
+  it('cycles Off -> Include -> Exclude -> Off per companion and supports solo and mixed filters', () => {
+    const { result } = renderHook(
+      () =>
+        useSessionCompanionFilter({
+          session: mockSession,
+          aggregates: mockAggregates,
+          participants: mockParticipants,
+          characterId: 'char-owner',
+        }),
+      { wrapper: createWrapper(['/sessions/sess-1']) },
+    );
+
+    // First click on Alpha -> Include
+    act(() => {
+      result.current.toggleCompanion('user-a');
+    });
+    expect(result.current.selectedUserIds).toEqual(['user-a']);
+    expect(result.current.excludedUserIds).toEqual([]);
+    expect(result.current.hasActiveFilter).toBe(true);
+    expect(result.current.filteredAggregates.map((a) => a.id)).toEqual([
+      'm1',
+      'm2',
+    ]);
+    expect(result.current.teammateSearch).toBe('?teammate=user-a');
+
+    // Click Bravo twice -> Exclude Bravo while Alpha is included (with A, without B)
+    act(() => {
+      result.current.toggleCompanion('user-b');
+    });
+    act(() => {
+      result.current.toggleCompanion('user-b');
+    });
+    expect(result.current.selectedUserIds).toEqual(['user-a']);
+    expect(result.current.excludedUserIds).toEqual(['user-b']);
+    expect(result.current.filteredAggregates.map((a) => a.id)).toEqual(['m1']);
+    expect(result.current.teammateSearch).toBe(
+      '?teammate=user-a&excludeTeammate=user-b',
+    );
+
+    // Second click on Alpha -> Exclude Alpha (both excluded -> solo only)
+    act(() => {
+      result.current.toggleCompanion('user-a');
+    });
+    expect(result.current.selectedUserIds).toEqual([]);
+    expect(result.current.excludedUserIds).toEqual(['user-b', 'user-a']);
+    expect(result.current.filteredAggregates.map((a) => a.id)).toEqual([
+      'm4-solo',
+    ]);
+    expect(result.current.teammateSearch).toBe(
+      '?excludeTeammate=user-b&excludeTeammate=user-a',
+    );
+
+    // Third click on Alpha -> Off (only Bravo excluded)
+    act(() => {
+      result.current.toggleCompanion('user-a');
+    });
+    expect(result.current.selectedUserIds).toEqual([]);
+    expect(result.current.excludedUserIds).toEqual(['user-b']);
+    expect(result.current.filteredAggregates.map((a) => a.id)).toEqual([
+      'm1',
+      'm4-solo',
+    ]);
+
+    // Clear removes all included and excluded filters
+    act(() => {
+      result.current.clearFilters();
+    });
+    expect(result.current.selectedUserIds).toEqual([]);
+    expect(result.current.excludedUserIds).toEqual([]);
+    expect(result.current.hasActiveFilter).toBe(false);
+    expect(result.current.filteredAggregates).toHaveLength(4);
+    expect(result.current.teammateSearch).toBe('');
+  });
+
+  it('enforces mutual exclusivity and ignores unknown excluded IDs from URL params', () => {
+    const { result } = renderHook(
+      () =>
+        useSessionCompanionFilter({
+          session: mockSession,
+          aggregates: mockAggregates,
+          participants: mockParticipants,
+          characterId: 'char-owner',
+        }),
+      {
+        wrapper: createWrapper([
+          '/sessions/sess-1?teammate=user-a&excludeTeammate=user-a&excludeTeammate=user-b&excludeTeammate=unknown',
+        ]),
+      },
+    );
+
+    expect(result.current.selectedUserIds).toEqual(['user-a']);
+    expect(result.current.excludedUserIds).toEqual(['user-b']);
+    expect(result.current.filteredAggregates.map((a) => a.id)).toEqual(['m1']);
   });
 });

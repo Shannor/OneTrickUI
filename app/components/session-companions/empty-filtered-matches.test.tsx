@@ -63,4 +63,64 @@ describe('EmptyFilteredMatches', () => {
       ),
     ).toBeInTheDocument();
   });
+
+  it('renders exclude-only copy for a single excluded companion', () => {
+    render(
+      <EmptyFilteredMatches
+        selectedCompanions={[]}
+        excludedCompanions={[alpha]}
+        onClearFilters={vi.fn()}
+        context="games"
+      />,
+    );
+
+    expect(
+      screen.getByText('No Matches Found without Alpha'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'No matches in this session were played without Alpha. Clear the filter to view all matches.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('renders exclude-only copy for multiple excluded companions in metrics context', () => {
+    render(
+      <EmptyFilteredMatches
+        selectedCompanions={[]}
+        excludedCompanions={[alpha, bravo]}
+        onClearFilters={vi.fn()}
+        context="metrics"
+      />,
+    );
+
+    expect(
+      screen.getByText('No Matches Found without Alpha & Bravo'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'No matches in this session excluded all selected teammates. Clear the filter to view metrics for all matches.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('renders combined include and exclude copy for mixed filters', () => {
+    render(
+      <EmptyFilteredMatches
+        selectedCompanions={[alpha]}
+        excludedCompanions={[bravo]}
+        onClearFilters={vi.fn()}
+        context="games"
+      />,
+    );
+
+    expect(
+      screen.getByText('No Matches Found with Alpha, without Bravo'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'No matches in this session matched your included and excluded teammate filters. Clear the filter to view all matches.',
+      ),
+    ).toBeInTheDocument();
+  });
 });
