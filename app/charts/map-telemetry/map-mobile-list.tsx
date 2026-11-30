@@ -1,3 +1,4 @@
+import { ArrowUpRight } from 'lucide-react';
 import { Link } from 'react-router';
 import { WinLossRecord } from '~/components/win-loss-record';
 import {
@@ -7,7 +8,7 @@ import {
 } from '~/lib/metrics';
 import { cn } from '~/lib/utils';
 
-import { KdBulletBar, MapSignalPill } from './map-signal-pill';
+import { MapSignalPill } from './map-signal-pill';
 
 export interface MapMobileRowProps {
   map: MapTelemetryResult;
@@ -21,7 +22,7 @@ export function MapMobileRow({
   loadoutBasePath,
 }: MapMobileRowProps) {
   return (
-    <div className="flex flex-col gap-1.5 py-2.5">
+    <div className="flex flex-col gap-2.5 py-3.5">
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           <span className="truncate text-sm font-semibold text-foreground">
@@ -31,58 +32,122 @@ export function MapMobileRow({
             <MapSignalPill signal={map.signal} />
           )}
         </div>
-        <div className="shrink-0 text-xs tabular-nums">
+        <span className="shrink-0 whitespace-nowrap text-xs tabular-nums text-muted-foreground">
+          {map.count} {map.count === 1 ? 'match' : 'matches'}
+        </span>
+      </div>
+
+      <div className="grid grid-cols-3 gap-2 rounded-lg bg-secondary/25 px-3 py-2 tabular-nums">
+        <div className="flex flex-col gap-0.5">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+            K/D
+          </span>
           <span
             className={cn(
-              'text-sm font-bold tabular-nums',
+              'text-sm font-bold',
               map.kd >= EVEN_KD_TARGET
                 ? 'text-emerald-600 dark:text-emerald-400'
                 : 'text-red-600 dark:text-red-400',
             )}
           >
             {map.kd.toFixed(2)}
-          </span>{' '}
-          <span className="text-muted-foreground">K/D ·</span>{' '}
-          <span className="text-sm font-bold tabular-nums text-sky-600 dark:text-sky-400">
+          </span>
+        </div>
+
+        <div className="flex flex-col gap-0.5">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+            Efficiency
+          </span>
+          <span className="text-sm font-bold text-sky-600 dark:text-sky-400">
             {map.kda.toFixed(2)}
           </span>
         </div>
+
+        <div className="flex flex-col gap-0.5">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+            Win Rate
+          </span>
+          <div className="flex flex-wrap items-baseline gap-x-1.5">
+            <span
+              className={cn(
+                'text-sm font-bold',
+                map.winPct >= EVEN_WIN_RATE_PCT
+                  ? 'text-emerald-600 dark:text-emerald-400'
+                  : 'text-red-600 dark:text-red-400',
+              )}
+            >
+              {map.winPct}%
+            </span>
+            <WinLossRecord
+              wins={map.wins}
+              losses={map.loses}
+              format="en-dash"
+              className="whitespace-nowrap text-[11px]"
+            />
+          </div>
+        </div>
       </div>
 
-      <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0 truncate text-xs tabular-nums text-muted-foreground">
-          <WinLossRecord wins={map.wins} losses={map.loses} format="en-dash" />{' '}
-          (
-          <span
-            className={
-              map.winPct >= EVEN_WIN_RATE_PCT
-                ? 'text-emerald-600 dark:text-emerald-400'
-                : 'text-red-600 dark:text-red-400'
-            }
-          >
-            {map.winPct}%
-          </span>
-          )
-          {showBestLoadout && map.bestLoadout && (
-            <>
-              {' · Best: '}
-              {loadoutBasePath ? (
-                <Link
-                  to={`${loadoutBasePath}/${map.bestLoadout.snapshotId}`}
-                  className="font-medium text-foreground/90 underline-offset-2 hover:underline"
-                >
-                  {map.bestLoadout.name}
-                </Link>
-              ) : (
-                <span className="font-medium text-foreground/90">
-                  {map.bestLoadout.name}
-                </span>
-              )}
-            </>
-          )}
-        </div>
-        <KdBulletBar kd={map.kd} compact />
+      <MapMobileRowFooter
+        map={map}
+        showBestLoadout={showBestLoadout}
+        loadoutBasePath={loadoutBasePath}
+      />
+    </div>
+  );
+}
+
+function MapMobileRowFooter({
+  map,
+  showBestLoadout,
+  loadoutBasePath,
+}: MapMobileRowProps) {
+  if (!showBestLoadout) {
+    return (
+      <div className="flex items-center justify-between gap-2 text-xs">
+        <span className="text-muted-foreground">Avg K / D / A</span>
+        <span className="font-medium tabular-nums text-foreground/90">
+          {map.avgKills.toFixed(1)} / {map.avgDeaths.toFixed(1)} /{' '}
+          {map.avgAssists.toFixed(1)}
+        </span>
       </div>
+    );
+  }
+
+  if (!map.bestLoadout) return null;
+
+  const loadoutLabel = (
+    <>
+      <span className="truncate">{map.bestLoadout.name}</span>
+      <span
+        className={cn(
+          'shrink-0 font-semibold tabular-nums',
+          map.bestLoadout.kd >= EVEN_KD_TARGET
+            ? 'text-emerald-600 dark:text-emerald-400'
+            : 'text-red-600 dark:text-red-400',
+        )}
+      >
+        ({map.bestLoadout.kd.toFixed(2)})
+      </span>
+    </>
+  );
+
+  return (
+    <div className="flex items-center justify-between gap-2 text-xs">
+      <span className="shrink-0 text-muted-foreground">Top Loadout</span>
+      {loadoutBasePath ? (
+        <Link
+          to={`${loadoutBasePath}/${map.bestLoadout.snapshotId}`}
+          className="inline-flex min-w-0 items-center gap-1 font-medium text-foreground hover:text-primary hover:underline"
+        >
+          {loadoutLabel}
+          <ArrowUpRight className="h-3 w-3 shrink-0 text-muted-foreground" />
+        </Link>
+      ) : (
+        <span className="inline-flex min-w-0 items-center gap-1 font-medium text-foreground">
+          {loadoutLabel}
+        </span>
+      )}
     </div>
   );
 }
@@ -99,7 +164,7 @@ export function MapMobileList({
   loadoutBasePath,
 }: MapMobileListProps) {
   return (
-    <div className="flex flex-col divide-y divide-border/60 md:hidden">
+    <div className="flex flex-col divide-y divide-border/60 px-4 xl:hidden">
       {rows.map((map) => (
         <MapMobileRow
           key={map.location}

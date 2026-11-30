@@ -316,7 +316,7 @@ export function Sidebar() {
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-7 w-7 shrink-0 md:hidden"
+                className="h-11 w-11 shrink-0 touch-manipulation md:hidden"
                 onClick={() =>
                   handleBackNavigation(navigate, location.pathname, params)
                 }

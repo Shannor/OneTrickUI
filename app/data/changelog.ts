@@ -15,6 +15,35 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
+    id: '2026-11-29',
+    date: 'November 29, 2026',
+    title: 'Smoother Mobile & Tablet Metrics, Charts & Navigation',
+    summary:
+      'Redesigned map telemetry, trend charts, filters, pagination, and Guardian selection across phones, tablets, and laptops so every view reads cleanly without clipping, overflow, or awkward wrapping.',
+    changes: [
+      {
+        type: 'improvement',
+        text: 'Scan map performance more easily on phones, tablets, and small laptops with a redesigned stacked Map Telemetry view showing K/D, Efficiency, Win Rate, and full top loadout names, plus quick info tooltips on Strong Maps and Swap Candidates.',
+      },
+      {
+        type: 'fix',
+        text: 'Read decimal chart ticks and match tooltips cleanly on mobile without clipping along the edges, with roomier chart margins and clearer match-window controls.',
+      },
+      {
+        type: 'fix',
+        text: 'Pick custom date ranges and filter game modes comfortably on narrow screens with full-width dropdowns and a single-month mobile calendar.',
+      },
+      {
+        type: 'improvement',
+        text: 'Navigate pages and controls effortlessly on touchscreens with aligned Previous/Next pagination across Community Sessions, Search, and Map Telemetry, plus larger touch targets and no iOS input zoom.',
+      },
+      {
+        type: 'fix',
+        text: 'Read Guardian classes and titles cleanly on small phones without class names truncating, with improved banner contrast and no extra page scrolling on Character Select.',
+      },
+    ],
+  },
+  {
     id: '2026-11-28',
     date: 'November 28, 2026',
     title: 'Clearer Performance Colors, Consistent Metrics & Unified Typography',

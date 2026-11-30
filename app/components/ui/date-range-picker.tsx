@@ -12,6 +12,7 @@ import {
 } from '~/components/ui/popover';
 import type { CustomTimeWindow, TimeWindow } from '~/lib/metrics';
 import { cn } from '~/lib/utils';
+import { useIsMobile } from '~/hooks/use-mobile';
 
 interface TimeInputProps extends React.ComponentProps<'input'> {
   value: string;
@@ -26,7 +27,7 @@ const TimeInput = React.forwardRef<HTMLInputElement, TimeInputProps>(
         type="time"
         value={value}
         onChange={onChange}
-        className="w-full"
+        className="min-h-11 w-full text-base sm:min-h-9 sm:text-sm"
         {...props}
       />
     );
@@ -50,11 +51,16 @@ function DisplayValue({ value }: { value: TimeWindow | CustomTimeWindow }) {
     return <>{preset ? preset.label : 'Select Date Range'}</>;
   }
   if (value) {
-    const formatString = 'LLL do hh:mm aaa';
     const end = value.end ? value.end : value.start;
+    const isMidnightRange =
+      value.start.getHours() === 0 &&
+      value.start.getMinutes() === 0 &&
+      end.getHours() === 0 &&
+      end.getMinutes() === 0;
+    const formatString = isMidnightRange ? 'LLL d' : 'LLL d, h:mm a';
     return (
       <>
-        {format(value.start, formatString)} - {format(end, formatString)}
+        {format(value.start, formatString)} – {format(end, formatString)}
       </>
     );
   }
@@ -72,6 +78,9 @@ export function DateRangePicker({
   onValueChange,
 }: DateRangePickerProps) {
   const [isOpen, setIsOpen] = React.useState(false);
+  const isMobile = useIsMobile();
+  const startTimeId = React.useId();
+  const endTimeId = React.useId();
 
   const handlePresetClick = (preset: TimeWindow) => {
     onValueChange(preset);
@@ -103,45 +112,54 @@ export function DateRangePicker({
     part: 'start' | 'end',
     e: React.ChangeEvent<HTMLInputElement>,
   ) => {
+    if (!e.target.value || typeof value === 'string') return;
     const [hours, minutes] = e.target.value.split(':').map(Number);
-    if (typeof value !== 'string' && value?.[part]) {
-      const newDate = setMinutes(setHours(value[part], hours), minutes);
-      onValueChange({ ...value, [part]: newDate });
-    }
+    if (Number.isNaN(hours) || Number.isNaN(minutes)) return;
+    const baseDate = value[part] ?? value.start;
+    if (!baseDate) return;
+    const newDate = setMinutes(setHours(baseDate, hours), minutes);
+    onValueChange({ ...value, [part]: newDate });
   };
 
   return (
-    <div className={cn('grid gap-2', className)}>
+    <div className={cn('grid w-full min-w-0 gap-2 sm:w-auto', className)}>
       <Popover open={isOpen} onOpenChange={setIsOpen}>
         <PopoverTrigger asChild>
           <Button
             id="date"
             variant={'outline'}
             className={cn(
-              'max-w-[300px] justify-start text-left font-normal',
+              'min-h-11 w-full min-w-0 max-w-full justify-between overflow-hidden text-left font-normal sm:min-h-10 sm:w-auto sm:max-w-[300px]',
               !value && 'text-muted-foreground',
             )}
           >
-            <CalendarIcon className="mr-2 h-4 w-4" />
-            <DisplayValue value={value} />
-            <ChevronDown className="ml-2 h-4 w-4" />
+            <span className="flex min-w-0 items-center gap-2">
+              <CalendarIcon className="h-4 w-4 shrink-0" />
+              <span className="truncate">
+                <DisplayValue value={value} />
+              </span>
+            </span>
+            <ChevronDown className="ml-2 h-4 w-4 shrink-0" />
           </Button>
         </PopoverTrigger>
-        <PopoverContent className="w-auto p-0" align="start">
-          <div className="flex flex-col gap-4 md:flex-row">
-            <div className="flex flex-col border-r p-4 md:w-1/3">
+        <PopoverContent
+          className="max-h-[85vh] w-auto max-w-[calc(100vw-1rem)] overflow-y-auto p-0"
+          align="start"
+        >
+          <div className="flex flex-col md:flex-row">
+            <div className="grid grid-cols-2 gap-1 border-b p-2.5 md:flex md:w-1/3 md:flex-col md:border-b-0 md:border-r md:p-4">
               {presets.map((preset) => (
                 <Button
                   key={preset.label}
                   variant="ghost"
                   onClick={() => handlePresetClick(preset.value)}
-                  className="w-full justify-start"
+                  className="min-h-11 w-full justify-start touch-manipulation sm:min-h-9"
                 >
                   {preset.label}
                 </Button>
               ))}
             </div>
-            <div className="flex-grow p-4">
+            <div className="flex-grow p-3 md:p-4">
               <Calendar
                 autoFocus
                 mode="range"
@@ -151,20 +169,32 @@ export function DateRangePicker({
                     : undefined
                 }
                 onSelect={handleDateSelect}
-                numberOfMonths={2}
+                numberOfMonths={isMobile ? 1 : 2}
               />
               {typeof value !== 'string' && (
-                <div className="mt-4 flex gap-4">
+                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
                   <div>
-                    <label>Start Time</label>
+                    <label
+                      htmlFor={startTimeId}
+                      className="text-xs font-medium text-muted-foreground"
+                    >
+                      Start Time
+                    </label>
                     <TimeInput
+                      id={startTimeId}
                       value={format(value.start, 'HH:mm')}
                       onChange={(e) => handleTimeChange('start', e)}
                     />
                   </div>
                   <div>
-                    <label>End Time</label>
+                    <label
+                      htmlFor={endTimeId}
+                      className="text-xs font-medium text-muted-foreground"
+                    >
+                      End Time
+                    </label>
                     <TimeInput
+                      id={endTimeId}
                       value={format(value.end ?? value.start, 'HH:mm')}
                       onChange={(e) => handleTimeChange('end', e)}
                     />

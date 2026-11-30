@@ -1,6 +1,4 @@
-import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { Link } from 'react-router';
-import { Button } from '~/components/ui/button';
+import { PaginationStepper } from '~/components/pagination-stepper';
 
 export interface SearchPaginationProps {
   query: string;
@@ -30,41 +28,11 @@ export function SearchPagination({
   }
 
   return (
-    <nav
-      aria-label="Search pagination"
-      className="flex items-center justify-between gap-3 border-t pt-4"
-    >
-      {page > 0 ? (
-        <Button asChild variant="outline" size="sm">
-          <Link to={buildSearchPageUrl(query, page - 1)}>
-            <ChevronLeft className="h-4 w-4" />
-            <span>Previous</span>
-          </Link>
-        </Button>
-      ) : (
-        <Button variant="outline" size="sm" disabled>
-          <ChevronLeft className="h-4 w-4" />
-          <span>Previous</span>
-        </Button>
-      )}
-
-      <span className="text-xs font-medium text-muted-foreground sm:text-sm">
-        Page {page + 1}
-      </span>
-
-      {hasMore ? (
-        <Button asChild variant="outline" size="sm">
-          <Link to={buildSearchPageUrl(query, page + 1)}>
-            <span>Next</span>
-            <ChevronRight className="h-4 w-4" />
-          </Link>
-        </Button>
-      ) : (
-        <Button variant="outline" size="sm" disabled>
-          <span>Next</span>
-          <ChevronRight className="h-4 w-4" />
-        </Button>
-      )}
-    </nav>
+    <PaginationStepper
+      ariaLabel="Search pagination"
+      page={page + 1}
+      prevHref={page > 0 ? buildSearchPageUrl(query, page - 1) : undefined}
+      nextHref={hasMore ? buildSearchPageUrl(query, page + 1) : undefined}
+    />
   );
 }

@@ -234,7 +234,7 @@ function TrackedLoadoutGhostTrigger({
       size="sm"
       onClick={onInspect}
       aria-label={ariaLabel}
-      className="ml-auto h-8 shrink-0 touch-manipulation gap-1.5 px-2 text-xs font-semibold text-primary hover:bg-primary/10 hover:text-primary"
+      className="ml-auto min-h-11 min-w-11 shrink-0 touch-manipulation gap-1.5 px-2.5 text-xs font-semibold text-primary hover:bg-primary/10 hover:text-primary sm:h-8 sm:min-h-0 sm:min-w-0 sm:px-2"
     >
       <TrackedTriggerIcon isLoadout={isLoadout} exoticArmor={exoticArmor} />
       <span>{isLoadout ? 'Loadout' : 'Session'}</span>

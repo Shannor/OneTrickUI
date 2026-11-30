@@ -51,14 +51,16 @@ export function TrendTooltipRow({
   valueClassName = 'font-semibold text-foreground',
 }: TrendTooltipRowProps) {
   return (
-    <div className="flex items-center justify-between gap-4">
-      <span className="text-muted-foreground">{label}</span>
-      <span className={cn('tabular-nums', valueClassName)}>
+    <div className="flex items-baseline justify-between gap-2.5 sm:gap-4">
+      <span className="shrink-0 text-muted-foreground">{label}</span>
+      <span className={cn('text-right tabular-nums', valueClassName)}>
         {value}
         {detail && (
           <>
             {' '}
-            <span className="font-normal text-muted-foreground">{detail}</span>
+            <span className="whitespace-nowrap text-[11px] font-normal text-muted-foreground">
+              {detail}
+            </span>
           </>
         )}
       </span>
@@ -150,8 +152,8 @@ export function TrendTooltipContent({
   const rows = buildTooltipRows(point, activeMetric);
 
   return (
-    <div className="min-w-52 rounded-lg border border-border/70 bg-background/95 p-3 text-xs shadow-xl backdrop-blur-sm">
-      <div className="flex items-center justify-between gap-3 border-b border-border/60 pb-2">
+    <div className="w-max max-w-[min(252px,calc(100vw-3rem))] rounded-lg border border-border/70 bg-background/95 p-2.5 text-xs shadow-xl backdrop-blur-sm sm:min-w-52 sm:max-w-xs sm:p-3">
+      <div className="flex items-center justify-between gap-2.5 border-b border-border/60 pb-2 sm:gap-3">
         <div className="min-w-0">
           <div className="truncate font-semibold text-foreground">
             Match #{point.matchIndex} · {point.location}

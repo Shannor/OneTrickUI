@@ -242,7 +242,7 @@ export function GuardianSwapMenuList({
             className={cn(
               'group relative flex items-center justify-between overflow-hidden rounded-md border px-2.5 py-2 transition-all',
               isCurrent
-                ? 'shadow-xs border-primary/70 bg-primary/[0.07] dark:border-primary/80 dark:bg-zinc-900'
+                ? 'border-primary/70 bg-primary/[0.07] shadow-sm dark:border-primary/80 dark:bg-zinc-900'
                 : 'border-border/80 bg-muted/45 hover:border-primary/50 hover:bg-muted/85 dark:border-border/60 dark:bg-zinc-900',
             )}
           >
@@ -261,8 +261,8 @@ export function GuardianSwapMenuList({
               className={cn(
                 'pointer-events-none absolute inset-0 transition-colors',
                 isCurrent
-                  ? 'via-white/82 to-white/72 bg-gradient-to-r from-white/90 dark:from-zinc-950/60 dark:via-zinc-950/60 dark:to-zinc-950/60'
-                  : 'from-white/92 via-white/88 bg-gradient-to-r to-white/80 group-hover:to-white/70 dark:from-zinc-950/80 dark:via-zinc-950/80 dark:to-zinc-950/80 dark:group-hover:bg-zinc-950/60',
+                  ? 'bg-gradient-to-r from-white/90 via-white/80 to-white/70 dark:from-zinc-950/60 dark:via-zinc-950/60 dark:to-zinc-950/60'
+                  : 'bg-gradient-to-r from-white/95 via-white/90 to-white/80 group-hover:to-white/70 dark:from-zinc-950/80 dark:via-zinc-950/80 dark:to-zinc-950/80 dark:group-hover:bg-zinc-950/60',
               )}
             />
 
@@ -274,7 +274,7 @@ export function GuardianSwapMenuList({
                   className={cn(
                     'h-8 w-8 shrink-0 rounded border object-cover transition-all',
                     isCurrent
-                      ? 'shadow-xs border-primary/50'
+                      ? 'border-primary/50 shadow-sm'
                       : 'border-border/80 grayscale group-hover:grayscale-0 dark:border-white/15',
                   )}
                 />

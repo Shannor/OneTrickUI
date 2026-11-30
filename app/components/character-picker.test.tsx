@@ -42,13 +42,18 @@ describe('CharacterPicker Component', () => {
       </CharacterPicker>,
     );
 
-    expect(screen.getByText('Hunter')).toBeInTheDocument();
+    const hunterHeading = screen.getByText('Hunter');
+    expect(hunterHeading).toBeInTheDocument();
     expect(screen.getByText('Titan')).toBeInTheDocument();
+
+    const hunterCard = hunterHeading.closest('label')?.querySelector('div');
+    expect(hunterCard).not.toHaveClass('opacity-50');
+    expect(hunterCard).not.toHaveClass('contrast-90');
 
     const button = screen.getByRole('button', { name: /pick a guardian/i });
     expect(button).toBeDisabled();
 
-    fireEvent.click(screen.getByText('Hunter'));
+    fireEvent.click(hunterHeading);
     expect(childrenSpy).toHaveBeenLastCalledWith('char-1', undefined);
     expect(button).not.toBeDisabled();
   });

@@ -59,7 +59,7 @@ export default function Profile() {
       <h1 className="scroll-m-20 text-balance text-center text-4xl font-normal tracking-wide">
         {account?.displayName}
       </h1>
-      <div className="flex flex-row gap-4">
+      <div className="flex flex-col gap-4 md:flex-row">
         <Form action={pathname} className="flex flex-col gap-4">
           <CharacterPicker
             currentCharacterId={characterId}
@@ -81,7 +81,7 @@ export default function Profile() {
           </CharacterPicker>
         </Form>
         <div className="flex w-full flex-col gap-4">
-          <div className="flex flex-row gap-4">
+          <div className="flex flex-wrap items-center gap-4">
             <Link
               to={{
                 pathname: 'sessions',

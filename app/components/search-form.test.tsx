@@ -32,6 +32,8 @@ describe('SearchForm', () => {
     });
     expect(input).toHaveValue('');
     expect(input).toHaveAttribute('name', 'q');
+    expect(input).toHaveAttribute('placeholder', 'Search Guardian#1234...');
+    expect(input).toHaveClass('h-11', 'text-base');
     expect(screen.getByRole('button', { name: /^search$/i })).toBeEnabled();
     expect(
       screen.getByText(/searches both 1 trick and bungie global names/i),
@@ -47,6 +49,7 @@ describe('SearchForm', () => {
     expect(input).toHaveValue('Weegee#1234');
 
     const clearButton = screen.getByRole('button', { name: /clear search/i });
+    expect(clearButton).toHaveClass('h-11', 'w-11');
     fireEvent.click(clearButton);
 
     expect(input).toHaveValue('');

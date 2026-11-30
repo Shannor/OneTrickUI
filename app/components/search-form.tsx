@@ -45,11 +45,11 @@ export function SearchForm({ query, isLoading = false }: SearchFormProps) {
             type="search"
             value={value}
             onChange={(event) => setValue(event.target.value)}
-            placeholder="Search Bungie Name (e.g. Guardian#1234)..."
+            placeholder="Search Guardian#1234..."
             aria-label="Search Guardians by Bungie Name"
             autoComplete="off"
             spellCheck={false}
-            className="pl-9 pr-9 [&::-webkit-search-cancel-button]:hidden"
+            className="h-11 pl-9 pr-11 text-base sm:h-10 sm:pr-9 sm:text-sm [&::-webkit-search-cancel-button]:hidden"
           />
           {value && (
             <Button
@@ -58,7 +58,7 @@ export function SearchForm({ query, isLoading = false }: SearchFormProps) {
               size="icon"
               onClick={handleClear}
               aria-label="Clear search"
-              className="absolute right-1 top-1/2 h-7 w-7 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              className="absolute right-0 top-1/2 h-11 w-11 -translate-y-1/2 touch-manipulation text-muted-foreground hover:text-foreground sm:right-1 sm:h-7 sm:w-7"
             >
               <X className="h-4 w-4" />
             </Button>
@@ -68,7 +68,7 @@ export function SearchForm({ query, isLoading = false }: SearchFormProps) {
           type="submit"
           isLoading={isLoading}
           loadingText="Searching..."
-          className="w-full shrink-0 sm:w-auto"
+          className="min-h-11 w-full shrink-0 touch-manipulation sm:min-h-10 sm:w-auto"
         >
           <Search className="h-4 w-4" />
           <span>Search</span>

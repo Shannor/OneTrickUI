@@ -41,7 +41,7 @@ export function MiniSparkline({ values, stroke }: MiniSparklineProps) {
       height={SPARKLINE_HEIGHT}
       viewBox={`0 0 ${SPARKLINE_WIDTH} ${SPARKLINE_HEIGHT}`}
       aria-hidden="true"
-      className="hidden shrink-0 lg:block"
+      className="hidden shrink-0 xl:block"
     >
       <path d={path} fill="none" stroke={stroke} strokeWidth={2} />
     </svg>

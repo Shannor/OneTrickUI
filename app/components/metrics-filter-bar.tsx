@@ -27,15 +27,20 @@ export function MetricsFilterBar({
   return (
     <div
       className={cn(
-        'flex flex-row flex-wrap items-center justify-between gap-3',
+        'flex w-full min-w-0 flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3',
         className,
       )}
     >
-      <DateRangePicker value={time} onValueChange={onTimeChange} />
+      <DateRangePicker
+        value={time}
+        onValueChange={onTimeChange}
+        className="w-full sm:w-auto"
+      />
 
       <GameModeSelector
         value={gameMode}
         onValueChange={onGameModeChange}
+        mobileSelectClassName="w-full sm:w-44"
       />
     </div>
   );

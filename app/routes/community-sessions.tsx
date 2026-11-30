@@ -1,9 +1,10 @@
-import { ChevronLeft, ChevronRight, Users } from 'lucide-react';
+import { Users } from 'lucide-react';
 import { Link, useLoaderData } from 'react-router';
 import { getAuth, getCachedUser } from '~/.server/auth';
 import { getRequestLogger } from '~/.server/logger';
 import { type Profile, type Session, getSessions } from '~/api';
 import { ActiveSessionCard } from '~/components/active-session-card';
+import { PaginationStepper } from '~/components/pagination-stepper';
 import { Button, buttonVariants } from '~/components/ui/button';
 import { useNavigationState } from '~/hooks/use-route-loaders';
 import { cn, getSiteOrigin } from '~/lib/utils';
@@ -297,7 +298,7 @@ export function CommunitySessionsFilterTabs({
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-4 border-b pb-4">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Link
           to={buildFilterUrl('all')}
           className={cn(
@@ -305,6 +306,7 @@ export function CommunitySessionsFilterTabs({
               variant: status === 'all' ? 'default' : 'outline',
               size: 'sm',
             }),
+            'min-h-11 touch-manipulation sm:min-h-9',
           )}
         >
           All Sessions
@@ -316,6 +318,7 @@ export function CommunitySessionsFilterTabs({
               variant: status === 'pending' ? 'default' : 'outline',
               size: 'sm',
             }),
+            'min-h-11 touch-manipulation sm:min-h-9',
           )}
         >
           Active Only
@@ -327,6 +330,7 @@ export function CommunitySessionsFilterTabs({
               variant: status === 'complete' ? 'default' : 'outline',
               size: 'sm',
             }),
+            'min-h-11 touch-manipulation sm:min-h-9',
           )}
         >
           Completed Only
@@ -413,35 +417,12 @@ export function CommunitySessionsPagination({
   buildPageUrl: (page: number) => string;
 }) {
   return (
-    <div className="flex items-center justify-between border-t pt-4">
-      {page <= 1 ? (
-        <Button disabled variant="outline" size="sm">
-          <ChevronLeft className="mr-1 h-4 w-4" /> Previous Page
-        </Button>
-      ) : (
-        <Button asChild variant="outline" size="sm">
-          <Link to={buildPageUrl(page - 1)}>
-            <ChevronLeft className="mr-1 h-4 w-4" /> Previous Page
-          </Link>
-        </Button>
-      )}
-
-      <span className="text-xs font-semibold text-muted-foreground">
-        Page {page}
-      </span>
-
-      {!hasNextPage ? (
-        <Button disabled variant="outline" size="sm">
-          Next Page <ChevronRight className="ml-1 h-4 w-4" />
-        </Button>
-      ) : (
-        <Button asChild variant="outline" size="sm">
-          <Link to={buildPageUrl(page + 1)}>
-            Next Page <ChevronRight className="ml-1 h-4 w-4" />
-          </Link>
-        </Button>
-      )}
-    </div>
+    <PaginationStepper
+      ariaLabel="Community sessions pagination"
+      page={page}
+      prevHref={page > 1 ? buildPageUrl(page - 1) : undefined}
+      nextHref={hasNextPage ? buildPageUrl(page + 1) : undefined}
+    />
   );
 }
 

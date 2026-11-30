@@ -77,12 +77,18 @@ describe('MapTelemetryPanel', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByText(/Strong Maps \(2\+ Matches/i)).toBeInTheDocument();
+    expect(screen.getByText('Strong Maps')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'About Strong Maps' }),
+    ).toBeInTheDocument();
     expect(screen.getAllByText('Strong')[0]).toHaveClass(
       'text-emerald-600',
       'dark:text-emerald-400',
     );
-    expect(screen.getByText(/Problem \/ Swap Candidates/i)).toBeInTheDocument();
+    expect(screen.getByText('Swap Candidates')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'About Swap Candidates' }),
+    ).toBeInTheDocument();
     expect(screen.getByText('Try SMG Swap Build')).toBeInTheDocument();
 
     expect(screen.getByText('1 / 2')).toBeInTheDocument();
@@ -111,5 +117,22 @@ describe('MapTelemetryPanel', () => {
       </MemoryRouter>,
     );
     expect(container.firstChild).toBeNull();
+  });
+
+  it('keeps rounded card border styling on mobile and desktop viewports', () => {
+    const { container } = render(
+      <MemoryRouter>
+        <MapTelemetryPanel data={sampleMaps} />
+      </MemoryRouter>,
+    );
+
+    const section = container.querySelector('section');
+    expect(section).toHaveClass(
+      'rounded-xl',
+      'border',
+      'border-border',
+      'bg-card',
+    );
+    expect(section).not.toHaveClass('border-0');
   });
 });

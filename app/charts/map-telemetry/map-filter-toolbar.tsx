@@ -39,36 +39,36 @@ export function MapFilterToolbar({
   filterTabs,
 }: MapFilterToolbarProps) {
   return (
-    <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between md:border-b md:border-border md:px-5 md:py-4">
+    <div className="flex flex-col gap-3 border-b border-border px-4 py-4 xl:flex-row xl:items-center xl:justify-between xl:px-5">
       <div className="min-w-0">
         <h4 className="text-base font-semibold tracking-tight text-foreground sm:text-lg">
           {title}
         </h4>
-        <p className="hidden text-xs text-muted-foreground sm:block">
+        <p className="mt-0.5 hidden text-xs text-muted-foreground sm:block">
           {description}
         </p>
       </div>
 
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <div className="flex items-center gap-2">
-          <div className="relative min-w-0 flex-1 sm:w-44 sm:flex-initial">
-            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+      <div className="flex flex-col gap-2 xl:shrink-0 xl:flex-row xl:items-center">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="relative w-full min-w-0 sm:flex-1 xl:w-44 xl:flex-initial">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input
               type="search"
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder="Search map..."
               aria-label="Search maps"
-              className="h-9 pl-8 text-xs md:h-8"
+              className="h-11 w-full pl-8 text-base sm:text-sm xl:h-8 xl:text-xs"
             />
           </div>
 
-          <div className="w-36 shrink-0 md:hidden">
+          <div className="w-full sm:w-44 sm:shrink-0 xl:hidden">
             <Select
               value={sortBy}
               onValueChange={(val) => onSortChange(val as MapSortKey)}
             >
-              <SelectTrigger aria-label="Sort maps" className="h-9 text-xs">
+              <SelectTrigger aria-label="Sort maps" className="h-11 w-full text-sm sm:text-xs">
                 <SelectValue placeholder="Sort: Matches" />
               </SelectTrigger>
               <SelectContent>
@@ -84,7 +84,7 @@ export function MapFilterToolbar({
         <div
           role="tablist"
           aria-label="Filter maps by performance signal"
-          className="hidden items-center gap-1 rounded-lg border border-border bg-secondary/40 p-0.5 md:inline-flex"
+          className="hidden items-center gap-1 rounded-lg border border-border bg-secondary/40 p-0.5 xl:inline-flex"
         >
           {filterTabs.map((tab) => {
             const active = filter === tab.key;
@@ -96,7 +96,7 @@ export function MapFilterToolbar({
                 aria-selected={active}
                 onClick={() => onFilterChange(tab.key)}
                 className={cn(
-                  'rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
+                  'whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
                   active
                     ? 'bg-secondary font-semibold text-foreground'
                     : 'text-muted-foreground hover:text-foreground',
@@ -127,7 +127,7 @@ export function MapMobileFilterTabs({
     <div
       role="tablist"
       aria-label="Mobile map signal filter"
-      className="flex items-center gap-4 border-b border-border md:hidden"
+      className="flex items-center gap-3 overflow-x-auto border-b border-border px-4 xl:hidden"
     >
       {filterTabs.map((tab) => {
         const active = filter === tab.key;
@@ -139,7 +139,7 @@ export function MapMobileFilterTabs({
             aria-selected={active}
             onClick={() => onFilterChange(tab.key)}
             className={cn(
-              'border-b-2 pb-2 text-xs transition-colors',
+              'inline-flex min-h-11 shrink-0 touch-manipulation items-center whitespace-nowrap border-b-2 px-1 text-xs transition-colors',
               active
                 ? 'border-b-primary font-semibold text-foreground'
                 : 'border-b-transparent text-muted-foreground',
@@ -176,29 +176,29 @@ export function MapPaginationFooter({
   const endIdx = Math.min(startIdx + pageSize, totalItems);
 
   return (
-    <div className="flex items-center justify-between border-t border-border/60 pt-2.5 text-xs text-muted-foreground md:px-5 md:py-3">
-      <span>
-        Showing{' '}
+    <div className="flex items-center justify-between gap-3 border-t border-border/60 px-4 py-3 text-xs text-muted-foreground xl:px-5">
+      <span className="whitespace-nowrap">
+        <span className="hidden sm:inline">Showing </span>
         <strong className="font-semibold text-foreground">
           {startIdx + 1}–{endIdx}
         </strong>{' '}
         of{' '}
-        <strong className="font-semibold text-foreground">{totalItems}</strong>{' '}
-        maps
+        <strong className="font-semibold text-foreground">{totalItems}</strong>
+        <span className="hidden sm:inline"> maps</span>
       </span>
 
-      <div className="inline-flex items-center gap-1">
+      <div className="inline-flex shrink-0 items-center gap-1.5">
         <button
           type="button"
           disabled={page <= 1}
           onClick={() => onPageChange(Math.max(1, page - 1))}
           aria-label="Previous map page"
-          className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1 font-medium text-foreground transition-colors hover:bg-secondary/40 disabled:pointer-events-none disabled:opacity-40"
+          className="inline-flex min-h-11 min-w-11 shrink-0 touch-manipulation items-center justify-center gap-1 rounded-md border border-border px-2.5 py-1 font-medium text-foreground transition-colors hover:bg-secondary/40 disabled:pointer-events-none disabled:opacity-40 sm:min-h-8 sm:min-w-8"
         >
           <ChevronLeft className="h-3.5 w-3.5" />
           <span className="hidden sm:inline">Prev</span>
         </button>
-        <span className="px-2 tabular-nums">
+        <span className="min-w-[3.25rem] whitespace-nowrap text-center font-medium tabular-nums">
           {page} / {totalPages}
         </span>
         <button
@@ -206,7 +206,7 @@ export function MapPaginationFooter({
           disabled={page >= totalPages}
           onClick={() => onPageChange(Math.min(totalPages, page + 1))}
           aria-label="Next map page"
-          className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1 font-medium text-foreground transition-colors hover:bg-secondary/40 disabled:pointer-events-none disabled:opacity-40"
+          className="inline-flex min-h-11 min-w-11 shrink-0 touch-manipulation items-center justify-center gap-1 rounded-md border border-border px-2.5 py-1 font-medium text-foreground transition-colors hover:bg-secondary/40 disabled:pointer-events-none disabled:opacity-40 sm:min-h-8 sm:min-w-8"
         >
           <span className="hidden sm:inline">Next</span>
           <ChevronRight className="h-3.5 w-3.5" />

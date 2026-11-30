@@ -1,11 +1,11 @@
-import { ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
-import { Link, useLocation, useNavigate } from 'react-router';
+import { Loader2 } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router';
 import { getRequestLogger } from '~/.server/logger';
 import { type GameMode, getSnapshots } from '~/api';
 import { Empty } from '~/components/empty';
 import { GameModeSelector } from '~/components/game-mode-selector';
 import { LoadoutCard } from '~/components/loadout-card';
-import { Button } from '~/components/ui/button';
+import { PaginationStepper } from '~/components/pagination-stepper';
 import { FormLabel } from '~/components/ui/label';
 import {
   Select,
@@ -283,59 +283,12 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
       </div>
 
       {(page > 1 || hasNextPage) && (
-        <div className="flex w-full flex-row items-center justify-between gap-3 border-t pt-4">
-          {page <= 1 ? (
-            <Button
-              disabled
-              variant="outline"
-              size="sm"
-              className="min-h-11 px-4 text-sm sm:min-h-10"
-            >
-              <ChevronLeft className="mr-1 h-4 w-4" />
-              <span>Previous</span>
-            </Button>
-          ) : (
-            <Button
-              asChild
-              variant="outline"
-              size="sm"
-              className="min-h-11 touch-manipulation px-4 text-sm sm:min-h-10"
-            >
-              <Link to={buildPageUrl(page - 1)}>
-                <ChevronLeft className="mr-1 h-4 w-4" />
-                <span>Previous</span>
-              </Link>
-            </Button>
-          )}
-
-          <span className="text-sm font-semibold text-muted-foreground">
-            Page {page}
-          </span>
-
-          {hasNextPage ? (
-            <Button
-              asChild
-              variant="outline"
-              size="sm"
-              className="min-h-11 touch-manipulation px-4 text-sm sm:min-h-10"
-            >
-              <Link to={buildPageUrl(page + 1)}>
-                <span>Next</span>
-                <ChevronRight className="ml-1 h-4 w-4" />
-              </Link>
-            </Button>
-          ) : (
-            <Button
-              disabled
-              variant="outline"
-              size="sm"
-              className="min-h-11 px-4 text-sm sm:min-h-10"
-            >
-              <span>Next</span>
-              <ChevronRight className="ml-1 h-4 w-4" />
-            </Button>
-          )}
-        </div>
+        <PaginationStepper
+          ariaLabel="Loadouts pagination"
+          page={page}
+          prevHref={page > 1 ? buildPageUrl(page - 1) : undefined}
+          nextHref={hasNextPage ? buildPageUrl(page + 1) : undefined}
+        />
       )}
     </div>
   );
