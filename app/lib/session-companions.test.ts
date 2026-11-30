@@ -26,9 +26,7 @@ import {
   getMatchCompanions,
   getNextCompanionFilterMode,
   isCompanionInAggregate,
-  parseExcludedTeammateIds,
-  parseSelectedTeammateIds,
-  resolveExcludedCompanions,
+  parseCompanionFilters,
   resolveSessionCompanions,
 } from './session-companions';
 
@@ -617,12 +615,14 @@ describe('session-companions domain helpers', () => {
     expect(filteredBoth.map((a) => a.id)).toEqual(['m1-both']);
 
     const params = new URLSearchParams(
-      'teammate=user-tragic&teammate=user-nova&teammate=user-tragic&teammate=unknown',
+      'teammate=user-nova&teammate=user-tragic&teammate=user-tragic&teammate=unknown',
     );
-    expect(parseSelectedTeammateIds(params, [tragic, nova])).toEqual([
-      'user-tragic',
-      'user-nova',
-    ]);
+    expect(parseCompanionFilters(params, [tragic, nova])).toEqual({
+      selectedUserIds: ['user-tragic', 'user-nova'],
+      excludedUserIds: [],
+      selectedCompanions: [tragic, nova],
+      excludedCompanions: [],
+    });
 
     expect(formatSelectedCompanionNames([tragic])).toBe('Tragic');
     expect(formatSelectedCompanionNames([tragic, nova])).toBe('Tragic & Nova');
@@ -820,7 +820,7 @@ describe('session-companions domain helpers', () => {
     expect(getNextCompanionFilterMode('exclude')).toBe('off');
   });
 
-  it('parses excluded teammate IDs with validation, deduplication, and mutual exclusivity', () => {
+  it('parses companion filters in canonical order with validation, deduplication, and mutual exclusivity', () => {
     const tragic: SessionCompanion = {
       userId: 'user-tragic',
       displayName: 'Tragic',
@@ -841,13 +841,24 @@ describe('session-companions domain helpers', () => {
       'teammate=user-tragic&excludeTeammate=user-tragic&excludeTeammate=user-nova&excludeTeammate=user-nova&excludeTeammate=unknown',
     );
 
-    expect(parseSelectedTeammateIds(params, [tragic, nova])).toEqual([
-      'user-tragic',
-    ]);
-    expect(parseExcludedTeammateIds(params, [tragic, nova])).toEqual([
-      'user-nova',
-    ]);
-    expect(resolveExcludedCompanions(params, [tragic, nova])).toEqual([nova]);
+    expect(parseCompanionFilters(params, [tragic, nova])).toEqual({
+      selectedUserIds: ['user-tragic'],
+      excludedUserIds: ['user-nova'],
+      selectedCompanions: [tragic],
+      excludedCompanions: [nova],
+    });
+
+    const reversedExcludeParams = new URLSearchParams(
+      'excludeTeammate=user-nova&excludeTeammate=user-tragic',
+    );
+    expect(
+      parseCompanionFilters(reversedExcludeParams, [tragic, nova]),
+    ).toEqual({
+      selectedUserIds: [],
+      excludedUserIds: ['user-tragic', 'user-nova'],
+      selectedCompanions: [],
+      excludedCompanions: [tragic, nova],
+    });
   });
 
   it('formats companion filter phrases for include-only, exclude-only, mixed, and empty states', () => {

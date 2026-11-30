@@ -17,9 +17,9 @@ export const CHANGELOG: ReleaseNote[] = [
   {
     id: '2026-11-29',
     date: 'November 29, 2026',
-    title: 'Smoother Mobile & Tablet Metrics, Charts & Navigation',
+    title: 'Fireteam Exclusion Filters & Smoother Mobile Metrics',
     summary:
-      'Redesigned map telemetry, trend charts, filters, pagination, and Guardian selection across phones, tablets, and laptops so every view reads cleanly without clipping, overflow, or awkward wrapping.',
+      'Filter out specific fireteam teammates in Session Games and Metrics to isolate solo or custom squad matches, alongside redesigned map telemetry, trend charts, filters, pagination, and Guardian selection across phones, tablets, and laptops.',
     changes: [
       {
         type: 'feature',

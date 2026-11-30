@@ -324,83 +324,78 @@ export function getNextCompanionFilterMode(
   return NEXT_COMPANION_FILTER_MODE[mode];
 }
 
-function parseValidatedParamIds(
+export interface ParsedCompanionFilters {
+  selectedUserIds: string[];
+  excludedUserIds: string[];
+  selectedCompanions: SessionCompanion[];
+  excludedCompanions: SessionCompanion[];
+}
+
+function collectValidatedParamIds(
   searchParams: URLSearchParams,
   paramName: string,
   validUserIds: Set<string>,
   disallowedUserIds?: Set<string>,
-): string[] {
-  const seen = new Set<string>();
-  const ids: string[] = [];
+): Set<string> {
+  const ids = new Set<string>();
 
   for (const rawId of searchParams.getAll(paramName)) {
-    if (
-      !rawId ||
-      seen.has(rawId) ||
-      !validUserIds.has(rawId) ||
-      disallowedUserIds?.has(rawId)
-    ) {
+    if (!rawId || !validUserIds.has(rawId) || disallowedUserIds?.has(rawId)) {
       continue;
     }
-    seen.add(rawId);
-    ids.push(rawId);
+    ids.add(rawId);
   }
 
   return ids;
 }
 
-export function parseSelectedTeammateIds(
+export function parseCompanionFilters(
   searchParams: URLSearchParams,
   companions: SessionCompanion[],
-): string[] {
+): ParsedCompanionFilters {
+  if (companions.length === 0) {
+    return {
+      selectedUserIds: [],
+      excludedUserIds: [],
+      selectedCompanions: [],
+      excludedCompanions: [],
+    };
+  }
+
   const validUserIds = new Set(companions.map((c) => c.userId));
-  return parseValidatedParamIds(
+  const selectedSet = collectValidatedParamIds(
     searchParams,
     TEAMMATE_QUERY_PARAM,
     validUserIds,
   );
-}
-
-export function parseExcludedTeammateIds(
-  searchParams: URLSearchParams,
-  companions: SessionCompanion[],
-): string[] {
-  const validUserIds = new Set(companions.map((c) => c.userId));
-  const includedUserIds = new Set(
-    parseValidatedParamIds(searchParams, TEAMMATE_QUERY_PARAM, validUserIds),
-  );
-  return parseValidatedParamIds(
+  const excludedSet = collectValidatedParamIds(
     searchParams,
     EXCLUDE_TEAMMATE_QUERY_PARAM,
     validUserIds,
-    includedUserIds,
+    selectedSet,
   );
-}
 
-export function resolveSelectedCompanions(
-  searchParams: URLSearchParams,
-  companions: SessionCompanion[],
-): SessionCompanion[] {
-  const selectedIds = new Set(
-    parseSelectedTeammateIds(searchParams, companions),
-  );
-  if (selectedIds.size === 0) {
-    return [];
-  }
-  return companions.filter((c) => selectedIds.has(c.userId));
-}
+  const selectedCompanions: SessionCompanion[] = [];
+  const excludedCompanions: SessionCompanion[] = [];
+  const selectedUserIds: string[] = [];
+  const excludedUserIds: string[] = [];
 
-export function resolveExcludedCompanions(
-  searchParams: URLSearchParams,
-  companions: SessionCompanion[],
-): SessionCompanion[] {
-  const excludedIds = new Set(
-    parseExcludedTeammateIds(searchParams, companions),
-  );
-  if (excludedIds.size === 0) {
-    return [];
+  for (const companion of companions) {
+    if (selectedSet.has(companion.userId)) {
+      selectedCompanions.push(companion);
+      selectedUserIds.push(companion.userId);
+    } else if (excludedSet.has(companion.userId)) {
+      excludedCompanions.push(companion);
+      excludedUserIds.push(companion.userId);
+    }
   }
-  return companions.filter((c) => excludedIds.has(c.userId));
+
+  return {
+    selectedUserIds,
+    excludedUserIds,
+    selectedCompanions,
+    excludedCompanions,
+  };
 }
 
 export function formatSelectedCompanionNames(

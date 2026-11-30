@@ -987,7 +987,7 @@ describe('Session Page Route Component', () => {
     const swapperToggle = screen.getByRole('button', {
       name: /swapper.*matches/i,
     });
-    expect(tragicToggle).toHaveAttribute('aria-pressed', 'false');
+    expect(tragicToggle).toHaveAttribute('data-filter-state', 'off');
 
     const tragicLink = screen.getByRole('link', {
       name: /view tragic's session \(titan\)/i,
@@ -1002,7 +1002,7 @@ describe('Session Page Route Component', () => {
     });
 
     expect(router.state.location.search).toBe('?teammate=user-tragic');
-    expect(tragicToggle).toHaveAttribute('aria-pressed', 'true');
+    expect(tragicToggle).toHaveAttribute('data-filter-state', 'include');
     expect(screen.getByText('2 of 3')).toBeInTheDocument();
 
     await act(async () => {
@@ -1012,7 +1012,7 @@ describe('Session Page Route Component', () => {
     expect(router.state.location.search).toBe(
       '?teammate=user-tragic&teammate=user-swap',
     );
-    expect(swapperToggle).toHaveAttribute('aria-pressed', 'true');
+    expect(swapperToggle).toHaveAttribute('data-filter-state', 'include');
     expect(screen.getByText('1 of 3')).toBeInTheDocument();
     expect(screen.getByText('Tragic & Swapper')).toBeInTheDocument();
 
@@ -1308,7 +1308,7 @@ describe('Session Page Route Component', () => {
       tragicToggle.click();
     });
     expect(router.state.location.search).toBe('?teammate=user-tragic');
-    expect(tragicToggle).toHaveAttribute('aria-pressed', 'true');
+    expect(tragicToggle).toHaveAttribute('data-filter-state', 'include');
 
     // Click Swapper twice -> Exclude Swapper (with Tragic, without Swapper)
     await act(async () => {
@@ -1320,7 +1320,7 @@ describe('Session Page Route Component', () => {
     expect(router.state.location.search).toBe(
       '?teammate=user-tragic&excludeTeammate=user-swap',
     );
-    expect(swapperToggle).toHaveAttribute('aria-pressed', 'mixed');
+    expect(swapperToggle).toHaveAttribute('data-filter-state', 'exclude');
     expect(screen.getByText('1 of 3')).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /^metrics$/i })).toHaveAttribute(
       'href',
@@ -1332,9 +1332,9 @@ describe('Session Page Route Component', () => {
       tragicToggle.click();
     });
     expect(router.state.location.search).toBe(
-      '?excludeTeammate=user-swap&excludeTeammate=user-tragic',
+      '?excludeTeammate=user-tragic&excludeTeammate=user-swap',
     );
-    expect(tragicToggle).toHaveAttribute('aria-pressed', 'mixed');
+    expect(tragicToggle).toHaveAttribute('data-filter-state', 'exclude');
     expect(screen.getByText('1 of 3')).toBeInTheDocument();
 
     // Click Tragic third time -> Off
@@ -1342,7 +1342,7 @@ describe('Session Page Route Component', () => {
       tragicToggle.click();
     });
     expect(router.state.location.search).toBe('?excludeTeammate=user-swap');
-    expect(tragicToggle).toHaveAttribute('aria-pressed', 'false');
+    expect(tragicToggle).toHaveAttribute('data-filter-state', 'off');
 
     // Clear removes excludeTeammate too
     await act(async () => {

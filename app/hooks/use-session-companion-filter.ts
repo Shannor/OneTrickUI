@@ -9,13 +9,20 @@ import type {
 import {
   type CompanionFilterMode,
   EXCLUDE_TEAMMATE_QUERY_PARAM,
+  type ParsedCompanionFilters,
   TEAMMATE_QUERY_PARAM,
   filterAggregatesByCompanions,
   getNextCompanionFilterMode,
-  parseExcludedTeammateIds,
-  parseSelectedTeammateIds,
+  parseCompanionFilters,
   resolveSessionCompanions,
 } from '~/lib/session-companions';
+
+const EMPTY_COMPANION_FILTERS: ParsedCompanionFilters = {
+  selectedUserIds: [],
+  excludedUserIds: [],
+  selectedCompanions: [],
+  excludedCompanions: [],
+};
 
 export interface UseSessionCompanionFilterOptions {
   session?: Session;
@@ -74,38 +81,18 @@ export function useSessionCompanionFilter({
     [enabled, session, aggregates, participants, characterId],
   );
 
-  const selectedUserIds = useMemo(
-    () => (enabled ? parseSelectedTeammateIds(searchParams, companions) : []),
+  const {
+    selectedUserIds,
+    excludedUserIds,
+    selectedCompanions,
+    excludedCompanions,
+  } = useMemo(
+    () =>
+      enabled
+        ? parseCompanionFilters(searchParams, companions)
+        : EMPTY_COMPANION_FILTERS,
     [enabled, searchParams, companions],
   );
-
-  const excludedUserIds = useMemo(
-    () => (enabled ? parseExcludedTeammateIds(searchParams, companions) : []),
-    [enabled, searchParams, companions],
-  );
-
-  const companionsByUserId = useMemo(
-    () => new Map(companions.map((c) => [c.userId, c])),
-    [companions],
-  );
-
-  const selectedCompanions = useMemo(() => {
-    if (!enabled || selectedUserIds.length === 0) {
-      return [];
-    }
-    return selectedUserIds
-      .map((userId) => companionsByUserId.get(userId))
-      .filter((c): c is SessionCompanion => Boolean(c));
-  }, [enabled, selectedUserIds, companionsByUserId]);
-
-  const excludedCompanions = useMemo(() => {
-    if (!enabled || excludedUserIds.length === 0) {
-      return [];
-    }
-    return excludedUserIds
-      .map((userId) => companionsByUserId.get(userId))
-      .filter((c): c is SessionCompanion => Boolean(c));
-  }, [enabled, excludedUserIds, companionsByUserId]);
 
   const hasActiveFilter =
     selectedCompanions.length > 0 || excludedCompanions.length > 0;
@@ -132,49 +119,65 @@ export function useSessionCompanionFilter({
 
   const toggleCompanion = useCallback(
     (userId: string) => {
-      const currentMode = getCompanionMode(
-        userId,
-        selectedUserIds,
-        excludedUserIds,
+      setSearchParams(
+        (prev) => {
+          const {
+            selectedUserIds: prevSelected,
+            excludedUserIds: prevExcluded,
+          } = parseCompanionFilters(prev, companions);
+          const currentMode = getCompanionMode(
+            userId,
+            prevSelected,
+            prevExcluded,
+          );
+          const nextMode = getNextCompanionFilterMode(currentMode);
+
+          const nextSelectedSet = new Set(prevSelected);
+          const nextExcludedSet = new Set(prevExcluded);
+          nextSelectedSet.delete(userId);
+          nextExcludedSet.delete(userId);
+
+          if (nextMode === 'include') {
+            nextSelectedSet.add(userId);
+          } else if (nextMode === 'exclude') {
+            nextExcludedSet.add(userId);
+          }
+
+          const nextParams = new URLSearchParams(prev);
+          nextParams.delete(TEAMMATE_QUERY_PARAM);
+          nextParams.delete(EXCLUDE_TEAMMATE_QUERY_PARAM);
+          for (const companion of companions) {
+            if (nextSelectedSet.has(companion.userId)) {
+              nextParams.append(TEAMMATE_QUERY_PARAM, companion.userId);
+            } else if (nextExcludedSet.has(companion.userId)) {
+              nextParams.append(EXCLUDE_TEAMMATE_QUERY_PARAM, companion.userId);
+            }
+          }
+          return nextParams;
+        },
+        {
+          replace: true,
+          preventScrollReset: true,
+        },
       );
-      const nextMode = getNextCompanionFilterMode(currentMode);
-
-      const nextSelected = selectedUserIds.filter((id) => id !== userId);
-      const nextExcluded = excludedUserIds.filter((id) => id !== userId);
-
-      if (nextMode === 'include') {
-        nextSelected.push(userId);
-      } else if (nextMode === 'exclude') {
-        nextExcluded.push(userId);
-      }
-
-      const nextParams = new URLSearchParams(searchParams);
-      nextParams.delete(TEAMMATE_QUERY_PARAM);
-      for (const id of nextSelected) {
-        nextParams.append(TEAMMATE_QUERY_PARAM, id);
-      }
-      nextParams.delete(EXCLUDE_TEAMMATE_QUERY_PARAM);
-      for (const id of nextExcluded) {
-        nextParams.append(EXCLUDE_TEAMMATE_QUERY_PARAM, id);
-      }
-
-      setSearchParams(nextParams, {
-        replace: true,
-        preventScrollReset: true,
-      });
     },
-    [searchParams, selectedUserIds, excludedUserIds, setSearchParams],
+    [companions, setSearchParams],
   );
 
   const clearFilters = useCallback(() => {
-    const nextParams = new URLSearchParams(searchParams);
-    nextParams.delete(TEAMMATE_QUERY_PARAM);
-    nextParams.delete(EXCLUDE_TEAMMATE_QUERY_PARAM);
-    setSearchParams(nextParams, {
-      replace: true,
-      preventScrollReset: true,
-    });
-  }, [searchParams, setSearchParams]);
+    setSearchParams(
+      (prev) => {
+        const nextParams = new URLSearchParams(prev);
+        nextParams.delete(TEAMMATE_QUERY_PARAM);
+        nextParams.delete(EXCLUDE_TEAMMATE_QUERY_PARAM);
+        return nextParams;
+      },
+      {
+        replace: true,
+        preventScrollReset: true,
+      },
+    );
+  }, [setSearchParams]);
 
   const teammateSearch = useMemo(() => {
     if (

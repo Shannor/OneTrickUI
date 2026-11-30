@@ -80,7 +80,8 @@ describe('SessionCompanionsBar', () => {
     );
 
     const filterBtn = screen.getByRole('button', { name: /tragic/i });
-    expect(filterBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(filterBtn).not.toHaveAttribute('aria-pressed');
+    expect(filterBtn).toHaveAttribute('data-filter-state', 'off');
     expect(screen.getByText('3/6 matches')).toBeInTheDocument();
     expect(screen.getByText('2W–1L')).toBeInTheDocument();
 
@@ -115,8 +116,10 @@ describe('SessionCompanionsBar', () => {
     const swapperBtn = screen.getByRole('button', {
       name: /swapper.*matches/i,
     });
-    expect(tragicBtn).toHaveAttribute('aria-pressed', 'true');
-    expect(swapperBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(tragicBtn).not.toHaveAttribute('aria-pressed');
+    expect(tragicBtn).toHaveAttribute('data-filter-state', 'include');
+    expect(swapperBtn).not.toHaveAttribute('aria-pressed');
+    expect(swapperBtn).toHaveAttribute('data-filter-state', 'include');
     expect(screen.getByText('2 of 6')).toBeInTheDocument();
     expect(screen.getByText('Tragic & Swapper')).toBeInTheDocument();
 
@@ -174,7 +177,7 @@ describe('SessionCompanionsBar', () => {
     const tragicBtn = screen.getByRole('button', {
       name: /excluded: without tragic/i,
     });
-    expect(tragicBtn).toHaveAttribute('aria-pressed', 'mixed');
+    expect(tragicBtn).not.toHaveAttribute('aria-pressed');
     expect(tragicBtn).toHaveAttribute('data-filter-state', 'exclude');
     expect(tragicBtn).toHaveClass('min-h-11');
     expect(tragicBtn.parentElement).toHaveClass(
@@ -187,13 +190,23 @@ describe('SessionCompanionsBar', () => {
     const nameEl = tragicBtn.querySelector('.line-through');
     expect(nameEl).toHaveTextContent('Tragic');
 
-    expect(
-      screen.getByText(
-        (_, node) =>
-          node?.tagName === 'SPAN' &&
-          node.textContent === 'Showing 2 of 6 matches without Tragic',
-      ),
-    ).toBeInTheDocument();
+    const sessionLink = screen.getByRole('link', {
+      name: /view tragic's session \(titan\)/i,
+    });
+    expect(sessionLink).toHaveClass(
+      'hover:text-red-700',
+      'focus-visible:ring-red-600',
+    );
+    expect(sessionLink).not.toHaveClass(
+      'hover:text-primary',
+      'focus-visible:ring-primary',
+    );
+
+    const statusBanner = screen.getByRole('status');
+    expect(statusBanner).toHaveAttribute('aria-live', 'polite');
+    expect(statusBanner).toHaveTextContent(
+      'Showing 2 of 6 matches without Tragic',
+    );
 
     fireEvent.click(tragicBtn);
     expect(onToggleCompanion).toHaveBeenCalledWith('user-tragic');
@@ -221,10 +234,21 @@ describe('SessionCompanionsBar', () => {
     const swapperBtn = screen.getByRole('button', {
       name: /excluded: without swapper/i,
     });
-    expect(tragicBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(tragicBtn).not.toHaveAttribute('aria-pressed');
     expect(tragicBtn).toHaveAttribute('data-filter-state', 'include');
-    expect(swapperBtn).toHaveAttribute('aria-pressed', 'mixed');
+    expect(swapperBtn).not.toHaveAttribute('aria-pressed');
     expect(swapperBtn).toHaveAttribute('data-filter-state', 'exclude');
+    const swapperSessionsBtn = screen.getByRole('button', {
+      name: /view swapper's 2 sessions/i,
+    });
+    expect(swapperSessionsBtn).toHaveClass(
+      'hover:text-red-700',
+      'focus-visible:ring-red-600',
+    );
+    expect(swapperSessionsBtn).not.toHaveClass(
+      'hover:text-primary',
+      'focus-visible:ring-primary',
+    );
     expect(
       screen.getByText(
         (_, node) =>

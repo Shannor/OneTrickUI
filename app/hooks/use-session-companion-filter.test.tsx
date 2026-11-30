@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { MemoryRouter, Outlet, Route, Routes } from 'react-router';
+import { MemoryRouter, Outlet, Route, Routes, useLocation } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import type { Aggregate, Session, SessionParticipant } from '~/api';
 
@@ -243,17 +243,20 @@ describe('useSessionCompanionFilter', () => {
       '?teammate=user-a&excludeTeammate=user-b',
     );
 
-    // Second click on Alpha -> Exclude Alpha (both excluded -> solo only)
+    // Second click on Alpha -> Exclude Alpha (both excluded in canonical order -> solo only)
     act(() => {
       result.current.toggleCompanion('user-a');
     });
     expect(result.current.selectedUserIds).toEqual([]);
-    expect(result.current.excludedUserIds).toEqual(['user-b', 'user-a']);
+    expect(result.current.excludedUserIds).toEqual(['user-a', 'user-b']);
+    expect(result.current.excludedCompanions.map((c) => c.displayName)).toEqual(
+      ['Alpha', 'Bravo'],
+    );
     expect(result.current.filteredAggregates.map((a) => a.id)).toEqual([
       'm4-solo',
     ]);
     expect(result.current.teammateSearch).toBe(
-      '?excludeTeammate=user-b&excludeTeammate=user-a',
+      '?excludeTeammate=user-a&excludeTeammate=user-b',
     );
 
     // Third click on Alpha -> Off (only Bravo excluded)
@@ -297,5 +300,60 @@ describe('useSessionCompanionFilter', () => {
     expect(result.current.selectedUserIds).toEqual(['user-a']);
     expect(result.current.excludedUserIds).toEqual(['user-b']);
     expect(result.current.filteredAggregates.map((a) => a.id)).toEqual(['m1']);
+  });
+
+  it('keeps companion arrays in canonical order even when URL params are reversed', () => {
+    const { result } = renderHook(
+      () =>
+        useSessionCompanionFilter({
+          session: mockSession,
+          aggregates: mockAggregates,
+          participants: mockParticipants,
+          characterId: 'char-owner',
+        }),
+      {
+        wrapper: createWrapper([
+          '/sessions/sess-1?excludeTeammate=user-b&excludeTeammate=user-a',
+        ]),
+      },
+    );
+
+    expect(result.current.excludedUserIds).toEqual(['user-a', 'user-b']);
+    expect(result.current.excludedCompanions.map((c) => c.displayName)).toEqual(
+      ['Alpha', 'Bravo'],
+    );
+  });
+
+  it('preserves unrelated query params when toggling and clearing via functional search param updates', () => {
+    const { result } = renderHook(
+      () => ({
+        filter: useSessionCompanionFilter({
+          session: mockSession,
+          aggregates: mockAggregates,
+          participants: mockParticipants,
+          characterId: 'char-owner',
+        }),
+        location: useLocation(),
+      }),
+      { wrapper: createWrapper(['/sessions/sess-1?foo=bar']) },
+    );
+
+    act(() => {
+      result.current.filter.toggleCompanion('user-b');
+    });
+    act(() => {
+      result.current.filter.toggleCompanion('user-a');
+    });
+    expect(result.current.filter.selectedUserIds).toEqual(['user-a', 'user-b']);
+    expect(result.current.location.search).toBe(
+      '?foo=bar&teammate=user-a&teammate=user-b',
+    );
+
+    act(() => {
+      result.current.filter.clearFilters();
+    });
+    expect(result.current.filter.selectedUserIds).toEqual([]);
+    expect(result.current.filter.excludedUserIds).toEqual([]);
+    expect(result.current.location.search).toBe('?foo=bar');
   });
 });

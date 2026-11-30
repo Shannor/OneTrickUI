@@ -58,15 +58,11 @@ const PILL_BUTTON_INTERACTION_CLASSES: Record<CompanionFilterMode, string> = {
 };
 
 const PILL_DIVIDER_CLASSES: Record<CompanionFilterMode, string> = {
-  off: 'border-border/60 hover:bg-muted/70',
-  include: 'border-primary/40 hover:bg-primary/15',
-  exclude: 'border-red-500/40 hover:bg-red-500/15',
-};
-
-const PILL_ARIA_PRESSED: Record<CompanionFilterMode, boolean | 'mixed'> = {
-  off: false,
-  include: true,
-  exclude: 'mixed',
+  off: 'border-border/60 hover:bg-muted/70 hover:text-primary focus-visible:ring-primary',
+  include:
+    'border-primary/40 hover:bg-primary/15 hover:text-primary focus-visible:ring-primary',
+  exclude:
+    'border-red-500/40 hover:bg-red-500/15 hover:text-red-700 dark:hover:text-red-300 focus-visible:ring-red-600 dark:focus-visible:ring-red-400',
 };
 
 function getCompanionPillAriaLabel(
@@ -206,7 +202,11 @@ function CompanionFilterSummary({
     includedCompanions.length === 0 && excludedCompanions.length > 0;
 
   return (
-    <div className="flex items-center gap-1.5 text-xs text-muted-foreground sm:text-sm">
+    <div
+      role="status"
+      aria-live="polite"
+      className="flex items-center gap-1.5 text-xs text-muted-foreground sm:text-sm"
+    >
       <Filter
         className={cn(
           'h-3.5 w-3.5 shrink-0',
@@ -275,7 +275,6 @@ function SessionCompanionPill({
           matchCountLabel,
           filterMode,
         )}
-        aria-pressed={PILL_ARIA_PRESSED[filterMode]}
         data-filter-state={filterMode}
         onClick={onToggle}
         className={cn(
@@ -372,7 +371,7 @@ function SingleSessionLink({
           to={sessionPath}
           aria-label={`View ${displayName}'s session${classSuffix}`}
           className={cn(
-            'inline-flex min-h-11 min-w-11 shrink-0 touch-manipulation items-center justify-center border-l px-2.5 text-muted-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary sm:min-h-9 sm:min-w-9',
+            'inline-flex min-h-11 min-w-11 shrink-0 touch-manipulation items-center justify-center border-l px-2.5 text-muted-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset sm:min-h-9 sm:min-w-9',
             PILL_DIVIDER_CLASSES[filterMode],
           )}
         >
@@ -406,7 +405,7 @@ function MultiSessionMenu({
           type="button"
           aria-label={`View ${displayName}'s ${sessions.length} sessions`}
           className={cn(
-            'inline-flex min-h-11 shrink-0 cursor-pointer touch-manipulation items-center gap-1 border-l px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary sm:min-h-9',
+            'inline-flex min-h-11 shrink-0 cursor-pointer touch-manipulation items-center gap-1 border-l px-2.5 text-xs font-medium text-muted-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset sm:min-h-9',
             PILL_DIVIDER_CLASSES[filterMode],
           )}
         >
