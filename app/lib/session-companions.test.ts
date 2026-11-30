@@ -17,14 +17,16 @@ import {
   areFireteamCompanions,
   filterAggregatesByCompanions,
   filterOwnerSnapshots,
+  formatCompanionFilterPhrase,
   formatSelectedCompanionNames,
   formatSharedMatchCount,
   getCompanionCharacterIds,
   getCompanionPrimaryEmblem,
   getCompanionSessionPath,
   getMatchCompanions,
+  getNextCompanionFilterMode,
   isCompanionInAggregate,
-  parseSelectedTeammateIds,
+  parseCompanionFilters,
   resolveSessionCompanions,
 } from './session-companions';
 
@@ -613,12 +615,14 @@ describe('session-companions domain helpers', () => {
     expect(filteredBoth.map((a) => a.id)).toEqual(['m1-both']);
 
     const params = new URLSearchParams(
-      'teammate=user-tragic&teammate=user-nova&teammate=user-tragic&teammate=unknown',
+      'teammate=user-nova&teammate=user-tragic&teammate=user-tragic&teammate=unknown',
     );
-    expect(parseSelectedTeammateIds(params, [tragic, nova])).toEqual([
-      'user-tragic',
-      'user-nova',
-    ]);
+    expect(parseCompanionFilters(params, [tragic, nova])).toEqual({
+      selectedUserIds: ['user-tragic', 'user-nova'],
+      excludedUserIds: [],
+      selectedCompanions: [tragic, nova],
+      excludedCompanions: [],
+    });
 
     expect(formatSelectedCompanionNames([tragic])).toBe('Tragic');
     expect(formatSelectedCompanionNames([tragic, nova])).toBe('Tragic & Nova');
@@ -808,5 +812,201 @@ describe('session-companions domain helpers', () => {
     expect(resolved[0].sharedMatches).toBe(1);
     expect(resolved[0].wins).toBe(0);
     expect(resolved[0].losses).toBe(0);
+  });
+
+  it('cycles tri-state companion filter mode Off -> Include -> Exclude -> Off', () => {
+    expect(getNextCompanionFilterMode('off')).toBe('include');
+    expect(getNextCompanionFilterMode('include')).toBe('exclude');
+    expect(getNextCompanionFilterMode('exclude')).toBe('off');
+  });
+
+  it('parses companion filters in canonical order with validation, deduplication, and mutual exclusivity', () => {
+    const tragic: SessionCompanion = {
+      userId: 'user-tragic',
+      displayName: 'Tragic',
+      sharedMatches: 2,
+      wins: 2,
+      losses: 0,
+      sessions: [],
+    };
+    const nova: SessionCompanion = {
+      userId: 'user-nova',
+      displayName: 'Nova',
+      sharedMatches: 2,
+      wins: 1,
+      losses: 1,
+      sessions: [],
+    };
+    const params = new URLSearchParams(
+      'teammate=user-tragic&excludeTeammate=user-tragic&excludeTeammate=user-nova&excludeTeammate=user-nova&excludeTeammate=unknown',
+    );
+
+    expect(parseCompanionFilters(params, [tragic, nova])).toEqual({
+      selectedUserIds: ['user-tragic'],
+      excludedUserIds: ['user-nova'],
+      selectedCompanions: [tragic],
+      excludedCompanions: [nova],
+    });
+
+    const reversedExcludeParams = new URLSearchParams(
+      'excludeTeammate=user-nova&excludeTeammate=user-tragic',
+    );
+    expect(
+      parseCompanionFilters(reversedExcludeParams, [tragic, nova]),
+    ).toEqual({
+      selectedUserIds: [],
+      excludedUserIds: ['user-tragic', 'user-nova'],
+      selectedCompanions: [],
+      excludedCompanions: [tragic, nova],
+    });
+  });
+
+  it('formats companion filter phrases for include-only, exclude-only, mixed, and empty states', () => {
+    const tragic: SessionCompanion = {
+      userId: 'user-tragic',
+      displayName: 'Tragic',
+      sharedMatches: 2,
+      wins: 2,
+      losses: 0,
+      sessions: [],
+    };
+    const nova: SessionCompanion = {
+      userId: 'user-nova',
+      displayName: 'Nova',
+      sharedMatches: 2,
+      wins: 1,
+      losses: 1,
+      sessions: [],
+    };
+
+    expect(formatCompanionFilterPhrase([], [])).toBe('');
+    expect(formatCompanionFilterPhrase([tragic], [])).toBe('with Tragic');
+    expect(formatCompanionFilterPhrase([], [nova])).toBe('without Nova');
+    expect(formatCompanionFilterPhrase([], [tragic, nova])).toBe(
+      'without Tragic & Nova',
+    );
+    expect(formatCompanionFilterPhrase([tragic], [nova])).toBe(
+      'with Tragic, without Nova',
+    );
+  });
+
+  it('excludes companions (including multi-character swaps), isolates solo matches, and supports mixed include + exclude filtering', () => {
+    const tragic: SessionCompanion = {
+      userId: 'user-tragic',
+      displayName: 'Tragic',
+      sharedMatches: 2,
+      wins: 2,
+      losses: 0,
+      sessions: [
+        {
+          sessionId: 'sess-t1',
+          characterId: 'char-tragic-titan',
+          class: 'Titan',
+          sharedMatches: 1,
+        },
+        {
+          sessionId: 'sess-t2',
+          characterId: 'char-tragic-hunter',
+          class: 'Hunter',
+          sharedMatches: 1,
+        },
+      ],
+    };
+    const nova: SessionCompanion = {
+      userId: 'user-nova',
+      displayName: 'Nova',
+      sharedMatches: 2,
+      wins: 2,
+      losses: 0,
+      sessions: [
+        {
+          sessionId: 'sess-n',
+          characterId: 'char-nova',
+          class: 'Warlock',
+          sharedMatches: 2,
+        },
+      ],
+    };
+
+    const aggregates: Aggregate[] = [
+      makeAggregate('m1-both', {
+        ownerStats: makeStats({ fireTeamId: 100, standing: 0 }),
+        companions: [
+          {
+            charId: 'char-tragic-titan',
+            stats: makeStats({ fireTeamId: 100, standing: 0 }),
+          },
+          {
+            charId: 'char-nova',
+            stats: makeStats({ fireTeamId: 100, standing: 0 }),
+          },
+        ],
+      }),
+      makeAggregate('m2-tragic-hunter-only', {
+        ownerStats: makeStats({ fireTeamId: 200, standing: 0 }),
+        companions: [
+          {
+            charId: 'char-tragic-hunter',
+            stats: makeStats({ fireTeamId: 200, standing: 0 }),
+          },
+        ],
+      }),
+      makeAggregate('m3-nova-only', {
+        ownerStats: makeStats({ fireTeamId: 300, standing: 0 }),
+        companions: [
+          {
+            charId: 'char-nova',
+            stats: makeStats({ fireTeamId: 300, standing: 0 }),
+          },
+        ],
+      }),
+      makeAggregate('m4-solo'),
+      makeAggregate('m5-tragic-opponent', {
+        ownerStats: makeStats({ fireTeamId: 400, standing: 0, team: 17 }),
+        companions: [
+          {
+            charId: 'char-tragic-titan',
+            stats: makeStats({ fireTeamId: 500, standing: 1, team: 18 }),
+          },
+        ],
+      }),
+    ];
+
+    expect(
+      filterAggregatesByCompanions(aggregates, 'char-owner', [], undefined, [
+        tragic,
+      ]).map((a) => a.id),
+    ).toEqual(['m3-nova-only', 'm4-solo', 'm5-tragic-opponent']);
+
+    expect(
+      filterAggregatesByCompanions(aggregates, 'char-owner', [], undefined, [
+        tragic,
+        nova,
+      ]).map((a) => a.id),
+    ).toEqual(['m4-solo', 'm5-tragic-opponent']);
+
+    expect(
+      filterAggregatesByCompanions(
+        aggregates,
+        'char-owner',
+        [tragic],
+        undefined,
+        [nova],
+      ).map((a) => a.id),
+    ).toEqual(['m2-tragic-hunter-only']);
+
+    const ghostCompanion: SessionCompanion = {
+      userId: 'user-ghost',
+      displayName: 'Ghost',
+      sharedMatches: 0,
+      wins: 0,
+      losses: 0,
+      sessions: [],
+    };
+    expect(
+      filterAggregatesByCompanions(aggregates, 'char-owner', [], undefined, [
+        ghostCompanion,
+      ]).map((a) => a.id),
+    ).toEqual(aggregates.map((a) => a.id));
   });
 });

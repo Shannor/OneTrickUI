@@ -987,7 +987,7 @@ describe('Session Page Route Component', () => {
     const swapperToggle = screen.getByRole('button', {
       name: /swapper.*matches/i,
     });
-    expect(tragicToggle).toHaveAttribute('aria-pressed', 'false');
+    expect(tragicToggle).toHaveAttribute('data-filter-state', 'off');
 
     const tragicLink = screen.getByRole('link', {
       name: /view tragic's session \(titan\)/i,
@@ -1002,7 +1002,7 @@ describe('Session Page Route Component', () => {
     });
 
     expect(router.state.location.search).toBe('?teammate=user-tragic');
-    expect(tragicToggle).toHaveAttribute('aria-pressed', 'true');
+    expect(tragicToggle).toHaveAttribute('data-filter-state', 'include');
     expect(screen.getByText('2 of 3')).toBeInTheDocument();
 
     await act(async () => {
@@ -1012,7 +1012,7 @@ describe('Session Page Route Component', () => {
     expect(router.state.location.search).toBe(
       '?teammate=user-tragic&teammate=user-swap',
     );
-    expect(swapperToggle).toHaveAttribute('aria-pressed', 'true');
+    expect(swapperToggle).toHaveAttribute('data-filter-state', 'include');
     expect(screen.getByText('1 of 3')).toBeInTheDocument();
     expect(screen.getByText('Tragic & Swapper')).toBeInTheDocument();
 
@@ -1141,6 +1141,215 @@ describe('Session Page Route Component', () => {
       screen.queryByRole('region', { name: /fireteam companions/i }),
     ).not.toBeInTheDocument();
   });
+
+  it('cycles companion pills Off -> Include -> Exclude -> Off and preserves combined filters across Games and Metrics tabs', async () => {
+    const props = {
+      loaderData: {
+        session: {
+          id: 'session-fireteam',
+          userId: 'user-1',
+          characterId: 'char-1',
+          name: 'Mixed Trials',
+          status: 'complete' as const,
+          startedAt: new Date().toISOString(),
+          aggregateIds: ['g1', 'g2', 'g3'],
+          summary: {
+            totalMatches: 3,
+            companions: [
+              {
+                userId: 'user-tragic',
+                displayName: 'Tragic',
+                sharedMatches: 2,
+                wins: 2,
+                losses: 0,
+                sessions: [
+                  {
+                    sessionId: 'sess-tragic-1',
+                    characterId: 'char-tragic-titan',
+                    class: 'Titan',
+                    sharedMatches: 2,
+                  },
+                ],
+              },
+              {
+                userId: 'user-swap',
+                displayName: 'Swapper',
+                sharedMatches: 1,
+                wins: 1,
+                losses: 0,
+                sessions: [
+                  {
+                    sessionId: 'sess-swap-hunter',
+                    characterId: 'char-swap-hunter',
+                    class: 'Hunter',
+                    sharedMatches: 1,
+                  },
+                ],
+              },
+            ],
+          },
+        },
+        aggregates: [
+          {
+            id: 'g1',
+            activityDetails: { isPrivate: false },
+            snapshotLinks: {
+              'char-1': { snapshotId: 's1' },
+              'char-tragic-titan': { sessionId: 'sess-tragic-1' },
+              'char-swap-hunter': { sessionId: 'sess-swap-hunter' },
+            },
+            performance: {
+              'char-1': {
+                playerStats: {
+                  standing: { value: 0 },
+                  fireTeamId: { value: 1 },
+                },
+              },
+              'char-tragic-titan': {
+                playerStats: {
+                  standing: { value: 0 },
+                  fireTeamId: { value: 1 },
+                },
+              },
+              'char-swap-hunter': {
+                playerStats: {
+                  standing: { value: 0 },
+                  fireTeamId: { value: 1 },
+                },
+              },
+            },
+          },
+          {
+            id: 'g2',
+            activityDetails: { isPrivate: false },
+            snapshotLinks: {
+              'char-1': { snapshotId: 's1' },
+              'char-tragic-titan': { sessionId: 'sess-tragic-1' },
+            },
+            performance: {
+              'char-1': {
+                playerStats: {
+                  standing: { value: 0 },
+                  fireTeamId: { value: 2 },
+                },
+              },
+              'char-tragic-titan': {
+                playerStats: {
+                  standing: { value: 0 },
+                  fireTeamId: { value: 2 },
+                },
+              },
+            },
+          },
+          {
+            id: 'g3',
+            activityDetails: { isPrivate: false },
+            snapshotLinks: {
+              'char-1': { snapshotId: 's1' },
+            },
+            performance: {
+              'char-1': {
+                playerStats: {
+                  standing: { value: 1 },
+                  fireTeamId: { value: 3 },
+                },
+              },
+            },
+          },
+        ],
+        snapshots: {},
+        participants: {
+          'char-tragic-titan': {
+            userId: 'user-tragic',
+            displayName: 'Tragic',
+            characterId: 'char-tragic-titan',
+            class: 'Titan',
+          },
+          'char-swap-hunter': {
+            userId: 'user-swap',
+            displayName: 'Swapper',
+            characterId: 'char-swap-hunter',
+            class: 'Hunter',
+          },
+        },
+        error: undefined,
+        path: 'http://localhost/test',
+      },
+      params: { characterId: 'char-1' },
+    } as unknown as ComponentProps<typeof Session>;
+
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/profile/user-1/c/char-1/sessions/session-fireteam',
+          element: <Session {...props} />,
+          children: [
+            { index: true, element: <div>Games Tab</div> },
+            { path: 'metrics', element: <div>Metrics Tab</div> },
+          ],
+        },
+      ],
+      {
+        initialEntries: ['/profile/user-1/c/char-1/sessions/session-fireteam'],
+      },
+    );
+
+    render(
+      <TooltipProvider>
+        <RouterProvider router={router} />
+      </TooltipProvider>,
+    );
+
+    const tragicToggle = screen.getByRole('button', { name: /tragic/i });
+    const swapperToggle = screen.getByRole('button', { name: /swapper/i });
+
+    // Click Tragic once -> Include
+    await act(async () => {
+      tragicToggle.click();
+    });
+    expect(router.state.location.search).toBe('?teammate=user-tragic');
+    expect(tragicToggle).toHaveAttribute('data-filter-state', 'include');
+
+    // Click Swapper twice -> Exclude Swapper (with Tragic, without Swapper)
+    await act(async () => {
+      swapperToggle.click();
+    });
+    await act(async () => {
+      swapperToggle.click();
+    });
+    expect(router.state.location.search).toBe(
+      '?teammate=user-tragic&excludeTeammate=user-swap',
+    );
+    expect(swapperToggle).toHaveAttribute('data-filter-state', 'exclude');
+    expect(screen.getByText('1 of 3')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /^metrics$/i })).toHaveAttribute(
+      'href',
+      '/profile/user-1/c/char-1/sessions/session-fireteam/metrics?teammate=user-tragic&excludeTeammate=user-swap',
+    );
+
+    // Click Tragic again -> Exclude Tragic (both excluded -> solo game g3 only)
+    await act(async () => {
+      tragicToggle.click();
+    });
+    expect(router.state.location.search).toBe(
+      '?excludeTeammate=user-tragic&excludeTeammate=user-swap',
+    );
+    expect(tragicToggle).toHaveAttribute('data-filter-state', 'exclude');
+    expect(screen.getByText('1 of 3')).toBeInTheDocument();
+
+    // Click Tragic third time -> Off
+    await act(async () => {
+      tragicToggle.click();
+    });
+    expect(router.state.location.search).toBe('?excludeTeammate=user-swap');
+    expect(tragicToggle).toHaveAttribute('data-filter-state', 'off');
+
+    // Clear removes excludeTeammate too
+    await act(async () => {
+      screen.getByRole('button', { name: /clear filter/i }).click();
+    });
+    expect(router.state.location.search).toBe('');
+  });
 });
 
 describe('Session route shouldRevalidate', () => {
@@ -1167,6 +1376,16 @@ describe('Session route shouldRevalidate', () => {
         baseArgs({
           nextUrl: new URL(
             'https://d2onetrick.com/profile/u1/c/c1/sessions/sess-1?teammate=user-a',
+          ),
+        }),
+      ),
+    ).toBe(false);
+
+    expect(
+      shouldRevalidate(
+        baseArgs({
+          nextUrl: new URL(
+            'https://d2onetrick.com/profile/u1/c/c1/sessions/sess-1?excludeTeammate=user-a',
           ),
         }),
       ),
