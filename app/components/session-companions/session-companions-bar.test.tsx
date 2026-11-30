@@ -258,4 +258,42 @@ describe('SessionCompanionsBar', () => {
       ),
     ).toBeInTheDocument();
   });
+
+  it('navigates to the companion session page when clicking the view session link', () => {
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/profile/owner/c/char-owner/sessions/sess-owner',
+          element: (
+            <SessionCompanionsBar
+              companions={[singleSessionCompanion]}
+              totalMatches={6}
+              selectedUserIds={[]}
+              onToggleCompanion={vi.fn()}
+              onClearFilters={vi.fn()}
+            />
+          ),
+        },
+        {
+          path: '/profile/user-tragic/c/char-tragic-titan/sessions/sess-tragic-1',
+          element: <div>Tragic Session Page</div>,
+        },
+      ],
+      {
+        initialEntries: ['/profile/owner/c/char-owner/sessions/sess-owner'],
+      },
+    );
+
+    render(<RouterProvider router={router} />);
+
+    const sessionLink = screen.getByRole('link', {
+      name: /view tragic's session \(titan\)/i,
+    });
+    fireEvent.click(sessionLink);
+
+    expect(router.state.location.pathname).toBe(
+      '/profile/user-tragic/c/char-tragic-titan/sessions/sess-tragic-1',
+    );
+    expect(screen.getByText('Tragic Session Page')).toBeInTheDocument();
+  });
 });

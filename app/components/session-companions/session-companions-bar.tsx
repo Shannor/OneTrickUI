@@ -365,7 +365,7 @@ function SingleSessionLink({
   const classSuffix = instance.class ? ` (${instance.class})` : '';
 
   return (
-    <Tooltip>
+    <Tooltip disableTapTrigger>
       <TooltipTrigger asChild>
         <Link
           to={sessionPath}
