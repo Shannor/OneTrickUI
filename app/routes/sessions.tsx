@@ -4,7 +4,11 @@ import {
   PlusIcon,
   StopCircleIcon,
 } from 'lucide-react';
-import { Link, useFetcher, useNavigate } from 'react-router';
+import { Link, useFetcher, useLocation, useNavigate } from 'react-router';
+import {
+  markPublicCacheable,
+  optOutPublicCache,
+} from '~/.server/cache-control';
 import { getRequestLogger } from '~/.server/logger';
 import { type Session, getUserSessions } from '~/api';
 import { Empty } from '~/components/empty';
@@ -13,20 +17,27 @@ import { SessionCard } from '~/components/session-card';
 import { StartSessionDialog } from '~/components/start-session-dialog';
 import { Button } from '~/components/ui/button';
 import { useNavigationState, useProfileData } from '~/hooks/use-route-loaders';
+import {
+  clampSessionCount,
+  parsePositivePage,
+  sanitizeSearchParams,
+} from '~/lib/query-params';
 import { cn, getSiteOrigin } from '~/lib/utils';
 
 import type { Route } from './+types/sessions';
 
+const SESSIONS_PAGE_SIZE = clampSessionCount(10);
+
 export async function loader({ params, request, context }: Route.LoaderArgs) {
   const log = getRequestLogger(context);
-  let rawPage = 1;
+  let page = 1;
   try {
     const url = new URL(request.url);
-    rawPage = Number(url.searchParams.get('page') || '1');
+    const searchParams = sanitizeSearchParams(url.searchParams);
+    page = parsePositivePage(searchParams.get('page'));
   } catch {
-    rawPage = 1;
+    page = 1;
   }
-  const page = Math.max(1, Number.isNaN(rawPage) ? 1 : rawPage);
   const apiPage = BigInt(page - 1);
   const { characterId, id } = params;
   log.set({
@@ -40,7 +51,7 @@ export async function loader({ params, request, context }: Route.LoaderArgs) {
         userId: id,
       },
       query: {
-        count: BigInt(10),
+        count: BigInt(SESSIONS_PAGE_SIZE),
         page: apiPage,
         characterId,
         status: 'complete',
@@ -59,6 +70,7 @@ export async function loader({ params, request, context }: Route.LoaderArgs) {
     }),
   ]);
   if (!res.data) {
+    optOutPublicCache(context);
     return {
       data: [],
       page,
@@ -67,6 +79,12 @@ export async function loader({ params, request, context }: Route.LoaderArgs) {
   }
 
   const current = currentRes.data?.at(0);
+  if (current) {
+    optOutPublicCache(context);
+  } else {
+    markPublicCacheable(context);
+  }
+
   return {
     data: res.data,
     current,
@@ -81,6 +99,7 @@ export function Sessions({ params, loaderData }: Route.ComponentProps) {
   const { data, current, page } = loaderData;
   const isOwner = type === 'owner';
   const navigate = useNavigate();
+  const location = useLocation();
   const { isSameRoute: isUpdating } = useNavigationState();
   const { state, Form } = useFetcher();
   const isSubmitting = state === 'submitting';
@@ -223,13 +242,13 @@ export function Sessions({ params, loaderData }: Route.ComponentProps) {
             size="sm"
             className="min-h-11 touch-manipulation sm:h-10 sm:min-h-0 sm:px-4 sm:py-2"
           >
-            <Link to={page - 1 === 1 ? '?' : `?page=${page - 1}`}>
+            <Link to={page - 1 === 1 ? location.pathname : `?page=${page - 1}`}>
               <ChevronLeft />
               <span>Previous</span>
             </Link>
           </Button>
         )}
-        {data.length === 10 ? (
+        {data.length === SESSIONS_PAGE_SIZE ? (
           <Button
             asChild
             variant="outline"

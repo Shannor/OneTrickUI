@@ -8,6 +8,10 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router';
 import { getAuth, getCachedUser } from '~/.server/auth';
+import {
+  markPublicCacheable,
+  optOutPublicCache,
+} from '~/.server/cache-control';
 import { getRequestLogger } from '~/.server/logger';
 import { getPreferences } from '~/.server/preferences';
 import { type Profile, type Session, getSessions } from '~/api';
@@ -24,9 +28,12 @@ import {
 } from '~/components/ui/card';
 import { useActiveCharacterCache } from '~/hooks/use-active-character-cache';
 import { useIsNavigating } from '~/hooks/use-route-loaders';
+import { clampSessionCount } from '~/lib/query-params';
 import { cn, getSiteOrigin } from '~/lib/utils';
 
 import type { Route } from './+types/landing';
+
+const LANDING_SESSIONS_COUNT = clampSessionCount(20);
 
 export async function loader({ request, context }: Route.LoaderArgs) {
   const log = getRequestLogger(context);
@@ -46,8 +53,12 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   try {
     const [userRes, pendingRes, recentRes] = await Promise.all([
       userProfilePromise,
-      getSessions({ query: { count: 20, page: 0, status: 'pending' } }),
-      getSessions({ query: { count: 20, page: 0, status: 'complete' } }),
+      getSessions({
+        query: { count: LANDING_SESSIONS_COUNT, page: 0, status: 'pending' },
+      }),
+      getSessions({
+        query: { count: LANDING_SESSIONS_COUNT, page: 0, status: 'complete' },
+      }),
     ]);
 
     if (userRes?.data) {
@@ -134,6 +145,9 @@ export async function loader({ request, context }: Route.LoaderArgs) {
         authenticated: Boolean(auth),
       },
     });
+    if (!auth && !pendingRes.error && !recentRes.error) {
+      markPublicCacheable(context);
+    }
     return {
       activeCount: activeSessions.length,
       activeSessions: activeTop,
@@ -146,6 +160,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
       selectedCharacterId,
     };
   } catch (e) {
+    optOutPublicCache(context);
     log.error(e instanceof Error ? e : String(e), {
       step: 'load_landing_stats',
     });

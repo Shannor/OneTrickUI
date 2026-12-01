@@ -1,7 +1,8 @@
 import '@testing-library/jest-dom';
 import { render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, RouterContextProvider } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { cacheControlContext } from '~/.server/cache-control';
 import { type TelemetryMatch, getCharacterTelemetry } from '~/api';
 
 import { LoadoutMetrics, loader } from './loadout-metrics';
@@ -66,7 +67,7 @@ describe('loadout-metrics route loader and component', () => {
     });
   });
 
-  it('loads loadout telemetry via getCharacterTelemetry scoped by snapshotId', async () => {
+  it('loads loadout telemetry via getCharacterTelemetry scoped by snapshotId and marks response public cacheable', async () => {
     const matches = [makeTelemetryMatch('1', 'Javelin-4', 20, 10, true)];
     vi.mocked(getCharacterTelemetry).mockResolvedValueOnce({
       data: {
@@ -78,9 +79,13 @@ describe('loadout-metrics route loader and component', () => {
       error: undefined,
     } as any);
 
+    const context = new RouterContextProvider();
+    const cacheState = { publicEligible: false, optOut: false };
+    context.set(cacheControlContext, cacheState);
+
     const res = await loader({
       params: { id: 'user-1', characterId: 'char-1', snapshotId: 'snap-1' },
-      context: new Map(),
+      context,
       request: new Request(
         'http://localhost/profile/user-1/c/char-1/loadouts/snap-1/metrics',
       ),
@@ -95,17 +100,22 @@ describe('loadout-metrics route loader and component', () => {
     expect(res.matches).toHaveLength(1);
     expect(res.totalCount).toBe(1);
     expect(res.truncated).toBe(false);
+    expect(cacheState).toEqual({ publicEligible: true, optOut: false });
   });
 
-  it('returns error state when getCharacterTelemetry fails', async () => {
+  it('returns error state and opts out of public cache when getCharacterTelemetry fails', async () => {
     vi.mocked(getCharacterTelemetry).mockResolvedValueOnce({
       data: undefined,
       error: { message: 'Not Found' },
     } as any);
 
+    const context = new RouterContextProvider();
+    const cacheState = { publicEligible: true, optOut: false };
+    context.set(cacheControlContext, cacheState);
+
     const res = await loader({
       params: { id: 'user-1', characterId: 'char-1', snapshotId: 'snap-1' },
-      context: new Map(),
+      context,
       request: new Request(
         'http://localhost/profile/user-1/c/char-1/loadouts/snap-1/metrics',
       ),
@@ -113,6 +123,7 @@ describe('loadout-metrics route loader and component', () => {
 
     expect(res.error).toBe('Failed to load loadout metrics');
     expect(res.matches).toEqual([]);
+    expect(cacheState.optOut).toBe(true);
   });
 
   it('returns error state when getCharacterTelemetry rejects with a network error', async () => {

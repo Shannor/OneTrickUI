@@ -15,9 +15,11 @@ import {
   useTheme,
 } from 'remix-themes';
 import { getAuth, getCachedUser } from '~/.server/auth';
+import { cacheControlMiddleware } from '~/.server/cache-control';
 import { cloudRunAuthMiddleware } from '~/.server/cloud-run-auth';
 import { evlogMiddleware, getRequestLogger } from '~/.server/logger';
 import { prefetchGuardMiddleware } from '~/.server/prefetch-guard';
+import { queryGuardMiddleware } from '~/.server/query-guard';
 import { themeSessionResolver } from '~/.server/sessions';
 import type { Character } from '~/api';
 import { client } from '~/api/client.gen';
@@ -35,6 +37,8 @@ import stylesheet from './app.css?url';
 
 export const middleware: Route.MiddlewareFunction[] = [
   prefetchGuardMiddleware,
+  queryGuardMiddleware,
+  cacheControlMiddleware,
   cloudRunAuthMiddleware,
   evlogMiddleware,
 ];

@@ -11,6 +11,10 @@ import {
 import { SearchResultItem } from '~/components/search-result-item';
 import { ShareSiteButton } from '~/components/share-site-button';
 import { Button } from '~/components/ui/button';
+import {
+  parseNonNegativePage,
+  sanitizeSearchParams,
+} from '~/lib/query-params';
 import { getSiteOrigin } from '~/lib/utils';
 
 import type { Route } from './+types/search';
@@ -31,11 +35,11 @@ export async function loader({
 }: Route.LoaderArgs): Promise<SearchLoaderData> {
   const log = getRequestLogger(context);
   const url = new URL(request.url);
+  const searchParams = sanitizeSearchParams(url.searchParams);
   const rawQuery =
-    url.searchParams.get('q') ?? url.searchParams.get('query') ?? '';
+    searchParams.get('q') ?? searchParams.get('query') ?? '';
   const query = rawQuery.trim();
-  const parsedPage = Number.parseInt(url.searchParams.get('page') ?? '0', 10);
-  const page = Number.isFinite(parsedPage) && parsedPage >= 0 ? parsedPage : 0;
+  const page = parseNonNegativePage(searchParams.get('page'));
 
   const searchPromise = query
     ? search({ body: { prefix: query, page } }).catch((err) => ({

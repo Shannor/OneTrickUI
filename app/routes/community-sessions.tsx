@@ -1,25 +1,35 @@
 import { Users } from 'lucide-react';
-import { Link, useLoaderData } from 'react-router';
+import { Link, useLoaderData, useLocation } from 'react-router';
 import { getAuth, getCachedUser } from '~/.server/auth';
+import {
+  markPublicCacheable,
+  optOutPublicCache,
+} from '~/.server/cache-control';
 import { getRequestLogger } from '~/.server/logger';
 import { type Profile, type Session, getSessions } from '~/api';
 import { ActiveSessionCard } from '~/components/active-session-card';
 import { PaginationStepper } from '~/components/pagination-stepper';
 import { Button, buttonVariants } from '~/components/ui/button';
 import { useNavigationState } from '~/hooks/use-route-loaders';
+import {
+  clampSessionCount,
+  parsePositivePage,
+  parseSessionStatusFilter,
+  sanitizeSearchParams,
+} from '~/lib/query-params';
 import { cn, getSiteOrigin } from '~/lib/utils';
 
 import type { Route } from './+types/community-sessions';
 
-const PAGE_SIZE = 12;
+const PAGE_SIZE = clampSessionCount(12);
 
 export async function loader({ request, context }: Route.LoaderArgs) {
   const log = getRequestLogger(context);
   const url = new URL(request.url);
-  const rawPage = Number(url.searchParams.get('page') || '1');
-  const page = Math.max(1, Number.isNaN(rawPage) ? 1 : rawPage);
+  const searchParams = sanitizeSearchParams(url.searchParams);
+  const page = parsePositivePage(searchParams.get('page'));
   const apiPage = page - 1;
-  const statusParam = url.searchParams.get('status') || 'all';
+  const statusParam = parseSessionStatusFilter(searchParams.get('status'));
   log.set({
     route: 'routes/community-sessions',
     communitySessions: { page, status: statusParam },
@@ -78,6 +88,10 @@ export async function loader({ request, context }: Route.LoaderArgs) {
       {},
     );
 
+    if (!auth && !sessionsRes.error) {
+      markPublicCacheable(context);
+    }
+
     return {
       sessions,
       profiles,
@@ -88,6 +102,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
       userCharacterId,
     };
   } catch (e) {
+    optOutPublicCache(context);
     log.error(e instanceof Error ? e : String(e), {
       communitySessions: { page, status: statusParam },
     });
@@ -150,6 +165,7 @@ export function CommunitySessionsPage() {
     userActiveSession,
     userCharacterId,
   } = useLoaderData<typeof loader>();
+  const location = useLocation();
   const { isSameRoute: isUpdating } = useNavigationState();
 
   const actionUrl = getActionTarget({
@@ -171,7 +187,7 @@ export function CommunitySessionsPage() {
       params.set('status', newStatus);
     }
     const query = params.toString();
-    return query ? `?${query}` : '?';
+    return query ? `?${query}` : location.pathname;
   };
 
   const buildPageUrl = (newPage: number) => {
@@ -183,7 +199,7 @@ export function CommunitySessionsPage() {
       params.set('status', status);
     }
     const query = params.toString();
-    return query ? `?${query}` : '?';
+    return query ? `?${query}` : location.pathname;
   };
 
   const origin = getSiteOrigin();

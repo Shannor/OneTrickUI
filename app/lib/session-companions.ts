@@ -339,11 +339,13 @@ function collectValidatedParamIds(
 ): Set<string> {
   const ids = new Set<string>();
 
-  for (const rawId of searchParams.getAll(paramName)) {
-    if (!rawId || !validUserIds.has(rawId) || disallowedUserIds?.has(rawId)) {
-      continue;
+  for (const rawValue of searchParams.getAll(paramName)) {
+    for (const rawId of rawValue.split(',')) {
+      if (!rawId || !validUserIds.has(rawId) || disallowedUserIds?.has(rawId)) {
+        continue;
+      }
+      ids.add(rawId);
     }
-    ids.add(rawId);
   }
 
   return ids;

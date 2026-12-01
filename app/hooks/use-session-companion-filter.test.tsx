@@ -130,7 +130,7 @@ describe('useSessionCompanionFilter', () => {
     expect(result.current.selectedUserIds).toEqual(['user-a', 'user-b']);
     expect(result.current.filteredAggregates.map((a) => a.id)).toEqual(['m2']);
     expect(result.current.teammateSearch).toBe(
-      '?teammate=user-a&teammate=user-b',
+      '?teammate=user-a%2Cuser-b',
     );
 
     act(() => {
@@ -256,7 +256,7 @@ describe('useSessionCompanionFilter', () => {
       'm4-solo',
     ]);
     expect(result.current.teammateSearch).toBe(
-      '?excludeTeammate=user-a&excludeTeammate=user-b',
+      '?excludeTeammate=user-a%2Cuser-b',
     );
 
     // Third click on Alpha -> Off (only Bravo excluded)
@@ -346,7 +346,7 @@ describe('useSessionCompanionFilter', () => {
     });
     expect(result.current.filter.selectedUserIds).toEqual(['user-a', 'user-b']);
     expect(result.current.location.search).toBe(
-      '?foo=bar&teammate=user-a&teammate=user-b',
+      '?foo=bar&teammate=user-a%2Cuser-b',
     );
 
     act(() => {

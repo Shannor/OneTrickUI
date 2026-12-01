@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { getAuth } from '~/.server/auth';
-import { evlogMiddleware } from '~/.server/logger';
+import { cacheControlMiddleware } from '~/.server/cache-control';
 import { cloudRunAuthMiddleware } from '~/.server/cloud-run-auth';
+import { evlogMiddleware } from '~/.server/logger';
 import { prefetchGuardMiddleware } from '~/.server/prefetch-guard';
+import { queryGuardMiddleware } from '~/.server/query-guard';
 import { getUser } from '~/api';
 
 import type { Route } from './+types/root';
@@ -158,9 +160,11 @@ describe('root loader', () => {
 });
 
 describe('root middleware', () => {
-  it('runs prefetchGuardMiddleware ahead of evlogMiddleware', () => {
+  it('runs prefetchGuardMiddleware, queryGuardMiddleware, and cacheControlMiddleware ahead of evlogMiddleware', () => {
     expect(middleware).toEqual([
       prefetchGuardMiddleware,
+      queryGuardMiddleware,
+      cacheControlMiddleware,
       cloudRunAuthMiddleware,
       evlogMiddleware,
     ]);

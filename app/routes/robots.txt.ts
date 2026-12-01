@@ -13,7 +13,22 @@ export function loader({ request, context }: Route.LoaderArgs) {
     // Fallback to default origin
   }
 
-  const body = `User-agent: *\nAllow: /\nSitemap: ${origin}/sitemap.xml\n`;
+  const body = [
+    'User-agent: *',
+    'Allow: /',
+    'Disallow: /*?*page=',
+    'Disallow: /*?*minimum=',
+    'Disallow: /*?*sortBy=',
+    'Disallow: /*?*gameMode=',
+    'Disallow: /*?*mode=',
+    'Disallow: /*?*status=',
+    'Disallow: /*?*teammate=',
+    'Disallow: /*?*excludeTeammate=',
+    'Disallow: /search?*',
+    'Disallow: /*?*amp;',
+    `Sitemap: ${origin}/sitemap.xml`,
+    '',
+  ].join('\n');
 
   return new Response(body, {
     status: 200,

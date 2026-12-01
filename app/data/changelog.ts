@@ -15,6 +15,23 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
+    id: '2026-11-30',
+    date: 'November 30, 2026',
+    title: 'Faster Public Profiles & Cleaner Filter Links',
+    summary:
+      'Public Guardian profiles, loadouts, and completed sessions now load faster on repeat visits, with cleaner shareable page and filter links.',
+    changes: [
+      {
+        type: 'improvement',
+        text: 'Load public Guardian profiles, loadouts, and completed sessions faster with improved response caching for guest visits.',
+      },
+      {
+        type: 'fix',
+        text: 'Keep Loadouts and Sessions pagination and filter links clean and reliable, automatically recovering malformed or duplicated links so shared URLs always open on the right page.',
+      },
+    ],
+  },
+  {
     id: '2026-11-29',
     date: 'November 29, 2026',
     title: 'Fireteam Exclusion Filters & Smoother Mobile Metrics',
