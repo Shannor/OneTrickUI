@@ -12,6 +12,14 @@ describe('robots.txt loader', () => {
 
     const text = await response.text();
     expect(text).toContain('User-agent: *');
+    expect(text).toContain('Allow: /');
+    expect(text).toContain('Disallow: /*?*page=');
+    expect(text).toContain('Disallow: /*?*minimum=');
+    expect(text).toContain('Disallow: /*?*sortBy=');
+    expect(text).toContain('Disallow: /*?*gameMode=');
+    expect(text).toContain('Disallow: /*?*mode=');
+    expect(text).toContain('Disallow: /*?*status=');
+    expect(text).toContain('Disallow: /*?*amp;');
     expect(text).toContain('Sitemap: https://d2onetrick.com/sitemap.xml');
   });
 });

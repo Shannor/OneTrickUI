@@ -1,6 +1,7 @@
 import { Outlet, useLocation, useParams } from 'react-router';
 import { CharacterSwitcher } from '~/components/character-switcher';
 import { useProfileData } from '~/hooks/use-route-loaders';
+import { buildCleanSearchString } from '~/lib/query-params';
 
 const PRESERVED_SUB_ROUTES = new Set([
   'loadouts',
@@ -31,7 +32,8 @@ export function buildCharacterSwitchHref(
     }
   }
 
-  return `/profile/${profileId}/c/${nextCharacterId}${suffix}${search}`;
+  const cleanSearch = buildCleanSearchString(search);
+  return `/profile/${profileId}/c/${nextCharacterId}${suffix}${cleanSearch}`;
 }
 
 export function CharacterLayout() {

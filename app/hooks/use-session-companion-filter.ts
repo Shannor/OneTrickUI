@@ -146,12 +146,23 @@ export function useSessionCompanionFilter({
           const nextParams = new URLSearchParams(prev);
           nextParams.delete(TEAMMATE_QUERY_PARAM);
           nextParams.delete(EXCLUDE_TEAMMATE_QUERY_PARAM);
+          const nextSelectedIds: string[] = [];
+          const nextExcludedIds: string[] = [];
           for (const companion of companions) {
             if (nextSelectedSet.has(companion.userId)) {
-              nextParams.append(TEAMMATE_QUERY_PARAM, companion.userId);
+              nextSelectedIds.push(companion.userId);
             } else if (nextExcludedSet.has(companion.userId)) {
-              nextParams.append(EXCLUDE_TEAMMATE_QUERY_PARAM, companion.userId);
+              nextExcludedIds.push(companion.userId);
             }
+          }
+          if (nextSelectedIds.length > 0) {
+            nextParams.set(TEAMMATE_QUERY_PARAM, nextSelectedIds.join(','));
+          }
+          if (nextExcludedIds.length > 0) {
+            nextParams.set(
+              EXCLUDE_TEAMMATE_QUERY_PARAM,
+              nextExcludedIds.join(','),
+            );
           }
           return nextParams;
         },
@@ -187,11 +198,11 @@ export function useSessionCompanionFilter({
       return '';
     }
     const params = new URLSearchParams();
-    for (const id of selectedUserIds) {
-      params.append(TEAMMATE_QUERY_PARAM, id);
+    if (selectedUserIds.length > 0) {
+      params.set(TEAMMATE_QUERY_PARAM, selectedUserIds.join(','));
     }
-    for (const id of excludedUserIds) {
-      params.append(EXCLUDE_TEAMMATE_QUERY_PARAM, id);
+    if (excludedUserIds.length > 0) {
+      params.set(EXCLUDE_TEAMMATE_QUERY_PARAM, excludedUserIds.join(','));
     }
     return `?${params.toString()}`;
   }, [enabled, selectedUserIds, excludedUserIds]);

@@ -79,6 +79,18 @@ describe('buildCharacterSwitchHref', () => {
       ),
     ).toBe('/profile/user-123/c/char-2');
   });
+
+  it('sanitizes malformed amp; query parameters when building character switch hrefs', () => {
+    expect(
+      buildCharacterSwitchHref(
+        'user-123',
+        'char-1',
+        'char-2',
+        '/profile/user-123/c/char-1/loadouts',
+        '?minimum=1&amp;amp%3Bpage=2&amp;page=2',
+      ),
+    ).toBe('/profile/user-123/c/char-2/loadouts?minimum=1&page=2');
+  });
 });
 
 describe('CharacterLayout', () => {

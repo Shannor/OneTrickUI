@@ -71,6 +71,39 @@ describe('createServerApp', () => {
     }
   });
 
+  it('redirects malformed &amp; pagination spider-trap URLs with 301 before invoking React Router', async () => {
+    mockRequestHandler.mockClear();
+    const { createServerApp } = await import('./server.js');
+    const app = createServerApp({} as never, 'production');
+
+    const server = await new Promise<ReturnType<typeof app.listen>>(
+      (resolve) => {
+        const instance = app.listen(0, '127.0.0.1', () => resolve(instance));
+      },
+    );
+
+    try {
+      const { port } = server.address() as AddressInfo;
+      const response = await fetch(
+        `http://127.0.0.1:${port}/profile/u1/c/c1/loadouts?minimum=1&amp;amp%3Bpage=2&amp;page=2`,
+        { redirect: 'manual' },
+      );
+
+      expect(response.status).toBe(301);
+      expect(response.headers.get('location')).toBe(
+        '/profile/u1/c/c1/loadouts?minimum=1&page=2',
+      );
+      expect(response.headers.get('cache-control')).toBe(
+        'public, max-age=3600, s-maxage=86400',
+      );
+      expect(mockRequestHandler).not.toHaveBeenCalled();
+    } finally {
+      await new Promise<void>((resolve, reject) => {
+        server.close((err?: Error) => (err ? reject(err) : resolve()));
+      });
+    }
+  });
+
   it('only imports non-dev root production packages in server.js and built server bundle', () => {
     const lockfilePath = path.join(process.cwd(), 'package-lock.json');
     const lockfile = JSON.parse(fs.readFileSync(lockfilePath, 'utf8')) as {

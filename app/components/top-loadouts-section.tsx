@@ -250,8 +250,8 @@ export function TopLoadoutsSection({
       : 'loadouts';
   const browseAllTo =
     userId && characterId
-      ? `/profile/${userId}/c/${characterId}/loadouts?minimum=1`
-      : 'loadouts?minimum=1';
+      ? `/profile/${userId}/c/${characterId}/loadouts?minimum=0`
+      : 'loadouts?minimum=0';
 
   return (
     <section className="flex flex-col gap-4">

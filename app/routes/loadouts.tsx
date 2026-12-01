@@ -1,7 +1,11 @@
 import { Loader2 } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router';
+import {
+  markPublicCacheable,
+  optOutPublicCache,
+} from '~/.server/cache-control';
 import { getRequestLogger } from '~/.server/logger';
-import { type GameMode, getSnapshots } from '~/api';
+import { getSnapshots } from '~/api';
 import { Empty } from '~/components/empty';
 import { GameModeSelector } from '~/components/game-mode-selector';
 import { LoadoutCard } from '~/components/loadout-card';
@@ -16,6 +20,17 @@ import {
 } from '~/components/ui/select';
 import { slimSnapshotForCard } from '~/hooks/use-loadout';
 import { useNavigationState, useProfileData } from '~/hooks/use-route-loaders';
+import {
+  LOADOUT_MINIMUM_GAMES_OPTIONS,
+  type LoadoutSortByOption,
+  buildLoadoutsFilterUrl,
+  buildLoadoutsPageUrl,
+  parseGameMode,
+  parseMinimumGames,
+  parsePositivePage,
+  parseSortBy,
+  sanitizeSearchParams,
+} from '~/lib/query-params';
 import { cn, getSiteOrigin } from '~/lib/utils';
 
 import type { Route } from './+types/loadouts';
@@ -23,25 +38,21 @@ import type { Route } from './+types/loadouts';
 const PAGE_SIZE = 10;
 const DEFAULT_MINIMUM_GAMES = 5;
 
-export type SortByOption =
-  'created_at' | 'win_rate' | 'kd_ratio' | 'matches_played';
+export type SortByOption = LoadoutSortByOption;
 
 export async function loader({ params, request, context }: Route.LoaderArgs) {
   const log = getRequestLogger(context);
   const url = new URL(request.url);
+  const searchParams = sanitizeSearchParams(url.searchParams);
   const { id: userId, characterId } = params;
-  const rawPage = Number(url.searchParams.get('page') || '1');
-  const page = Math.max(1, Number.isNaN(rawPage) ? 1 : rawPage);
+  const page = parsePositivePage(searchParams.get('page'));
   const apiPage = page - 1;
-  const mode = (url.searchParams.get('mode') ?? 'allGameModes') as GameMode;
-  const minParams = url.searchParams.get('minimum');
-  const sortParam = (url.searchParams.get('sortBy') ??
-    'created_at') as SortByOption;
-
-  let minimumGames = DEFAULT_MINIMUM_GAMES;
-  if (minParams !== null && minParams !== '') {
-    minimumGames = Number(minParams);
-  }
+  const mode = parseGameMode(searchParams.get('mode'));
+  const sortParam = parseSortBy(searchParams.get('sortBy'));
+  const minimumGames = parseMinimumGames(
+    searchParams.get('minimum'),
+    DEFAULT_MINIMUM_GAMES,
+  );
 
   const { data: loadoutsData, error } = await getSnapshots({
     query: {
@@ -69,6 +80,7 @@ export async function loader({ params, request, context }: Route.LoaderArgs) {
   });
 
   if (error) {
+    optOutPublicCache(context);
     log.error('Failed to fetch loadouts in loader', {
       loadouts: { error, userId, characterId, page },
     });
@@ -85,6 +97,8 @@ export async function loader({ params, request, context }: Route.LoaderArgs) {
       page,
     };
   }
+
+  markPublicCacheable(context);
 
   return {
     loadouts: loadoutsData
@@ -131,33 +145,27 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
 
   const hasNextPage = (loadouts?.items?.length ?? 0) === PAGE_SIZE;
 
-  const handleFilterChange = (key: string, val: string) => {
-    const params = new URLSearchParams(location.search);
-    const isDefaultValue =
-      (key === 'mode' && val === 'allGameModes') ||
-      (key === 'minimum' && val === DEFAULT_MINIMUM_GAMES.toString()) ||
-      (key === 'sortBy' && val === 'created_at');
-
-    if (val !== undefined && val !== '' && !isDefaultValue) {
-      params.set(key, val);
-    } else {
-      params.delete(key);
-    }
-    params.delete('page');
-    const query = params.toString();
-    navigate(query ? `?${query}` : location.pathname, { replace: true });
+  const handleFilterChange = (
+    key: 'mode' | 'minimum' | 'sortBy',
+    val: string,
+  ) => {
+    const nextUrl = buildLoadoutsFilterUrl(
+      location.search,
+      location.pathname,
+      key,
+      val,
+      DEFAULT_MINIMUM_GAMES,
+    );
+    navigate(nextUrl, { replace: true });
   };
 
-  const buildPageUrl = (newPage: number) => {
-    const params = new URLSearchParams(location.search);
-    if (newPage > 1) {
-      params.set('page', newPage.toString());
-    } else {
-      params.delete('page');
-    }
-    const query = params.toString();
-    return query ? `?${query}` : '?';
-  };
+  const buildPageUrl = (newPage: number) =>
+    buildLoadoutsPageUrl(
+      location.search,
+      location.pathname,
+      newPage,
+      DEFAULT_MINIMUM_GAMES,
+    );
 
   const origin = getSiteOrigin();
   const headingTitle = isOwner
@@ -221,11 +229,11 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
                 <SelectValue placeholder="Minimum Matches" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="0">Off</SelectItem>
-                <SelectItem value="5">5</SelectItem>
-                <SelectItem value="10">10</SelectItem>
-                <SelectItem value="25">25</SelectItem>
-                <SelectItem value="50">50</SelectItem>
+                {LOADOUT_MINIMUM_GAMES_OPTIONS.map((option) => (
+                  <SelectItem key={option} value={option.toString()}>
+                    {option === 0 ? 'Off' : option.toString()}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
             <p className="mt-1 text-xs text-muted-foreground">

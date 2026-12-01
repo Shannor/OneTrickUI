@@ -859,6 +859,26 @@ describe('session-companions domain helpers', () => {
       selectedCompanions: [],
       excludedCompanions: [tragic, nova],
     });
+
+    const csvParams = new URLSearchParams(
+      'teammate=user-nova,user-tragic,unknown,&excludeTeammate=user-nova',
+    );
+    expect(parseCompanionFilters(csvParams, [tragic, nova])).toEqual({
+      selectedUserIds: ['user-tragic', 'user-nova'],
+      excludedUserIds: [],
+      selectedCompanions: [tragic, nova],
+      excludedCompanions: [],
+    });
+
+    const csvExcludeParams = new URLSearchParams(
+      'excludeTeammate=user-nova,user-tragic,user-nova',
+    );
+    expect(parseCompanionFilters(csvExcludeParams, [tragic, nova])).toEqual({
+      selectedUserIds: [],
+      excludedUserIds: ['user-tragic', 'user-nova'],
+      selectedCompanions: [],
+      excludedCompanions: [tragic, nova],
+    });
   });
 
   it('formats companion filter phrases for include-only, exclude-only, mixed, and empty states', () => {

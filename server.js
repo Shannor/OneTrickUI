@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 import { createOriginalHostMiddleware } from './server/original-host.mjs';
 import { createPrefetchGuardMiddleware } from './server/prefetch-guard.mjs';
+import { createQueryGuardMiddleware } from './server/query-guard.mjs';
 
 process.env.NODE_ENV = process.env.NODE_ENV ?? 'production';
 
@@ -34,6 +35,7 @@ export function createServerApp(build, mode = process.env.NODE_ENV) {
 
   app.use(createOriginalHostMiddleware());
   app.use(createPrefetchGuardMiddleware());
+  app.use(createQueryGuardMiddleware());
 
   app.all(
     '/{*splat}',
