@@ -556,4 +556,69 @@ describe('MergeLoadoutDialog', () => {
       expect(onOpenChange).toHaveBeenCalledWith(false);
     });
   });
+
+  it('renders as a bottom sheet on mobile viewports and a centered dialog on desktop', () => {
+    const snapA = makeSnapshot({ id: 'snap-a', name: 'Loadout Alpha' });
+    const snapB = makeSnapshot({ id: 'snap-b', name: 'Loadout Beta' });
+    const originalInnerWidth = window.innerWidth;
+
+    try {
+      Object.defineProperty(window, 'innerWidth', {
+        configurable: true,
+        writable: true,
+        value: 390,
+      });
+
+      const mobileRouter = createMemoryRouter([
+        {
+          path: '/',
+          element: (
+            <MergeLoadoutDialog
+              isOpen={true}
+              onOpenChange={vi.fn()}
+              baseSnapshot={snapA}
+              availableSnapshots={[snapA, snapB]}
+            />
+          ),
+        },
+      ]);
+
+      const { unmount } = render(<RouterProvider router={mobileRouter} />);
+      const mobileDialog = screen.getByRole('dialog');
+      expect(mobileDialog).toHaveClass('bottom-0', 'rounded-t-2xl');
+      expect(mobileDialog).not.toHaveClass('top-[50%]');
+      unmount();
+
+      Object.defineProperty(window, 'innerWidth', {
+        configurable: true,
+        writable: true,
+        value: 1024,
+      });
+
+      const desktopRouter = createMemoryRouter([
+        {
+          path: '/',
+          element: (
+            <MergeLoadoutDialog
+              isOpen={true}
+              onOpenChange={vi.fn()}
+              baseSnapshot={snapA}
+              availableSnapshots={[snapA, snapB]}
+            />
+          ),
+        },
+      ]);
+
+      render(<RouterProvider router={desktopRouter} />);
+      const desktopDialog = screen.getByRole('dialog');
+      expect(desktopDialog).toHaveClass('top-[50%]');
+      expect(desktopDialog).not.toHaveClass('rounded-t-2xl');
+    } finally {
+      Object.defineProperty(window, 'innerWidth', {
+        configurable: true,
+        writable: true,
+        value: originalInnerWidth,
+      });
+    }
+  });
 });

@@ -117,7 +117,7 @@ function MergeLoadoutDialogForm({
         method="post"
         action="/action/merge-loadout"
         onSubmit={handleSubmit}
-        className="flex min-w-0 flex-col gap-4"
+        className="flex min-h-0 min-w-0 flex-1 flex-col"
       >
         <input type="hidden" name="baseLoadoutId" value={keptSnapshot.id} />
         <input
@@ -202,7 +202,8 @@ export function MergeLoadoutDialog({
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
-        className="max-h-[90dvh] overflow-y-auto overflow-x-hidden p-4 sm:max-w-xl sm:p-6"
+        mobileSheet
+        className="flex flex-col gap-0 overflow-hidden p-0 md:max-h-[90dvh] md:max-w-xl"
         onEscapeKeyDown={(e) => {
           if (isMergingRef.current) e.preventDefault();
         }}

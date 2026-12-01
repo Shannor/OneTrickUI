@@ -48,7 +48,7 @@ export function MergeLoadoutReviewStep({
 
   return (
     <>
-      <DialogHeader className="min-w-0 text-left">
+      <DialogHeader className="min-w-0 shrink-0 border-b border-border/70 px-4 pb-3 pr-10 pt-2.5 text-left md:border-b-0 md:px-6 md:pb-0 md:pt-6">
         <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
           Step 2 of 2
         </p>
@@ -59,7 +59,7 @@ export function MergeLoadoutReviewStep({
         </DialogDescription>
       </DialogHeader>
 
-      <div className="flex min-w-0 flex-col gap-3">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto overflow-x-hidden px-4 py-3.5 md:px-6 md:py-4">
         <div
           data-testid="merge-direction-summary"
           className="grid min-w-0 grid-cols-1 items-center gap-2 rounded-lg border border-border bg-muted/30 px-3.5 py-2.5 text-center sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:text-left"
@@ -173,20 +173,20 @@ export function MergeLoadoutReviewStep({
         )}
       </div>
 
-      <DialogFooter className="mt-2 flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-between sm:gap-3">
+      <DialogFooter className="shrink-0 flex-row items-center gap-2.5 space-x-0 border-t border-border/70 bg-background px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 md:justify-between md:gap-3 md:border-t-0 md:px-6 md:pb-6 md:pt-0">
         <Button
           type="button"
           variant="outline"
           disabled={isMerging}
           onClick={onBack}
-          className="min-h-11 touch-manipulation gap-1.5 sm:min-h-10"
+          className="min-h-11 shrink-0 touch-manipulation gap-1.5 md:min-h-10"
         >
           <ArrowLeft className="h-4 w-4 shrink-0" />
           <span>Back</span>
         </Button>
         <LoadingButton
           type="submit"
-          className="min-h-11 touch-manipulation sm:min-h-10"
+          className="min-h-11 flex-1 touch-manipulation md:min-h-10 md:flex-initial"
           disabled={isMerging}
           isLoading={isMerging}
           loadingText={getMergeButtonLoadingText(fetcherState)}
