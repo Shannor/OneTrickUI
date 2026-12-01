@@ -1,5 +1,9 @@
 import { Outlet, type ShouldRevalidateFunctionArgs, data } from 'react-router';
 import { getAuth, getCachedUser, refreshHeaders } from '~/.server/auth';
+import {
+  markPublicCacheable,
+  optOutPublicCache,
+} from '~/.server/cache-control';
 import { getRequestLogger } from '~/.server/logger';
 
 import type { Route } from './+types/character-select';
@@ -15,6 +19,7 @@ export async function loader({ params, request, context }: Route.LoaderArgs) {
     profile: { userId: params.id, viewerId: auth?.id },
   });
   if (error || !profile) {
+    optOutPublicCache(context);
     const status = response?.status;
     log.error('Failed to fetch user profile in profile-state loader', {
       profile: { userId: params.id, status, error },
@@ -40,6 +45,7 @@ export async function loader({ params, request, context }: Route.LoaderArgs) {
       ...headers,
     });
   }
+  markPublicCacheable(context);
   return {
     profile,
     isSignedIn: false,

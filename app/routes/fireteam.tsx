@@ -1,5 +1,6 @@
 import { FlaskConical, Users } from 'lucide-react';
 import { Link, data, useLocation } from 'react-router';
+import { optOutPublicCache } from '~/.server/cache-control';
 import { loadDevMockFireteam } from '~/.server/dev-fireteam-mock';
 import { getFireteamData } from '~/.server/fireteam';
 import { getRequestLogger } from '~/.server/logger';
@@ -79,6 +80,7 @@ function DevFireteamMockBanner({
 }
 
 export async function loader({ request, context }: Route.LoaderArgs) {
+  optOutPublicCache(context);
   const log = getRequestLogger(context);
   log.set({ route: 'routes/fireteam' });
 

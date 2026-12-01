@@ -1,9 +1,29 @@
 import '@testing-library/jest-dom';
 import { render, screen } from '@testing-library/react';
-import { RouterProvider, createMemoryRouter } from 'react-router';
-import { describe, expect, it, vi } from 'vitest';
+import {
+  RouterContextProvider,
+  RouterProvider,
+  createMemoryRouter,
+} from 'react-router';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { getAuth, getCachedUser } from '~/.server/auth';
+import { cacheControlContext } from '~/.server/cache-control';
+import { getSessions } from '~/api';
 
-import { CommunitySessionsPage } from './community-sessions';
+import { CommunitySessionsPage, loader } from './community-sessions';
+
+vi.mock('~/.server/auth', () => ({
+  getAuth: vi.fn(),
+  getCachedUser: vi.fn(),
+}));
+
+vi.mock('~/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('~/api')>();
+  return {
+    ...actual,
+    getSessions: vi.fn(),
+  };
+});
 
 vi.mock('react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-router')>();
@@ -20,7 +40,11 @@ vi.mock('react-router', async (importOriginal) => {
 });
 
 describe('CommunitySessionsPage', () => {
-  it('renders Sessions header and filter controls', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('renders Sessions header and clean filter links without trailing ?', () => {
     const router = createMemoryRouter(
       [
         {
@@ -36,12 +60,56 @@ describe('CommunitySessionsPage', () => {
     expect(
       screen.getByRole('heading', { level: 1, name: /sessions/i }),
     ).toBeInTheDocument();
-    expect(screen.getByText('All Sessions')).toBeInTheDocument();
-    expect(screen.getByText('Active Only')).toBeInTheDocument();
-    expect(screen.getByText('Completed Only')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'All Sessions' })).toHaveAttribute(
+      'href',
+      '/sessions',
+    );
+    expect(screen.getByRole('link', { name: 'Active Only' })).toHaveAttribute(
+      'href',
+      '/sessions?status=pending',
+    );
+    expect(
+      screen.getByRole('link', { name: 'Completed Only' }),
+    ).toHaveAttribute('href', '/sessions?status=complete');
 
     const links = screen.getAllByRole('link', { name: /sign in to track/i });
     expect(links.length).toBeGreaterThan(0);
     expect(links[0]).toHaveAttribute('href', '/login');
+  });
+
+  it('sanitizes amp; query params, clamps count <= 30, and normalizes invalid status in loader', async () => {
+    vi.mocked(getAuth).mockResolvedValueOnce(undefined);
+    vi.mocked(getSessions).mockResolvedValueOnce({
+      data: [],
+      error: undefined,
+    } as never);
+    vi.mocked(getCachedUser).mockResolvedValue({
+      data: undefined,
+      error: undefined,
+    } as never);
+
+    const context = new RouterContextProvider();
+    context.set(cacheControlContext, { publicEligible: false, optOut: false });
+
+    const result = await loader({
+      request: new Request(
+        'https://d2onetrick.com/sessions?amp;page=2&status=bogus',
+      ),
+      params: {},
+      context,
+    } as never);
+
+    expect(result.page).toBe(2);
+    expect(result.status).toBe('all');
+    expect(getSessions).toHaveBeenCalledWith({
+      query: {
+        count: 12,
+        page: 1,
+      },
+    });
+    expect(context.get(cacheControlContext)).toEqual({
+      publicEligible: true,
+      optOut: false,
+    });
   });
 });

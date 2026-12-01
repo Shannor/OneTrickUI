@@ -8,6 +8,10 @@ import {
   useLocation,
   useRevalidator,
 } from 'react-router';
+import {
+  markPublicCacheable,
+  optOutPublicCache,
+} from '~/.server/cache-control';
 import { getRequestLogger } from '~/.server/logger';
 import { getSession, getSessionAggregates } from '~/api';
 import { Empty } from '~/components/empty';
@@ -49,7 +53,20 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   ]);
 
   if (!res.data) {
+    optOutPublicCache(context);
     return { session: undefined, error: 'Session Not Found' };
+  }
+
+  const isCompFinalizing =
+    res.data.status === 'complete' &&
+    Boolean(res.data.compTracking?.enabled) &&
+    Boolean(res.data.compTracking?.start) &&
+    !res.data.compTracking?.end;
+
+  if (res.data.status === 'complete' && !isCompFinalizing && aggRes.data) {
+    markPublicCacheable(context);
+  } else {
+    optOutPublicCache(context);
   }
 
   const sharablePath = `profile/${id}/c/${characterId}/sessions/${sessionId}`;

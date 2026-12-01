@@ -13,6 +13,10 @@ import {
   useParams,
 } from 'react-router';
 import { getAuth } from '~/.server/auth';
+import {
+  markPublicCacheable,
+  optOutPublicCache,
+} from '~/.server/cache-control';
 import { getRequestLogger, runWithForkedLogger } from '~/.server/logger';
 import {
   getCachedSimilarSnapshots,
@@ -55,6 +59,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   const isOwner = Boolean(auth?.id && auth.id === id);
 
   if (error) {
+    optOutPublicCache(context);
     log.error('Failed to fetch snapshot in loadout loader', {
       snapshot: { id: snapshotId, error },
     });
@@ -66,6 +71,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     };
   }
   if (!snapshot) {
+    optOutPublicCache(context);
     log.set({ snapshot: { id: snapshotId, found: false } });
     return {
       snapshot: undefined,
@@ -125,6 +131,10 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
       ? await fetchSimilarCount(log)
       : runWithForkedLogger(log, 'loadout.similar_count', fetchSimilarCount)
     : 0;
+
+  if (!auth) {
+    markPublicCacheable(context);
+  }
 
   return {
     snapshot,

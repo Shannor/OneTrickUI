@@ -1,5 +1,6 @@
 import type { ShouldRevalidateFunctionArgs } from 'react-router';
 import { getAuth } from '~/.server/auth';
+import { optOutPublicCache } from '~/.server/cache-control';
 import { getRequestLogger } from '~/.server/logger';
 import { getCachedSimilarSnapshots } from '~/.server/snapshots';
 import { Empty } from '~/components/empty';
@@ -13,6 +14,7 @@ import {
 import type { Route } from './+types/loadout-similar';
 
 export async function loader({ request, params, context }: Route.LoaderArgs) {
+  optOutPublicCache(context);
   const log = getRequestLogger(context);
   const { id, snapshotId } = params;
   log.set({ route: 'routes/loadout-similar', snapshot: { id: snapshotId } });

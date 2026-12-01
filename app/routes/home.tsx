@@ -1,5 +1,9 @@
 import { RadioIcon } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router';
+import {
+  markPublicCacheable,
+  optOutPublicCache,
+} from '~/.server/cache-control';
 import { getRequestLogger, runWithForkedLogger } from '~/.server/logger';
 import { getBestPerformingLoadouts, getUserSessions } from '~/api';
 import { Empty } from '~/components/empty';
@@ -17,9 +21,12 @@ import {
 import { Button } from '~/components/ui/button';
 import { slimSnapshotForCard } from '~/hooks/use-loadout';
 import { useProfileData } from '~/hooks/use-route-loaders';
+import { clampSessionCount } from '~/lib/query-params';
 import { getSiteOrigin } from '~/lib/utils';
 
 import type { Route } from './+types/home';
+
+const HOME_SESSIONS_COUNT = clampSessionCount(5);
 
 export async function loader({ params, context }: Route.LoaderArgs) {
   const log = getRequestLogger(context);
@@ -85,13 +92,14 @@ export async function loader({ params, context }: Route.LoaderArgs) {
         userId: id,
       },
       query: {
-        count: BigInt(5),
+        count: BigInt(HOME_SESSIONS_COUNT),
         page: BigInt(0),
         characterId,
       },
     });
 
     if (sessionsRes.error) {
+      optOutPublicCache(context);
       log.error('Failed to fetch user sessions in home loader', {
         home: { userId: id, characterId, error: sessionsRes.error },
       });
@@ -105,13 +113,22 @@ export async function loader({ params, context }: Route.LoaderArgs) {
       };
     }
 
+    const sessions = sessionsRes.data ?? [];
+    const hasActiveSession = sessions.some((s) => s.status === 'pending');
+    if (hasActiveSession) {
+      optOutPublicCache(context);
+    } else {
+      markPublicCacheable(context);
+    }
+
     return {
-      sessions: sessionsRes.data ?? [],
+      sessions,
       loadouts: loadoutsPromise as
         TopLoadoutsResult | Promise<TopLoadoutsResult>,
       error: undefined,
     };
   } catch (e) {
+    optOutPublicCache(context);
     log.error(e instanceof Error ? e : String(e), {
       home: { userId: id, characterId },
     });

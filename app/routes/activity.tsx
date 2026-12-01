@@ -1,6 +1,10 @@
 import { SquareArrowOutUpRight } from 'lucide-react';
 import { useMemo } from 'react';
 import { Link } from 'react-router';
+import {
+  markPublicCacheable,
+  optOutPublicCache,
+} from '~/.server/cache-control';
 import { getRequestLogger } from '~/.server/logger';
 import { getActivity, getSession } from '~/api';
 import { Empty } from '~/components/empty';
@@ -55,6 +59,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
   }
 
   if (res.error) {
+    optOutPublicCache(context);
     log.error('Failed to fetch activity in loader', {
       activity: { instanceId, error: res.error },
     });
@@ -66,6 +71,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
   }
 
   if (!res.data || isEmptyObject(res.data)) {
+    optOutPublicCache(context);
     log.set({ activity: { instanceId, found: false } });
     return {
       activityDetails: undefined,
@@ -88,6 +94,8 @@ export async function loader({ params, context }: Route.LoaderArgs) {
       trackedSessionCount,
     },
   });
+
+  markPublicCacheable(context);
 
   return { activityDetails: res.data, session, error: undefined };
 }

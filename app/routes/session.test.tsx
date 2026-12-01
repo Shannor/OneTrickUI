@@ -1010,7 +1010,7 @@ describe('Session Page Route Component', () => {
     });
 
     expect(router.state.location.search).toBe(
-      '?teammate=user-tragic&teammate=user-swap',
+      '?teammate=user-tragic%2Cuser-swap',
     );
     expect(swapperToggle).toHaveAttribute('data-filter-state', 'include');
     expect(screen.getByText('1 of 3')).toBeInTheDocument();
@@ -1018,7 +1018,7 @@ describe('Session Page Route Component', () => {
 
     expect(screen.getByRole('tab', { name: /^metrics$/i })).toHaveAttribute(
       'href',
-      '/profile/user-1/c/char-1/sessions/session-fireteam/metrics?teammate=user-tragic&teammate=user-swap',
+      '/profile/user-1/c/char-1/sessions/session-fireteam/metrics?teammate=user-tragic%2Cuser-swap',
     );
     expect(screen.getByRole('tab', { name: /^loadouts$/i })).toHaveAttribute(
       'href',
@@ -1332,7 +1332,7 @@ describe('Session Page Route Component', () => {
       tragicToggle.click();
     });
     expect(router.state.location.search).toBe(
-      '?excludeTeammate=user-tragic&excludeTeammate=user-swap',
+      '?excludeTeammate=user-tragic%2Cuser-swap',
     );
     expect(tragicToggle).toHaveAttribute('data-filter-state', 'exclude');
     expect(screen.getByText('1 of 3')).toBeInTheDocument();

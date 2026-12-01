@@ -1,4 +1,8 @@
 import { useMemo, useState } from 'react';
+import {
+  markPublicCacheable,
+  optOutPublicCache,
+} from '~/.server/cache-control';
 import { getRequestLogger } from '~/.server/logger';
 import {
   type GameMode,
@@ -39,6 +43,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
     });
 
     if (error) {
+      optOutPublicCache(context);
       log.error('Failed to fetch loadout telemetry', {
         snapshot: { id: snapshotId, userId, characterId, error },
       });
@@ -65,6 +70,8 @@ export async function loader({ params, context }: Route.LoaderArgs) {
       },
     });
 
+    markPublicCacheable(context);
+
     return {
       matches,
       totalCount,
@@ -72,6 +79,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
       error: undefined,
     };
   } catch (err) {
+    optOutPublicCache(context);
     log.error(
       err instanceof Error ? err : 'Failed to fetch loadout telemetry',
       { snapshot: { id: snapshotId, userId, characterId } },

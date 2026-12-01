@@ -424,5 +424,90 @@ describe('Loadouts Route Component', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Updating…');
     expect(container.querySelector('[aria-busy="true"]')).toBeInTheDocument();
   });
+
+  it('renders clean pagination hrefs with zero recursive &amp; growth even when current search is corrupted', () => {
+    const fullPage = Array.from({ length: 10 }, (_, idx) => ({
+      ...olderSnapshot,
+      id: `snap-${idx + 1}`,
+      name: `Loadout ${idx + 1}`,
+    }));
+
+    const props = {
+      loaderData: {
+        loadouts: {
+          items: fullPage,
+          count: {},
+          stats: {},
+          similarCounts: {},
+        },
+        gameMode: 'allGameModes' as const,
+        minimumGames: 0 as const,
+        sortBy: 'created_at' as const,
+        page: 2,
+      },
+    } as unknown as ComponentProps<typeof Loadouts>;
+
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/profile/user-1/c/char-1/loadouts',
+          element: <Loadouts {...props} />,
+        },
+      ],
+      {
+        initialEntries: [
+          '/profile/user-1/c/char-1/loadouts?minimum=0&amp;amp%3Bpage=2&amp;page=2',
+        ],
+      },
+    );
+
+    render(<RouterProvider router={router} />);
+
+    const prevLink = screen.getByRole('link', { name: /previous/i });
+    const nextLink = screen.getByRole('link', { name: /next/i });
+
+    expect(prevLink).toHaveAttribute(
+      'href',
+      '/profile/user-1/c/char-1/loadouts?minimum=0',
+    );
+    expect(nextLink).toHaveAttribute(
+      'href',
+      '/profile/user-1/c/char-1/loadouts?minimum=0&page=3',
+    );
+    expect(nextLink.getAttribute('href')).not.toContain('amp;');
+  });
+
+  it('sanitizes malformed amp;, unsupported minimum values, and invalid enum query params before calling getSnapshots', async () => {
+    vi.mocked(getSnapshots).mockResolvedValueOnce({
+      data: {
+        items: [olderSnapshot],
+        count: { 'snap-1': 5 },
+        stats: {},
+        similarCounts: {},
+      },
+      error: undefined,
+    } as any);
+
+    const request = new Request(
+      'http://localhost/profile/user-1/c/char-1/loadouts?minimum=1&amp;page=2&mode=bogus&sortBy=invalid',
+    );
+    await loader({
+      params: { id: 'user-1', characterId: 'char-1' },
+      request,
+      context: new Map(),
+    } as any);
+
+    expect(getSnapshots).toHaveBeenCalledWith({
+      query: {
+        userId: 'user-1',
+        characterId: 'char-1',
+        count: 10,
+        page: 1,
+        minimumGames: 5,
+        includeStats: true,
+        sortBy: 'created_at',
+      },
+    });
+  });
 });
 

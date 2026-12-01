@@ -190,7 +190,7 @@ describe('TopLoadoutsSection', () => {
     ).not.toBeInTheDocument();
     expect(
       screen.getByRole('link', { name: /browse all loadouts/i }),
-    ).toHaveAttribute('href', '/profile/user-1/c/char-1/loadouts?minimum=1');
+    ).toHaveAttribute('href', '/profile/user-1/c/char-1/loadouts?minimum=0');
   });
 
   it('renders graceful error fallback when resolved result has an error', () => {
