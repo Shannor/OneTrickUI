@@ -1,4 +1,11 @@
-import type { GameMode } from '~/api';
+import type { GameMode, GetSnapshotsData } from '~/api';
+
+import {
+  type SanitizeSearchParamsOptions,
+  sanitizeSearchParams,
+} from '../../server/query-guard.mjs';
+
+export { sanitizeSearchParams };
 
 export const MAX_SESSION_PAGE_SIZE = 30;
 export const LOADOUT_MINIMUM_GAMES_OPTIONS = [0, 5, 10, 25, 50] as const;
@@ -6,12 +13,12 @@ export const LOADOUT_MINIMUM_GAMES_OPTIONS = [0, 5, 10, 25, 50] as const;
 export type LoadoutMinimumGamesOption =
   (typeof LOADOUT_MINIMUM_GAMES_OPTIONS)[number];
 
-export type LoadoutSortByOption =
-  'created_at' | 'win_rate' | 'kd_ratio' | 'matches_played';
+export type LoadoutSortByOption = NonNullable<
+  GetSnapshotsData['query']['sortBy']
+>;
 
 export type SessionStatusFilter = 'all' | 'pending' | 'complete';
 
-const LEADING_AMP_ENTITY_RE = /^(?:amp;)+/i;
 const STRICT_INTEGER_RE = /^-?\d+$/;
 
 const VALID_MINIMUM_GAMES = new Set<number>(LOADOUT_MINIMUM_GAMES_OPTIONS);
@@ -37,73 +44,9 @@ const VALID_SESSION_STATUS_FILTERS = new Set<SessionStatusFilter>([
   'complete',
 ]);
 
-const DEFAULT_CSV_LIST_KEYS = new Set(['teammate', 'excludeTeammate']);
-
-export function sanitizeSearchParams(
-  input: string | URLSearchParams,
-  options?: { csvListKeys?: ReadonlySet<string> },
-): URLSearchParams {
-  const source =
-    typeof input === 'string' ? new URLSearchParams(input) : input;
-  const csvListKeys = options?.csvListKeys ?? DEFAULT_CSV_LIST_KEYS;
-
-  const orderedEntries: Array<[string, string]> = [];
-  const singleKeyIndex = new Map<string, number>();
-  const csvKeyState = new Map<
-    string,
-    { index: number; values: string[]; seen: Set<string> }
-  >();
-
-  for (const [rawKey, value] of source.entries()) {
-    const cleanKey = rawKey.replace(LEADING_AMP_ENTITY_RE, '');
-    if (!cleanKey) {
-      continue;
-    }
-
-    if (csvListKeys.has(cleanKey)) {
-      let state = csvKeyState.get(cleanKey);
-      if (!state) {
-        state = {
-          index: orderedEntries.length,
-          values: [],
-          seen: new Set(),
-        };
-        csvKeyState.set(cleanKey, state);
-        orderedEntries.push([cleanKey, '']);
-      }
-      for (const item of value.split(',')) {
-        if (!item || state.seen.has(item)) {
-          continue;
-        }
-        state.seen.add(item);
-        state.values.push(item);
-      }
-      orderedEntries[state.index] = [cleanKey, state.values.join(',')];
-      continue;
-    }
-
-    const existingIndex = singleKeyIndex.get(cleanKey);
-    if (existingIndex !== undefined) {
-      orderedEntries[existingIndex] = [cleanKey, value];
-    } else {
-      singleKeyIndex.set(cleanKey, orderedEntries.length);
-      orderedEntries.push([cleanKey, value]);
-    }
-  }
-
-  const sanitized = new URLSearchParams();
-  for (const [key, value] of orderedEntries) {
-    if (csvListKeys.has(key) && value === '') {
-      continue;
-    }
-    sanitized.append(key, value);
-  }
-  return sanitized;
-}
-
 export function buildCleanSearchString(
   search: string,
-  options?: { csvListKeys?: ReadonlySet<string> },
+  options?: SanitizeSearchParamsOptions,
 ): string {
   if (!search) {
     return '';

@@ -113,10 +113,16 @@ export async function loader({ params, context }: Route.LoaderArgs) {
       };
     }
 
-    markPublicCacheable(context);
+    const sessions = sessionsRes.data ?? [];
+    const hasActiveSession = sessions.some((s) => s.status === 'pending');
+    if (hasActiveSession) {
+      optOutPublicCache(context);
+    } else {
+      markPublicCacheable(context);
+    }
 
     return {
-      sessions: sessionsRes.data ?? [],
+      sessions,
       loadouts: loadoutsPromise as
         TopLoadoutsResult | Promise<TopLoadoutsResult>,
       error: undefined,

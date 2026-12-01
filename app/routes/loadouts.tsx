@@ -22,7 +22,6 @@ import { slimSnapshotForCard } from '~/hooks/use-loadout';
 import { useNavigationState, useProfileData } from '~/hooks/use-route-loaders';
 import {
   LOADOUT_MINIMUM_GAMES_OPTIONS,
-  type LoadoutSortByOption,
   buildLoadoutsFilterUrl,
   buildLoadoutsPageUrl,
   parseGameMode,
@@ -37,8 +36,6 @@ import type { Route } from './+types/loadouts';
 
 const PAGE_SIZE = 10;
 const DEFAULT_MINIMUM_GAMES = 5;
-
-export type SortByOption = LoadoutSortByOption;
 
 export async function loader({ params, request, context }: Route.LoaderArgs) {
   const log = getRequestLogger(context);

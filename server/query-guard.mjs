@@ -4,8 +4,9 @@ export const QUERY_CANONICAL_REDIRECT_HEADERS = Object.freeze({
   'Cache-Control': 'public, max-age=3600, s-maxage=86400',
 });
 
+export const DEFAULT_CSV_LIST_KEYS = new Set(['teammate', 'excludeTeammate']);
+
 const LEADING_AMP_ENTITY_RE = /^(?:amp;)+/i;
-const CSV_LIST_QUERY_KEYS = new Set(['teammate', 'excludeTeammate']);
 const SKIPPED_PATH_PREFIXES = ['/oauth', '/action/'];
 
 function normalizeSafePathname(pathname) {
@@ -19,6 +20,20 @@ function shouldSkipPath(pathname) {
   return SKIPPED_PATH_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(prefix),
   );
+}
+
+export function isSingleFetchDataPath(pathname) {
+  return pathname === '/_.data' || pathname.endsWith('.data');
+}
+
+export function normalizeSingleFetchPathname(pathname) {
+  if (pathname === '/_.data') {
+    return '/';
+  }
+  if (pathname.endsWith('.data')) {
+    return pathname.slice(0, -'.data'.length) || '/';
+  }
+  return pathname;
 }
 
 function extractRequestUrlParts(input) {
@@ -73,7 +88,85 @@ export function stripLeadingAmpPrefix(key) {
   return key.replace(LEADING_AMP_ENTITY_RE, '');
 }
 
-export function canonicalizeQueryUrl(input) {
+function normalizeSearchEntries(source, options = {}) {
+  const csvListKeys = options.csvListKeys ?? DEFAULT_CSV_LIST_KEYS;
+  const ignoreKeys = options.ignoreKeys ?? null;
+
+  let changed = false;
+  const orderedEntries = [];
+  const singleKeyIndex = new Map();
+  const csvKeyState = new Map();
+
+  for (const [rawKey, value] of source.entries()) {
+    const cleanKey = stripLeadingAmpPrefix(rawKey);
+    if (cleanKey !== rawKey) {
+      changed = true;
+    }
+    if (!cleanKey) {
+      changed = true;
+      continue;
+    }
+    if (ignoreKeys?.has(cleanKey)) {
+      continue;
+    }
+
+    if (csvListKeys.has(cleanKey)) {
+      let state = csvKeyState.get(cleanKey);
+      if (state) {
+        changed = true;
+      } else {
+        state = {
+          index: orderedEntries.length,
+          values: [],
+          seen: new Set(),
+        };
+        csvKeyState.set(cleanKey, state);
+        orderedEntries.push([cleanKey, '']);
+      }
+
+      for (const item of value.split(',')) {
+        if (!item || state.seen.has(item)) {
+          changed = true;
+          continue;
+        }
+        state.seen.add(item);
+        state.values.push(item);
+      }
+
+      orderedEntries[state.index] = [cleanKey, state.values.join(',')];
+      continue;
+    }
+
+    const existingIndex = singleKeyIndex.get(cleanKey);
+    if (existingIndex !== undefined) {
+      changed = true;
+      orderedEntries[existingIndex] = [cleanKey, value];
+    } else {
+      singleKeyIndex.set(cleanKey, orderedEntries.length);
+      orderedEntries.push([cleanKey, value]);
+    }
+  }
+
+  const sanitized = new URLSearchParams();
+  for (const [key, value] of orderedEntries) {
+    if (csvListKeys.has(key) && value === '') {
+      continue;
+    }
+    sanitized.append(key, value);
+  }
+
+  return { sanitized, changed };
+}
+
+export function sanitizeSearchParams(input, options) {
+  const source =
+    typeof input === 'string' ? new URLSearchParams(input) : input;
+  return normalizeSearchEntries(source, options).sanitized;
+}
+
+const SINGLE_FETCH_INTERNAL_KEYS = new Set(['_routes']);
+
+export function canonicalizeQueryUrl(input, options = {}) {
   const { method, rawUrl } = extractRequestUrlParts(input);
 
   if (!method) {
@@ -89,84 +182,41 @@ export function canonicalizeQueryUrl(input) {
     return null;
   }
 
-  const params = new URLSearchParams(rawSearch);
-  let needsRedirect = hasEmptyQuerySegments(rawSearch);
-
-  const orderedEntries = [];
-  const singleKeyIndex = new Map();
-  const csvKeyState = new Map();
-
-  for (const [rawKey, value] of params.entries()) {
-    const cleanKey = stripLeadingAmpPrefix(rawKey);
-    if (cleanKey !== rawKey) {
-      needsRedirect = true;
-    }
-    if (!cleanKey) {
-      needsRedirect = true;
-      continue;
-    }
-
-    if (CSV_LIST_QUERY_KEYS.has(cleanKey)) {
-      let state = csvKeyState.get(cleanKey);
-      if (state) {
-        needsRedirect = true;
-      } else {
-        state = {
-          index: orderedEntries.length,
-          values: [],
-          seen: new Set(),
-        };
-        csvKeyState.set(cleanKey, state);
-        orderedEntries.push([cleanKey, '']);
-      }
-
-      for (const item of value.split(',')) {
-        if (!item) {
-          needsRedirect = true;
-          continue;
-        }
-        if (state.seen.has(item)) {
-          needsRedirect = true;
-          continue;
-        }
-        state.seen.add(item);
-        state.values.push(item);
-      }
-
-      orderedEntries[state.index] = [cleanKey, state.values.join(',')];
-      continue;
-    }
-
-    const existingIndex = singleKeyIndex.get(cleanKey);
-    if (existingIndex !== undefined) {
-      needsRedirect = true;
-      orderedEntries[existingIndex] = [cleanKey, value];
-    } else {
-      singleKeyIndex.set(cleanKey, orderedEntries.length);
-      orderedEntries.push([cleanKey, value]);
-    }
+  const singleFetchData = isSingleFetchDataPath(pathname);
+  if (singleFetchData && options.skipSingleFetchData) {
+    return null;
   }
+
+  const stripSingleFetch = Boolean(singleFetchData && options.normalizeSingleFetch);
+  const effectivePathname = stripSingleFetch
+    ? normalizeSingleFetchPathname(pathname)
+    : pathname;
+
+  if (stripSingleFetch && shouldSkipPath(effectivePathname)) {
+    return null;
+  }
+
+  const params = new URLSearchParams(rawSearch);
+  const { sanitized, changed } = normalizeSearchEntries(params, {
+    ignoreKeys: stripSingleFetch ? SINGLE_FETCH_INTERNAL_KEYS : null,
+  });
+  const needsRedirect = hasEmptyQuerySegments(rawSearch) || changed;
 
   if (!needsRedirect) {
     return null;
   }
 
-  const canonicalParams = new URLSearchParams();
-  for (const [key, value] of orderedEntries) {
-    if (CSV_LIST_QUERY_KEYS.has(key) && value === '') {
-      continue;
-    }
-    canonicalParams.append(key, value);
-  }
-  const canonicalQuery = canonicalParams.toString();
-  const redirectTo = canonicalQuery ? `${pathname}?${canonicalQuery}` : pathname;
+  const canonicalQuery = sanitized.toString();
+  const redirectTo = canonicalQuery
+    ? `${effectivePathname}?${canonicalQuery}`
+    : effectivePathname;
 
   return { redirectTo };
 }
 
 export function createQueryGuardMiddleware() {
   return function queryGuardMiddleware(req, res, next) {
-    const result = canonicalizeQueryUrl(req);
+    const result = canonicalizeQueryUrl(req, { skipSingleFetchData: true });
     if (result) {
       res.setHeader('Location', result.redirectTo);
       for (const [headerName, headerValue] of Object.entries(

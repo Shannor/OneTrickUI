@@ -9,7 +9,7 @@ export const queryGuardMiddleware: Route.MiddlewareFunction = async (
   { request },
   next,
 ) => {
-  const result = canonicalizeQueryUrl(request);
+  const result = canonicalizeQueryUrl(request, { normalizeSingleFetch: true });
   if (result) {
     return new Response(null, {
       status: QUERY_CANONICAL_REDIRECT_STATUS,

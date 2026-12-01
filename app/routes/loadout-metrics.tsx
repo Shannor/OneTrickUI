@@ -1,5 +1,8 @@
 import { useMemo, useState } from 'react';
-import { optOutPublicCache } from '~/.server/cache-control';
+import {
+  markPublicCacheable,
+  optOutPublicCache,
+} from '~/.server/cache-control';
 import { getRequestLogger } from '~/.server/logger';
 import {
   type GameMode,
@@ -66,6 +69,8 @@ export async function loader({ params, context }: Route.LoaderArgs) {
         truncated,
       },
     });
+
+    markPublicCacheable(context);
 
     return {
       matches,

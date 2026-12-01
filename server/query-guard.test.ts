@@ -202,7 +202,7 @@ describe('createQueryGuardMiddleware', () => {
     });
   });
 
-  it('calls next for clean requests', () => {
+  it('calls next for clean requests and Single-Fetch .data requests', () => {
     const middleware = createQueryGuardMiddleware();
     const status = vi.fn();
     const next = vi.fn();
@@ -219,7 +219,32 @@ describe('createQueryGuardMiddleware', () => {
       next,
     );
 
-    expect(next).toHaveBeenCalledTimes(1);
+    middleware(
+      {
+        method: 'GET',
+        originalUrl:
+          '/profile/u1/c/c1/loadouts.data?minimum=0&amp;page=2&_routes=routes/loadouts',
+      },
+      {
+        setHeader: vi.fn(),
+        status,
+      },
+      next,
+    );
+
+    middleware(
+      {
+        method: 'GET',
+        originalUrl: '/_.data?amp;page=2&_routes=routes/landing',
+      },
+      {
+        setHeader: vi.fn(),
+        status,
+      },
+      next,
+    );
+
+    expect(next).toHaveBeenCalledTimes(3);
     expect(status).not.toHaveBeenCalled();
   });
 });

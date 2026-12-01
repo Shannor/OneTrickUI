@@ -2,8 +2,9 @@ import { createContext } from 'react-router';
 
 import type { Route } from '../+types/root';
 
-export const PUBLIC_SSR_CACHE_CONTROL =
-  'public, max-age=30, s-maxage=120, stale-while-revalidate=60';
+export const PUBLIC_SSR_CACHE_CONTROL = 'public, max-age=0, must-revalidate';
+export const PUBLIC_SSR_CDN_CACHE_CONTROL =
+  'public, max-age=120, stale-while-revalidate=60';
 export const PRIVATE_NO_STORE_CACHE_CONTROL = 'private, no-store';
 export const PRIVATE_NO_CACHE_CACHE_CONTROL = 'private, no-cache';
 
@@ -150,5 +151,8 @@ export const cacheControlMiddleware: Route.MiddlewareFunction = async (
   }
 
   response.headers.set('Cache-Control', PUBLIC_SSR_CACHE_CONTROL);
+  if (!response.headers.has('CDN-Cache-Control')) {
+    response.headers.set('CDN-Cache-Control', PUBLIC_SSR_CDN_CACHE_CONTROL);
+  }
   return response;
 };

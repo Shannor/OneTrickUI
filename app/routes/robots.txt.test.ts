@@ -19,6 +19,9 @@ describe('robots.txt loader', () => {
     expect(text).toContain('Disallow: /*?*gameMode=');
     expect(text).toContain('Disallow: /*?*mode=');
     expect(text).toContain('Disallow: /*?*status=');
+    expect(text).toContain('Disallow: /*?*teammate=');
+    expect(text).toContain('Disallow: /*?*excludeTeammate=');
+    expect(text).toContain('Disallow: /search?*');
     expect(text).toContain('Disallow: /*?*amp;');
     expect(text).toContain('Sitemap: https://d2onetrick.com/sitemap.xml');
   });

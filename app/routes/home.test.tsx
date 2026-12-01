@@ -1,8 +1,13 @@
 import '@testing-library/jest-dom';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { type ComponentProps, startTransition, useState } from 'react';
-import { RouterProvider, createMemoryRouter } from 'react-router';
+import {
+  RouterContextProvider,
+  RouterProvider,
+  createMemoryRouter,
+} from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { cacheControlContext } from '~/.server/cache-control';
 import { loggerContext } from '~/.server/logger';
 import {
   type CharacterSnapshot,
@@ -159,6 +164,49 @@ describe('Home Page Route Loader', () => {
 
     expect(result.error).toBe('Failed to load home page data');
     expect(result.sessions).toEqual([]);
+  });
+
+  it('opts out of public cache when an active pending session exists and marks cacheable otherwise', async () => {
+    vi.mocked(getBestPerformingLoadouts).mockResolvedValueOnce({
+      data: EMPTY_TOP_LOADOUTS,
+      error: undefined,
+    } as any);
+    vi.mocked(getUserSessions).mockResolvedValueOnce({
+      data: [{ id: 'session-live', status: 'pending' }],
+      error: undefined,
+    } as any);
+
+    const activeContext = new RouterContextProvider();
+    const activeCacheState = { publicEligible: true, optOut: false };
+    activeContext.set(cacheControlContext, activeCacheState);
+
+    await loader({
+      params: { id: 'user-1', characterId: 'char-1' },
+      context: activeContext,
+    } as any);
+    expect(activeCacheState.optOut).toBe(true);
+
+    vi.mocked(getBestPerformingLoadouts).mockResolvedValueOnce({
+      data: EMPTY_TOP_LOADOUTS,
+      error: undefined,
+    } as any);
+    vi.mocked(getUserSessions).mockResolvedValueOnce({
+      data: [{ id: 'session-done', status: 'complete' }],
+      error: undefined,
+    } as any);
+
+    const completeContext = new RouterContextProvider();
+    const completeCacheState = { publicEligible: false, optOut: false };
+    completeContext.set(cacheControlContext, completeCacheState);
+
+    await loader({
+      params: { id: 'user-1', characterId: 'char-1' },
+      context: completeContext,
+    } as any);
+    expect(completeCacheState).toEqual({
+      publicEligible: true,
+      optOut: false,
+    });
   });
 
   it('runs streamed top loadouts inside log.fork and slims snapshots via slimSnapshotForCard', async () => {
