@@ -28,14 +28,53 @@ describe('buildSessionOgImageUrl', () => {
         'https://d2onetrick.com',
         {
           id: 'PLsQt2GJPVPBoHgUfPk7',
-          status: 'completed',
+          status: 'complete',
           aggregateIds: ['a', 'b'],
         },
         28,
       ),
     ).toBe(
-      'https://d2onetrick.com/og/session/PLsQt2GJPVPBoHgUfPk7.png?v=completed-28',
+      'https://d2onetrick.com/og/session/PLsQt2GJPVPBoHgUfPk7.png?v=complete-28',
     );
+  });
+
+  it('includes a deterministic title hash so renaming a session busts edge and Discord caches', () => {
+    const first = buildSessionOgImageUrl(
+      'https://d2onetrick.com',
+      {
+        id: 'PLsQt2GJPVPBoHgUfPk7',
+        status: 'complete',
+        aggregateIds: ['a'],
+        name: 'Crucible Session',
+      },
+      28,
+    );
+    const same = buildSessionOgImageUrl(
+      'https://d2onetrick.com',
+      {
+        id: 'PLsQt2GJPVPBoHgUfPk7',
+        status: 'complete',
+        aggregateIds: ['a'],
+        name: '  Crucible Session  ',
+      },
+      28,
+    );
+    const renamed = buildSessionOgImageUrl(
+      'https://d2onetrick.com',
+      {
+        id: 'PLsQt2GJPVPBoHgUfPk7',
+        status: 'complete',
+        aggregateIds: ['a'],
+        name: "Flawless'CampaignAny%",
+      },
+      28,
+    );
+
+    expect(first).toMatch(
+      /^https:\/\/d2onetrick\.com\/og\/session\/PLsQt2GJPVPBoHgUfPk7\.png\?v=complete-28-[0-9a-z]+$/,
+    );
+    expect(same).toBe(first);
+    expect(renamed).not.toBe(first);
   });
 
   it('defaults status and count safely when omitted', () => {

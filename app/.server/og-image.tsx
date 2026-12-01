@@ -1,4 +1,4 @@
-import { log } from 'evlog';
+import { createError, log } from 'evlog';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { ReactElement, ReactNode } from 'react';
@@ -18,7 +18,9 @@ const OG_HEIGHT = 630;
 const BUNGIE_ORIGIN = 'https://www.bungie.net';
 const ICON_FETCH_TIMEOUT_MS = 1500;
 const OG_RENDER_TIMEOUT_MS = 4500;
+export const OG_UPSTREAM_TIMEOUT_MS = 3500;
 const MAX_ICON_CACHE_ENTRIES = 500;
+const MAX_ICON_BYTES = 256 * 1024;
 
 export type OgCacheProfile = 'active' | 'completed' | 'fallback' | 'not-found';
 
@@ -104,9 +106,55 @@ export function clearOgIconCache() {
   inFlightIconFetches.clear();
 }
 
+async function readBoundedResponseBuffer(
+  response: Response,
+  maxBytes: number,
+): Promise<Buffer | null> {
+  const contentLengthHeader = response.headers.get('content-length');
+  if (contentLengthHeader !== null) {
+    const declaredBytes = Number(contentLengthHeader);
+    if (Number.isFinite(declaredBytes) && declaredBytes > maxBytes) {
+      await response.body?.cancel().catch(() => {});
+      return null;
+    }
+  }
+
+  if (!response.body) {
+    const buffer = Buffer.from(await response.arrayBuffer());
+    return buffer.byteLength > 0 && buffer.byteLength <= maxBytes
+      ? buffer
+      : null;
+  }
+
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || value.byteLength === 0) continue;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel().catch(() => {});
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  if (totalBytes === 0) {
+    return null;
+  }
+  return Buffer.concat(chunks, totalBytes);
+}
+
 export async function fetchIconAsDataUri(
   rawUrl?: string | null,
-  options?: { timeoutMs?: number; fetcher?: typeof fetch },
+  options?: { timeoutMs?: number; maxBytes?: number; fetcher?: typeof fetch },
 ): Promise<string | null> {
   const url = toBungieUrl(rawUrl);
   if (!url) return null;
@@ -119,6 +167,7 @@ export async function fetchIconAsDataUri(
   if (inFlight) return inFlight;
 
   const timeoutMs = options?.timeoutMs ?? ICON_FETCH_TIMEOUT_MS;
+  const maxBytes = options?.maxBytes ?? MAX_ICON_BYTES;
   const fetcher = options?.fetcher ?? fetch;
 
   const fetchPromise = (async () => {
@@ -127,15 +176,17 @@ export async function fetchIconAsDataUri(
         signal: AbortSignal.timeout(timeoutMs),
       });
       if (!response.ok) {
+        await response.body?.cancel().catch(() => {});
         return null;
       }
       const rawContentType = response.headers.get('content-type') ?? '';
       const mimeType = rawContentType.split(';')[0]?.trim().toLowerCase();
       if (!mimeType || !mimeType.startsWith('image/')) {
+        await response.body?.cancel().catch(() => {});
         return null;
       }
-      const buffer = Buffer.from(await response.arrayBuffer());
-      if (buffer.byteLength === 0) {
+      const buffer = await readBoundedResponseBuffer(response, maxBytes);
+      if (!buffer) {
         return null;
       }
       const dataUri = `data:${mimeType};base64,${buffer.toString('base64')}`;
@@ -275,29 +326,70 @@ export async function renderOgElementToSvg(
   });
 }
 
+export async function runWithAbortDeadline<T>(
+  task: (signal: AbortSignal) => Promise<T>,
+  timeoutMs: number,
+  timeoutMessage = `OG image render timed out after ${timeoutMs}ms`,
+): Promise<T> {
+  const controller = new AbortController();
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+
+  const taskPromise = Promise.resolve().then(() => task(controller.signal));
+  taskPromise.catch(() => {});
+
+  const timeoutPromise = new Promise<never>((_resolve, reject) => {
+    timeoutId = setTimeout(() => {
+      const timeoutError = createError({
+        message: timeoutMessage,
+        status: 504,
+        why: 'OG image rendering exceeded the deadline before crawler timeout',
+        fix: 'Serve the fallback OG image so social unfurlers do not time out',
+      });
+      controller.abort(timeoutError);
+      reject(timeoutError);
+    }, timeoutMs);
+  });
+
+  try {
+    return await Promise.race([taskPromise, timeoutPromise]);
+  } finally {
+    if (timeoutId !== undefined) {
+      clearTimeout(timeoutId);
+    }
+  }
+}
+
 export async function renderOgElementToPng(
   element: ReactElement,
   options?: { timeoutMs?: number },
 ): Promise<Buffer> {
-  const [svg, { renderAsync }] = await Promise.all([
-    renderOgElementToSvg(element),
-    loadOgRenderers(),
-  ]);
   const timeoutMs = options?.timeoutMs ?? OG_RENDER_TIMEOUT_MS;
-  const rendered = await renderAsync(
-    svg,
-    {
-      fitTo: {
-        mode: 'width',
-        value: OG_WIDTH,
+  return runWithAbortDeadline(async (signal) => {
+    const [svg, { renderAsync }] = await Promise.all([
+      renderOgElementToSvg(element),
+      loadOgRenderers(),
+    ]);
+    if (signal.aborted) {
+      throw signal.reason;
+    }
+    const rendered = await renderAsync(
+      svg,
+      {
+        fitTo: {
+          mode: 'width',
+          value: OG_WIDTH,
+        },
+        font: {
+          loadSystemFonts: false,
+        },
       },
-      font: {
-        loadSystemFonts: false,
-      },
-    },
-    AbortSignal.timeout(timeoutMs),
-  );
-  return rendered.asPng();
+      signal,
+    );
+    if (signal.aborted) {
+      throw signal.reason;
+    }
+    return rendered.asPng();
+  }, timeoutMs);
 }
 
 export function warmupOgRenderer(): Promise<void> {

@@ -1,6 +1,7 @@
 import { getCachedUser } from '~/.server/auth';
 import { getRequestLogger } from '~/.server/logger';
 import {
+  OG_UPSTREAM_TIMEOUT_MS,
   buildOgImageHeaders,
   generateLoadoutOgPng,
   getFallbackOgPng,
@@ -18,12 +19,48 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   });
 
   try {
-    const { data: snapshot } = await getSnapshot({ path: { snapshotId } });
-    if (!snapshot) {
+    const snapshotRes = await getSnapshot({
+      path: { snapshotId },
+      signal: AbortSignal.timeout(OG_UPSTREAM_TIMEOUT_MS),
+    });
+    const snapshot = snapshotRes.data;
+    if (snapshotRes.error || !snapshot) {
+      if (snapshotRes.response?.status === 404) {
+        log.set({
+          og: {
+            cacheProfile: 'not-found',
+            fallback: true,
+            reason: 'not_found',
+          },
+        });
+        const fallback = await getFallbackOgPng();
+        return new Response(new Uint8Array(fallback), {
+          status: 200,
+          headers: buildOgImageHeaders('not-found'),
+        });
+      }
+
+      log.error(
+        snapshotRes.error instanceof Error
+          ? snapshotRes.error
+          : String(snapshotRes.error ?? 'Failed to fetch snapshot'),
+        {
+          step: 'fetch_snapshot_for_og',
+          snapshotId,
+          upstreamStatus: snapshotRes.response?.status,
+        },
+      );
+      log.set({
+        og: {
+          cacheProfile: 'fallback',
+          fallback: true,
+          reason: 'snapshot_fetch_failed',
+        },
+      });
       const fallback = await getFallbackOgPng();
       return new Response(new Uint8Array(fallback), {
         status: 200,
-        headers: buildOgImageHeaders('not-found'),
+        headers: buildOgImageHeaders('fallback'),
       });
     }
 
@@ -37,6 +74,13 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
       profile,
     });
 
+    log.set({
+      og: {
+        cacheProfile: 'completed',
+        fallback: false,
+      },
+    });
+
     return new Response(new Uint8Array(pngBuffer), {
       status: 200,
       headers: buildOgImageHeaders('completed'),
@@ -45,6 +89,13 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     log.error(err instanceof Error ? err : String(err), {
       step: 'generate_loadout_og_image',
       snapshotId,
+    });
+    log.set({
+      og: {
+        cacheProfile: 'fallback',
+        fallback: true,
+        reason: 'render_error',
+      },
     });
     const fallback = await getFallbackOgPng();
     return new Response(new Uint8Array(fallback), {

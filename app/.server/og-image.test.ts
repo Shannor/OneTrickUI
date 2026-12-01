@@ -1,3 +1,4 @@
+import { renderAsync } from '@resvg/resvg-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Aggregate, CharacterSnapshot, Profile, Session } from '~/api';
 
@@ -11,6 +12,7 @@ import {
   generateSessionOgPng,
   getFallbackOgPng,
   renderOgElementToSvg,
+  runWithAbortDeadline,
   warmupOgRenderer,
 } from './og-image';
 
@@ -35,25 +37,33 @@ const mockSession: Session = {
   userId: 'user-1',
   characterId: 'char-1',
   name: 'Trials Flawless Run',
-  status: 'completed',
-  startedAt: '2026-03-01T18:00:00Z',
-  completedAt: '2026-03-01T20:00:00Z',
+  status: 'complete',
+  startedAt: new Date('2026-03-01T18:00:00Z'),
+  completedAt: new Date('2026-03-01T20:00:00Z'),
   aggregateIds: ['agg-1', 'agg-2'],
 };
 
 const mockAggregates: Aggregate[] = [
   {
     id: 'agg-1',
+    activityId: '1',
+    sessionIds: ['sess-123'],
+    characterIds: ['char-1'],
+    snapshotIds: [],
+    createdAt: new Date('2026-03-01T18:15:00Z'),
     activityDetails: {
       instanceId: '1',
       mode: 'Trials of Osiris',
       activity: 'Competitive',
+      description: 'Trials of Osiris',
       location: 'Javelin-4',
-      period: '2026-03-01T18:15:00Z',
+      period: new Date('2026-03-01T18:15:00Z'),
+      referenceId: 1n,
+      activityHash: 1n,
       imageUrl: '',
       activityIcon: '',
       isPrivate: false,
-    },
+    } as Aggregate['activityDetails'],
     performance: {
       'char-1': {
         playerStats: {
@@ -65,20 +75,27 @@ const mockAggregates: Aggregate[] = [
       } as unknown as Aggregate['performance'][string],
     },
     snapshotLinks: {},
-    teams: [],
   },
   {
     id: 'agg-2',
+    activityId: '2',
+    sessionIds: ['sess-123'],
+    characterIds: ['char-1'],
+    snapshotIds: [],
+    createdAt: new Date('2026-03-01T18:30:00Z'),
     activityDetails: {
       instanceId: '2',
       mode: 'Trials of Osiris',
       activity: 'Competitive',
+      description: 'Trials of Osiris',
       location: 'Burnout',
-      period: '2026-03-01T18:30:00Z',
+      period: new Date('2026-03-01T18:30:00Z'),
+      referenceId: 2n,
+      activityHash: 2n,
       imageUrl: '',
       activityIcon: '',
       isPrivate: false,
-    },
+    } as Aggregate['activityDetails'],
     performance: {
       'char-1': {
         playerStats: {
@@ -90,7 +107,6 @@ const mockAggregates: Aggregate[] = [
       } as unknown as Aggregate['performance'][string],
     },
     snapshotLinks: {},
-    teams: [],
   },
 ];
 
@@ -99,7 +115,7 @@ const mockSnapshot = {
   name: 'Solar Hand Cannon Build',
   userId: 'user-1',
   characterId: 'char-1',
-  createdAt: '2026-03-01T18:00:00Z',
+  createdAt: new Date('2026-03-01T18:00:00Z'),
   loadout: {
     '1498876634': {
       hash: 1,
@@ -124,18 +140,35 @@ const mockSnapshot = {
   },
 } as unknown as CharacterSnapshot;
 
-function getMaxMaskBottomY(svg: string): number {
-  const rectRegex =
-    /<mask[^>]*><rect[^>]*y="([0-9.]+)"[^>]*height="([0-9.]+)"/g;
-  let maxBottom = 0;
-  for (const match of svg.matchAll(rectRegex)) {
-    const y = Number(match[1]);
-    const height = Number(match[2]);
-    if (Number.isFinite(y) && Number.isFinite(height)) {
-      maxBottom = Math.max(maxBottom, y + height);
+function getBrandFooterDividerY(svg: string): number | null {
+  const match = svg.match(
+    /stroke="rgba\(148,\s*163,\s*184,\s*0\.2\)"[^>]*d="M[0-9.]+,([0-9.]+)/,
+  );
+  return match ? Number(match[1]) : null;
+}
+
+async function countOrangeBrandPixelsInFooterBand(
+  svg: string,
+): Promise<number> {
+  const rendered = await renderAsync(svg, {
+    fitTo: { mode: 'width', value: 1200 },
+    font: { loadSystemFonts: false },
+  });
+  const { pixels, width } = rendered;
+  let orangePixels = 0;
+
+  for (let y = 520; y < 610; y += 1) {
+    for (let x = 60; x < 160; x += 1) {
+      const offset = (y * width + x) * 4;
+      const r = pixels[offset] ?? 0;
+      const g = pixels[offset + 1] ?? 0;
+      const b = pixels[offset + 2] ?? 0;
+      if (r > 180 && g > 70 && g < 160 && b < 80) {
+        orangePixels += 1;
+      }
     }
   }
-  return maxBottom;
+  return orangePixels;
 }
 
 describe('og-image generator', () => {
@@ -148,14 +181,18 @@ describe('og-image generator', () => {
     await expect(warmupOgRenderer()).resolves.toBeUndefined();
   });
 
-  it('generates a valid 1200x630 PNG for a session and keeps layout within 630px', async () => {
+  it('generates a valid 1200x630 PNG for a session with BrandFooter visibly inside bounds', async () => {
     const element = await buildSessionOgElement({
       session: mockSession,
       aggregates: mockAggregates,
       profile: mockProfile,
     });
     const svg = await renderOgElementToSvg(element);
-    expect(getMaxMaskBottomY(svg)).toBeLessThanOrEqual(630);
+    const footerDividerY = getBrandFooterDividerY(svg);
+    expect(footerDividerY).not.toBeNull();
+    expect(footerDividerY!).toBeGreaterThanOrEqual(450);
+    expect(footerDividerY!).toBeLessThanOrEqual(550);
+    expect(await countOrangeBrandPixelsInFooterBand(svg)).toBeGreaterThan(20);
 
     const png = await generateSessionOgPng({
       session: mockSession,
@@ -169,13 +206,17 @@ describe('og-image generator', () => {
     expect(png.readUInt32BE(20)).toBe(630);
   });
 
-  it('generates a valid 1200x630 PNG for a loadout snapshot and keeps layout within 630px', async () => {
+  it('generates a valid 1200x630 PNG for a loadout snapshot with BrandFooter visibly inside bounds', async () => {
     const element = await buildLoadoutOgElement({
       snapshot: mockSnapshot,
       profile: mockProfile,
     });
     const svg = await renderOgElementToSvg(element);
-    expect(getMaxMaskBottomY(svg)).toBeLessThanOrEqual(630);
+    const footerDividerY = getBrandFooterDividerY(svg);
+    expect(footerDividerY).not.toBeNull();
+    expect(footerDividerY!).toBeGreaterThanOrEqual(450);
+    expect(footerDividerY!).toBeLessThanOrEqual(550);
+    expect(await countOrangeBrandPixelsInFooterBand(svg)).toBeGreaterThan(20);
 
     const png = await generateLoadoutOgPng({
       snapshot: mockSnapshot,
@@ -196,7 +237,7 @@ describe('og-image generator', () => {
     expect(fallback.readUInt32BE(20)).toBe(630);
   });
 
-  it('prefetches and caches remote icons and falls back safely on errors', async () => {
+  it('prefetches and caches remote icons and rejects oversized or invalid responses', async () => {
     const mockFetch = vi.fn<typeof fetch>().mockResolvedValue(
       new Response(new Uint8Array([1, 2, 3, 4]), {
         status: 200,
@@ -223,13 +264,52 @@ describe('og-image generator', () => {
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
     );
 
+    const oversizedHeaderFetch = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(new Uint8Array(10), {
+        status: 200,
+        headers: {
+          'content-type': 'image/png',
+          'content-length': '1024',
+        },
+      }),
+    );
+    expect(
+      await fetchIconAsDataUri('/common/too-big-header.png', {
+        fetcher: oversizedHeaderFetch,
+        maxBytes: 64,
+      }),
+    ).toBeNull();
+
+    const oversizedStreamFetch = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(new Uint8Array(40));
+            controller.enqueue(new Uint8Array(40));
+            controller.close();
+          },
+        }),
+        {
+          status: 200,
+          headers: { 'content-type': 'image/png' },
+        },
+      ),
+    );
+    expect(
+      await fetchIconAsDataUri('/common/too-big-stream.png', {
+        fetcher: oversizedStreamFetch,
+        maxBytes: 64,
+      }),
+    ).toBeNull();
+
     const failingFetch = vi
       .fn<typeof fetch>()
       .mockRejectedValue(new Error('timeout'));
-    const failed = await fetchIconAsDataUri('/common/missing.png', {
-      fetcher: failingFetch,
-    });
-    expect(failed).toBeNull();
+    expect(
+      await fetchIconAsDataUri('/common/missing.png', {
+        fetcher: failingFetch,
+      }),
+    ).toBeNull();
 
     const htmlFetch = vi.fn<typeof fetch>().mockResolvedValue(
       new Response('<html>error</html>', {
@@ -237,10 +317,27 @@ describe('og-image generator', () => {
         headers: { 'content-type': 'text/html' },
       }),
     );
-    const nonImage = await fetchIconAsDataUri('/common/not-an-image.png', {
-      fetcher: htmlFetch,
-    });
-    expect(nonImage).toBeNull();
+    expect(
+      await fetchIconAsDataUri('/common/not-an-image.png', {
+        fetcher: htmlFetch,
+      }),
+    ).toBeNull();
+  });
+
+  it('aborts and rejects when runWithAbortDeadline exceeds timeoutMs', async () => {
+    let observedAbort = false;
+    await expect(
+      runWithAbortDeadline(
+        (signal) =>
+          new Promise<string>((_resolve) => {
+            signal.addEventListener('abort', () => {
+              observedAbort = true;
+            });
+          }),
+        20,
+      ),
+    ).rejects.toThrow(/timed out/i);
+    expect(observedAbort).toBe(true);
   });
 
   it('builds explicit CDN cache headers for active, completed, and fallback responses', () => {
