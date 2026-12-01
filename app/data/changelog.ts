@@ -15,6 +15,27 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
+    id: '2026-11-30',
+    date: 'November 30, 2026',
+    title: 'Reliable Session & Loadout Share Previews',
+    summary:
+      'Fixed link preview timeouts when sharing sessions and loadouts on Discord, restored the full 1 Trick footer on preview cards, and kept shared previews up to date as active sessions finish.',
+    changes: [
+      {
+        type: 'fix',
+        text: 'Share session and loadout links in Discord and other apps with fast, reliable rich preview cards instead of blank or timed-out embeds.',
+      },
+      {
+        type: 'fix',
+        text: 'Display the complete 1 Trick footer cleanly along the bottom of every shared session and loadout preview image without clipping.',
+      },
+      {
+        type: 'improvement',
+        text: 'Automatically refresh shared session preview cards as new matches are recorded or when an active session finishes.',
+      },
+    ],
+  },
+  {
     id: '2026-11-29',
     date: 'November 29, 2026',
     title: 'Fireteam Exclusion Filters & Smoother Mobile Metrics',

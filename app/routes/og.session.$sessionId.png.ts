@@ -1,6 +1,7 @@
 import { getCachedUser } from '~/.server/auth';
 import { getRequestLogger } from '~/.server/logger';
 import {
+  buildOgImageHeaders,
   generateSessionOgPng,
   getFallbackOgPng,
 } from '~/.server/og-image';
@@ -8,11 +9,7 @@ import { getSession, getSessionAggregates } from '~/api';
 
 import type { Route } from './+types/og.session.$sessionId.png';
 
-export async function loader({
-  request,
-  params,
-  context,
-}: Route.LoaderArgs) {
+export async function loader({ request, params, context }: Route.LoaderArgs) {
   const log = getRequestLogger(context);
   const { sessionId } = params;
   log.set({
@@ -31,16 +28,14 @@ export async function loader({
       const fallback = await getFallbackOgPng();
       return new Response(new Uint8Array(fallback), {
         status: 200,
-        headers: {
-          'Content-Type': 'image/png',
-          'Cache-Control': 'public, max-age=300',
-        },
+        headers: buildOgImageHeaders('not-found'),
       });
     }
 
-    const { data: profile } = await getCachedUser(request, session.userId).catch(
-      () => ({ data: undefined }),
-    );
+    const { data: profile } = await getCachedUser(
+      request,
+      session.userId,
+    ).catch(() => ({ data: undefined }));
 
     const pngBuffer = await generateSessionOgPng({
       session,
@@ -48,17 +43,11 @@ export async function loader({
       profile,
     });
 
-    const cacheControl =
-      session.status === 'pending'
-        ? 'public, max-age=60, s-maxage=120'
-        : 'public, max-age=3600, s-maxage=86400';
+    const cacheProfile = session.status === 'pending' ? 'active' : 'completed';
 
     return new Response(new Uint8Array(pngBuffer), {
       status: 200,
-      headers: {
-        'Content-Type': 'image/png',
-        'Cache-Control': cacheControl,
-      },
+      headers: buildOgImageHeaders(cacheProfile),
     });
   } catch (err) {
     log.error(err instanceof Error ? err : String(err), {
@@ -68,10 +57,7 @@ export async function loader({
     const fallback = await getFallbackOgPng();
     return new Response(new Uint8Array(fallback), {
       status: 200,
-      headers: {
-        'Content-Type': 'image/png',
-        'Cache-Control': 'public, max-age=60',
-      },
+      headers: buildOgImageHeaders('fallback'),
     });
   }
 }

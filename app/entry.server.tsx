@@ -12,8 +12,12 @@ import type {
 import { ServerRouter } from 'react-router';
 import { registerCloudRunApiInterceptor } from '~/.server/cloud-run-auth';
 import { getRequestLogger, logServerError } from '~/.server/logger';
+import { scheduleOgRendererWarmup } from '~/.server/og-image';
 
 registerCloudRunApiInterceptor();
+if (process.env.NODE_ENV === 'production') {
+  scheduleOgRendererWarmup();
+}
 
 export const streamTimeout = 10_000;
 

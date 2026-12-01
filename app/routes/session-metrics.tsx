@@ -19,6 +19,7 @@ import {
   generateMapTelemetry,
   timeWindowToCustom,
 } from '~/lib/metrics';
+import { buildSessionOgImageUrl } from '~/lib/og-url';
 import { formatCompanionFilterPhrase } from '~/lib/session-companions';
 import { Performance } from '~/organisims/performance';
 
@@ -73,9 +74,11 @@ export function SessionMetrics({ params }: Route.ComponentProps) {
 
   const canonicalUrl = path ? `${path}/metrics` : '';
   const origin = path ? new URL(path).origin : 'https://d2onetrick.com';
-  const ogImageUrl = session?.id
-    ? `${origin}/og/session/${session.id}.png`
-    : `${origin}/og-image.png`;
+  const ogImageUrl = buildSessionOgImageUrl(
+    origin,
+    session,
+    aggregates?.length,
+  );
 
   const metaTags = (
     <>
