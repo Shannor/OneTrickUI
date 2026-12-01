@@ -1,4 +1,4 @@
-import { ExternalLink } from 'lucide-react';
+import { ExternalLink, GitMerge } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { CondensedLoadout } from '~/components/condensed-loadout';
@@ -111,9 +111,10 @@ export function SessionLoadouts({ params }: Route.ComponentProps) {
                     size="sm"
                     disabled={compatibleSnapshots.length === 0}
                     onClick={() => setSelectedSnapshot(snapshot)}
-                    className="min-h-11 w-full touch-manipulation justify-center text-sm sm:min-h-9"
+                    className="min-h-11 w-full touch-manipulation justify-center gap-1.5 text-sm sm:min-h-9"
                   >
-                    Merge Loadout
+                    <GitMerge className="h-4 w-4 shrink-0" />
+                    <span>Merge Into This Loadout</span>
                   </Button>
                 )}
               </div>

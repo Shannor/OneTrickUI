@@ -17,11 +17,18 @@ export const CHANGELOG: ReleaseNote[] = [
   {
     id: '2026-11-30',
     date: 'November 30, 2026',
-    title:
-      'Reliable Share Previews, Faster Public Profiles & Cleaner Filter Links',
+    title: 'Clearer Loadout Merging, Reliable Share Previews & Faster Profiles',
     summary:
-      'Fixed Discord link preview timeouts and share card footer clipping, kept session previews up to date automatically, and made public Guardian profiles, loadouts, and filter links faster and more reliable.',
+      'Merge duplicate session loadouts with unmistakable keep-vs-remove clarity, side-by-side differences, and a dedicated confirmation step—alongside faster public profiles, reliable Discord share previews, and cleaner filter links.',
     changes: [
+      {
+        type: 'feature',
+        text: 'Review every session loadout merge on a dedicated two-step flow showing which loadout is kept vs. removed, side-by-side gear and stat differences, and a one-click Swap Direction control.',
+      },
+      {
+        type: 'improvement',
+        text: 'Tell similarly named session loadouts apart at a glance with clearer "Merge Into This Loadout" actions, difference highlights in the picker, and an explicit reminder that merges apply globally across all sessions.',
+      },
       {
         type: 'fix',
         text: 'Share session and loadout links in Discord and other apps with fast, reliable rich preview cards instead of blank or timed-out embeds.',

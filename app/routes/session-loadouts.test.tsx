@@ -1,7 +1,13 @@
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CharacterSnapshot } from '~/api';
 import { MergeLoadoutDialog } from '~/components/merge-loadout-dialog';
 import {
@@ -12,7 +18,28 @@ import {
   effectiveInstanceId,
 } from '~/hooks/use-loadout';
 
-import SessionLoadouts from './session-loadouts';
+import { SessionLoadouts } from './session-loadouts';
+
+beforeAll(() => {
+  if (!Element.prototype.hasPointerCapture) {
+    Element.prototype.hasPointerCapture = () => false;
+  }
+  if (!Element.prototype.setPointerCapture) {
+    Element.prototype.setPointerCapture = () => {};
+  }
+  if (!Element.prototype.releasePointerCapture) {
+    Element.prototype.releasePointerCapture = () => {};
+  }
+  if (!Element.prototype.scrollIntoView) {
+    Element.prototype.scrollIntoView = () => {};
+  }
+});
+
+function selectCompatibleOption(optionTextMatch: RegExp) {
+  const trigger = screen.getByRole('combobox');
+  fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+  fireEvent.click(screen.getByRole('option', { name: optionTextMatch }));
+}
 
 const mockUseSessionData = vi.fn();
 const mockUseProfileData = vi.fn();
@@ -131,7 +158,6 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
   });
 
   it('effectiveInstanceId matches across server-tick and backend snapshot shapes', () => {
-    // server-tick shape: top-level instanceId is String(itemHash), real 64-bit ID on itemProperties.baseInfo.instanceId
     const serverTickSnap = makeSnapshot({
       id: 'snap-tick',
       name: 'Server Tick Loadout',
@@ -140,7 +166,6 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
       kineticUseItemProperties: true,
     });
 
-    // backend shape: 64-bit ID on both top-level and details.baseInfo.instanceId
     const backendSnap = makeSnapshot({
       id: 'snap-backend',
       name: 'Backend Loadout',
@@ -200,12 +225,10 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
     render(<RouterProvider router={router} />);
 
     const mergeButtons = screen.getAllByRole('button', {
-      name: /merge loadout/i,
+      name: /merge into this loadout/i,
     });
-    // snap-1 and snap-2 are compatible with each other -> enabled
     expect(mergeButtons[0]).not.toBeDisabled();
     expect(mergeButtons[1]).not.toBeDisabled();
-    // snap-3 has a different subclass -> no compatible loadouts -> disabled
     expect(mergeButtons[2]).toBeDisabled();
   });
 
@@ -254,13 +277,14 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
     render(<RouterProvider router={router} />);
 
     expect(
-      screen.getByText('Merge with Primary Session Loadout'),
+      within(screen.getByTestId('merge-step1-keep-section')).getByText(
+        'Primary Session Loadout',
+      ),
     ).toBeInTheDocument();
 
-    // Submit the form inside dialog
-    const submitBtn = screen.getByRole('button', { name: /confirm merge/i });
-    const form = submitBtn.closest('form')!;
-    fireEvent.submit(form);
+    selectCompatibleOption(/Duplicate Session Loadout/i);
+    fireEvent.click(screen.getByRole('button', { name: /review merge/i }));
+    fireEvent.click(screen.getByRole('button', { name: /confirm merge/i }));
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent(
@@ -283,6 +307,11 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
       },
     });
 
+    const submittedPayloads: {
+      baseLoadoutId: FormDataEntryValue | null;
+      sourceSnapshotIds: FormDataEntryValue | null;
+    }[] = [];
+
     const router = createMemoryRouter([
       {
         path: '/',
@@ -300,40 +329,59 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
       },
       {
         path: '/action/merge-loadout',
-        action: async () => ({ ok: true }),
+        action: async ({ request }) => {
+          const formData = await request.formData();
+          submittedPayloads.push({
+            baseLoadoutId: formData.get('baseLoadoutId'),
+            sourceSnapshotIds: formData.get('sourceSnapshotIds'),
+          });
+          return { ok: true };
+        },
       },
     ]);
 
     render(<RouterProvider router={router} />);
 
-    // Open MergeLoadoutDialog on snap-a and submit a successful merge
     const mergeButtons = screen.getAllByRole('button', {
-      name: /merge loadout/i,
+      name: /merge into this loadout/i,
     });
     fireEvent.click(mergeButtons[0]);
 
     expect(
-      screen.getByText('Merge with Session Loadout A'),
+      within(screen.getByTestId('merge-step1-keep-section')).getByText(
+        'Session Loadout A',
+      ),
     ).toBeInTheDocument();
 
-    const submitBtn = screen.getByRole('button', { name: /confirm merge/i });
-    expect(submitBtn).toBeDisabled();
+    const reviewBtn = screen.getByRole('button', { name: /review merge/i });
+    expect(reviewBtn).toBeDisabled();
 
-    fireEvent.submit(submitBtn.closest('form')!);
+    selectCompatibleOption(/Session Loadout C/i);
+    fireEvent.click(reviewBtn);
+    fireEvent.click(screen.getByRole('button', { name: /confirm merge/i }));
 
     await waitFor(() => {
       expect(
-        screen.queryByText('Merge with Session Loadout A'),
+        screen.queryByText('Review & Confirm Merge'),
       ).not.toBeInTheDocument();
     });
 
-    // Now open MergeLoadoutDialog on snap-b — it must stay open!
+    expect(submittedPayloads).toEqual([
+      {
+        baseLoadoutId: 'snap-a',
+        sourceSnapshotIds: 'snap-c',
+      },
+    ]);
+
     fireEvent.click(
-      screen.getAllByRole('button', { name: /merge loadout/i })[1],
+      screen.getAllByRole('button', { name: /merge into this loadout/i })[1],
     );
 
+    expect(screen.getByText('Step 1 of 2')).toBeInTheDocument();
     expect(
-      screen.getByText('Merge with Session Loadout B'),
+      within(screen.getByTestId('merge-step1-keep-section')).getByText(
+        'Session Loadout B',
+      ),
     ).toBeInTheDocument();
   });
 

@@ -1,28 +1,18 @@
-import { AlertCircle, Loader2 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFetcher } from 'react-router';
 import type { CharacterSnapshot } from '~/api';
-import { LoadingButton } from '~/components/loading-button';
-import { Button } from '~/components/ui/button';
+import { MergeLoadoutReviewStep } from '~/components/merge-loadout/merge-loadout-review-step';
+import { MergeLoadoutSelectStep } from '~/components/merge-loadout/merge-loadout-select-step';
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '~/components/ui/dialog';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '~/components/ui/select';
+  type MergeDialogStep,
+  type MergeStartingRole,
+  resolveMergePair,
+} from '~/components/merge-loadout/merge-loadout-utils';
+import { Dialog, DialogContent } from '~/components/ui/dialog';
 import { toast } from '~/components/ui/sonner';
 import { areSnapshotsCompatible } from '~/hooks/use-loadout';
 
-interface MergeLoadoutDialogProps {
+export interface MergeLoadoutDialogProps {
   baseSnapshot: CharacterSnapshot | null;
   availableSnapshots: CharacterSnapshot[];
   isOpen: boolean;
@@ -45,7 +35,10 @@ function MergeLoadoutDialogForm({
   onCancel,
 }: MergeLoadoutDialogFormProps) {
   const fetcher = useFetcher<{ ok: boolean; error?: string }>();
-  const [selectedSourceId, setSelectedSourceId] = useState('');
+  const [step, setStep] = useState<MergeDialogStep>('select');
+  const [selectedOtherId, setSelectedOtherId] = useState('');
+  const [startingRole, setStartingRole] = useState<MergeStartingRole>('keep');
+  const [isErrorDismissed, setIsErrorDismissed] = useState(false);
   const previousState = useRef(fetcher.state);
 
   const isMerging = fetcher.state !== 'idle';
@@ -67,107 +60,95 @@ function MergeLoadoutDialogForm({
     previousState.current = fetcher.state;
   }, [fetcher.state, fetcher.data, onMergingChange, onSuccess]);
 
-  const compatibleSnapshots = availableSnapshots.filter((s) =>
-    areSnapshotsCompatible(baseSnapshot, s),
+  const compatibleSnapshots = useMemo(
+    () =>
+      availableSnapshots.filter((snapshot) =>
+        areSnapshotsCompatible(baseSnapshot, snapshot),
+      ),
+    [availableSnapshots, baseSnapshot],
+  );
+
+  const selectedOtherSnapshot = useMemo(
+    () =>
+      compatibleSnapshots.find((snapshot) => snapshot.id === selectedOtherId) ??
+      null,
+    [compatibleSnapshots, selectedOtherId],
+  );
+
+  const { keptSnapshot, removedSnapshot } = resolveMergePair(
+    baseSnapshot,
+    selectedOtherSnapshot,
+    startingRole,
   );
 
   const errorMessage =
-    fetcher.state === 'idle' && fetcher.data?.ok === false
+    !isErrorDismissed && fetcher.state === 'idle' && fetcher.data?.ok === false
       ? fetcher.data.error
       : undefined;
 
-  return (
-    <>
-      <DialogHeader>
-        <DialogTitle>Merge with {baseSnapshot.name}</DialogTitle>
-        <DialogDescription>
-          Select another compatible loadout to merge into this one. This action
-          cannot be undone.
-        </DialogDescription>
-      </DialogHeader>
+  const handleSelectOther = (snapshotId: string) => {
+    setSelectedOtherId(snapshotId);
+    setIsErrorDismissed(true);
+  };
+
+  const handleSwapDirection = () => {
+    setStartingRole((prev) => (prev === 'keep' ? 'remove' : 'keep'));
+    setIsErrorDismissed(true);
+  };
+
+  const handleReview = () => {
+    if (!selectedOtherSnapshot) return;
+    setStep('review');
+  };
+
+  const handleBack = () => {
+    setIsErrorDismissed(true);
+    setStep('select');
+  };
+
+  const handleSubmit = () => {
+    setIsErrorDismissed(false);
+    onMergingChange(true);
+  };
+
+  if (step === 'review' && keptSnapshot && removedSnapshot) {
+    return (
       <fetcher.Form
         method="post"
         action="/action/merge-loadout"
-        onSubmit={() => onMergingChange(true)}
+        onSubmit={handleSubmit}
+        className="flex min-w-0 flex-col gap-4"
       >
-        <input type="hidden" name="baseLoadoutId" value={baseSnapshot.id} />
-
-        <Select
+        <input type="hidden" name="baseLoadoutId" value={keptSnapshot.id} />
+        <input
+          type="hidden"
           name="sourceSnapshotIds"
-          value={selectedSourceId}
-          onValueChange={setSelectedSourceId}
-          required
-          disabled={isMerging}
-        >
-          <SelectTrigger className="h-11 touch-manipulation text-sm sm:h-10">
-            <SelectValue placeholder="Select a loadout to merge..." />
-          </SelectTrigger>
-          <SelectContent>
-            {compatibleSnapshots.map((snapshot) => (
-              <SelectItem key={snapshot.id} value={snapshot.id}>
-                {snapshot.name}
-              </SelectItem>
-            ))}
-            {compatibleSnapshots.length === 0 && (
-              <SelectItem value="none" disabled>
-                No compatible loadouts to merge
-              </SelectItem>
-            )}
-          </SelectContent>
-        </Select>
-
-        {isMerging && (
-          <div
-            role="status"
-            aria-live="polite"
-            data-testid="merge-progress-banner"
-            className="mt-3 flex items-center gap-2.5 rounded-md border border-primary/40 bg-primary/10 p-2.5 text-xs text-foreground"
-          >
-            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-primary" />
-            <span>
-              {fetcher.state === 'loading'
-                ? 'Refreshing session loadouts...'
-                : 'Merging loadouts and updating match history...'}
-            </span>
-          </div>
-        )}
-
-        {errorMessage && (
-          <div
-            role="alert"
-            className="mt-3 flex items-center gap-2 rounded-md border border-destructive/50 bg-destructive/10 p-2.5 text-sm text-destructive"
-          >
-            <AlertCircle className="h-4 w-4 shrink-0" />
-            <span>{errorMessage}</span>
-          </div>
-        )}
-
-        <DialogFooter className="mt-4 flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end sm:gap-4">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={isMerging}
-            onClick={onCancel}
-            className="min-h-11 touch-manipulation sm:min-h-10"
-          >
-            Cancel
-          </Button>
-          <LoadingButton
-            type="submit"
-            className="min-h-11 touch-manipulation sm:min-h-10"
-            disabled={
-              isMerging || compatibleSnapshots.length === 0 || !selectedSourceId
-            }
-            isLoading={isMerging}
-            loadingText={
-              fetcher.state === 'loading' ? 'Refreshing...' : 'Merging...'
-            }
-          >
-            Confirm Merge
-          </LoadingButton>
-        </DialogFooter>
+          value={removedSnapshot.id}
+        />
+        <MergeLoadoutReviewStep
+          keptSnapshot={keptSnapshot}
+          removedSnapshot={removedSnapshot}
+          isMerging={isMerging}
+          fetcherState={fetcher.state}
+          errorMessage={errorMessage}
+          onBack={handleBack}
+        />
       </fetcher.Form>
-    </>
+    );
+  }
+
+  return (
+    <MergeLoadoutSelectStep
+      startingSnapshot={baseSnapshot}
+      compatibleSnapshots={compatibleSnapshots}
+      selectedOtherId={selectedOtherId}
+      selectedOtherSnapshot={selectedOtherSnapshot}
+      startingRole={startingRole}
+      onSelectOther={handleSelectOther}
+      onSwapDirection={handleSwapDirection}
+      onReview={handleReview}
+      onCancel={onCancel}
+    />
   );
 }
 
@@ -178,11 +159,21 @@ export function MergeLoadoutDialog({
   onOpenChange,
 }: MergeLoadoutDialogProps) {
   const isMergingRef = useRef(false);
+  const open = isOpen && Boolean(baseSnapshot);
   const [renderedSnapshot, setRenderedSnapshot] =
     useState<CharacterSnapshot | null>(baseSnapshot);
+  const [wasOpen, setWasOpen] = useState(open);
+  const [openInstance, setOpenInstance] = useState(0);
 
   if (baseSnapshot && baseSnapshot !== renderedSnapshot) {
     setRenderedSnapshot(baseSnapshot);
+  }
+
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setOpenInstance((count) => count + 1);
+    }
   }
 
   const handleMergingChange = useCallback((merging: boolean) => {
@@ -209,11 +200,9 @@ export function MergeLoadoutDialog({
   const activeSnapshot = baseSnapshot ?? renderedSnapshot;
 
   return (
-    <Dialog
-      open={isOpen && Boolean(baseSnapshot)}
-      onOpenChange={handleOpenChange}
-    >
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
+        className="max-h-[90dvh] overflow-y-auto overflow-x-hidden sm:max-w-xl"
         onEscapeKeyDown={(e) => {
           if (isMergingRef.current) e.preventDefault();
         }}
@@ -223,7 +212,7 @@ export function MergeLoadoutDialog({
       >
         {activeSnapshot && (
           <MergeLoadoutDialogForm
-            key={activeSnapshot.id}
+            key={`${activeSnapshot.id}-${openInstance}`}
             baseSnapshot={activeSnapshot}
             availableSnapshots={availableSnapshots}
             onMergingChange={handleMergingChange}
