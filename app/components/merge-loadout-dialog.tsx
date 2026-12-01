@@ -202,7 +202,7 @@ export function MergeLoadoutDialog({
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
-        className="max-h-[90dvh] overflow-y-auto overflow-x-hidden sm:max-w-xl"
+        className="max-h-[90dvh] overflow-y-auto overflow-x-hidden p-4 sm:max-w-xl sm:p-6"
         onEscapeKeyDown={(e) => {
           if (isMergingRef.current) e.preventDefault();
         }}
