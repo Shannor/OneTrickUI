@@ -16,6 +16,7 @@ import {
   useSessionData,
 } from '~/hooks/use-route-loaders';
 import { useSessionOutletCompanionFilter } from '~/hooks/use-session-companion-filter';
+import { buildSessionOgImageUrl } from '~/lib/og-url';
 import { getMatchCompanions } from '~/lib/session-companions';
 
 import type { Route } from './+types/session-games';
@@ -65,9 +66,11 @@ export function SessionGames({ params }: Route.ComponentProps) {
     `Browse games, loadouts, and performance details for ${displayName ?? 'player'}'s session${sessionNameText} on 1 Trick.`;
 
   const origin = path ? new URL(path).origin : 'https://d2onetrick.com';
-  const ogImageUrl = session?.id
-    ? `${origin}/og/session/${session.id}.png`
-    : `${origin}/og-image.png`;
+  const ogImageUrl = buildSessionOgImageUrl(
+    origin,
+    session,
+    aggregates?.length,
+  );
 
   const metaTags = (
     <>

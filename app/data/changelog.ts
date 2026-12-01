@@ -17,10 +17,23 @@ export const CHANGELOG: ReleaseNote[] = [
   {
     id: '2026-11-30',
     date: 'November 30, 2026',
-    title: 'Faster Public Profiles & Cleaner Filter Links',
+    title:
+      'Reliable Share Previews, Faster Public Profiles & Cleaner Filter Links',
     summary:
-      'Public Guardian profiles, loadouts, and completed sessions now load faster on repeat visits, with cleaner shareable page and filter links.',
+      'Fixed Discord link preview timeouts and share card footer clipping, kept session previews up to date automatically, and made public Guardian profiles, loadouts, and filter links faster and more reliable.',
     changes: [
+      {
+        type: 'fix',
+        text: 'Share session and loadout links in Discord and other apps with fast, reliable rich preview cards instead of blank or timed-out embeds.',
+      },
+      {
+        type: 'fix',
+        text: 'Display the complete 1 Trick footer cleanly along the bottom of every shared session and loadout preview image without clipping.',
+      },
+      {
+        type: 'improvement',
+        text: 'Automatically refresh shared session preview cards as new matches are recorded, when a session is renamed, or when an active session finishes.',
+      },
       {
         type: 'improvement',
         text: 'Load public Guardian profiles, loadouts, and completed sessions faster with improved response caching for guest visits.',

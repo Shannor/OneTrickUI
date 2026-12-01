@@ -1,6 +1,7 @@
+import { createError, log } from 'evlog';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import type { Font } from 'satori';
 import type { Aggregate, CharacterSnapshot, Profile, Session } from '~/api';
 import {
@@ -15,14 +16,51 @@ import { getItemIconUrl } from '~/lib/utils';
 const OG_WIDTH = 1200;
 const OG_HEIGHT = 630;
 const BUNGIE_ORIGIN = 'https://www.bungie.net';
+const ICON_FETCH_TIMEOUT_MS = 1500;
+const OG_RENDER_TIMEOUT_MS = 4500;
+export const OG_UPSTREAM_TIMEOUT_MS = 3500;
+const MAX_ICON_CACHE_ENTRIES = 500;
+const MAX_ICON_BYTES = 256 * 1024;
+
+export type OgCacheProfile = 'active' | 'completed' | 'fallback' | 'not-found';
+
+const OG_CACHE_TTLS: Record<
+  OgCacheProfile,
+  { browserSeconds: number; edgeSeconds: number }
+> = {
+  active: { browserSeconds: 60, edgeSeconds: 60 },
+  completed: { browserSeconds: 3600, edgeSeconds: 86400 },
+  fallback: { browserSeconds: 60, edgeSeconds: 60 },
+  'not-found': { browserSeconds: 300, edgeSeconds: 300 },
+};
 
 let cachedFontsPromise: Promise<Font[]> | null = null;
 let cachedDefaultBgPromise: Promise<string | null> | null = null;
 let cachedFallbackPngPromise: Promise<Buffer> | null = null;
+let cachedWarmupPromise: Promise<void> | null = null;
 let cachedRenderersPromise: Promise<{
   satori: typeof import('satori').default;
-  Resvg: typeof import('@resvg/resvg-js').Resvg;
+  renderAsync: typeof import('@resvg/resvg-js').renderAsync;
 }> | null = null;
+
+const iconDataUriCache = new Map<string, string>();
+const inFlightIconFetches = new Map<string, Promise<string | null>>();
+
+export function buildOgImageHeaders(
+  profile: OgCacheProfile,
+): Record<string, string> {
+  const { browserSeconds, edgeSeconds } = OG_CACHE_TTLS[profile];
+  const edgeDirective = `public, max-age=${edgeSeconds}`;
+  const cacheControl = `public, max-age=${browserSeconds}, s-maxage=${edgeSeconds}`;
+
+  return {
+    'Content-Type': 'image/png',
+    'Cache-Control': cacheControl,
+    'CDN-Cache-Control': edgeDirective,
+    'Cloudflare-CDN-Cache-Control': edgeDirective,
+    'X-Content-Type-Options': 'nosniff',
+  };
+}
 
 function loadOgRenderers() {
   if (!cachedRenderersPromise) {
@@ -32,7 +70,7 @@ function loadOgRenderers() {
     ])
       .then(([satoriModule, resvgModule]) => ({
         satori: satoriModule.default,
-        Resvg: resvgModule.Resvg,
+        renderAsync: resvgModule.renderAsync,
       }))
       .catch((error) => {
         cachedRenderersPromise = null;
@@ -44,30 +82,156 @@ function loadOgRenderers() {
 
 function toBungieUrl(rawUrl?: string | null): string | null {
   if (!rawUrl) return null;
+  if (rawUrl.startsWith('data:')) return rawUrl;
   if (rawUrl.startsWith('http://') || rawUrl.startsWith('https://')) {
     return rawUrl;
   }
   return `${BUNGIE_ORIGIN}${rawUrl.startsWith('/') ? '' : '/'}${rawUrl}`;
 }
 
+function setBoundedIconCache(url: string, dataUri: string) {
+  if (iconDataUriCache.has(url)) {
+    iconDataUriCache.delete(url);
+  } else if (iconDataUriCache.size >= MAX_ICON_CACHE_ENTRIES) {
+    const oldestKey = iconDataUriCache.keys().next().value;
+    if (oldestKey) {
+      iconDataUriCache.delete(oldestKey);
+    }
+  }
+  iconDataUriCache.set(url, dataUri);
+}
+
+export function clearOgIconCache() {
+  iconDataUriCache.clear();
+  inFlightIconFetches.clear();
+}
+
+async function readBoundedResponseBuffer(
+  response: Response,
+  maxBytes: number,
+): Promise<Buffer | null> {
+  const contentLengthHeader = response.headers.get('content-length');
+  if (contentLengthHeader !== null) {
+    const declaredBytes = Number(contentLengthHeader);
+    if (Number.isFinite(declaredBytes) && declaredBytes > maxBytes) {
+      await response.body?.cancel().catch(() => {});
+      return null;
+    }
+  }
+
+  if (!response.body) {
+    const buffer = Buffer.from(await response.arrayBuffer());
+    return buffer.byteLength > 0 && buffer.byteLength <= maxBytes
+      ? buffer
+      : null;
+  }
+
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || value.byteLength === 0) continue;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel().catch(() => {});
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  if (totalBytes === 0) {
+    return null;
+  }
+  return Buffer.concat(chunks, totalBytes);
+}
+
+export async function fetchIconAsDataUri(
+  rawUrl?: string | null,
+  options?: { timeoutMs?: number; maxBytes?: number; fetcher?: typeof fetch },
+): Promise<string | null> {
+  const url = toBungieUrl(rawUrl);
+  if (!url) return null;
+  if (url.startsWith('data:')) return url;
+
+  const cached = iconDataUriCache.get(url);
+  if (cached) return cached;
+
+  const inFlight = inFlightIconFetches.get(url);
+  if (inFlight) return inFlight;
+
+  const timeoutMs = options?.timeoutMs ?? ICON_FETCH_TIMEOUT_MS;
+  const maxBytes = options?.maxBytes ?? MAX_ICON_BYTES;
+  const fetcher = options?.fetcher ?? fetch;
+
+  const fetchPromise = (async () => {
+    try {
+      const response = await fetcher(url, {
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (!response.ok) {
+        await response.body?.cancel().catch(() => {});
+        return null;
+      }
+      const rawContentType = response.headers.get('content-type') ?? '';
+      const mimeType = rawContentType.split(';')[0]?.trim().toLowerCase();
+      if (!mimeType || !mimeType.startsWith('image/')) {
+        await response.body?.cancel().catch(() => {});
+        return null;
+      }
+      const buffer = await readBoundedResponseBuffer(response, maxBytes);
+      if (!buffer) {
+        return null;
+      }
+      const dataUri = `data:${mimeType};base64,${buffer.toString('base64')}`;
+      setBoundedIconCache(url, dataUri);
+      return dataUri;
+    } catch {
+      return null;
+    } finally {
+      inFlightIconFetches.delete(url);
+    }
+  })();
+
+  inFlightIconFetches.set(url, fetchPromise);
+  return fetchPromise;
+}
+
 async function loadFonts(): Promise<Font[]> {
   if (!cachedFontsPromise) {
-    cachedFontsPromise = (async () => {
-      const fontsDir = path.join(
-        process.cwd(),
-        'node_modules',
-        '@fontsource',
-      );
+    cachedFontsPromise = (async (): Promise<Font[]> => {
+      const fontsDir = path.join(process.cwd(), 'node_modules', '@fontsource');
       const [interRegular, interSemiBold, interBold, icelandRegular] =
         await Promise.all([
           fs.readFile(
-            path.join(fontsDir, 'inter', 'files', 'inter-latin-400-normal.woff'),
+            path.join(
+              fontsDir,
+              'inter',
+              'files',
+              'inter-latin-400-normal.woff',
+            ),
           ),
           fs.readFile(
-            path.join(fontsDir, 'inter', 'files', 'inter-latin-600-normal.woff'),
+            path.join(
+              fontsDir,
+              'inter',
+              'files',
+              'inter-latin-600-normal.woff',
+            ),
           ),
           fs.readFile(
-            path.join(fontsDir, 'inter', 'files', 'inter-latin-800-normal.woff'),
+            path.join(
+              fontsDir,
+              'inter',
+              'files',
+              'inter-latin-800-normal.woff',
+            ),
           ),
           fs.readFile(
             path.join(
@@ -105,7 +269,10 @@ async function loadFonts(): Promise<Font[]> {
           style: 'normal',
         },
       ];
-    })();
+    })().catch((error) => {
+      cachedFontsPromise = null;
+      throw error;
+    });
   }
   return cachedFontsPromise;
 }
@@ -114,12 +281,19 @@ async function loadDefaultBackgroundDataUri(): Promise<string | null> {
   if (!cachedDefaultBgPromise) {
     cachedDefaultBgPromise = (async () => {
       try {
-        const bgBuffer = await fs.readFile(
-          path.join(process.cwd(), 'public', 'og-image.png'),
+        const jpgBuffer = await fs.readFile(
+          path.join(process.cwd(), 'public', 'og-bg.jpg'),
         );
-        return `data:image/png;base64,${bgBuffer.toString('base64')}`;
+        return `data:image/jpeg;base64,${jpgBuffer.toString('base64')}`;
       } catch {
-        return null;
+        try {
+          const pngBuffer = await fs.readFile(
+            path.join(process.cwd(), 'public', 'og-image.png'),
+          );
+          return `data:image/png;base64,${pngBuffer.toString('base64')}`;
+        } catch {
+          return null;
+        }
       }
     })();
   }
@@ -128,32 +302,301 @@ async function loadDefaultBackgroundDataUri(): Promise<string | null> {
 
 export async function getFallbackOgPng(): Promise<Buffer> {
   if (!cachedFallbackPngPromise) {
-    cachedFallbackPngPromise = fs.readFile(
-      path.join(process.cwd(), 'public', 'og-image.png'),
-    );
+    cachedFallbackPngPromise = fs
+      .readFile(path.join(process.cwd(), 'public', 'og-image.png'))
+      .catch((error) => {
+        cachedFallbackPngPromise = null;
+        throw error;
+      });
   }
   return cachedFallbackPngPromise;
 }
 
-export async function renderOgElementToPng(
+export async function renderOgElementToSvg(
   element: ReactElement,
-): Promise<Buffer> {
-  const [fonts, { satori, Resvg }] = await Promise.all([
+): Promise<string> {
+  const [fonts, { satori }] = await Promise.all([
     loadFonts(),
     loadOgRenderers(),
   ]);
-  const svg = await satori(element, {
+  return satori(element, {
     width: OG_WIDTH,
     height: OG_HEIGHT,
     fonts,
   });
-  const resvg = new Resvg(svg, {
-    fitTo: {
-      mode: 'width',
-      value: OG_WIDTH,
-    },
+}
+
+export async function runWithAbortDeadline<T>(
+  task: (signal: AbortSignal) => Promise<T>,
+  timeoutMs: number,
+  timeoutMessage = `OG image render timed out after ${timeoutMs}ms`,
+): Promise<T> {
+  const controller = new AbortController();
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+
+  const taskPromise = Promise.resolve().then(() => task(controller.signal));
+  taskPromise.catch(() => {});
+
+  const timeoutPromise = new Promise<never>((_resolve, reject) => {
+    timeoutId = setTimeout(() => {
+      const timeoutError = createError({
+        message: timeoutMessage,
+        status: 504,
+        why: 'OG image rendering exceeded the deadline before crawler timeout',
+        fix: 'Serve the fallback OG image so social unfurlers do not time out',
+      });
+      controller.abort(timeoutError);
+      reject(timeoutError);
+    }, timeoutMs);
   });
-  return resvg.render().asPng();
+
+  try {
+    return await Promise.race([taskPromise, timeoutPromise]);
+  } finally {
+    if (timeoutId !== undefined) {
+      clearTimeout(timeoutId);
+    }
+  }
+}
+
+export async function renderOgElementToPng(
+  element: ReactElement,
+  options?: { timeoutMs?: number },
+): Promise<Buffer> {
+  const timeoutMs = options?.timeoutMs ?? OG_RENDER_TIMEOUT_MS;
+  return runWithAbortDeadline(async (signal) => {
+    const [svg, { renderAsync }] = await Promise.all([
+      renderOgElementToSvg(element),
+      loadOgRenderers(),
+    ]);
+    if (signal.aborted) {
+      throw signal.reason;
+    }
+    const rendered = await renderAsync(
+      svg,
+      {
+        fitTo: {
+          mode: 'width',
+          value: OG_WIDTH,
+        },
+        font: {
+          loadSystemFonts: false,
+        },
+      },
+      signal,
+    );
+    if (signal.aborted) {
+      throw signal.reason;
+    }
+    return rendered.asPng();
+  }, timeoutMs);
+}
+
+export function warmupOgRenderer(): Promise<void> {
+  if (!cachedWarmupPromise) {
+    cachedWarmupPromise = (async () => {
+      const [fonts, { satori, renderAsync }] = await Promise.all([
+        loadFonts(),
+        loadOgRenderers(),
+        loadDefaultBackgroundDataUri(),
+        getFallbackOgPng().catch(() => null),
+      ]);
+
+      const svg = await satori(
+        <div
+          style={{
+            display: 'flex',
+            width: '64px',
+            height: '32px',
+            fontFamily: 'Inter',
+          }}
+        >
+          1T
+        </div>,
+        {
+          width: 64,
+          height: 32,
+          fonts,
+        },
+      );
+
+      await renderAsync(svg, {
+        fitTo: {
+          mode: 'width',
+          value: 64,
+        },
+        font: {
+          loadSystemFonts: false,
+        },
+      });
+    })().catch((error) => {
+      cachedWarmupPromise = null;
+      throw error;
+    });
+  }
+  return cachedWarmupPromise;
+}
+
+export function scheduleOgRendererWarmup() {
+  const timer = setTimeout(() => {
+    void warmupOgRenderer()
+      .then(() => {
+        log.info({
+          action: 'og.warmup',
+          status: 'ready',
+        });
+      })
+      .catch((error) => {
+        log.error({
+          action: 'og.warmup',
+          status: 'failed',
+          error: error instanceof Error ? error.message : String(error),
+        });
+      });
+  }, 0);
+  timer.unref();
+}
+
+function OgCardFrame({
+  bgDataUri,
+  padding,
+  children,
+}: {
+  bgDataUri: string | null;
+  padding: string;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        position: 'relative',
+        width: `${OG_WIDTH}px`,
+        height: `${OG_HEIGHT}px`,
+        backgroundColor: '#090d16',
+        color: '#f8fafc',
+        fontFamily: 'Inter',
+        overflow: 'hidden',
+      }}
+    >
+      {bgDataUri && (
+        <img
+          src={bgDataUri}
+          width={OG_WIDTH}
+          height={OG_HEIGHT}
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            width: `${OG_WIDTH}px`,
+            height: `${OG_HEIGHT}px`,
+            objectFit: 'cover',
+            opacity: 0.28,
+          }}
+        />
+      )}
+      <div
+        style={{
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          width: `${OG_WIDTH}px`,
+          height: `${OG_HEIGHT}px`,
+          background:
+            'linear-gradient(135deg, rgba(9,13,22,0.92) 0%, rgba(15,23,42,0.85) 60%, rgba(249,115,22,0.18) 100%)',
+        }}
+      />
+
+      <div
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'space-between',
+          flex: 1,
+          width: '100%',
+          height: '100%',
+          padding,
+          boxSizing: 'border-box',
+          position: 'relative',
+        }}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function SessionStatCard({
+  label,
+  value,
+  valueColor = '#f8fafc',
+  subtitle,
+}: {
+  label: string;
+  value: string;
+  valueColor?: string;
+  subtitle?: string;
+}) {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        flex: 1,
+        padding: '22px 26px',
+        borderRadius: '16px',
+        backgroundColor: 'rgba(15, 23, 42, 0.85)',
+        border: '1.5px solid rgba(148, 163, 184, 0.22)',
+        gap: '8px',
+      }}
+    >
+      <span
+        style={{
+          fontSize: '15px',
+          fontWeight: 600,
+          textTransform: 'uppercase',
+          letterSpacing: '1.5px',
+          color: '#94a3b8',
+        }}
+      >
+        {label}
+      </span>
+      {subtitle ? (
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px' }}>
+          <span
+            style={{
+              fontFamily: 'Iceland',
+              fontSize: '56px',
+              color: valueColor,
+              lineHeight: 1,
+            }}
+          >
+            {value}
+          </span>
+          <span
+            style={{
+              fontSize: '18px',
+              fontWeight: 600,
+              color: '#94a3b8',
+            }}
+          >
+            {subtitle}
+          </span>
+        </div>
+      ) : (
+        <span
+          style={{
+            fontFamily: 'Iceland',
+            fontSize: '56px',
+            color: valueColor,
+            lineHeight: 1,
+          }}
+        >
+          {value}
+        </span>
+      )}
+    </div>
+  );
 }
 
 function BrandFooter() {
@@ -220,16 +663,18 @@ export interface SessionOgCardData {
   profile?: Profile | null;
 }
 
-export async function generateSessionOgPng({
+export async function buildSessionOgElement({
   session,
   aggregates,
   profile,
-}: SessionOgCardData): Promise<Buffer> {
-  const bgDataUri = await loadDefaultBackgroundDataUri();
+}: SessionOgCardData): Promise<ReactElement> {
   const character = profile?.characters?.find(
     (c) => c.id === session.characterId,
   );
-  const emblemIconUrl = toBungieUrl(character?.emblemURL);
+  const [bgDataUri, emblemIconDataUri] = await Promise.all([
+    loadDefaultBackgroundDataUri(),
+    fetchIconAsDataUri(character?.emblemURL),
+  ]);
 
   const summary = aggregates.reduce(
     (acc, agg) => {
@@ -270,354 +715,167 @@ export async function generateSessionOgPng({
     .filter(Boolean)
     .join(' • ');
 
-  const element = (
-    <div
-      style={{
-        display: 'flex',
-        position: 'relative',
-        width: '1200px',
-        height: '630px',
-        backgroundColor: '#090d16',
-        color: '#f8fafc',
-        fontFamily: 'Inter',
-        overflow: 'hidden',
-      }}
-    >
-      {bgDataUri && (
-        <img
-          src={bgDataUri}
-          width={1200}
-          height={630}
-          style={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            width: '1200px',
-            height: '630px',
-            objectFit: 'cover',
-            opacity: 0.28,
-          }}
-        />
-      )}
+  return (
+    <OgCardFrame bgDataUri={bgDataUri} padding="52px 64px">
       <div
         style={{
-          position: 'absolute',
-          top: 0,
-          left: 0,
-          width: '1200px',
-          height: '630px',
-          background:
-            'linear-gradient(135deg, rgba(9,13,22,0.92) 0%, rgba(15,23,42,0.85) 60%, rgba(249,115,22,0.18) 100%)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          width: '100%',
         }}
-      />
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '18px' }}>
+          {emblemIconDataUri ? (
+            <img
+              src={emblemIconDataUri}
+              width={64}
+              height={64}
+              style={{
+                borderRadius: '12px',
+                border: '2px solid rgba(248, 250, 252, 0.25)',
+              }}
+            />
+          ) : (
+            <div
+              style={{
+                width: '64px',
+                height: '64px',
+                borderRadius: '12px',
+                backgroundColor: '#1e293b',
+                border: '2px solid rgba(249, 115, 22, 0.5)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: '28px',
+                fontWeight: 800,
+                color: '#f97316',
+              }}
+            >
+              1T
+            </div>
+          )}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+            <span
+              style={{
+                fontSize: '28px',
+                fontWeight: 800,
+                color: '#f8fafc',
+              }}
+            >
+              {guardianName}
+            </span>
+            {characterLabel && (
+              <span
+                style={{
+                  fontSize: '18px',
+                  fontWeight: 600,
+                  color: '#94a3b8',
+                  textTransform: 'uppercase',
+                  letterSpacing: '1.5px',
+                }}
+              >
+                {characterLabel}
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '10px',
+            padding: '10px 22px',
+            borderRadius: '9999px',
+            backgroundColor: isLive
+              ? 'rgba(249, 115, 22, 0.2)'
+              : 'rgba(51, 65, 85, 0.65)',
+            border: isLive
+              ? '2px solid #f97316'
+              : '1.5px solid rgba(148, 163, 184, 0.35)',
+          }}
+        >
+          <div
+            style={{
+              width: '12px',
+              height: '12px',
+              borderRadius: '9999px',
+              backgroundColor: isLive ? '#f97316' : '#38bdf8',
+            }}
+          />
+          <span
+            style={{
+              fontSize: '18px',
+              fontWeight: 800,
+              letterSpacing: '1.5px',
+              textTransform: 'uppercase',
+              color: isLive ? '#fb923c' : '#e2e8f0',
+            }}
+          >
+            {isLive ? 'Active Session' : 'Session Summary'}
+          </span>
+        </div>
+      </div>
 
       <div
         style={{
           display: 'flex',
           flexDirection: 'column',
-          justifyContent: 'space-between',
+          gap: '28px',
           width: '100%',
-          height: '100%',
-          padding: '52px 64px',
-          position: 'relative',
         }}
       >
-        {/* Top Guardian Row */}
+        <div
+          style={{
+            fontSize: '56px',
+            fontWeight: 800,
+            color: '#ffffff',
+            lineHeight: 1.1,
+            maxWidth: '1050px',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {sessionTitle}
+        </div>
+
         <div
           style={{
             display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
+            gap: '20px',
             width: '100%',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '18px' }}>
-            {emblemIconUrl ? (
-              <img
-                src={emblemIconUrl}
-                width={64}
-                height={64}
-                style={{
-                  borderRadius: '12px',
-                  border: '2px solid rgba(248, 250, 252, 0.25)',
-                }}
-              />
-            ) : (
-              <div
-                style={{
-                  width: '64px',
-                  height: '64px',
-                  borderRadius: '12px',
-                  backgroundColor: '#1e293b',
-                  border: '2px solid rgba(249, 115, 22, 0.5)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontSize: '28px',
-                  fontWeight: 800,
-                  color: '#f97316',
-                }}
-              >
-                1T
-              </div>
-            )}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-              <span
-                style={{
-                  fontSize: '28px',
-                  fontWeight: 800,
-                  color: '#f8fafc',
-                }}
-              >
-                {guardianName}
-              </span>
-              {characterLabel && (
-                <span
-                  style={{
-                    fontSize: '18px',
-                    fontWeight: 600,
-                    color: '#94a3b8',
-                    textTransform: 'uppercase',
-                    letterSpacing: '1.5px',
-                  }}
-                >
-                  {characterLabel}
-                </span>
-              )}
-            </div>
-          </div>
-
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '10px',
-              padding: '10px 22px',
-              borderRadius: '9999px',
-              backgroundColor: isLive
-                ? 'rgba(249, 115, 22, 0.2)'
-                : 'rgba(51, 65, 85, 0.65)',
-              border: isLive
-                ? '2px solid #f97316'
-                : '1.5px solid rgba(148, 163, 184, 0.35)',
-            }}
-          >
-            <div
-              style={{
-                width: '12px',
-                height: '12px',
-                borderRadius: '9999px',
-                backgroundColor: isLive ? '#f97316' : '#38bdf8',
-              }}
-            />
-            <span
-              style={{
-                fontSize: '18px',
-                fontWeight: 800,
-                letterSpacing: '1.5px',
-                textTransform: 'uppercase',
-                color: isLive ? '#fb923c' : '#e2e8f0',
-              }}
-            >
-              {isLive ? 'Active Session' : 'Session Summary'}
-            </span>
-          </div>
+          <SessionStatCard
+            label="Matches"
+            value={String(gamesCount)}
+            subtitle={`(${wins}W - ${losses}L)`}
+          />
+          <SessionStatCard
+            label="Win Rate"
+            value={`${winRate}%`}
+            valueColor={winRate >= 50 ? '#34d399' : '#f87171'}
+          />
+          <SessionStatCard label="K/D" value={kd.toFixed(2)} />
+          <SessionStatCard
+            label="Efficiency"
+            value={kda.toFixed(2)}
+            valueColor="#38bdf8"
+          />
         </div>
-
-        {/* Middle Title & Stats */}
-        <div
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '28px',
-            width: '100%',
-          }}
-        >
-          <div
-            style={{
-              fontSize: '56px',
-              fontWeight: 800,
-              color: '#ffffff',
-              lineHeight: 1.1,
-              maxWidth: '1050px',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            {sessionTitle}
-          </div>
-
-          <div
-            style={{
-              display: 'flex',
-              gap: '20px',
-              width: '100%',
-            }}
-          >
-            {/* Matches Card */}
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                flex: 1,
-                padding: '22px 26px',
-                borderRadius: '16px',
-                backgroundColor: 'rgba(15, 23, 42, 0.85)',
-                border: '1.5px solid rgba(148, 163, 184, 0.22)',
-                gap: '8px',
-              }}
-            >
-              <span
-                style={{
-                  fontSize: '15px',
-                  fontWeight: 600,
-                  textTransform: 'uppercase',
-                  letterSpacing: '1.5px',
-                  color: '#94a3b8',
-                }}
-              >
-                Matches
-              </span>
-              <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px' }}>
-                <span
-                  style={{
-                    fontFamily: 'Iceland',
-                    fontSize: '56px',
-                    color: '#f8fafc',
-                    lineHeight: 1,
-                  }}
-                >
-                  {String(gamesCount)}
-                </span>
-                <span
-                  style={{
-                    fontSize: '18px',
-                    fontWeight: 600,
-                    color: '#94a3b8',
-                  }}
-                >
-                  ({wins}W - {losses}L)
-                </span>
-              </div>
-            </div>
-
-            {/* Win Rate Card */}
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                flex: 1,
-                padding: '22px 26px',
-                borderRadius: '16px',
-                backgroundColor: 'rgba(15, 23, 42, 0.85)',
-                border: '1.5px solid rgba(148, 163, 184, 0.22)',
-                gap: '8px',
-              }}
-            >
-              <span
-                style={{
-                  fontSize: '15px',
-                  fontWeight: 600,
-                  textTransform: 'uppercase',
-                  letterSpacing: '1.5px',
-                  color: '#94a3b8',
-                }}
-              >
-                Win Rate
-              </span>
-              <span
-                style={{
-                  fontFamily: 'Iceland',
-                  fontSize: '56px',
-                  color: winRate >= 50 ? '#34d399' : '#f87171',
-                  lineHeight: 1,
-                }}
-              >
-                {`${winRate}%`}
-              </span>
-            </div>
-
-            {/* K/D Card */}
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                flex: 1,
-                padding: '22px 26px',
-                borderRadius: '16px',
-                backgroundColor: 'rgba(15, 23, 42, 0.85)',
-                border: '1.5px solid rgba(148, 163, 184, 0.22)',
-                gap: '8px',
-              }}
-            >
-              <span
-                style={{
-                  fontSize: '15px',
-                  fontWeight: 600,
-                  textTransform: 'uppercase',
-                  letterSpacing: '1.5px',
-                  color: '#94a3b8',
-                }}
-              >
-                K/D
-              </span>
-              <span
-                style={{
-                  fontFamily: 'Iceland',
-                  fontSize: '56px',
-                  color: '#f8fafc',
-                  lineHeight: 1,
-                }}
-              >
-                {kd.toFixed(2)}
-              </span>
-            </div>
-
-            {/* Efficiency Card */}
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                flex: 1,
-                padding: '22px 26px',
-                borderRadius: '16px',
-                backgroundColor: 'rgba(15, 23, 42, 0.85)',
-                border: '1.5px solid rgba(148, 163, 184, 0.22)',
-                gap: '8px',
-              }}
-            >
-              <span
-                style={{
-                  fontSize: '15px',
-                  fontWeight: 600,
-                  textTransform: 'uppercase',
-                  letterSpacing: '1.5px',
-                  color: '#94a3b8',
-                }}
-              >
-                Efficiency
-              </span>
-              <span
-                style={{
-                  fontFamily: 'Iceland',
-                  fontSize: '56px',
-                  color: '#38bdf8',
-                  lineHeight: 1,
-                }}
-              >
-                {kda.toFixed(2)}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Footer */}
-        <BrandFooter />
       </div>
-    </div>
-  );
 
+      <BrandFooter />
+    </OgCardFrame>
+  );
+}
+
+export async function generateSessionOgPng(
+  data: SessionOgCardData,
+): Promise<Buffer> {
+  const element = await buildSessionOgElement(data);
   return renderOgElementToPng(element);
 }
 
@@ -626,172 +884,102 @@ export interface LoadoutOgCardData {
   profile?: Profile | null;
 }
 
-export async function generateLoadoutOgPng({
+export async function buildLoadoutOgElement({
   snapshot,
   profile,
-}: LoadoutOgCardData): Promise<Buffer> {
-  const bgDataUri = await loadDefaultBackgroundDataUri();
+}: LoadoutOgCardData): Promise<ReactElement> {
   const character = profile?.characters?.find(
     (c) => c.id === snapshot.characterId,
   );
-  const emblemIconUrl = toBungieUrl(character?.emblemURL);
-
   const subclassItem = snapshot.loadout?.[SUBCLASS_BUCKET];
-  const subclassIconUrl = toBungieUrl(
-    getItemIconUrl(subclassItem?.details) ||
-      subclassItem?.details?.baseInfo?.icon,
-  );
-  const subclassName =
-    subclassItem?.details?.baseInfo?.name || subclassItem?.name || 'Subclass';
-
   const weaponBuckets = [
     { label: 'Kinetic', item: snapshot.loadout?.[KINETIC_BUCKET] },
     { label: 'Energy', item: snapshot.loadout?.[ENERGY_BUCKET] },
     { label: 'Power', item: snapshot.loadout?.[POWER_BUCKET] },
   ];
-
   const { armor: exoticArmor } = getExotic(snapshot.loadout);
-  const exoticArmorIcon = toBungieUrl(
-    getItemIconUrl(exoticArmor?.details) ||
-      exoticArmor?.details?.baseInfo?.icon,
-  );
+
+  const [
+    bgDataUri,
+    emblemIconDataUri,
+    subclassIconDataUri,
+    exoticArmorIconDataUri,
+    ...weaponIconDataUris
+  ] = await Promise.all([
+    loadDefaultBackgroundDataUri(),
+    fetchIconAsDataUri(character?.emblemURL),
+    fetchIconAsDataUri(
+      getItemIconUrl(subclassItem?.details) ||
+        subclassItem?.details?.baseInfo?.icon,
+    ),
+    fetchIconAsDataUri(
+      getItemIconUrl(exoticArmor?.details) ||
+        exoticArmor?.details?.baseInfo?.icon,
+    ),
+    ...weaponBuckets.map(({ item }) =>
+      fetchIconAsDataUri(
+        getItemIconUrl(item?.details) || item?.details?.baseInfo?.icon,
+      ),
+    ),
+  ]);
+
+  const subclassName =
+    subclassItem?.details?.baseInfo?.name || subclassItem?.name || 'Subclass';
   const exoticArmorName =
     exoticArmor?.details?.baseInfo?.name || exoticArmor?.name;
-
   const guardianName = profile?.displayName || 'Guardian';
   const loadoutTitle = snapshot.name || 'Crucible Loadout';
 
-  const element = (
-    <div
-      style={{
-        display: 'flex',
-        position: 'relative',
-        width: '1200px',
-        height: '630px',
-        backgroundColor: '#090d16',
-        color: '#f8fafc',
-        fontFamily: 'Inter',
-        overflow: 'hidden',
-      }}
-    >
-      {bgDataUri && (
-        <img
-          src={bgDataUri}
-          width={1200}
-          height={630}
-          style={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            width: '1200px',
-            height: '630px',
-            objectFit: 'cover',
-            opacity: 0.28,
-          }}
-        />
-      )}
-      <div
-        style={{
-          position: 'absolute',
-          top: 0,
-          left: 0,
-          width: '1200px',
-          height: '630px',
-          background:
-            'linear-gradient(135deg, rgba(9,13,22,0.92) 0%, rgba(15,23,42,0.85) 60%, rgba(249,115,22,0.18) 100%)',
-        }}
-      />
-
+  return (
+    <OgCardFrame bgDataUri={bgDataUri} padding="48px 64px">
       <div
         style={{
           display: 'flex',
-          flexDirection: 'column',
+          alignItems: 'center',
           justifyContent: 'space-between',
           width: '100%',
-          height: '100%',
-          padding: '48px 64px',
-          position: 'relative',
         }}
       >
-        {/* Top Header */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            width: '100%',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-            {emblemIconUrl && (
-              <img
-                src={emblemIconUrl}
-                width={56}
-                height={56}
-                style={{
-                  borderRadius: '10px',
-                  border: '2px solid rgba(248, 250, 252, 0.25)',
-                }}
-              />
-            )}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-              <span
-                style={{
-                  fontSize: '24px',
-                  fontWeight: 800,
-                  color: '#f8fafc',
-                }}
-              >
-                {guardianName}
-              </span>
-              <span
-                style={{
-                  fontSize: '15px',
-                  fontWeight: 600,
-                  color: '#94a3b8',
-                  textTransform: 'uppercase',
-                  letterSpacing: '1.5px',
-                }}
-              >
-                {character?.class ? `${character.class} Loadout` : 'Loadout Snapshot'}
-              </span>
-            </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+          {emblemIconDataUri && (
+            <img
+              src={emblemIconDataUri}
+              width={56}
+              height={56}
+              style={{
+                borderRadius: '10px',
+                border: '2px solid rgba(248, 250, 252, 0.25)',
+              }}
+            />
+          )}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+            <span
+              style={{
+                fontSize: '24px',
+                fontWeight: 800,
+                color: '#f8fafc',
+              }}
+            >
+              {guardianName}
+            </span>
+            <span
+              style={{
+                fontSize: '15px',
+                fontWeight: 600,
+                color: '#94a3b8',
+                textTransform: 'uppercase',
+                letterSpacing: '1.5px',
+              }}
+            >
+              {character?.class
+                ? `${character.class} Loadout`
+                : 'Loadout Snapshot'}
+            </span>
           </div>
+        </div>
 
-          {/* Subclass + Exotic Pill */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-            {exoticArmorName && (
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '10px',
-                  padding: '8px 18px',
-                  borderRadius: '12px',
-                  backgroundColor: 'rgba(234, 179, 8, 0.14)',
-                  border: '1.5px solid rgba(234, 179, 8, 0.45)',
-                }}
-              >
-                {exoticArmorIcon && (
-                  <img
-                    src={exoticArmorIcon}
-                    width={36}
-                    height={36}
-                    style={{ borderRadius: '6px' }}
-                  />
-                )}
-                <span
-                  style={{
-                    fontSize: '16px',
-                    fontWeight: 600,
-                    color: '#fde047',
-                  }}
-                >
-                  {exoticArmorName}
-                </span>
-              </div>
-            )}
-
+        <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+          {exoticArmorName && (
             <div
               style={{
                 display: 'flex',
@@ -799,13 +987,13 @@ export async function generateLoadoutOgPng({
                 gap: '10px',
                 padding: '8px 18px',
                 borderRadius: '12px',
-                backgroundColor: 'rgba(30, 41, 59, 0.85)',
-                border: '1.5px solid rgba(148, 163, 184, 0.3)',
+                backgroundColor: 'rgba(234, 179, 8, 0.14)',
+                border: '1.5px solid rgba(234, 179, 8, 0.45)',
               }}
             >
-              {subclassIconUrl && (
+              {exoticArmorIconDataUri && (
                 <img
-                  src={subclassIconUrl}
+                  src={exoticArmorIconDataUri}
                   width={36}
                   height={36}
                   style={{ borderRadius: '6px' }}
@@ -815,133 +1003,164 @@ export async function generateLoadoutOgPng({
                 style={{
                   fontSize: '16px',
                   fontWeight: 600,
-                  color: '#e2e8f0',
+                  color: '#fde047',
                 }}
               >
-                {subclassName}
+                {exoticArmorName}
               </span>
             </div>
-          </div>
-        </div>
-
-        {/* Loadout Name + Weapons Grid */}
-        <div
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '24px',
-            width: '100%',
-          }}
-        >
-          <div
-            style={{
-              fontSize: '50px',
-              fontWeight: 800,
-              color: '#ffffff',
-              lineHeight: 1.1,
-              maxWidth: '1050px',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            {loadoutTitle}
-          </div>
+          )}
 
           <div
             style={{
               display: 'flex',
-              gap: '20px',
-              width: '100%',
+              alignItems: 'center',
+              gap: '10px',
+              padding: '8px 18px',
+              borderRadius: '12px',
+              backgroundColor: 'rgba(30, 41, 59, 0.85)',
+              border: '1.5px solid rgba(148, 163, 184, 0.3)',
             }}
           >
-            {weaponBuckets.map(({ label, item }) => {
-              const iconUrl = toBungieUrl(
-                getItemIconUrl(item?.details) || item?.details?.baseInfo?.icon,
-              );
-              const itemName =
-                item?.details?.baseInfo?.name || item?.name || 'Empty Slot';
-              const itemType =
-                item?.details?.baseInfo?.itemTypeDisplayName || label;
-
-              return (
-                <div
-                  key={label}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    flex: 1,
-                    gap: '16px',
-                    padding: '20px',
-                    borderRadius: '16px',
-                    backgroundColor: 'rgba(15, 23, 42, 0.85)',
-                    border: '1.5px solid rgba(148, 163, 184, 0.22)',
-                  }}
-                >
-                  {iconUrl ? (
-                    <img
-                      src={iconUrl}
-                      width={76}
-                      height={76}
-                      style={{
-                        borderRadius: '10px',
-                        border: '1.5px solid rgba(248, 250, 252, 0.2)',
-                      }}
-                    />
-                  ) : (
-                    <div
-                      style={{
-                        width: '76px',
-                        height: '76px',
-                        borderRadius: '10px',
-                        backgroundColor: '#1e293b',
-                      }}
-                    />
-                  )}
-                  <div
-                    style={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '4px',
-                      overflow: 'hidden',
-                    }}
-                  >
-                    <span
-                      style={{
-                        fontSize: '13px',
-                        fontWeight: 600,
-                        textTransform: 'uppercase',
-                        letterSpacing: '1.5px',
-                        color: '#f97316',
-                      }}
-                    >
-                      {itemType}
-                    </span>
-                    <span
-                      style={{
-                        fontSize: '22px',
-                        fontWeight: 800,
-                        color: '#f8fafc',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                        maxWidth: '210px',
-                      }}
-                    >
-                      {itemName}
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
+            {subclassIconDataUri && (
+              <img
+                src={subclassIconDataUri}
+                width={36}
+                height={36}
+                style={{ borderRadius: '6px' }}
+              />
+            )}
+            <span
+              style={{
+                fontSize: '16px',
+                fontWeight: 600,
+                color: '#e2e8f0',
+              }}
+            >
+              {subclassName}
+            </span>
           </div>
         </div>
-
-        {/* Footer */}
-        <BrandFooter />
       </div>
-    </div>
-  );
 
+      <div
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '24px',
+          width: '100%',
+        }}
+      >
+        <div
+          style={{
+            fontSize: '50px',
+            fontWeight: 800,
+            color: '#ffffff',
+            lineHeight: 1.1,
+            maxWidth: '1050px',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {loadoutTitle}
+        </div>
+
+        <div
+          style={{
+            display: 'flex',
+            gap: '20px',
+            width: '100%',
+          }}
+        >
+          {weaponBuckets.map(({ label, item }, index) => {
+            const iconDataUri = weaponIconDataUris[index] ?? null;
+            const itemName =
+              item?.details?.baseInfo?.name || item?.name || 'Empty Slot';
+            const itemType =
+              item?.details?.baseInfo?.itemTypeDisplayName || label;
+
+            return (
+              <div
+                key={label}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  flex: 1,
+                  gap: '16px',
+                  padding: '20px',
+                  borderRadius: '16px',
+                  backgroundColor: 'rgba(15, 23, 42, 0.85)',
+                  border: '1.5px solid rgba(148, 163, 184, 0.22)',
+                }}
+              >
+                {iconDataUri ? (
+                  <img
+                    src={iconDataUri}
+                    width={76}
+                    height={76}
+                    style={{
+                      borderRadius: '10px',
+                      border: '1.5px solid rgba(248, 250, 252, 0.2)',
+                    }}
+                  />
+                ) : (
+                  <div
+                    style={{
+                      width: '76px',
+                      height: '76px',
+                      borderRadius: '10px',
+                      backgroundColor: '#1e293b',
+                    }}
+                  />
+                )}
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '4px',
+                    overflow: 'hidden',
+                  }}
+                >
+                  <span
+                    style={{
+                      fontSize: '13px',
+                      fontWeight: 600,
+                      textTransform: 'uppercase',
+                      letterSpacing: '1.5px',
+                      color: '#f97316',
+                    }}
+                  >
+                    {itemType}
+                  </span>
+                  <span
+                    style={{
+                      fontSize: '22px',
+                      fontWeight: 800,
+                      color: '#f8fafc',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                      maxWidth: '210px',
+                    }}
+                  >
+                    {itemName}
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <BrandFooter />
+    </OgCardFrame>
+  );
+}
+
+export async function generateLoadoutOgPng(
+  data: LoadoutOgCardData,
+): Promise<Buffer> {
+  const element = await buildLoadoutOgElement(data);
   return renderOgElementToPng(element);
 }
