@@ -28,6 +28,7 @@ import { LoadoutHeaderActions } from '~/components/loadout-header-actions';
 import { LoadoutUpdateForm } from '~/components/loadout-update-form';
 import { Button } from '~/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '~/components/ui/tabs';
+import { buildDimLoadoutUrl } from '~/hooks/use-loadout';
 import { useNavigationState, useProfileData } from '~/hooks/use-route-loaders';
 import { cn } from '~/lib/utils';
 
@@ -204,7 +205,7 @@ function resolveLoadoutTab(pathname: string): string {
 
 export function Loadout({ loaderData }: Route.ComponentProps) {
   const { snapshot, error, path, similarCount = 0 } = loaderData;
-  const { profile, type } = useProfileData();
+  const { profile, character, type } = useProfileData();
   const { id, characterId } = useParams();
   const isOwner = type === 'owner';
   const location = useLocation();
@@ -213,6 +214,15 @@ export function Loadout({ loaderData }: Route.ComponentProps) {
   const currentTab = React.useMemo(
     () => resolveLoadoutTab(location.pathname),
     [location.pathname],
+  );
+  const dimLoadoutUrl = React.useMemo(
+    () =>
+      buildDimLoadoutUrl({
+        snapshot,
+        characterClass: character?.class,
+        isOwner,
+      }),
+    [snapshot, character?.class, isOwner],
   );
   const pendingTab =
     isSwitchingTab && nextLocation
@@ -256,6 +266,7 @@ export function Loadout({ loaderData }: Route.ComponentProps) {
             userId={profile?.id}
             shareUrl={path}
             loadout={snapshot.loadout}
+            dimLoadoutUrl={dimLoadoutUrl}
           />
         </div>
 

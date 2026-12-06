@@ -599,4 +599,130 @@ describe('loadout route loader and component', () => {
     expect(container.querySelector('[aria-busy="true"]')).toBeInTheDocument();
     expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
   });
+
+  it('renders Open in DIM link with owner instance IDs for owner and "0" IDs for public viewer', () => {
+    const populatedSnapshot: CharacterSnapshot = {
+      ...mockSnapshot,
+      name: 'Trials Solar Hunter',
+      description: 'Precision build',
+      loadout: {
+        1498876634: {
+          itemHash: 1432682459n,
+          instanceId: '6917530208470402506',
+          name: 'Fang of Ir Yut',
+          details: {
+            baseInfo: {
+              bucketHash: 1498876634n,
+              icon: '',
+              instanceId: '6917530208470402506',
+              itemHash: 1432682459n,
+              itemTypeAndTierDisplayName: '',
+              itemTypeDisplayName: 'Scout Rifle',
+              name: 'Fang of Ir Yut',
+              tierType: 5,
+              tierTypeName: 'Legendary',
+            },
+            stats: {},
+            perks: [],
+            sockets: [],
+          },
+        },
+        3284755031: {
+          itemHash: 2240888816n,
+          instanceId: '6917529759372517206',
+          name: 'Gunslinger',
+          details: {
+            baseInfo: {
+              bucketHash: 3284755031n,
+              icon: '',
+              instanceId: '6917529759372517206',
+              itemHash: 2240888816n,
+              itemTypeAndTierDisplayName: '',
+              itemTypeDisplayName: 'Subclass',
+              name: 'Gunslinger',
+              tierType: 2,
+              tierTypeName: 'Common',
+            },
+            stats: {},
+            perks: [],
+            sockets: [],
+          },
+        },
+      },
+    };
+
+    const props = {
+      loaderData: {
+        snapshot: populatedSnapshot,
+        error: undefined,
+        path: 'https://d2onetrick.com/profile/user-1/c/char-1/loadouts/snap-archived',
+        similarCount: 0,
+      },
+    } as unknown as ComponentProps<typeof Loadout>;
+
+    const ownerRouter = createMemoryRouter(
+      [
+        {
+          path: '/profile/:id/c/:characterId/loadouts/:snapshotId',
+          element: (
+            <TooltipProvider>
+              <Loadout {...props} />
+            </TooltipProvider>
+          ),
+        },
+      ],
+      {
+        initialEntries: ['/profile/user-1/c/char-1/loadouts/snap-archived'],
+      },
+    );
+
+    const { unmount } = render(<RouterProvider router={ownerRouter} />);
+    const ownerLink = screen.getByRole('link', { name: /open in dim/i });
+    const ownerHref = ownerLink.getAttribute('href')!;
+    const ownerPayload = JSON.parse(
+      new URL(ownerHref).searchParams.get('loadout')!,
+    );
+    expect(ownerPayload.classType).toBe(1);
+    expect(ownerPayload.name).toBe('Trials Solar Hunter');
+    expect(ownerPayload.notes).toBe('Precision build');
+    expect(ownerPayload.equipped).toEqual([
+      { id: '6917530208470402506', hash: 1432682459 },
+      { id: '0', hash: 2240888816 },
+    ]);
+    unmount();
+
+    mockUseProfileData.mockReturnValue({
+      type: 'public',
+      profile: { id: 'user-1', displayName: 'TestGuardian' },
+      character: { id: 'char-1', class: 'Warlock' },
+    });
+
+    const publicRouter = createMemoryRouter(
+      [
+        {
+          path: '/profile/:id/c/:characterId/loadouts/:snapshotId',
+          element: (
+            <TooltipProvider>
+              <Loadout {...props} />
+            </TooltipProvider>
+          ),
+        },
+      ],
+      {
+        initialEntries: ['/profile/user-1/c/char-1/loadouts/snap-archived'],
+      },
+    );
+
+    render(<RouterProvider router={publicRouter} />);
+    const publicLink = screen.getByRole('link', { name: /open in dim/i });
+    const publicHref = publicLink.getAttribute('href')!;
+    const publicPayload = JSON.parse(
+      new URL(publicHref).searchParams.get('loadout')!,
+    );
+    expect(publicPayload.classType).toBe(2);
+    expect(publicPayload.equipped).toEqual([
+      { id: '0', hash: 1432682459 },
+      { id: '0', hash: 2240888816 },
+    ]);
+  });
 });

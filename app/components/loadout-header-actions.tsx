@@ -1,5 +1,5 @@
 import { log } from 'evlog';
-import { Copy, Share2, Trash2 } from 'lucide-react';
+import { Copy, ExternalLink, Share2, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import type { Loadout } from '~/api';
 import { DeleteSnapshotDialog } from '~/components/delete-snapshot-dialog';
@@ -19,6 +19,7 @@ export interface LoadoutHeaderActionsProps {
   userId?: string;
   shareUrl?: string;
   loadout?: Loadout;
+  dimLoadoutUrl?: string | null;
 }
 
 export function LoadoutHeaderActions({
@@ -29,6 +30,7 @@ export function LoadoutHeaderActions({
   userId,
   shareUrl,
   loadout,
+  dimLoadoutUrl,
 }: LoadoutHeaderActionsProps) {
   const [copyStatus, setCopyStatus] = useState('');
   const [dimCopyStatus, setDimCopyStatus] = useState('');
@@ -66,10 +68,29 @@ export function LoadoutHeaderActions({
     setTimeout(() => setDimCopyStatus(''), 2000);
   };
 
-  if (!isOwner && !shareUrl) return null;
+  if (!isOwner && !shareUrl && !dimLoadoutUrl) return null;
 
   return (
     <div className="flex flex-wrap items-center gap-2">
+      {dimLoadoutUrl && (
+        <Tooltip disableTapTrigger>
+          <TooltipTrigger asChild>
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              className="flex min-h-11 items-center gap-2 sm:min-h-9"
+            >
+              <a href={dimLoadoutUrl} target="_blank" rel="noopener noreferrer">
+                <ExternalLink className="h-4 w-4" />
+                <span>Open in DIM</span>
+              </a>
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>Open this build in DIM Loadout Drawer</TooltipContent>
+        </Tooltip>
+      )}
+
       {isOwner && dimQuery && (
         <Tooltip disableTapTrigger open={dimCopyStatus ? true : undefined}>
           <TooltipTrigger asChild>

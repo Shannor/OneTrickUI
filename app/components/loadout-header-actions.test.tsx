@@ -175,9 +175,7 @@ describe('LoadoutHeaderActions', () => {
         "(id:'6917530200672292224') OR (id:'6917530199974468997')",
       );
     });
-    expect(
-      await screen.findAllByText('Copied DIM Query!'),
-    ).not.toHaveLength(0);
+    expect(await screen.findAllByText('Copied DIM Query!')).not.toHaveLength(0);
   });
 
   it('shows Failed to copy! feedback when copying DIM query fails', async () => {
@@ -201,12 +199,54 @@ describe('LoadoutHeaderActions', () => {
     });
     fireEvent.click(copyDimButton);
 
-    expect(
-      await screen.findAllByText('Failed to copy!'),
-    ).not.toHaveLength(0);
+    expect(await screen.findAllByText('Failed to copy!')).not.toHaveLength(0);
   });
 
-  it('renders nothing for non-owner without shareUrl', () => {
+  it('renders Open in DIM link opening in a new tab when dimLoadoutUrl is provided', () => {
+    const dimUrl =
+      'https://app.destinyitemmanager.com/loadouts?loadout=%7B%22id%22%3A%22onetrick%22%7D';
+    renderActions({
+      isOwner: true,
+      snapshotId: 'snap-1',
+      loadout: mockLoadout,
+      dimLoadoutUrl: dimUrl,
+    });
+
+    const openInDimLink = screen.getByRole('link', { name: /open in dim/i });
+    expect(openInDimLink).toHaveAttribute('href', dimUrl);
+    expect(openInDimLink).toHaveAttribute('target', '_blank');
+    expect(openInDimLink).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
+  it('renders Open in DIM link for non-owner even when shareUrl is omitted', () => {
+    const dimUrl =
+      'https://app.destinyitemmanager.com/loadouts?loadout=%7B%22id%22%3A%22onetrick%22%7D';
+    renderActions({
+      isOwner: false,
+      snapshotId: 'snap-1',
+      dimLoadoutUrl: dimUrl,
+    });
+
+    const openInDimLink = screen.getByRole('link', { name: /open in dim/i });
+    expect(openInDimLink).toHaveAttribute('href', dimUrl);
+    expect(
+      screen.queryByRole('button', { name: /copy dim query/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('hides Open in DIM link when dimLoadoutUrl is null or undefined', () => {
+    renderActions({
+      isOwner: true,
+      snapshotId: 'snap-1',
+      dimLoadoutUrl: null,
+    });
+
+    expect(
+      screen.queryByRole('link', { name: /open in dim/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('renders nothing for non-owner without shareUrl or dimLoadoutUrl', () => {
     const { container } = renderActions({
       isOwner: false,
       snapshotId: 'snap-1',
@@ -216,4 +256,3 @@ describe('LoadoutHeaderActions', () => {
     expect(container).toBeEmptyDOMElement();
   });
 });
-
