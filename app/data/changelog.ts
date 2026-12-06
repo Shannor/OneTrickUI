@@ -15,6 +15,19 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
+    id: '2026-12-06',
+    date: 'December 6, 2026',
+    title: 'One-Click Open in DIM for Loadouts',
+    summary:
+      'Launch any 1 Trick loadout straight into Destiny Item Manager (DIM) with one click—complete with your weapons, armor, mods, and full subclass setup.',
+    changes: [
+      {
+        type: 'feature',
+        text: 'Launch any loadout directly in Destiny Item Manager (DIM) with the new Open in DIM button—preloading your weapons, armor, armor mods, and full subclass setup (Super, abilities, aspects, and fragments) straight into DIM’s Loadout Drawer so you can preview, equip, or save the build in seconds.',
+      },
+    ],
+  },
+  {
     id: '2026-11-30',
     date: 'November 30, 2026',
     title: 'Clearer Loadout Merging, Reliable Share Previews & Faster Profiles',

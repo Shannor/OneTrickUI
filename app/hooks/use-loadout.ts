@@ -103,6 +103,265 @@ export function buildDimSearchQuery(loadout?: Loadout): string {
   return queries.join(' OR ');
 }
 
+const DIM_LOADOUTS_URL = 'https://app.destinyitemmanager.com/loadouts';
+const DIM_DEFAULT_LOADOUT_ID = 'onetrick';
+const DIM_DEFAULT_LOADOUT_NAME = '1 Trick Loadout';
+const DIM_UNINSTANCED_ITEM_ID = '0';
+const DIM_NUMERIC_ID_PATTERN = /^\d{1,32}$/;
+const EMPTY_SOCKET_NAME_PATTERN = /^empty\b/i;
+
+const DESTINY_CLASS_TYPE = {
+  titan: 0,
+  hunter: 1,
+  warlock: 2,
+  unknown: 3,
+} as const;
+
+const PRISMATIC_SUBCLASS_HASHES = new Set<number>([
+  4282591831, // Prismatic Hunter
+  1616346845, // Prismatic Titan
+  3893112950, // Prismatic Warlock
+]);
+
+const SUBCLASS_SOCKET_INDEX = {
+  classAbility: 0,
+  movementAbility: 1,
+  superAbility: 2,
+  meleeAbility: 3,
+  grenadeAbility: 4,
+  prismaticUtility: 5,
+  prismaticGrenade: 6,
+  standardAspectStart: 5,
+  standardFragmentStart: 7,
+  prismaticAspectStart: 7,
+  prismaticFragmentStart: 9,
+  maxAspects: 2,
+  maxFragments: 6,
+} as const;
+
+export interface DimLoadoutItem {
+  id: string;
+  hash: number;
+  socketOverrides?: Record<number, number>;
+}
+
+export interface DimApiLoadout {
+  id: string;
+  name: string;
+  notes?: string;
+  classType: number;
+  clearSpace: boolean;
+  equipped: DimLoadoutItem[];
+  unequipped: DimLoadoutItem[];
+  parameters?: {
+    mods?: number[];
+  };
+}
+
+export interface BuildDimLoadoutUrlOptions {
+  snapshot?: CharacterSnapshot | null;
+  characterClass?: string;
+  isOwner?: boolean;
+}
+
+function resolveDimClassType(characterClass?: string): number {
+  const normalized = characterClass?.trim().toLowerCase();
+  if (normalized === 'titan') return DESTINY_CLASS_TYPE.titan;
+  if (normalized === 'hunter') return DESTINY_CLASS_TYPE.hunter;
+  if (normalized === 'warlock') return DESTINY_CLASS_TYPE.warlock;
+  return DESTINY_CLASS_TYPE.unknown;
+}
+
+function resolveDimItemId(
+  item: ItemSnapshotWithLegacyProps,
+  includeInstanceId: boolean,
+): string {
+  if (!includeInstanceId) return DIM_UNINSTANCED_ITEM_ID;
+  const instanceId = effectiveInstanceId(item);
+  if (
+    !instanceId ||
+    instanceId === DIM_UNINSTANCED_ITEM_ID ||
+    instanceId === String(item.itemHash) ||
+    !DIM_NUMERIC_ID_PATTERN.test(instanceId)
+  ) {
+    return DIM_UNINSTANCED_ITEM_ID;
+  }
+  return instanceId;
+}
+
+function isActiveArmorModSocket(socket: Socket): boolean {
+  if (!socket.isVisible || !socket.isEnabled) return false;
+  const plugHash = Number(socket.plugHash);
+  if (!Number.isFinite(plugHash) || plugHash <= 0) return false;
+  if (!socket.itemTypeDisplayName?.toLowerCase().includes('mod')) return false;
+  if (socket.name && EMPTY_SOCKET_NAME_PATTERN.test(socket.name.trim())) {
+    return false;
+  }
+  return true;
+}
+
+function extractArmorModHashes(loadout: Loadout): number[] {
+  const mods: number[] = [];
+  for (const bucket of ARMOR_BUCKETS) {
+    const armor = loadout[bucket];
+    const sockets = armor?.details?.sockets;
+    if (!sockets || sockets.length === 0) continue;
+    for (const socket of sockets) {
+      if (isActiveArmorModSocket(socket)) {
+        mods.push(Number(socket.plugHash));
+      }
+    }
+  }
+  return mods;
+}
+
+function isPrismaticSubclass(subclassHash: number, sockets: Socket[]): boolean {
+  if (PRISMATIC_SUBCLASS_HASHES.has(subclassHash)) return true;
+  return sockets.some((socket) => {
+    const typeName = socket.itemTypeDisplayName?.toLowerCase() ?? '';
+    return (
+      typeName.includes('prismatic') || typeName.includes('utility ability')
+    );
+  });
+}
+
+function isActiveSubclassSocket(socket: Socket): boolean {
+  if (!socket.isVisible || !socket.isEnabled) return false;
+  const plugHash = Number(socket.plugHash);
+  if (!Number.isFinite(plugHash) || plugHash <= 0) return false;
+  if (socket.name && EMPTY_SOCKET_NAME_PATTERN.test(socket.name.trim())) {
+    return false;
+  }
+  return Boolean(socket.itemTypeDisplayName?.trim());
+}
+
+function extractSubclassSocketOverrides(
+  subclass: ItemSnapshot,
+  subclassHash: number,
+): Record<number, number> | undefined {
+  const sockets = subclass.details?.sockets;
+  if (!sockets || sockets.length === 0) return undefined;
+
+  const prismatic = isPrismaticSubclass(subclassHash, sockets);
+  const aspectStart = prismatic
+    ? SUBCLASS_SOCKET_INDEX.prismaticAspectStart
+    : SUBCLASS_SOCKET_INDEX.standardAspectStart;
+  const fragmentStart = prismatic
+    ? SUBCLASS_SOCKET_INDEX.prismaticFragmentStart
+    : SUBCLASS_SOCKET_INDEX.standardFragmentStart;
+
+  const overrides: Record<number, number> = {};
+  let aspectCount = 0;
+  let fragmentCount = 0;
+
+  for (const socket of sockets) {
+    if (!isActiveSubclassSocket(socket)) continue;
+    const plugHash = Number(socket.plugHash);
+    const typeName = socket.itemTypeDisplayName!.toLowerCase();
+
+    if (typeName.includes('aspect')) {
+      if (aspectCount < SUBCLASS_SOCKET_INDEX.maxAspects) {
+        overrides[aspectStart + aspectCount] = plugHash;
+        aspectCount++;
+      }
+      continue;
+    }
+
+    if (typeName.includes('fragment')) {
+      if (fragmentCount < SUBCLASS_SOCKET_INDEX.maxFragments) {
+        overrides[fragmentStart + fragmentCount] = plugHash;
+        fragmentCount++;
+      }
+      continue;
+    }
+
+    if (typeName.includes('prismatic grenade')) {
+      if (prismatic) {
+        overrides[SUBCLASS_SOCKET_INDEX.prismaticGrenade] = plugHash;
+      }
+      continue;
+    }
+
+    if (typeName.includes('utility')) {
+      if (prismatic) {
+        overrides[SUBCLASS_SOCKET_INDEX.prismaticUtility] = plugHash;
+      }
+      continue;
+    }
+
+    if (typeName.includes('class')) {
+      overrides[SUBCLASS_SOCKET_INDEX.classAbility] = plugHash;
+    } else if (typeName.includes('movement')) {
+      overrides[SUBCLASS_SOCKET_INDEX.movementAbility] = plugHash;
+    } else if (typeName.includes('super')) {
+      overrides[SUBCLASS_SOCKET_INDEX.superAbility] = plugHash;
+    } else if (typeName.includes('melee')) {
+      overrides[SUBCLASS_SOCKET_INDEX.meleeAbility] = plugHash;
+    } else if (typeName.includes('grenade')) {
+      overrides[SUBCLASS_SOCKET_INDEX.grenadeAbility] = plugHash;
+    }
+  }
+
+  return Object.keys(overrides).length > 0 ? overrides : undefined;
+}
+
+export function buildDimLoadoutUrl({
+  snapshot,
+  characterClass,
+  isOwner = true,
+}: BuildDimLoadoutUrlOptions): string | null {
+  const loadout = snapshot?.loadout;
+  if (!snapshot || !loadout) return null;
+
+  const equipped: DimLoadoutItem[] = [];
+
+  for (const bucket of GEAR_BUCKETS) {
+    const item = loadout[bucket];
+    if (!item) continue;
+    const hash = Number(item.itemHash);
+    if (!Number.isFinite(hash) || hash <= 0) continue;
+    equipped.push({
+      id: resolveDimItemId(item, isOwner),
+      hash,
+    });
+  }
+
+  const subclass = loadout[SUBCLASS_BUCKET];
+  if (subclass) {
+    const subclassHash = Number(subclass.itemHash);
+    if (Number.isFinite(subclassHash) && subclassHash > 0) {
+      const socketOverrides = extractSubclassSocketOverrides(
+        subclass,
+        subclassHash,
+      );
+      equipped.push({
+        id: DIM_UNINSTANCED_ITEM_ID,
+        hash: subclassHash,
+        ...(socketOverrides ? { socketOverrides } : {}),
+      });
+    }
+  }
+
+  if (equipped.length === 0) return null;
+
+  const name = snapshot.name?.trim() || DIM_DEFAULT_LOADOUT_NAME;
+  const notes = snapshot.description?.trim();
+  const mods = extractArmorModHashes(loadout);
+
+  const payload: DimApiLoadout = {
+    id: DIM_DEFAULT_LOADOUT_ID,
+    name,
+    ...(notes ? { notes } : {}),
+    classType: resolveDimClassType(characterClass),
+    clearSpace: false,
+    equipped,
+    unequipped: [],
+    ...(mods.length > 0 ? { parameters: { mods } } : {}),
+  };
+
+  return `${DIM_LOADOUTS_URL}?loadout=${encodeURIComponent(JSON.stringify(payload))}`;
+}
+
 export function getSnapshotCompatibilityKey(
   snapshot?: CharacterSnapshot | null,
 ): string | null {

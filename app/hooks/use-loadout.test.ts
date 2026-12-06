@@ -13,6 +13,7 @@ import {
 import {
   CHEST_BUCKET,
   CLASS_ARMOR_BUCKET,
+  type DimApiLoadout,
   ENERGY_BUCKET,
   GAUNTLETS_BUCKET,
   HELMET_BUCKET,
@@ -21,6 +22,7 @@ import {
   LEG_BUCKET,
   POWER_BUCKET,
   SUBCLASS_BUCKET,
+  buildDimLoadoutUrl,
   buildDimSearchQuery,
   slimSimilarSnapshotPage,
   slimSnapshotForCard,
@@ -116,6 +118,578 @@ describe('buildDimSearchQuery', () => {
     expect(buildDimSearchQuery(loadout)).toBe(
       "(id:'6917530200672292224') OR (id:'6917530199974468997')",
     );
+  });
+});
+
+function parseDimLoadoutUrl(url: string | null): DimApiLoadout {
+  expect(url).not.toBeNull();
+  const parsed = new URL(url!);
+  expect(parsed.origin).toBe('https://app.destinyitemmanager.com');
+  expect(parsed.pathname).toBe('/loadouts');
+  const encoded = parsed.searchParams.get('loadout');
+  expect(encoded).toBeTruthy();
+  return JSON.parse(encoded!) as DimApiLoadout;
+}
+
+function makeSnapshot(
+  loadout: Loadout,
+  overrides: Partial<CharacterSnapshot> = {},
+): CharacterSnapshot {
+  return {
+    id: 'snap-1',
+    name: 'Trials Precision Build',
+    description: 'High impact pulse + sidearm',
+    userId: 'user-1',
+    characterId: 'char-1',
+    hash: 'hash-1',
+    createdAt: new Date('2026-01-01T00:00:00Z'),
+    updatedAt: new Date('2026-01-01T00:00:00Z'),
+    loadout,
+    ...overrides,
+  };
+}
+
+describe('buildDimLoadoutUrl', () => {
+  it('returns null when snapshot is missing, loadout is empty, or no valid item hashes exist', () => {
+    expect(buildDimLoadoutUrl({ snapshot: undefined })).toBeNull();
+    expect(buildDimLoadoutUrl({ snapshot: null })).toBeNull();
+    expect(buildDimLoadoutUrl({ snapshot: makeSnapshot({}) })).toBeNull();
+    expect(
+      buildDimLoadoutUrl({
+        snapshot: makeSnapshot({
+          [KINETIC_BUCKET]: makeItem(0, '6917530200000000001'),
+        }),
+      }),
+    ).toBeNull();
+  });
+
+  it('builds a valid DIM URL with all 3 weapons, 5 armor pieces, subclass, metadata, and class mapping', () => {
+    const loadout: Loadout = {
+      [KINETIC_BUCKET]: makeItem(1001, '6917530200000000001'),
+      [ENERGY_BUCKET]: makeItem(1002, '6917530200000000002'),
+      [POWER_BUCKET]: makeItem(1003, '6917530200000000003'),
+      [HELMET_BUCKET]: makeItem(1004, '6917530200000000004'),
+      [GAUNTLETS_BUCKET]: makeItem(1005, '6917530200000000005'),
+      [CHEST_BUCKET]: makeItem(1006, '6917530200000000006'),
+      [LEG_BUCKET]: makeItem(1007, '6917530200000000007'),
+      [CLASS_ARMOR_BUCKET]: makeItem(1008, '6917530200000000008'),
+      [SUBCLASS_BUCKET]: makeItem(2240888816, '6917529759372517206'),
+    };
+
+    const payload = parseDimLoadoutUrl(
+      buildDimLoadoutUrl({
+        snapshot: makeSnapshot(loadout),
+        characterClass: 'Hunter',
+      }),
+    );
+
+    expect(payload).toEqual({
+      id: 'onetrick',
+      name: 'Trials Precision Build',
+      notes: 'High impact pulse + sidearm',
+      classType: 1,
+      clearSpace: false,
+      equipped: [
+        { id: '6917530200000000001', hash: 1001 },
+        { id: '6917530200000000002', hash: 1002 },
+        { id: '6917530200000000003', hash: 1003 },
+        { id: '6917530200000000004', hash: 1004 },
+        { id: '6917530200000000005', hash: 1005 },
+        { id: '6917530200000000006', hash: 1006 },
+        { id: '6917530200000000007', hash: 1007 },
+        { id: '6917530200000000008', hash: 1008 },
+        { id: '0', hash: 2240888816 },
+      ],
+      unequipped: [],
+    });
+  });
+
+  it('maps Titan -> 0, Hunter -> 1, Warlock -> 2, and unknown/missing classes -> 3', () => {
+    const snapshot = makeSnapshot({
+      [KINETIC_BUCKET]: makeItem(1001, '6917530200000000001'),
+    });
+
+    expect(
+      parseDimLoadoutUrl(
+        buildDimLoadoutUrl({ snapshot, characterClass: 'Titan' }),
+      ).classType,
+    ).toBe(0);
+    expect(
+      parseDimLoadoutUrl(
+        buildDimLoadoutUrl({ snapshot, characterClass: '  hunter ' }),
+      ).classType,
+    ).toBe(1);
+    expect(
+      parseDimLoadoutUrl(
+        buildDimLoadoutUrl({ snapshot, characterClass: 'WARLOCK' }),
+      ).classType,
+    ).toBe(2);
+    expect(
+      parseDimLoadoutUrl(
+        buildDimLoadoutUrl({ snapshot, characterClass: 'Unknown' }),
+      ).classType,
+    ).toBe(3);
+    expect(parseDimLoadoutUrl(buildDimLoadoutUrl({ snapshot })).classType).toBe(
+      3,
+    );
+  });
+
+  it('falls back to "1 Trick Loadout" when name is blank and omits empty notes', () => {
+    const snapshot = makeSnapshot(
+      { [KINETIC_BUCKET]: makeItem(1001, '6917530200000000001') },
+      { name: '   ', description: '   ' },
+    );
+
+    const payload = parseDimLoadoutUrl(buildDimLoadoutUrl({ snapshot }));
+    expect(payload.name).toBe('1 Trick Loadout');
+    expect('notes' in payload).toBe(false);
+  });
+
+  it('uses "0" for uninstanced, hash-fallback, or non-numeric IDs, and for all gear when isOwner is false', () => {
+    const loadout: Loadout = {
+      [KINETIC_BUCKET]: makeItem(1001, '6917530200000000001'),
+      [ENERGY_BUCKET]: makeItem(1002, ''),
+      [POWER_BUCKET]: makeItem(1003, '1003', '1003'),
+      [HELMET_BUCKET]: makeItem(1004, 'inst-not-numeric'),
+    };
+    const snapshot = makeSnapshot(loadout);
+
+    const ownerPayload = parseDimLoadoutUrl(
+      buildDimLoadoutUrl({ snapshot, isOwner: true }),
+    );
+    expect(ownerPayload.equipped).toEqual([
+      { id: '6917530200000000001', hash: 1001 },
+      { id: '0', hash: 1002 },
+      { id: '0', hash: 1003 },
+      { id: '0', hash: 1004 },
+    ]);
+
+    const viewerPayload = parseDimLoadoutUrl(
+      buildDimLoadoutUrl({ snapshot, isOwner: false }),
+    );
+    expect(viewerPayload.equipped).toEqual([
+      { id: '0', hash: 1001 },
+      { id: '0', hash: 1002 },
+      { id: '0', hash: 1003 },
+      { id: '0', hash: 1004 },
+    ]);
+  });
+
+  it('extracts active armor mod hashes across armor buckets while preserving duplicates and excluding empty, disabled, hidden, non-mod, and weapon mod sockets', () => {
+    const kinetic = makeItem(1001, '6917530200000000001');
+    kinetic.details.sockets = [
+      {
+        plugHash: 1588595445,
+        name: 'Counterbalance Stock',
+        description: '',
+        isEnabled: true,
+        isVisible: true,
+        itemTypeDisplayName: 'Weapon Mod',
+      },
+    ];
+
+    const helmet = makeItem(1004, '6917530200000000004');
+    helmet.details.sockets = [
+      {
+        plugHash: 1180408010,
+        name: 'Health Mod',
+        description: '',
+        isEnabled: true,
+        isVisible: true,
+        itemTypeDisplayName: 'General Armor Mod',
+      },
+      {
+        plugHash: 1589556860,
+        name: 'Void Targeting',
+        description: '',
+        isEnabled: true,
+        isVisible: true,
+        itemTypeDisplayName: 'Helmet Armor Mod',
+      },
+      {
+        plugHash: 1078080765,
+        name: 'Empty Mod Socket',
+        description: '',
+        isEnabled: true,
+        isVisible: true,
+        itemTypeDisplayName: 'Helmet Armor Mod',
+      },
+      {
+        plugHash: 2689748170,
+        name: 'Shader',
+        description: '',
+        isEnabled: true,
+        isVisible: true,
+        itemTypeDisplayName: 'Shader',
+      },
+      {
+        plugHash: 999999,
+        name: 'Disabled Mod',
+        description: '',
+        isEnabled: false,
+        isVisible: true,
+        itemTypeDisplayName: 'Helmet Armor Mod',
+      },
+      {
+        plugHash: 888888,
+        name: 'Hidden Mod',
+        description: '',
+        isEnabled: true,
+        isVisible: false,
+        itemTypeDisplayName: 'Helmet Armor Mod',
+      },
+    ];
+
+    const legs = makeItem(1007, '6917530200000000007');
+    legs.details.sockets = [
+      {
+        plugHash: 1180408010,
+        name: 'Health Mod',
+        description: '',
+        isEnabled: true,
+        isVisible: true,
+        itemTypeDisplayName: 'General Armor Mod',
+      },
+      {
+        plugHash: 4087056174,
+        name: 'Recuperation',
+        description: '',
+        isEnabled: true,
+        isVisible: true,
+        itemTypeDisplayName: 'Leg Armor Mod',
+      },
+    ];
+
+    const payload = parseDimLoadoutUrl(
+      buildDimLoadoutUrl({
+        snapshot: makeSnapshot({
+          [KINETIC_BUCKET]: kinetic,
+          [HELMET_BUCKET]: helmet,
+          [LEG_BUCKET]: legs,
+        }),
+        characterClass: 'Hunter',
+      }),
+    );
+
+    expect(payload.parameters).toEqual({
+      mods: [1180408010, 1589556860, 1180408010, 4087056174],
+    });
+  });
+
+  it('includes socketOverrides for standard 3.0 subclass abilities, aspects (5-6), and fragments (7-12) while skipping empty/disabled slots', () => {
+    const gunslinger = makeItem(2240888816, '6917529759372517206');
+    gunslinger.details.sockets = [
+      {
+        plugHash: 3636300852,
+        name: "Acrobat's Dodge",
+        description: '',
+        isEnabled: true,
+        isVisible: true,
+        itemTypeDisplayName: 'Class Ability',
+      },
+      {
+        plugHash: 1128768655,
+        name: 'Strafe Jump',
+        description: '',
+        isEnabled: true,
+        isVisible: true,
+        itemTypeDisplayName: 'Movement Ability',
+      },
+      {
+        plugHash: 375052471,
+        name: 'Blade Barrage',
+        description: '',
+        isEnabled: true,
+        isVisible: true,
+        itemTypeDisplayName: 'Super Ability',
+      },
+      {
+        plugHash: 4016776973,
+        name: 'Proximity Explosive Knife',
+        description: '',
+        isEnabled: true,
+        isVisible: true,
+        itemTypeDisplayName: 'Solar Melee',
+      },
+      {
+        plugHash: 2946990961,
+        name: 'Tripmine Grenade',
+        description: '',
+        isEnabled: true,
+        isVisible: true,
+        itemTypeDisplayName: 'Solar Grenade',
+      },
+      {
+        plugHash: 3066103999,
+        name: 'On Your Mark',
+        description: '',
+        isEnabled: true,
+        isVisible: true,
+        itemTypeDisplayName: 'Solar Aspect',
+      },
+      {
+        plugHash: 3066103997,
+        name: 'Crackshot',
+        description: '',
+        isEnabled: true,
+        isVisible: true,
+        itemTypeDisplayName: 'Solar Aspect',
+      },
+      {
+        plugHash: 1051276351,
+        name: 'Ember of Searing',
+        description: '',
+        isEnabled: true,
+        isVisible: true,
+        itemTypeDisplayName: 'Solar Fragment',
+      },
+      {
+        plugHash: 362132295,
+        name: 'Ember of Beams',
+        description: '',
+        isEnabled: true,
+        isVisible: true,
+        itemTypeDisplayName: 'Solar Fragment',
+      },
+      {
+        plugHash: 4180586737,
+        name: 'Ember of Mercy',
+        description: '',
+        isEnabled: true,
+        isVisible: true,
+        itemTypeDisplayName: 'Solar Fragment',
+      },
+      {
+        plugHash: 424005861,
+        name: 'Empty Fragment Socket',
+        description: '',
+        isEnabled: true,
+        isVisible: true,
+        itemTypeDisplayName: 'Solar Fragment',
+      },
+      {
+        plugHash: 424005861,
+        name: 'Empty Fragment Socket',
+        description: '',
+        isEnabled: false,
+        isVisible: true,
+        itemTypeDisplayName: '',
+      },
+    ];
+
+    const payload = parseDimLoadoutUrl(
+      buildDimLoadoutUrl({
+        snapshot: makeSnapshot({ [SUBCLASS_BUCKET]: gunslinger }),
+        characterClass: 'Hunter',
+      }),
+    );
+
+    expect(payload.equipped).toEqual([
+      {
+        id: '0',
+        hash: 2240888816,
+        socketOverrides: {
+          0: 3636300852,
+          1: 1128768655,
+          2: 375052471,
+          3: 4016776973,
+          4: 2946990961,
+          5: 3066103999,
+          6: 3066103997,
+          7: 1051276351,
+          8: 362132295,
+          9: 4180586737,
+        },
+      },
+    ]);
+  });
+
+  it('maps Prismatic subclass socketOverrides with Transcendence (5), Prismatic Grenade (6), aspects (7-8), and fragments (9-14)', () => {
+    const prismaticHunter = makeItem(4282591831, '6917529759372517999');
+    prismaticHunter.details.sockets = [
+      {
+        plugHash: 2711519340,
+        name: "Gambler's Dodge",
+        description: '',
+        isEnabled: true,
+        isVisible: true,
+        itemTypeDisplayName: 'Class Ability',
+      },
+      {
+        plugHash: 1588878496,
+        name: 'Blink',
+        description: '',
+        isEnabled: true,
+        isVisible: true,
+        itemTypeDisplayName: 'Movement Ability',
+      },
+      {
+        plugHash: 2370269388,
+        name: "Storm's Edge",
+        description: '',
+        isEnabled: true,
+        isVisible: true,
+        itemTypeDisplayName: 'Arc Super | Light Ability',
+      },
+      {
+        plugHash: 2657901006,
+        name: 'Withering Blade',
+        description: '',
+        isEnabled: true,
+        isVisible: true,
+        itemTypeDisplayName: 'Stasis Melee | Darkness Ability',
+      },
+      {
+        plugHash: 1225978592,
+        name: 'Grapple',
+        description: '',
+        isEnabled: true,
+        isVisible: true,
+        itemTypeDisplayName: 'Strand Grenade | Darkness Ability',
+      },
+      {
+        plugHash: 1190101211,
+        name: 'Transcendence',
+        description: '',
+        isEnabled: true,
+        isVisible: true,
+        itemTypeDisplayName: 'Utility Ability',
+      },
+      {
+        plugHash: 1005476557,
+        name: 'Hailfire Spike',
+        description: '',
+        isEnabled: true,
+        isVisible: true,
+        itemTypeDisplayName: 'Prismatic Grenade',
+      },
+      {
+        plugHash: 2835214902,
+        name: "Winter's Shroud",
+        description: '',
+        isEnabled: true,
+        isVisible: true,
+        itemTypeDisplayName: 'Stasis Aspect | Darkness Ability',
+      },
+      {
+        plugHash: 2835214897,
+        name: 'Threaded Specter',
+        description: '',
+        isEnabled: true,
+        isVisible: true,
+        itemTypeDisplayName: 'Strand Aspect | Darkness Ability',
+      },
+      {
+        plugHash: 2626922122,
+        name: 'Facet of Hope',
+        description: '',
+        isEnabled: true,
+        isVisible: true,
+        itemTypeDisplayName: 'Prismatic Fragment',
+      },
+      {
+        plugHash: 2626922124,
+        name: 'Facet of Courage',
+        description: '',
+        isEnabled: true,
+        isVisible: true,
+        itemTypeDisplayName: 'Prismatic Fragment',
+      },
+      {
+        plugHash: 2626922126,
+        name: 'Facet of Dawn',
+        description: '',
+        isEnabled: true,
+        isVisible: true,
+        itemTypeDisplayName: 'Prismatic Fragment',
+      },
+      {
+        plugHash: 124726496,
+        name: 'Facet of Blessing',
+        description: '',
+        isEnabled: true,
+        isVisible: true,
+        itemTypeDisplayName: 'Prismatic Fragment',
+      },
+      {
+        plugHash: 124726499,
+        name: 'Facet of Ruin',
+        description: '',
+        isEnabled: true,
+        isVisible: true,
+        itemTypeDisplayName: 'Prismatic Fragment',
+      },
+      {
+        plugHash: 124726502,
+        name: 'Facet of Sacrifice',
+        description: '',
+        isEnabled: true,
+        isVisible: true,
+        itemTypeDisplayName: 'Prismatic Fragment',
+      },
+    ];
+
+    const payload = parseDimLoadoutUrl(
+      buildDimLoadoutUrl({
+        snapshot: makeSnapshot({ [SUBCLASS_BUCKET]: prismaticHunter }),
+        characterClass: 'Hunter',
+      }),
+    );
+
+    expect(payload.equipped).toEqual([
+      {
+        id: '0',
+        hash: 4282591831,
+        socketOverrides: {
+          0: 2711519340,
+          1: 1588878496,
+          2: 2370269388,
+          3: 2657901006,
+          4: 1225978592,
+          5: 1190101211,
+          6: 1005476557,
+          7: 2835214902,
+          8: 2835214897,
+          9: 2626922122,
+          10: 2626922124,
+          11: 2626922126,
+          12: 124726496,
+          13: 124726499,
+          14: 124726502,
+        },
+      },
+    ]);
+  });
+
+  it('maps sparse subclass sockets to their canonical Bungie socket index instead of raw array position', () => {
+    const slimSubclass = makeItem(2240888816, '6917529759372517206');
+    slimSubclass.details.sockets = [
+      {
+        plugHash: 375052471,
+        name: 'Blade Barrage',
+        description: '',
+        isEnabled: true,
+        isVisible: true,
+        itemTypeDisplayName: 'Super Ability',
+      },
+    ];
+
+    const payload = parseDimLoadoutUrl(
+      buildDimLoadoutUrl({
+        snapshot: makeSnapshot({ [SUBCLASS_BUCKET]: slimSubclass }),
+        characterClass: 'Hunter',
+      }),
+    );
+
+    expect(payload.equipped).toEqual([
+      {
+        id: '0',
+        hash: 2240888816,
+        socketOverrides: {
+          2: 375052471,
+        },
+      },
+    ]);
   });
 });
 
