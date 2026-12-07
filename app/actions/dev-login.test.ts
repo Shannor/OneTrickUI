@@ -3,13 +3,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { action, loader } from './dev-login';
 
-const { getCachedUser, setAuth, audit } = vi.hoisted(() => ({
+const { getCachedUser, getUser, setAuth, audit } = vi.hoisted(() => ({
   getCachedUser: vi.fn(),
+  getUser: vi.fn(),
   setAuth: vi.fn(),
   audit: vi.fn(),
 }));
 
-vi.mock('~/.server/auth', () => ({ getCachedUser, setAuth }));
+vi.mock('~/.server/auth', () => ({
+  getCachedUser,
+  setAuth,
+  DEV_ACCESS_TOKEN: 'dev-local-access-token',
+  DEV_REFRESH_TOKEN: 'dev-local-refresh-token',
+}));
+vi.mock('~/api', () => ({ getUser }));
 vi.mock('~/.server/logger', () => ({
   getRequestLogger: () => ({ set: vi.fn(), audit }),
 }));
@@ -30,8 +37,12 @@ describe('dev login', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     vi.stubEnv('NODE_ENV', 'production');
-    vi.stubEnv('PREVIEW_LOGIN_TOKEN', undefined);
-    getCachedUser.mockResolvedValue({ data: { membershipId: 'member-1' } });
+    vi.stubEnv('PREVIEW_LOGIN_TOKEN', 'example');
+    vi.stubEnv('PREVIEW_SESSION_SECRET', 'session-signing-secret');
+    vi.stubEnv('PREVIEW_BRANCH', 'ot-76');
+    vi.stubEnv('API_URL', 'https://onetrick-sandbox-abc-uc.a.run.app');
+    vi.stubEnv('FIRESTORE_DATABASE_ID', 'sandbox');
+    getUser.mockResolvedValue({ data: { membershipId: 'member-1' } });
     setAuth.mockImplementation(
       (_request, auth) =>
         new Response(null, {
@@ -47,6 +58,7 @@ describe('dev login', () => {
   afterEach(() => vi.unstubAllEnvs());
 
   it('returns 404 in production for GET and POST when preview login is disabled', async () => {
+    vi.stubEnv('PREVIEW_LOGIN_TOKEN', undefined);
     const get = await loader(
       routeArgs(new Request(`${loginUrl}?token=example`)),
     );
@@ -55,6 +67,7 @@ describe('dev login', () => {
     );
     expect(get.status).toBe(404);
     expect(post.status).toBe(404);
+    expect(getUser).not.toHaveBeenCalled();
     expect(getCachedUser).not.toHaveBeenCalled();
     expect(setAuth).not.toHaveBeenCalled();
   });
@@ -62,7 +75,6 @@ describe('dev login', () => {
   it.each(['', '?token=wrong', '?token=example!'])(
     'returns 404 when the preview token is missing or invalid (%s)',
     async (query) => {
-      vi.stubEnv('PREVIEW_LOGIN_TOKEN', 'example');
       const response = await loader(routeArgs(new Request(loginUrl + query)));
       expect(response.status).toBe(404);
       expect(getCachedUser).not.toHaveBeenCalled();
@@ -74,7 +86,6 @@ describe('dev login', () => {
   );
 
   it('signs in to a seeded preview profile with a query token and a local redirect', async () => {
-    vi.stubEnv('PREVIEW_LOGIN_TOKEN', 'example');
     const url = new URL(loginUrl);
     url.search = new URLSearchParams({
       token: 'example',
@@ -82,6 +93,11 @@ describe('dev login', () => {
       redirectTo: '/profile/guardian?tab=loadouts',
     }).toString();
     const response = await loader(routeArgs(new Request(url)));
+    expect(getUser).toHaveBeenCalledWith({
+      path: { userId: 'guardian' },
+      baseUrl: 'https://onetrick-sandbox-abc-uc.a.run.app',
+      redirect: 'error',
+    });
     expect(setAuth).toHaveBeenCalledWith(
       expect.any(Request),
       expect.objectContaining({
@@ -103,7 +119,6 @@ describe('dev login', () => {
   it.each(['/\\outside.example', '/\t/['])(
     'accepts a form token and falls back to the profile for invalid redirects (%j)',
     async (redirectTo) => {
-      vi.stubEnv('PREVIEW_LOGIN_TOKEN', 'example');
       const url = new URL(loginUrl);
       url.searchParams.set('redirectTo', redirectTo);
       const response = await action(
@@ -118,14 +133,48 @@ describe('dev login', () => {
     },
   );
 
-  it('requires a seeded profile for a preview session', async () => {
-    vi.stubEnv('PREVIEW_LOGIN_TOKEN', 'example');
-    getCachedUser.mockResolvedValue({ data: undefined });
+  it.each([
+    ['PREVIEW_BRANCH', undefined],
+    ['API_URL', undefined],
+    ['API_URL', 'https://api.d2onetrick.com'],
+    ['API_URL', 'https://onetrick-prod-abc-uc.a.run.app'],
+    ['API_URL', 'https://onetrick-sandbox-abc-uc.a.run.app.attacker.example'],
+    ['FIRESTORE_DATABASE_ID', undefined],
+    ['FIRESTORE_DATABASE_ID', '(default)'],
+    ['FIRESTORE_DATABASE_ID', 'sbx-another-branch'],
+    ['PREVIEW_SESSION_SECRET', undefined],
+    ['PREVIEW_SESSION_SECRET', 'example'],
+  ])(
+    'denies preview login with invalid %s configuration (%s)',
+    async (key, value) => {
+      vi.stubEnv(key, value);
+      const response = await loader(
+        routeArgs(new Request(`${loginUrl}?token=example`)),
+      );
+      expect(response.status).toBe(404);
+      expect(getUser).not.toHaveBeenCalled();
+      expect(setAuth).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    [404, 'profile_not_seeded'],
+    [503, 'preview_backend_unavailable'],
+  ])('audits a failed preview profile lookup (%s)', async (status, reason) => {
+    getUser.mockResolvedValue({ response: new Response(null, { status }) });
     const response = await loader(
       routeArgs(new Request(`${loginUrl}?token=example&userId=missing`)),
     );
     expect(response.status).toBe(404);
     expect(setAuth).not.toHaveBeenCalled();
+    expect(audit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        outcome: 'failure',
+        reason,
+        target: { type: 'user', id: 'missing' },
+      }),
+    );
+    expect(JSON.stringify(audit.mock.calls)).not.toContain('example');
   });
 
   it.each(['development', 'test'] as const)(

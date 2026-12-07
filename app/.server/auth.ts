@@ -1,5 +1,7 @@
+import { createHmac } from 'node:crypto';
 import { createCookieSessionStorage, redirect } from 'react-router';
 import { getRequestLogger } from '~/.server/logger';
+import { getPreviewConfig, isLocalDevLogin } from '~/.server/preview-config';
 import { type AuthResponse, getUser, refreshToken } from '~/api';
 import { extractRequestMeta } from '~/lib/request-logger';
 
@@ -37,18 +39,59 @@ export function getCachedUser(request: Request, userId: string) {
   return promise;
 }
 
-const { getSession, commitSession, destroySession } =
-  createCookieSessionStorage<SessionData, SessionFlashData>({
-    // a Cookie from `createCookie` or the CookieOptions to create one
+const standardSessionStorage = createCookieSessionStorage<
+  SessionData,
+  SessionFlashData
+>({
+  // a Cookie from `createCookie` or the CookieOptions to create one
+  cookie: {
+    name: '__auth_session',
+    httpOnly: true,
+    path: '/',
+    sameSite: 'lax',
+    secrets: ['s3cret1'],
+    secure: isProd,
+  },
+});
+
+export const DEV_ACCESS_TOKEN = 'dev-local-access-token';
+export const DEV_REFRESH_TOKEN = 'dev-local-refresh-token';
+
+function sessionStorageFor(request: Request) {
+  const preview = getPreviewConfig();
+  if (isLocalDevLogin() || !preview) {
+    return standardSessionStorage;
+  }
+
+  const signingKey = createHmac('sha256', preview.sessionSecret)
+    .update(
+      JSON.stringify([
+        new URL(request.url).origin,
+        preview.branch,
+        preview.databaseId,
+        preview.apiUrl,
+      ]),
+    )
+    .digest('hex');
+
+  return createCookieSessionStorage<SessionData, SessionFlashData>({
     cookie: {
-      name: '__auth_session',
+      name: '__Host-preview_auth_session',
       httpOnly: true,
       path: '/',
       sameSite: 'lax',
-      secrets: ['s3cret1'],
-      secure: isProd,
+      secrets: [signingKey],
+      secure: true,
     },
   });
+}
+
+function isSyntheticAuth(auth: AuthResponse) {
+  return (
+    auth.accessToken === DEV_ACCESS_TOKEN ||
+    auth.refreshToken === DEV_REFRESH_TOKEN
+  );
+}
 
 async function getAuth(request: Request): Promise<AuthResponse | undefined> {
   const cached = authPromiseCache.get(request);
@@ -64,14 +107,20 @@ async function resolveAuth(
   request: Request,
 ): Promise<AuthResponse | undefined> {
   const log = getRequestLogger();
-  const session = await getSession(request.headers.get('Cookie'));
+  const storage = sessionStorageFor(request);
+  const session = await storage.getSession(request.headers.get('Cookie'));
   const auth = session.get('jwt');
   if (!auth) {
+    return undefined;
+  }
+  const synthetic = isSyntheticAuth(auth);
+  if (synthetic && storage === standardSessionStorage && !isLocalDevLogin()) {
     return undefined;
   }
   const expiresMillisecond = auth.expiresIn * 1000;
   const givenTime = new Date(auth.timestamp).getTime();
   if (Date.now() >= givenTime + expiresMillisecond) {
+    if (synthetic) return undefined;
     log.set({
       fn: 'getAuth',
       auth: { flow: 'auth_refresh', userId: auth.id },
@@ -116,21 +165,20 @@ async function refreshHeaders(request: Request, auth: AuthResponse) {
     fn: 'refreshHeaders',
     auth: { userId: auth.id },
   });
-  const session = await getSession(request.headers.get('Cookie'));
+  const storage = sessionStorageFor(request);
+  const session = await storage.getSession(request.headers.get('Cookie'));
   session.set('jwt', auth);
   return {
     headers: {
-      'Set-Cookie': await commitSession(session, {
-        secure: isProd,
-        sameSite: 'lax',
-      }),
+      'Set-Cookie': await storage.commitSession(session),
     },
   };
 }
 
 async function logout(request: Request) {
   const meta = extractRequestMeta(request);
-  const session = await getSession(request.headers.get('Cookie'));
+  const storage = sessionStorageFor(request);
+  const session = await storage.getSession(request.headers.get('Cookie'));
   const auth = session.get('jwt');
   const log = getRequestLogger();
   log.set({
@@ -140,10 +188,7 @@ async function logout(request: Request) {
   });
   return redirect('/', {
     headers: {
-      'Set-Cookie': await destroySession(session, {
-        secure: isProd,
-        sameSite: 'lax',
-      }),
+      'Set-Cookie': await storage.destroySession(session),
     },
   });
 }
@@ -156,14 +201,12 @@ async function setAuth(request: Request, auth: AuthResponse) {
     auth: { flow: 'set_auth', userId: auth.id },
     requestMeta: meta,
   });
-  const session = await getSession(request.headers.get('Cookie'));
+  const storage = sessionStorageFor(request);
+  const session = await storage.getSession(request.headers.get('Cookie'));
   session.set('jwt', auth);
   return redirect(`/profile/${auth.id}`, {
     headers: {
-      'Set-Cookie': await commitSession(session, {
-        secure: isProd,
-        sameSite: 'lax',
-      }),
+      'Set-Cookie': await storage.commitSession(session),
     },
   });
 }
@@ -187,13 +230,4 @@ function redirectBack(
   return redirect(fallback, response);
 }
 
-export {
-  getSession,
-  commitSession,
-  destroySession,
-  getAuth,
-  refreshHeaders,
-  setAuth,
-  logout,
-  redirectBack,
-};
+export { getAuth, refreshHeaders, setAuth, logout, redirectBack };

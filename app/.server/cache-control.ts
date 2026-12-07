@@ -8,7 +8,10 @@ export const PUBLIC_SSR_CDN_CACHE_CONTROL =
 export const PRIVATE_NO_STORE_CACHE_CONTROL = 'private, no-store';
 export const PRIVATE_NO_CACHE_CACHE_CONTROL = 'private, no-cache';
 
-const AUTH_COOKIE_NAMES = new Set(['__auth_session']);
+const AUTH_COOKIE_NAMES = new Set([
+  '__auth_session',
+  '__Host-preview_auth_session',
+]);
 const PERSONALIZED_GUEST_COOKIE_NAMES = new Set([
   '__remix-themes',
   '__preferences_session',

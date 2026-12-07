@@ -52,28 +52,31 @@ describe('cacheControlMiddleware', () => {
     );
   });
 
-  it('sets private, no-store without CDN-Cache-Control when __auth_session cookie is present', async () => {
-    const context = new RouterContextProvider();
-    const request = new Request(
-      'https://d2onetrick.com/profile/u1/c/c1/loadouts',
-      {
-        headers: { Cookie: '__auth_session=signed-token' },
-      },
-    );
+  it.each(['__auth_session', '__Host-preview_auth_session'])(
+    'sets private, no-store without CDN-Cache-Control when %s is present',
+    async (cookieName) => {
+      const context = new RouterContextProvider();
+      const request = new Request(
+        'https://d2onetrick.com/profile/u1/c/c1/loadouts',
+        {
+          headers: { Cookie: `${cookieName}=signed-token` },
+        },
+      );
 
-    const response = (await cacheControlMiddleware(
-      { request, params: {}, context } as never,
-      async () => {
-        markPublicCacheable(context);
-        return new Response('<html>owner</html>', { status: 200 });
-      },
-    )) as Response;
+      const response = (await cacheControlMiddleware(
+        { request, params: {}, context } as never,
+        async () => {
+          markPublicCacheable(context);
+          return new Response('<html>owner</html>', { status: 200 });
+        },
+      )) as Response;
 
-    expect(response.headers.get('Cache-Control')).toBe(
-      PRIVATE_NO_STORE_CACHE_CONTROL,
-    );
-    expect(response.headers.get('CDN-Cache-Control')).toBeNull();
-  });
+      expect(response.headers.get('Cache-Control')).toBe(
+        PRIVATE_NO_STORE_CACHE_CONTROL,
+      );
+      expect(response.headers.get('CDN-Cache-Control')).toBeNull();
+    },
+  );
 
   it('sets private, no-store without CDN-Cache-Control when response contains Set-Cookie', async () => {
     const context = new RouterContextProvider();

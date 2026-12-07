@@ -2,6 +2,7 @@ import { ArrowLeft } from 'lucide-react';
 import { Link, redirect, useLoaderData } from 'react-router';
 import { getAuth } from '~/.server/auth';
 import { getRequestLogger } from '~/.server/logger';
+import { getPreviewConfig, isLocalDevLogin } from '~/.server/preview-config';
 import { Logo } from '~/components/logo';
 import { Alert, AlertDescription, AlertTitle } from '~/components/ui/alert';
 import { buttonVariants } from '~/components/ui/button';
@@ -39,13 +40,11 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     });
   }
 
-  const showDevLogin =
-    process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test';
+  const showDevLogin = isLocalDevLogin();
   return {
     error,
     showDevLogin,
-    showPreviewLogin:
-      !showDevLogin && Boolean(process.env.PREVIEW_LOGIN_TOKEN?.trim()),
+    showPreviewLogin: !showDevLogin && Boolean(getPreviewConfig()),
   };
 }
 

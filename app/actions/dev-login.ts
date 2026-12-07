@@ -4,9 +4,15 @@ import {
   type LoaderFunctionArgs,
   redirect,
 } from 'react-router';
-import { getCachedUser, setAuth } from '~/.server/auth';
+import {
+  DEV_ACCESS_TOKEN,
+  DEV_REFRESH_TOKEN,
+  getCachedUser,
+  setAuth,
+} from '~/.server/auth';
 import { getRequestLogger } from '~/.server/logger';
-import type { AuthResponse } from '~/api';
+import { getPreviewConfig, isLocalDevLogin } from '~/.server/preview-config';
+import { type AuthResponse, getUser } from '~/api';
 
 const DEFAULT_DEV_USER_ID = 'TTXWDT9pzDEA0XiO1iAc';
 
@@ -27,10 +33,9 @@ async function handleDevLogin(
   request: Request,
   log: ReturnType<typeof getRequestLogger>,
 ) {
-  const isLocal =
-    process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test';
-  const previewToken = process.env.PREVIEW_LOGIN_TOKEN;
-  if (!isLocal && !previewToken?.trim()) {
+  const isLocal = isLocalDevLogin();
+  const preview = isLocal ? undefined : getPreviewConfig();
+  if (!isLocal && !preview) {
     return new Response('Not Found', {
       status: 404,
       headers: RESPONSE_HEADERS,
@@ -52,12 +57,11 @@ async function handleDevLogin(
 
   const suppliedToken = formData?.get('token') ?? url.searchParams.get('token');
   if (
-    !isLocal &&
-    (!previewToken ||
-      !previewTokenMatches(
-        previewToken,
-        typeof suppliedToken === 'string' ? suppliedToken : null,
-      ))
+    preview &&
+    !previewTokenMatches(
+      preview.token,
+      typeof suppliedToken === 'string' ? suppliedToken : null,
+    )
   ) {
     log.audit({
       action: 'auth.preview_login',
@@ -78,13 +82,30 @@ async function handleDevLogin(
   const redirectTo = url.searchParams.get('redirectTo');
 
   let membershipId: string | undefined;
+  let failureReason = 'profile_not_seeded';
   try {
-    const { data: profile } = await getCachedUser(request, userId);
+    const { data: profile, response } = preview
+      ? await getUser({
+          path: { userId },
+          baseUrl: preview.apiUrl,
+          redirect: 'error',
+        })
+      : await getCachedUser(request, userId);
     membershipId = profile?.membershipId;
+    if (response && !response.ok && response.status !== 404) {
+      failureReason = 'preview_backend_unavailable';
+    }
   } catch {
-    // Local sign-in can still use the fixture when the backend is offline.
+    failureReason = 'preview_backend_unavailable';
   }
-  if (!membershipId && !isLocal) {
+  if (!membershipId && preview) {
+    log.audit({
+      action: 'auth.preview_login',
+      actor: { type: 'user', id: 'preview-token-holder' },
+      target: { type: 'user', id: userId },
+      outcome: 'failure',
+      reason: failureReason,
+    });
     return new Response('Not Found', {
       status: 404,
       headers: RESPONSE_HEADERS,
@@ -94,10 +115,10 @@ async function handleDevLogin(
 
   const fakeAuth: AuthResponse = {
     id: userId,
-    accessToken: 'dev-local-access-token',
+    accessToken: DEV_ACCESS_TOKEN,
     tokenType: 'Bearer',
     expiresIn: 86400 * 30, // 30 days
-    refreshToken: 'dev-local-refresh-token',
+    refreshToken: DEV_REFRESH_TOKEN,
     refreshExpiresIn: 86400 * 90,
     membershipId,
     primaryMembershipId: membershipId,
