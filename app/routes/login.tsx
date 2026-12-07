@@ -5,9 +5,10 @@ import { getRequestLogger } from '~/.server/logger';
 import { Logo } from '~/components/logo';
 import { Alert, AlertDescription, AlertTitle } from '~/components/ui/alert';
 import { buttonVariants } from '~/components/ui/button';
+import { Input } from '~/components/ui/input';
 import { getBungieAuthUrl } from '~/lib/auth-utils';
 import { extractRequestMeta } from '~/lib/request-logger';
-import { cn, getSiteOrigin, isDev } from '~/lib/utils';
+import { cn, getSiteOrigin } from '~/lib/utils';
 
 import type { Route } from './+types/login';
 
@@ -38,10 +39,17 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     });
   }
 
-  return { error, showDevLogin: isDev() };
+  const showDevLogin =
+    process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test';
+  return {
+    error,
+    showDevLogin,
+    showPreviewLogin:
+      !showDevLogin && Boolean(process.env.PREVIEW_LOGIN_TOKEN?.trim()),
+  };
 }
 
-export default function Login() {
+export function Login() {
   const loaderData = useLoaderData<typeof loader>();
   const error = loaderData?.error;
   const showDevLogin = loaderData?.showDevLogin;
@@ -83,10 +91,7 @@ export default function Login() {
           <div className="w-full max-w-sm">
             <div className={cn('flex flex-col gap-6')}>
               <div className="flex flex-col items-center gap-2 text-center">
-                <Logo
-                  className="mx-auto mb-4 h-16 w-auto"
-                  alt="1 Trick logo"
-                />
+                <Logo className="mx-auto mb-4 h-16 w-auto" alt="1 Trick logo" />
                 <h1 className="mx-auto text-balance font-heading text-4xl font-normal uppercase tracking-wider text-foreground drop-shadow-sm md:text-5xl">
                   <span className="text-primary">1</span> Trick
                 </h1>
@@ -129,6 +134,33 @@ export default function Login() {
                   </Link>
                 )}
 
+                {loaderData?.showPreviewLogin && (
+                  <form
+                    action="/action/dev-login"
+                    method="post"
+                    className="grid gap-2"
+                  >
+                    <label
+                      htmlFor="preview-login-token"
+                      className="text-sm font-medium"
+                    >
+                      Preview access token
+                    </label>
+                    <Input
+                      id="preview-login-token"
+                      type="password"
+                      name="token"
+                      required
+                    />
+                    <button
+                      type="submit"
+                      className={buttonVariants({ variant: 'secondary' })}
+                    >
+                      Sign in to preview
+                    </button>
+                  </form>
+                )}
+
                 <Link
                   to="/"
                   className={cn(
@@ -154,3 +186,5 @@ export default function Login() {
     </div>
   );
 }
+
+export default Login;

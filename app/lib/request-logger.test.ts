@@ -36,6 +36,18 @@ describe('request-logger', () => {
   });
 
   describe('extractRequestMeta', () => {
+    it('removes preview tokens from request URLs and referrers', () => {
+      const url =
+        'https://preview.example/action/dev-login?token=secret&token=second&userId=guardian';
+      const meta = extractRequestMeta(
+        new Request(url, { headers: { referer: url } }),
+      );
+      expect(meta.url).toBe(
+        'https://preview.example/action/dev-login?userId=guardian',
+      );
+      expect(meta.referer).toBe(meta.url);
+    });
+
     it('extracts metadata from request headers and URL', () => {
       const request = new Request(
         'https://d2onetrick.com/oauth?code=d5439663e6f6f1ff025d49d92534ed88&state=1234',

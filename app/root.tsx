@@ -27,6 +27,7 @@ import { DevWorktreeBadge } from '~/components/dev-worktree-badge';
 import { ErrorBoundaryContent } from '~/components/error-boundary-content';
 import { GoogleAnalytics } from '~/components/google-analytics';
 import { ModeToggle } from '~/components/mode-toggle';
+import { PreviewEnvironmentBadge } from '~/components/preview-environment-badge';
 import { Toaster } from '~/components/ui/sonner';
 import { useToastNotification } from '~/hooks/use-toast-notification';
 import { getDefaultBaseUrl } from '~/lib/api-config';
@@ -92,6 +93,11 @@ export type RootUser = {
 };
 
 export type RootLoaderData = {
+  ENV: {
+    FIRESTORE_DATABASE_ID: string;
+    PREVIEW_BRANCH?: string;
+    PREVIEW_API_TARGET?: string;
+  };
   theme: Theme | null;
   user: RootUser | null;
 };
@@ -156,6 +162,12 @@ export const loader = async ({
   return {
     theme,
     user,
+    ENV: {
+      FIRESTORE_DATABASE_ID:
+        process.env.FIRESTORE_DATABASE_ID?.trim() || '(default)',
+      PREVIEW_BRANCH: process.env.PREVIEW_BRANCH?.trim() || undefined,
+      PREVIEW_API_TARGET: process.env.PREVIEW_API_TARGET?.trim() || undefined,
+    },
   };
 };
 
@@ -218,6 +230,7 @@ export function App() {
         <Links />
       </head>
       <body className="min-h-screen w-full max-w-full overflow-x-hidden bg-background font-sans text-foreground antialiased">
+        <PreviewEnvironmentBadge env={data.ENV} />
         <Outlet />
         {import.meta.env.DEV ? <DevWorktreeBadge /> : null}
         <Toaster />

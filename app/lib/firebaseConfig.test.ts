@@ -35,7 +35,10 @@ describe('getFirestoreDb', () => {
 
     expect(first).toBe(second);
     expect(mockInitializeApp).toHaveBeenCalledTimes(1);
-    expect(mockGetFirestore).toHaveBeenCalledTimes(1);
+    expect(mockGetFirestore).toHaveBeenCalledExactlyOnceWith(
+      { name: 'mock-app' },
+      '(default)',
+    );
   });
 });
 
@@ -57,6 +60,7 @@ describe('subscribeToDocument', () => {
     const { subscribeToDocument } = await import('./firebaseConfig');
     const onData = vi.fn();
     const unsubscribe = subscribeToDocument('sessions', 'session-123', {
+      databaseId: 'sbx-ot-76',
       onData,
     });
 
@@ -64,6 +68,10 @@ describe('subscribeToDocument', () => {
       expect(mockOnSnapshot).toHaveBeenCalledTimes(1);
     });
 
+    expect(mockGetFirestore).toHaveBeenCalledExactlyOnceWith(
+      { name: 'mock-app' },
+      'sbx-ot-76',
+    );
     expect(mockDoc).toHaveBeenCalledWith(
       { type: 'mock-firestore' },
       'sessions',

@@ -56,10 +56,33 @@ describe('root loader', () => {
       context: {},
     } as unknown as Route.LoaderArgs);
 
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       theme: 'dark',
       user: null,
+      ENV: { FIRESTORE_DATABASE_ID: '(default)' },
     });
+  });
+
+  it('exposes only public preview configuration', async () => {
+    vi.stubEnv('FIRESTORE_DATABASE_ID', 'sbx-ot-76');
+    vi.stubEnv('PREVIEW_BRANCH', 'ot-76');
+    vi.stubEnv('PREVIEW_API_TARGET', 'onetrick-ot-76');
+    vi.stubEnv('PREVIEW_LOGIN_TOKEN', 'example-secret');
+    try {
+      const result = await loader({
+        request: new Request('https://d2onetrick.com/'),
+        params: {},
+        context: {},
+      } as unknown as Route.LoaderArgs);
+      expect(result.ENV).toEqual({
+        FIRESTORE_DATABASE_ID: 'sbx-ot-76',
+        PREVIEW_BRANCH: 'ot-76',
+        PREVIEW_API_TARGET: 'onetrick-ot-76',
+      });
+      expect(JSON.stringify(result)).not.toContain('example-secret');
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('returns user with profile data when signed in and getUser succeeds', async () => {
@@ -94,7 +117,7 @@ describe('root loader', () => {
       context: {},
     } as unknown as Route.LoaderArgs);
 
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       theme: 'dark',
       user: {
         id: 'user-123',
@@ -130,7 +153,7 @@ describe('root loader', () => {
       context: {},
     } as unknown as Route.LoaderArgs);
 
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       theme: 'dark',
       user: {
         id: 'user-123',
@@ -152,7 +175,7 @@ describe('root loader', () => {
       context: {},
     } as unknown as Route.LoaderArgs);
 
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       theme: 'dark',
       user: null,
     });
