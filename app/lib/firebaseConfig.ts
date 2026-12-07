@@ -11,6 +11,12 @@ const firebaseConfig = {
   measurementId: 'G-EQN0Y59J6B',
 };
 
+export interface PreviewFirebaseConfig {
+  projectId: string;
+  apiKey: string;
+  appId: string;
+}
+
 type FirestoreModule = typeof import('firebase/firestore');
 
 interface LoadedFirestoreClient {
@@ -23,8 +29,17 @@ const firestoreClients = new Map<string, Promise<LoadedFirestoreClient>>();
 
 function loadFirestoreClient(
   databaseId = '(default)',
+  previewConfig?: PreviewFirebaseConfig,
 ): Promise<LoadedFirestoreClient> {
-  const cachedClient = firestoreClients.get(databaseId);
+  const appName = previewConfig
+    ? JSON.stringify([
+        previewConfig.projectId,
+        previewConfig.apiKey,
+        previewConfig.appId,
+      ])
+    : undefined;
+  const cacheKey = JSON.stringify([appName, databaseId]);
+  const cachedClient = firestoreClients.get(cacheKey);
   if (cachedClient) {
     return cachedClient;
   }
@@ -34,7 +49,9 @@ function loadFirestoreClient(
     import('firebase/firestore'),
   ])
     .then(([{ initializeApp }, { getFirestore, doc, onSnapshot }]) => {
-      const app = initializeApp(firebaseConfig);
+      const app = previewConfig
+        ? initializeApp(previewConfig, appName)
+        : initializeApp(firebaseConfig);
       return {
         db: getFirestore(app, databaseId),
         doc,
@@ -42,11 +59,11 @@ function loadFirestoreClient(
       };
     })
     .catch((error) => {
-      firestoreClients.delete(databaseId);
+      firestoreClients.delete(cacheKey);
       throw error;
     });
 
-  firestoreClients.set(databaseId, client);
+  firestoreClients.set(cacheKey, client);
   return client;
 }
 
@@ -56,6 +73,7 @@ export function getFirestoreDb(): Promise<Firestore> {
 
 export interface DocumentSubscriptionCallbacks<T = DocumentData> {
   databaseId?: string;
+  previewConfig?: PreviewFirebaseConfig;
   onData: (data: T | undefined) => void;
   onError?: (error: unknown) => void;
 }
@@ -82,7 +100,7 @@ export function subscribeToDocument<T = DocumentData>(
     });
   };
 
-  loadFirestoreClient(callbacks.databaseId)
+  loadFirestoreClient(callbacks.databaseId, callbacks.previewConfig)
     .then(({ db, doc, onSnapshot }) => {
       if (cancelled) {
         return;

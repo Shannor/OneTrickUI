@@ -18,7 +18,7 @@ export function previewSlug(branch) {
   return `${base.slice(0, 27).replace(/-$/, '')}-${hash}`;
 }
 
-export function previewBackend(services, slug) {
+export function previewBackend(services, slug, listRevisions) {
   const paired = `onetrick-${slug}`;
   const target = services.find(({ metadata }) => metadata.name === paired);
   const service =
@@ -32,14 +32,8 @@ export function previewBackend(services, slug) {
   const ready = service?.status?.conditions?.some(
     ({ type, status }) => type === 'Ready' && status === 'True',
   );
-  const containers = service?.spec?.template?.spec?.containers;
-  const configuredDatabase = containers?.[0]?.env?.find(
-    ({ name }) => name === 'FIRESTORE_DATABASE_ID',
-  )?.value;
-
   if (
     !ready ||
-    configuredDatabase !== database ||
     !url ||
     url.href !== `${url.origin}/` ||
     url.protocol !== 'https:' ||
@@ -52,22 +46,66 @@ export function previewBackend(services, slug) {
     );
   }
 
+  const traffic =
+    service.status.traffic?.filter(({ percent }) => percent > 0) ?? [];
+  const revisions = listRevisions(name);
+  const matchesDatabase = traffic.every(({ revisionName, latestRevision }) => {
+    const servingRevision =
+      revisionName ??
+      (latestRevision ? service.status.latestReadyRevisionName : undefined);
+    const revision = revisions.find(
+      ({ metadata }) => metadata.name === servingRevision,
+    );
+    return revision?.spec?.containers?.[0]?.env?.some(
+      ({ name, value }) =>
+        name === 'FIRESTORE_DATABASE_ID' && value === database,
+    );
+  });
+  if (
+    traffic.reduce((total, { percent }) => total + percent, 0) !== 100 ||
+    !matchesDatabase
+  ) {
+    throw new Error(`Every revision serving ${name} must use ${database}`);
+  }
+
   return { name, database, url: url.origin };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [command, branch] = process.argv.slice(2);
-  if (!branch || !['name', 'backend'].includes(command)) {
+  if (!branch || !['name', 'account', 'backend'].includes(command)) {
     throw new Error(
-      'Usage: node scripts/ui-preview.mjs <name|backend> <branch>',
+      'Usage: node scripts/ui-preview.mjs <name|account|backend> <branch>',
     );
   }
 
   const slug = previewSlug(branch);
   if (command === 'name') {
     console.log(slug);
+  } else if (command === 'account') {
+    const hash = createHash('sha256').update(branch).digest('hex').slice(0, 24);
+    console.log(`otpui-${hash}`);
   } else {
     const services = JSON.parse(readFileSync(0, 'utf8'));
-    console.log(JSON.stringify(previewBackend(services, slug)));
+    const listRevisions = (service) =>
+      JSON.parse(
+        execFileSync(
+          'gcloud',
+          [
+            'run',
+            'revisions',
+            'list',
+            '--service',
+            service,
+            '--project',
+            process.env.PROJECT,
+            '--region',
+            process.env.REGION,
+            '--format=json',
+          ],
+          { encoding: 'utf8' },
+        ),
+      );
+    console.log(JSON.stringify(previewBackend(services, slug, listRevisions)));
   }
 }

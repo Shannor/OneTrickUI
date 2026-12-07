@@ -111,23 +111,19 @@ jobs:
           PROJECT: ${{ vars.PREVIEW_PROJECT_ID }}
           REGION: ${{ vars.PREVIEW_REGION }}
           REPOSITORY: ${{ vars.PREVIEW_ARTIFACT_REPOSITORY }}
-          RUNTIME_ACCOUNT: ${{ vars.PREVIEW_UI_RUNTIME_SERVICE_ACCOUNT }}
-          LOGIN_SECRET: ${{ vars.PREVIEW_LOGIN_TOKEN_SECRET }}
-          SESSION_SECRET: ${{ vars.PREVIEW_SESSION_SECRET }}
+          FIREBASE_API_KEY: ${{ vars.PREVIEW_FIREBASE_API_KEY }}
+          FIREBASE_APP_ID: ${{ vars.PREVIEW_FIREBASE_APP_ID }}
           DEV_USER_ID: ${{ vars.PREVIEW_DEV_USER_ID }}
         run: |
-          : "${PROJECT:?}" "${REGION:?}" "${REPOSITORY:?}" "${RUNTIME_ACCOUNT:?}" \
-            "${LOGIN_SECRET:?}" "${SESSION_SECRET:?}" "${DEV_USER_ID:?}"
-          [[ "$LOGIN_SECRET" != "$SESSION_SECRET" ]]
+          : "${PROJECT:?}" "${REGION:?}" "${REPOSITORY:?}" "${DEV_USER_ID:?}"
+          [[ "$FIREBASE_API_KEY" =~ ^[A-Za-z0-9_-]+$ ]]
+          [[ "$FIREBASE_APP_ID" =~ ^1:[0-9]+:web:[a-fA-F0-9]+$ ]]
           [[ "$SLUG" == "$(node scripts/ui-preview.mjs name "$BRANCH")" ]]
           [[ "$SHA" =~ ^[a-f0-9]{40}$ ]]
 
           location=(--project="$PROJECT" --region="$REGION")
-          backend="$(gcloud run services list "${location[@]}" --format=json |
-            node scripts/ui-preview.mjs backend "$BRANCH")"
-          name="$(jq -er .name <<< "$backend")"
-          database="$(jq -er .database <<< "$backend")"
-          api_url="$(jq -er .url <<< "$backend")"
+          account_id="$(node scripts/ui-preview.mjs account "$BRANCH")"
+          runtime_account="$account_id@$PROJECT.iam.gserviceaccount.com"
 
           registry="$REGION-docker.pkg.dev"
           repository="$registry/$PROJECT/$REPOSITORY/onetrickui"
@@ -138,16 +134,33 @@ jobs:
           [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
 
           service="onetrickui-$SLUG"
+          services="$(gcloud run services list "${location[@]}" --format=json)"
+          backend="$(node scripts/ui-preview.mjs backend "$BRANCH" <<< "$services")"
+          name="$(jq -er .name <<< "$backend")"
+          database="$(jq -er .database <<< "$backend")"
+          api_url="$(jq -er .url <<< "$backend")"
+
+          verify_private_service() {
+            local policy details
+            policy="$(gcloud run services get-iam-policy "$service" "${location[@]}" --format=json)" || return
+            jq -e 'all(.bindings[]?.members[]?; . != "allUsers" and . != "allAuthenticatedUsers")' <<< "$policy" >/dev/null || return
+            details="$(gcloud run services describe "$service" "${location[@]}" --format=json)" || return
+            jq -e '(.metadata.annotations["run.googleapis.com/invoker-iam-disabled"] // "false") == "false"' <<< "$details" >/dev/null || return
+            jq -er '.status.url' <<< "$details"
+          }
+
+          if jq -e --arg service "$service" 'any(.[]; .metadata.name == $service)' <<< "$services" >/dev/null; then
+            verify_private_service >/dev/null
+          fi
+
           gcloud run deploy "$service" "${location[@]}" \
-            --image="$repository@$digest" --service-account="$RUNTIME_ACCOUNT" \
+            --image="$repository@$digest" --service-account="$runtime_account" \
             --min-instances=0 --max-instances=1 --cpu=1 --memory=1Gi \
             --invoker-iam-check --no-allow-unauthenticated --quiet \
-            --set-env-vars="PREVIEW_BRANCH=$SLUG,PREVIEW_API_TARGET=$name,API_URL=$api_url,FIRESTORE_DATABASE_ID=$database,DEV_USER_ID=$DEV_USER_ID" \
-            --set-secrets="PREVIEW_LOGIN_TOKEN=$LOGIN_SECRET:latest,PREVIEW_SESSION_SECRET=$SESSION_SECRET:latest"
+            --set-env-vars="PREVIEW_BRANCH=$SLUG,PREVIEW_API_TARGET=$name,API_URL=$api_url,FIRESTORE_DATABASE_ID=$database,DEV_USER_ID=$DEV_USER_ID,PREVIEW_FIREBASE_PROJECT_ID=$PROJECT,PREVIEW_FIREBASE_API_KEY=$FIREBASE_API_KEY,PREVIEW_FIREBASE_APP_ID=$FIREBASE_APP_ID" \
+            --set-secrets="PREVIEW_LOGIN_TOKEN=$account_id-login:latest,PREVIEW_SESSION_SECRET=$account_id-session:latest"
 
-          policy="$(gcloud run services get-iam-policy "$service" "${location[@]}" --format=json)"
-          jq -e 'all(.bindings[]?.members[]?; . != "allUsers" and . != "allAuthenticatedUsers")' <<< "$policy" >/dev/null
-          url="$(gcloud run services describe "$service" "${location[@]}" --format='value(status.url)')"
+          url="$(verify_private_service)"
           [[ "$url" =~ ^https://onetrickui-[a-z0-9.-]+\.run\.app$ ]]
           printf 'url=%s\nbackend=%s\ndatabase=%s\n' "$url" "$name" "$database" >> "$GITHUB_OUTPUT"
           printf '### UI preview deployed\n\n- URL: %s\n- API: `%s`\n- Firestore: `%s`\n- Commit: `%s`\n' \

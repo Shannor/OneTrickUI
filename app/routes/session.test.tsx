@@ -32,8 +32,20 @@ vi.mock('react-router', async (importOriginal) => {
   };
 });
 
+const previewFirebaseConfig = {
+  projectId: 'isolated-preview',
+  apiKey: 'public-web-key',
+  appId: '1:123:web:abc',
+};
+
 vi.mock('~/hooks/use-route-loaders', () => ({
-  useRootData: () => ({ ENV: { FIRESTORE_DATABASE_ID: 'sbx-ot-76' } }),
+  useRootData: () => ({
+    ENV: {
+      FIRESTORE_DATABASE_ID: 'sbx-ot-76',
+      PREVIEW_BRANCH: 'ot-76',
+      PREVIEW_FIREBASE_CONFIG: previewFirebaseConfig,
+    },
+  }),
   useProfileData: () => ({
     type: 'owner',
     profile: { id: 'user-1', displayName: 'Guardian' },
@@ -175,6 +187,7 @@ describe('Session Page Route Component', () => {
       'session-live',
       expect.objectContaining({
         databaseId: 'sbx-ot-76',
+        previewConfig: previewFirebaseConfig,
         onData: expect.any(Function),
         onError: expect.any(Function),
       }),

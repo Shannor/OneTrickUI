@@ -4,21 +4,24 @@ import { previewBackend, previewSlug } from './ui-preview.mjs';
 
 const slug = 'feat-ot-77-abcdef012345';
 
-function cloudRunService(name, database, ready = true) {
+function cloudRunService(name, ready = true) {
   return {
     metadata: { name },
-    spec: {
-      template: {
-        spec: {
-          containers: [
-            { env: [{ name: 'FIRESTORE_DATABASE_ID', value: database }] },
-          ],
-        },
-      },
-    },
     status: {
       url: `https://${name}-abc-uc.a.run.app`,
       conditions: [{ type: 'Ready', status: ready ? 'True' : 'False' }],
+      traffic: [{ revisionName: `${name}-00001`, percent: 100 }],
+    },
+  };
+}
+
+function cloudRunRevision(name, database) {
+  return {
+    metadata: { name },
+    spec: {
+      containers: [
+        { env: [{ name: 'FIRESTORE_DATABASE_ID', value: database }] },
+      ],
     },
   };
 }
@@ -42,39 +45,80 @@ describe('previewSlug', () => {
 });
 
 describe('previewBackend', () => {
-  const baseline = cloudRunService('onetrick-sandbox', 'sandbox');
-  const paired = cloudRunService(`onetrick-${slug}`, `sbx-${slug}`);
+  const pairedName = `onetrick-${slug}`;
+  const pairedDatabase = `sbx-${slug}`;
+  const baseline = cloudRunService('onetrick-sandbox');
+  const paired = cloudRunService(pairedName);
+  const listRevisions = (name) => [
+    cloudRunRevision(
+      `${name}-00001`,
+      name === pairedName ? pairedDatabase : 'sandbox',
+    ),
+  ];
 
   it('prefers the matching branch backend', () => {
-    expect(previewBackend([baseline, paired], slug)).toEqual({
-      name: `onetrick-${slug}`,
-      database: `sbx-${slug}`,
-      url: `https://onetrick-${slug}-abc-uc.a.run.app`,
+    expect(previewBackend([baseline, paired], slug, listRevisions)).toEqual({
+      name: pairedName,
+      database: pairedDatabase,
+      url: `https://${pairedName}-abc-uc.a.run.app`,
     });
   });
 
   it('uses the baseline when the branch has no backend', () => {
-    expect(previewBackend([baseline], slug).database).toBe('sandbox');
+    expect(previewBackend([baseline], slug, listRevisions).database).toBe(
+      'sandbox',
+    );
   });
 
-  it('fails when the backend is unready or points at the wrong database', () => {
-    const name = `onetrick-${slug}`;
+  it('fails when the selected backend is unready or missing', () => {
     expect(() =>
       previewBackend(
-        [baseline, cloudRunService(name, `sbx-${slug}`, false)],
+        [baseline, cloudRunService(pairedName, false)],
         slug,
+        listRevisions,
       ),
     ).toThrow();
+    expect(() => previewBackend([], slug, listRevisions)).toThrow();
+  });
+
+  it('rejects a split when an older serving revision uses the wrong database', () => {
+    const service = structuredClone(paired);
+    service.status.traffic[0].percent = 85;
+    const olderRevision = `${pairedName}-00000`;
+    service.status.traffic.push({ revisionName: olderRevision, percent: 15 });
+
     expect(() =>
-      previewBackend([baseline, cloudRunService(name, '(default)')], slug),
-    ).toThrow();
-    expect(() => previewBackend([], slug)).toThrow();
+      previewBackend([service], slug, () => [
+        ...listRevisions(pairedName),
+        cloudRunRevision(olderRevision, '(default)'),
+      ]),
+    ).toThrow('Every revision serving');
+    expect(() => previewBackend([service], slug, listRevisions)).toThrow(
+      'Every revision serving',
+    );
+    expect(
+      previewBackend([service], slug, () => [
+        ...listRevisions(pairedName),
+        cloudRunRevision(olderRevision, pairedDatabase),
+      ]).database,
+    ).toBe(pairedDatabase);
+  });
+
+  it('ignores tagged revisions that receive none of the service URL traffic', () => {
+    const service = structuredClone(paired);
+    service.status.traffic.push({
+      revisionName: 'old-tagged-revision',
+      percent: 0,
+    });
+    expect(previewBackend([service], slug, listRevisions).database).toBe(
+      pairedDatabase,
+    );
   });
 
   it('rejects origins outside the selected Cloud Run service', () => {
     const service = structuredClone(baseline);
     service.status.url =
       'https://onetrick-sandbox-abc-uc.a.run.app.example.com';
-    expect(() => previewBackend([service], slug)).toThrow();
+    expect(() => previewBackend([service], slug, listRevisions)).toThrow();
   });
 });
