@@ -18,7 +18,7 @@ A modern, production-ready template for building full-stack React applications u
 
 ### Installation
 
-Install the dependencies:
+Use Node.js 26.13.1, as pinned in `.tool-versions`. Then install the dependencies.
 
 ```bash
 npm install
@@ -43,6 +43,8 @@ npm run build
 ```
 
 ## Deployment
+
+See the [UI branch preview runbook](./docs/ui-preview-setup.md) for on-demand Cloud Run previews.
 
 ### Docker Deployment
 

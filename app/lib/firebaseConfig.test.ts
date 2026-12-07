@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mockInitializeApp = vi.fn(() => ({ name: 'mock-app' }));
-const mockGetFirestore = vi.fn(() => ({ type: 'mock-firestore' }));
+const mockInitializeApp = vi.fn((_options: unknown, _name?: string) => ({
+  name: 'mock-app',
+}));
+const mockGetFirestore = vi.fn((_app: unknown, _databaseId: string) => ({
+  type: 'mock-firestore',
+}));
 const mockDoc = vi.fn((_db: unknown, collection: string, id: string) => ({
   collection,
   id,
@@ -86,6 +90,40 @@ describe('subscribeToDocument', () => {
 
     unsubscribe();
     expect(mockFirestoreUnsubscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps equally named databases in different preview projects separate', async () => {
+    const { subscribeToDocument } = await import('./firebaseConfig');
+    const first = {
+      projectId: 'preview-one',
+      apiKey: 'web-key-one',
+      appId: '1:123:web:abc',
+    };
+    const second = {
+      projectId: 'preview-two',
+      apiKey: 'web-key-two',
+      appId: '1:456:web:def',
+    };
+    for (const [index, previewConfig] of [first, second, first].entries()) {
+      subscribeToDocument('sessions', 'session-123', {
+        databaseId: 'sandbox',
+        previewConfig,
+        onData: vi.fn(),
+      });
+      await vi.waitFor(() =>
+        expect(mockOnSnapshot).toHaveBeenCalledTimes(index + 1),
+      );
+    }
+    expect(mockInitializeApp).toHaveBeenCalledTimes(2);
+    expect(mockInitializeApp).toHaveBeenCalledWith(first, expect.any(String));
+    expect(mockInitializeApp).toHaveBeenCalledWith(second, expect.any(String));
+    expect(mockInitializeApp.mock.calls[0]?.[1]).not.toBe(
+      mockInitializeApp.mock.calls[1]?.[1],
+    );
+    expect(mockGetFirestore.mock.calls).toEqual([
+      [{ name: 'mock-app' }, 'sandbox'],
+      [{ name: 'mock-app' }, 'sandbox'],
+    ]);
   });
 
   it('does not attach onSnapshot if unsubscribed before Firestore finishes loading', async () => {

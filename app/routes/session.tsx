@@ -133,7 +133,12 @@ export function Session({ loaderData, params }: Route.ComponentProps) {
   const { session, aggregates, participants, error, path } = loaderData;
   const { characterId } = params;
   const isOwner = type === 'owner';
-  const databaseId = useRootData()?.ENV.FIRESTORE_DATABASE_ID;
+  const env = useRootData()?.ENV;
+  const databaseId = env?.FIRESTORE_DATABASE_ID;
+  const previewConfig = env?.PREVIEW_FIREBASE_CONFIG;
+  const firestoreConfigured =
+    !env?.PREVIEW_BRANCH ||
+    Boolean(previewConfig && databaseId && databaseId !== '(default)');
   const revalidator = useRevalidator();
   const location = useLocation();
 
@@ -232,7 +237,7 @@ export function Session({ loaderData, params }: Route.ComponentProps) {
   }, []);
 
   useEffect(() => {
-    if (!sessionId || !shouldSubscribe) {
+    if (!sessionId || !shouldSubscribe || !firestoreConfigured) {
       return;
     }
 
@@ -243,6 +248,7 @@ export function Session({ loaderData, params }: Route.ComponentProps) {
       sessionId,
       {
         databaseId,
+        previewConfig,
         onData: (newData) => {
           if (!newData) return;
 
@@ -290,7 +296,14 @@ export function Session({ loaderData, params }: Route.ComponentProps) {
       }
       pendingWhileBusyRef.current = false;
     };
-  }, [databaseId, sessionId, shouldSubscribe, scheduleRevalidate]);
+  }, [
+    databaseId,
+    firestoreConfigured,
+    previewConfig,
+    sessionId,
+    shouldSubscribe,
+    scheduleRevalidate,
+  ]);
 
   useEffect(() => {
     if (revalidator.state === 'idle' && pendingWhileBusyRef.current) {

@@ -31,6 +31,7 @@ import { PreviewEnvironmentBadge } from '~/components/preview-environment-badge'
 import { Toaster } from '~/components/ui/sonner';
 import { useToastNotification } from '~/hooks/use-toast-notification';
 import { getDefaultBaseUrl } from '~/lib/api-config';
+import type { PreviewFirebaseConfig } from '~/lib/firebaseConfig';
 import { initTracking, trackUserSession } from '~/lib/tracking';
 
 import type { Route } from './+types/root';
@@ -97,6 +98,7 @@ export type RootLoaderData = {
     FIRESTORE_DATABASE_ID: string;
     PREVIEW_BRANCH?: string;
     PREVIEW_API_TARGET?: string;
+    PREVIEW_FIREBASE_CONFIG?: PreviewFirebaseConfig;
   };
   theme: Theme | null;
   user: RootUser | null;
@@ -159,13 +161,21 @@ export const loader = async ({
     user = null;
   }
 
+  const previewBranch = process.env.PREVIEW_BRANCH?.trim() || undefined;
+  const projectId = process.env.PREVIEW_FIREBASE_PROJECT_ID?.trim();
+  const apiKey = process.env.PREVIEW_FIREBASE_API_KEY?.trim();
+  const appId = process.env.PREVIEW_FIREBASE_APP_ID?.trim();
+
   return {
     theme,
     user,
     ENV: {
       FIRESTORE_DATABASE_ID:
         process.env.FIRESTORE_DATABASE_ID?.trim() || '(default)',
-      PREVIEW_BRANCH: process.env.PREVIEW_BRANCH?.trim() || undefined,
+      PREVIEW_BRANCH: previewBranch,
+      ...(previewBranch && projectId && apiKey && appId
+        ? { PREVIEW_FIREBASE_CONFIG: { projectId, apiKey, appId } }
+        : {}),
       PREVIEW_API_TARGET: process.env.PREVIEW_API_TARGET?.trim() || undefined,
     },
   };

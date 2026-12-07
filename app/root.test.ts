@@ -68,6 +68,9 @@ describe('root loader', () => {
     vi.stubEnv('PREVIEW_BRANCH', 'ot-76');
     vi.stubEnv('PREVIEW_API_TARGET', 'onetrick-ot-76');
     vi.stubEnv('PREVIEW_LOGIN_TOKEN', 'example-secret');
+    vi.stubEnv('PREVIEW_FIREBASE_PROJECT_ID', 'isolated-preview');
+    vi.stubEnv('PREVIEW_FIREBASE_API_KEY', 'public-web-key');
+    vi.stubEnv('PREVIEW_FIREBASE_APP_ID', '1:123:web:abc');
     try {
       const result = await loader({
         request: new Request('https://d2onetrick.com/'),
@@ -78,6 +81,11 @@ describe('root loader', () => {
         FIRESTORE_DATABASE_ID: 'sbx-ot-76',
         PREVIEW_BRANCH: 'ot-76',
         PREVIEW_API_TARGET: 'onetrick-ot-76',
+        PREVIEW_FIREBASE_CONFIG: {
+          projectId: 'isolated-preview',
+          apiKey: 'public-web-key',
+          appId: '1:123:web:abc',
+        },
       });
       expect(JSON.stringify(result)).not.toContain('example-secret');
     } finally {
