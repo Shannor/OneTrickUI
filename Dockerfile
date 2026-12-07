@@ -1,20 +1,22 @@
-FROM node:22-alpine AS development-dependencies-env
+ARG NODE_IMAGE=node:26.13.1-alpine
+
+FROM ${NODE_IMAGE} AS development-dependencies-env
 COPY ./package.json package-lock.json /app/
 WORKDIR /app
 RUN npm ci
 
-FROM node:22-alpine AS production-dependencies-env
+FROM ${NODE_IMAGE} AS production-dependencies-env
 COPY ./package.json package-lock.json /app/
 WORKDIR /app
 RUN npm ci --omit=dev
 
-FROM node:22-alpine AS build-env
+FROM ${NODE_IMAGE} AS build-env
 COPY . /app/
 COPY --from=development-dependencies-env /app/node_modules /app/node_modules
 WORKDIR /app
 RUN npm run build
 
-FROM node:22-alpine
+FROM ${NODE_IMAGE}
 ENV NODE_ENV=production
 ENV HOST=0.0.0.0
 ENV PORT=3000

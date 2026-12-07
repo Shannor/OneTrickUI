@@ -3,3 +3,7 @@
 build
 node_modules
 README.md
+.git
+.github
+.worktrees
+.env*

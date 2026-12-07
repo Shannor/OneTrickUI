@@ -1,0 +1,190 @@
+name: UI preview
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Existing OneTrickUI branch (dispatch the workflow from main)
+        required: true
+        type: string
+  pull_request_target:
+    branches: [main]
+    types: [labeled, synchronize, reopened]
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: ui-preview-${{ inputs.branch || github.event.pull_request.head.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+        (github.event.pull_request.head.repo.full_name == github.repository &&
+          ((github.event.action == 'labeled' && github.event.label.name == 'preview') ||
+           (github.event.action != 'labeled' && contains(github.event.pull_request.labels.*.name, 'preview')))))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      sha: ${{ steps.image.outputs.sha }}
+      slug: ${{ steps.image.outputs.slug }}
+      artifact: ${{ steps.image.outputs.artifact }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.13.1'
+      - name: Check out the preview source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || format('refs/heads/{0}', inputs.branch) }}
+          path: source
+          persist-credentials: false
+      - name: Build the candidate without cloud credentials
+        id: image
+        env:
+          BRANCH: ${{ inputs.branch || github.event.pull_request.head.ref }}
+        run: |
+          slug="$(node scripts/ui-preview.mjs name "$BRANCH")"
+          sha="$(git -C source rev-parse HEAD)"
+          image="onetrickui-preview:$sha"
+          docker build --pull --tag "$image" source
+          docker save --output "$RUNNER_TEMP/ui-preview.tar" "$image"
+          printf 'artifact=ui-preview-%s-%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+          printf 'sha=%s\nslug=%s\n' "$sha" "$slug" >> "$GITHUB_OUTPUT"
+          printf '### UI preview candidate\n\nReview commit `%s` for preview `%s` before approving deployment.\n' \
+            "$sha" "$slug" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.image.outputs.artifact }}
+          path: ${{ runner.temp }}/ui-preview.tar
+          retention-days: 1
+          if-no-files-found: error
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: preview-deploy
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      url: ${{ steps.deploy.outputs.url }}
+      backend: ${{ steps.deploy.outputs.backend }}
+      database: ${{ steps.deploy.outputs.database }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.13.1'
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.build.outputs.artifact }}
+          path: ${{ runner.temp }}/preview
+      - name: Load approved candidate
+        run: docker load --input "$RUNNER_TEMP/preview/ui-preview.tar"
+      - uses: google-github-actions/auth@v3
+        with:
+          project_id: ${{ vars.PREVIEW_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.PREVIEW_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.PREVIEW_DEPLOY_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Pair with the backend and deploy
+        id: deploy
+        env:
+          BRANCH: ${{ inputs.branch || github.event.pull_request.head.ref }}
+          SLUG: ${{ needs.build.outputs.slug }}
+          SHA: ${{ needs.build.outputs.sha }}
+          PROJECT: ${{ vars.PREVIEW_PROJECT_ID }}
+          REGION: ${{ vars.PREVIEW_REGION }}
+          REPOSITORY: ${{ vars.PREVIEW_ARTIFACT_REPOSITORY }}
+          RUNTIME_ACCOUNT: ${{ vars.PREVIEW_UI_RUNTIME_SERVICE_ACCOUNT }}
+          LOGIN_SECRET: ${{ vars.PREVIEW_LOGIN_TOKEN_SECRET }}
+          SESSION_SECRET: ${{ vars.PREVIEW_SESSION_SECRET }}
+          DEV_USER_ID: ${{ vars.PREVIEW_DEV_USER_ID }}
+        run: |
+          : "${PROJECT:?}" "${REGION:?}" "${REPOSITORY:?}" "${RUNTIME_ACCOUNT:?}" \
+            "${LOGIN_SECRET:?}" "${SESSION_SECRET:?}" "${DEV_USER_ID:?}"
+          [[ "$LOGIN_SECRET" != "$SESSION_SECRET" ]]
+          [[ "$SLUG" == "$(node scripts/ui-preview.mjs name "$BRANCH")" ]]
+          [[ "$SHA" =~ ^[a-f0-9]{40}$ ]]
+
+          location=(--project="$PROJECT" --region="$REGION")
+          backend="$(gcloud run services list "${location[@]}" --format=json |
+            node scripts/ui-preview.mjs backend "$BRANCH")"
+          name="$(jq -er .name <<< "$backend")"
+          database="$(jq -er .database <<< "$backend")"
+          api_url="$(jq -er .url <<< "$backend")"
+
+          registry="$REGION-docker.pkg.dev"
+          repository="$registry/$PROJECT/$REPOSITORY/onetrickui"
+          gcloud auth configure-docker "$registry" --quiet
+          docker tag "onetrickui-preview:$SHA" "$repository:$SHA"
+          docker push "$repository:$SHA" | tee "$RUNNER_TEMP/ui-preview-push.txt"
+          digest="$(sed -nE "s/^$SHA: digest: (sha256:[a-f0-9]{64}) size: [0-9]+$/\1/p" "$RUNNER_TEMP/ui-preview-push.txt")"
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+
+          service="onetrickui-$SLUG"
+          gcloud run deploy "$service" "${location[@]}" \
+            --image="$repository@$digest" --service-account="$RUNTIME_ACCOUNT" \
+            --min-instances=0 --max-instances=1 --cpu=1 --memory=1Gi \
+            --invoker-iam-check --no-allow-unauthenticated --quiet \
+            --set-env-vars="PREVIEW_BRANCH=$SLUG,PREVIEW_API_TARGET=$name,API_URL=$api_url,FIRESTORE_DATABASE_ID=$database,DEV_USER_ID=$DEV_USER_ID" \
+            --set-secrets="PREVIEW_LOGIN_TOKEN=$LOGIN_SECRET:latest,PREVIEW_SESSION_SECRET=$SESSION_SECRET:latest"
+
+          policy="$(gcloud run services get-iam-policy "$service" "${location[@]}" --format=json)"
+          jq -e 'all(.bindings[]?.members[]?; . != "allUsers" and . != "allAuthenticatedUsers")' <<< "$policy" >/dev/null
+          url="$(gcloud run services describe "$service" "${location[@]}" --format='value(status.url)')"
+          [[ "$url" =~ ^https://onetrickui-[a-z0-9.-]+\.run\.app$ ]]
+          printf 'url=%s\nbackend=%s\ndatabase=%s\n' "$url" "$name" "$database" >> "$GITHUB_OUTPUT"
+          printf '### UI preview deployed\n\n- URL: %s\n- API: `%s`\n- Firestore: `%s`\n- Commit: `%s`\n' \
+            "$url" "$name" "$database" "$SHA" >> "$GITHUB_STEP_SUMMARY"
+
+  comment:
+    if: github.event_name == 'pull_request_target'
+    needs: deploy
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/github-script@v7
+        env:
+          PREVIEW_URL: ${{ needs.deploy.outputs.url }}
+          PREVIEW_BACKEND: ${{ needs.deploy.outputs.backend }}
+          PREVIEW_DATABASE: ${{ needs.deploy.outputs.database }}
+        with:
+          script: |
+            const marker = '<!-- onetrickui-cloud-preview -->';
+            const issue = { ...context.repo, issue_number: context.issue.number };
+            const body = [
+              marker,
+              '### UI preview',
+              '',
+              `- URL: ${process.env.PREVIEW_URL}`,
+              `- API: \`${process.env.PREVIEW_BACKEND}\``,
+              `- Firestore: \`${process.env.PREVIEW_DATABASE}\``,
+              '',
+              'Access requires Cloud Run Invoker permission. See the UI preview runbook for sign-in.',
+            ].join('\n');
+            const comments = await github.paginate(github.rest.issues.listComments, issue);
+            const existing = comments.find(comment =>
+              comment.user.login === 'github-actions[bot]' && comment.body.startsWith(marker)
+            );
+            if (existing) {
+              await github.rest.issues.updateComment({ ...context.repo, comment_id: existing.id, body });
+            } else {
+              await github.rest.issues.createComment({ ...issue, body });
+            }
