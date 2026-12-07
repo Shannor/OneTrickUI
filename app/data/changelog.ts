@@ -22,10 +22,6 @@ export const CHANGELOG: ReleaseNote[] = [
       'Launch any 1 Trick loadout straight into Destiny Item Manager (DIM) with one click—complete with your weapons, armor, mods, and full subclass setup.',
     changes: [
       {
-        type: 'improvement',
-        text: 'Identify the branch, backend, and sandbox database at a glance when reviewing multiple 1 Trick previews.',
-      },
-      {
         type: 'feature',
         text: 'Launch any loadout directly in Destiny Item Manager (DIM) with the new Open in DIM button—preloading your weapons, armor, armor mods, and full subclass setup (Super, abilities, aspects, and fragments) straight into DIM’s Loadout Drawer so you can preview, equip, or save the build in seconds.',
       },
