@@ -23,7 +23,11 @@ import { SessionUpdateForm } from '~/components/session-update-form';
 import { Alert, AlertDescription, AlertTitle } from '~/components/ui/alert';
 import { Badge } from '~/components/ui/badge';
 import { Tabs, TabsList, TabsTrigger } from '~/components/ui/tabs';
-import { useNavigationState, useProfileData } from '~/hooks/use-route-loaders';
+import {
+  useNavigationState,
+  useProfileData,
+  useRootData,
+} from '~/hooks/use-route-loaders';
 import { useSessionCompanionFilter } from '~/hooks/use-session-companion-filter';
 import { subscribeToDocument } from '~/lib/firebaseConfig';
 import { cn } from '~/lib/utils';
@@ -129,6 +133,7 @@ export function Session({ loaderData, params }: Route.ComponentProps) {
   const { session, aggregates, participants, error, path } = loaderData;
   const { characterId } = params;
   const isOwner = type === 'owner';
+  const databaseId = useRootData()?.ENV.FIRESTORE_DATABASE_ID;
   const revalidator = useRevalidator();
   const location = useLocation();
 
@@ -237,6 +242,7 @@ export function Session({ loaderData, params }: Route.ComponentProps) {
       'sessions',
       sessionId,
       {
+        databaseId,
         onData: (newData) => {
           if (!newData) return;
 
@@ -284,7 +290,7 @@ export function Session({ loaderData, params }: Route.ComponentProps) {
       }
       pendingWhileBusyRef.current = false;
     };
-  }, [sessionId, shouldSubscribe, scheduleRevalidate]);
+  }, [databaseId, sessionId, shouldSubscribe, scheduleRevalidate]);
 
   useEffect(() => {
     if (revalidator.state === 'idle' && pendingWhileBusyRef.current) {

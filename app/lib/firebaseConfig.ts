@@ -19,28 +19,35 @@ interface LoadedFirestoreClient {
   onSnapshot: FirestoreModule['onSnapshot'];
 }
 
-let cachedClientPromise: Promise<LoadedFirestoreClient> | null = null;
+const firestoreClients = new Map<string, Promise<LoadedFirestoreClient>>();
 
-function loadFirestoreClient(): Promise<LoadedFirestoreClient> {
-  if (!cachedClientPromise) {
-    cachedClientPromise = Promise.all([
-      import('firebase/app'),
-      import('firebase/firestore'),
-    ])
-      .then(([{ initializeApp }, { getFirestore, doc, onSnapshot }]) => {
-        const app = initializeApp(firebaseConfig);
-        return {
-          db: getFirestore(app),
-          doc,
-          onSnapshot,
-        };
-      })
-      .catch((error) => {
-        cachedClientPromise = null;
-        throw error;
-      });
+function loadFirestoreClient(
+  databaseId = '(default)',
+): Promise<LoadedFirestoreClient> {
+  const cachedClient = firestoreClients.get(databaseId);
+  if (cachedClient) {
+    return cachedClient;
   }
-  return cachedClientPromise;
+
+  const client = Promise.all([
+    import('firebase/app'),
+    import('firebase/firestore'),
+  ])
+    .then(([{ initializeApp }, { getFirestore, doc, onSnapshot }]) => {
+      const app = initializeApp(firebaseConfig);
+      return {
+        db: getFirestore(app, databaseId),
+        doc,
+        onSnapshot,
+      };
+    })
+    .catch((error) => {
+      firestoreClients.delete(databaseId);
+      throw error;
+    });
+
+  firestoreClients.set(databaseId, client);
+  return client;
 }
 
 export function getFirestoreDb(): Promise<Firestore> {
@@ -48,6 +55,7 @@ export function getFirestoreDb(): Promise<Firestore> {
 }
 
 export interface DocumentSubscriptionCallbacks<T = DocumentData> {
+  databaseId?: string;
   onData: (data: T | undefined) => void;
   onError?: (error: unknown) => void;
 }
@@ -74,7 +82,7 @@ export function subscribeToDocument<T = DocumentData>(
     });
   };
 
-  loadFirestoreClient()
+  loadFirestoreClient(callbacks.databaseId)
     .then(({ db, doc, onSnapshot }) => {
       if (cancelled) {
         return;

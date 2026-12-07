@@ -35,6 +35,7 @@ export function sanitizeUrl(urlStr: string | URL): string {
     if (codeParam) {
       urlObj.searchParams.set('code', maskCode(codeParam) ?? '***');
     }
+    urlObj.searchParams.delete('token');
     return urlObj.toString();
   } catch {
     return typeof urlStr === 'string' ? urlStr : urlStr.href;
@@ -55,12 +56,14 @@ export function extractRequestMeta(request: Request): RequestLogMeta {
 
   const getHeader = (name: string) => request.headers.get(name);
 
+  const referer = getHeader('referer') || getHeader('referrer');
+
   return {
     method: request.method,
     url: sanitizedUrl,
     pathname,
     userAgent: getHeader('user-agent'),
-    referer: getHeader('referer') || getHeader('referrer'),
+    referer: referer ? sanitizeUrl(referer) : null,
     ip: getHeader('x-forwarded-for') || getHeader('x-real-ip'),
     forwardedProto: getHeader('x-forwarded-proto'),
     host: getHeader('host') || getHeader('x-forwarded-host'),

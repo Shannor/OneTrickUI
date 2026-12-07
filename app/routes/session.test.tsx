@@ -33,6 +33,7 @@ vi.mock('react-router', async (importOriginal) => {
 });
 
 vi.mock('~/hooks/use-route-loaders', () => ({
+  useRootData: () => ({ ENV: { FIRESTORE_DATABASE_ID: 'sbx-ot-76' } }),
   useProfileData: () => ({
     type: 'owner',
     profile: { id: 'user-1', displayName: 'Guardian' },
@@ -173,6 +174,7 @@ describe('Session Page Route Component', () => {
       'sessions',
       'session-live',
       expect.objectContaining({
+        databaseId: 'sbx-ot-76',
         onData: expect.any(Function),
         onError: expect.any(Function),
       }),
