@@ -49,4 +49,6 @@ Open the published `/login` URL, and sign in with the authorized Google account.
 
 ## Remove a preview
 
-Use the service name in Cloud Run to remove the branch UI when review is complete. Remove that branch’s backend Invoker grant, runtime account, and session signing secret. Closing a PR or removing its label does not delete the service. The UI workflow does not manage backend services or databases. Coordinated cleanup and orphan reaping remain follow-up work.
+Closing a same-repository PR with the `preview` label or removing that label requests the backend **Preview cleanup** workflow for the full branch name. The backend workflow checks both repositories before deleting shared resources and requires approval. It keeps the preview if a labeled PR or pending preview deployment still needs it.
+
+After the backend cleanup workflow is available on `main`, create the OneTrickUI GitHub environment `preview-cleanup-dispatch` and restrict it to `main`. Install a GitHub App on OneTrick with Actions write permissions. Configure its ID as `PREVIEW_BACKEND_APP_ID` and its private key as the `PREVIEW_BACKEND_APP_PRIVATE_KEY` secret in that environment. The UI relay requests cleanup using GitHub credentials only. Remove the branch runtime account, backend Invoker grant, and session signing secret separately when they are no longer needed.
