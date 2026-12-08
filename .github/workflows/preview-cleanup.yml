@@ -1,19 +1,43 @@
 name: Request preview cleanup
 
 on:
-  pull_request_target:
-    branches: [main]
-    types: [closed, unlabeled]
+  workflow_run:
+    workflows: [Preview PR cleanup request]
+    types: [completed]
 
 permissions: {}
 
 jobs:
-  request:
+  resolve:
     if: >-
       github.ref == 'refs/heads/main' &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      ((github.event.action == 'closed' && contains(github.event.pull_request.labels.*.name, 'preview')) ||
-       (github.event.action == 'unlabeled' && github.event.label.name == 'preview'))
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      branch: ${{ steps.pr.outputs.branch }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Resolve PR request
+        id: pr
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { resolveRequest } = require('./scripts/preview-pr-request.cjs');
+            const pr = await resolveRequest(github, context, 'cleanup');
+            if (!pr) return;
+            core.setOutput('branch', pr.head.ref);
+
+  request:
+    needs: resolve
+    if: needs.resolve.outputs.branch != ''
     runs-on: ubuntu-latest
     environment: preview-cleanup-dispatch
     steps:
@@ -29,7 +53,7 @@ jobs:
       - name: Request backend-coordinated cleanup
         uses: actions/github-script@v7
         env:
-          BRANCH: ${{ github.event.pull_request.head.ref }}
+          BRANCH: ${{ needs.resolve.outputs.branch }}
         with:
           github-token: ${{ steps.backend_token.outputs.token }}
           script: |
