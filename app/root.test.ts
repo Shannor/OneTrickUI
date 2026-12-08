@@ -67,7 +67,7 @@ describe('root loader', () => {
     vi.stubEnv('FIRESTORE_DATABASE_ID', 'sbx-ot-76');
     vi.stubEnv('PREVIEW_BRANCH', 'ot-76');
     vi.stubEnv('PREVIEW_API_TARGET', 'onetrick-ot-76');
-    vi.stubEnv('PREVIEW_LOGIN_TOKEN', 'example-secret');
+    vi.stubEnv('PREVIEW_SESSION_SECRET', 'example-secret');
     vi.stubEnv('PREVIEW_FIREBASE_PROJECT_ID', 'isolated-preview');
     vi.stubEnv('PREVIEW_FIREBASE_API_KEY', 'public-web-key');
     vi.stubEnv('PREVIEW_FIREBASE_APP_ID', '1:123:web:abc');

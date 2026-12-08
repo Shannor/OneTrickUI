@@ -114,8 +114,9 @@ jobs:
           FIREBASE_API_KEY: ${{ vars.PREVIEW_FIREBASE_API_KEY }}
           FIREBASE_APP_ID: ${{ vars.PREVIEW_FIREBASE_APP_ID }}
           DEV_USER_ID: ${{ vars.PREVIEW_DEV_USER_ID }}
+          IAP_REVIEWER_EMAIL: ${{ vars.PREVIEW_IAP_REVIEWER_EMAIL }}
         run: |
-          : "${PROJECT:?}" "${REGION:?}" "${REPOSITORY:?}" "${DEV_USER_ID:?}"
+          : "${PROJECT:?}" "${REGION:?}" "${REPOSITORY:?}" "${DEV_USER_ID:?}" "${IAP_REVIEWER_EMAIL:?}"
           [[ "$FIREBASE_API_KEY" =~ ^[A-Za-z0-9_-]+$ ]]
           [[ "$FIREBASE_APP_ID" =~ ^1:[0-9]+:web:[a-fA-F0-9]+$ ]]
           [[ "$SLUG" == "$(node scripts/ui-preview.mjs name "$BRANCH")" ]]
@@ -149,16 +150,19 @@ jobs:
             jq -er '.status.url' <<< "$details"
           }
 
-          if jq -e --arg service "$service" 'any(.[]; .metadata.name == $service)' <<< "$services" >/dev/null; then
-            verify_private_service >/dev/null
-          fi
+          project_number="$(jq -er --arg service "$service" '
+            .[] | select(.metadata.name == $service)
+            | .metadata.namespace | select(test("^[0-9]+$"))
+          ' <<< "$services")"
+          iap_audience="/projects/$project_number/locations/$REGION/services/$service"
+          verify_private_service >/dev/null
 
           gcloud run deploy "$service" "${location[@]}" \
             --image="$repository@$digest" --service-account="$runtime_account" \
             --min-instances=0 --max-instances=1 --cpu=1 --memory=1Gi \
             --invoker-iam-check --no-allow-unauthenticated --quiet \
-            --set-env-vars="PREVIEW_BRANCH=$SLUG,PREVIEW_API_TARGET=$name,API_URL=$api_url,FIRESTORE_DATABASE_ID=$database,DEV_USER_ID=$DEV_USER_ID,PREVIEW_FIREBASE_PROJECT_ID=$PROJECT,PREVIEW_FIREBASE_API_KEY=$FIREBASE_API_KEY,PREVIEW_FIREBASE_APP_ID=$FIREBASE_APP_ID" \
-            --set-secrets="PREVIEW_LOGIN_TOKEN=$account_id-login:latest,PREVIEW_SESSION_SECRET=$account_id-session:latest"
+            --set-env-vars="PREVIEW_BRANCH=$SLUG,PREVIEW_IAP_AUDIENCE=$iap_audience,PREVIEW_IAP_REVIEWER_EMAIL=$IAP_REVIEWER_EMAIL,PREVIEW_API_TARGET=$name,API_URL=$api_url,FIRESTORE_DATABASE_ID=$database,DEV_USER_ID=$DEV_USER_ID,PREVIEW_FIREBASE_PROJECT_ID=$PROJECT,PREVIEW_FIREBASE_API_KEY=$FIREBASE_API_KEY,PREVIEW_FIREBASE_APP_ID=$FIREBASE_APP_ID" \
+            --set-secrets="PREVIEW_SESSION_SECRET=$account_id-session:latest"
 
           url="$(verify_private_service)"
           [[ "$url" =~ ^https://onetrickui-[a-z0-9.-]+\.run\.app$ ]]
@@ -202,7 +206,7 @@ jobs:
               `- API: \`${process.env.PREVIEW_BACKEND}\``,
               `- Firestore: \`${process.env.PREVIEW_DATABASE}\``,
               '',
-              'Sign in with your authorized Google account, then enter the preview access token.',
+              'Sign in with your authorized Google account to open the seeded preview profile.',
             ].join('\n');
             const comments = await github.paginate(github.rest.issues.listComments, issue);
             const existing = comments.find(comment =>

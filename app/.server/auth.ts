@@ -1,12 +1,18 @@
 import { createHmac } from 'node:crypto';
 import { createCookieSessionStorage, redirect } from 'react-router';
 import { getRequestLogger } from '~/.server/logger';
-import { getPreviewConfig, isLocalDevLogin } from '~/.server/preview-config';
+import {
+  type PreviewConfig,
+  getPreviewConfig,
+  isLocalDevLogin,
+} from '~/.server/preview-config';
+import { getPreviewSubject } from '~/.server/preview-iap';
 import { type AuthResponse, getUser, refreshToken } from '~/api';
 import { extractRequestMeta } from '~/lib/request-logger';
 
 type SessionData = {
   jwt: AuthResponse;
+  previewSubject: string;
 };
 
 type SessionFlashData = {
@@ -34,7 +40,11 @@ export function getCachedUser(request: Request, userId: string) {
   if (existing) {
     return existing;
   }
-  const promise = getUser({ path: { userId } });
+  const preview = !isLocalDevLogin() ? getPreviewConfig() : undefined;
+  const promise = getUser({
+    path: { userId },
+    ...(preview ? { baseUrl: preview.apiUrl, redirect: 'error' } : {}),
+  });
   map.set(userId, promise);
   return promise;
 }
@@ -57,6 +67,82 @@ const standardSessionStorage = createCookieSessionStorage<
 export const DEV_ACCESS_TOKEN = 'dev-local-access-token';
 export const DEV_REFRESH_TOKEN = 'dev-local-refresh-token';
 
+export function createFixtureAuth(
+  userId: string,
+  membershipId: string,
+): AuthResponse {
+  const dayInSeconds = 86_400;
+  return {
+    id: userId,
+    accessToken: DEV_ACCESS_TOKEN,
+    tokenType: 'Bearer',
+    expiresIn: dayInSeconds * 30,
+    refreshToken: DEV_REFRESH_TOKEN,
+    refreshExpiresIn: dayInSeconds * 90,
+    membershipId,
+    primaryMembershipId: membershipId,
+    timestamp: new Date(),
+  };
+}
+
+export async function signInToPreview(
+  request: Request,
+  preview: PreviewConfig,
+) {
+  const headers = {
+    'Cache-Control': 'private, no-store',
+    'Referrer-Policy': 'no-referrer',
+  };
+  const log = getRequestLogger();
+  const subject = await getPreviewSubject(request, preview);
+  if (!subject) {
+    log.audit({
+      action: 'auth.preview_login',
+      actor: { type: 'user', id: 'anonymous' },
+      outcome: 'denied',
+    });
+    throw new Response(
+      'Preview sign-in requires an authorized Google account.',
+      {
+        status: 403,
+        headers,
+      },
+    );
+  }
+
+  const profile = await getCachedUser(request, preview.userId)
+    .then(({ data }) => data)
+    .catch(() => undefined);
+  if (profile?.id !== preview.userId || !profile.membershipId) {
+    log.audit({
+      action: 'auth.preview_login',
+      actor: { type: 'user', id: 'iap-reviewer' },
+      target: { type: 'user', id: preview.userId },
+      outcome: 'failure',
+      reason: 'preview_profile_unavailable',
+    });
+    throw new Response('The seeded preview profile is unavailable.', {
+      status: 503,
+      headers,
+    });
+  }
+
+  const response = await setAuth(
+    request,
+    createFixtureAuth(preview.userId, profile.membershipId),
+  );
+  for (const [name, value] of Object.entries(headers)) {
+    response.headers.set(name, value);
+  }
+  log.audit({
+    action: 'auth.preview_login',
+    actor: { type: 'user', id: 'iap-reviewer' },
+    target: { type: 'user', id: preview.userId },
+    outcome: 'success',
+  });
+  return response;
+}
+
 function sessionStorageFor(request: Request) {
   const preview = getPreviewConfig();
   if (isLocalDevLogin() || !preview) {
@@ -70,6 +156,7 @@ function sessionStorageFor(request: Request) {
         preview.branch,
         preview.databaseId,
         preview.apiUrl,
+        preview.audience,
       ]),
     )
     .digest('hex');
@@ -114,8 +201,21 @@ async function resolveAuth(
     return undefined;
   }
   const synthetic = isSyntheticAuth(auth);
-  if (synthetic && storage === standardSessionStorage && !isLocalDevLogin()) {
-    return undefined;
+  if (!isLocalDevLogin()) {
+    const preview = getPreviewConfig();
+    if (preview) {
+      const subject = await getPreviewSubject(request, preview);
+      if (
+        !subject ||
+        subject !== session.get('previewSubject') ||
+        auth.id !== preview.userId ||
+        !synthetic
+      ) {
+        return undefined;
+      }
+    } else if (synthetic) {
+      return undefined;
+    }
   }
   const expiresMillisecond = auth.expiresIn * 1000;
   const givenTime = new Date(auth.timestamp).getTime();
@@ -203,6 +303,14 @@ async function setAuth(request: Request, auth: AuthResponse) {
   });
   const storage = sessionStorageFor(request);
   const session = await storage.getSession(request.headers.get('Cookie'));
+  const preview = !isLocalDevLogin() ? getPreviewConfig() : undefined;
+  if (preview) {
+    const subject = await getPreviewSubject(request, preview);
+    if (!subject || auth.id !== preview.userId || !isSyntheticAuth(auth)) {
+      throw new Response('Forbidden', { status: 403 });
+    }
+    session.set('previewSubject', subject);
+  }
   session.set('jwt', auth);
   return redirect(`/profile/${auth.id}`, {
     headers: {

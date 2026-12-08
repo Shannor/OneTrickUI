@@ -33,7 +33,7 @@ runtime_account="$account_id@$PREVIEW_PROJECT_ID.iam.gserviceaccount.com"
 
 1. Create that service account in the preview project. Grant the workflow deploy account `roles/iam.serviceAccountUser` on this account. Keep the UI account separate from other UI branches and backend service accounts.
 2. Grant this account `roles/run.invoker` on exactly its selected backend, either the matching preview or `onetrick-sandbox`. Remove the old service binding before switching targets. Do not grant project-level Invoker or Firestore access to the account.
-3. Create the Secret Manager secrets `$account_id-login` and `$account_id-session` with distinct per-branch values. Grant the runtime account Secret Accessor on just those two secrets. The deploy job attaches them by reference. Share the sign-in token through the authorized secret store.
+3. Create a Secret Manager secret named `$account_id-session` with a unique per-branch value. Grant the runtime account Secret Accessor on this secret. The deploy job attaches it by reference.
 4. Pre-create the private Cloud Run service named `onetrickui-$(node scripts/ui-preview.mjs name "$BRANCH")`. Scope the workflow's Cloud Run update and IAM policy permissions to that exact service. On the corresponding IAP service resource, grant the deploy identity a custom role containing only `iap.webServices.getIamPolicy` and `iap.webServices.setIamPolicy`. Keep these roles off the project, production services, and backend services.
 5. Ensure the preview project has no inherited public Cloud Run access. The workflow rejects existing UI services with broad service-level grants or a disabled Invoker IAM check before deploying and verifies both again afterward.
 
@@ -43,8 +43,8 @@ Run **UI preview** from GitHub Actions on `main` with the branch input or apply 
 
 The workflow enables IAP on the branch UI service, grants the IAP service agent Cloud Run Invoker on that service, and grants the configured reviewer IAP access there. It publishes the browser URL after verifying the Google sign-in redirect. If the OAuth setup is incomplete and the workflow just enabled IAP, it restores the service's prior authentication mode.
 
-Open the published `/login` URL, sign in with the authorized Google account, and enter the preview access token. Confirm that the badge identifies the expected backend and database. When a matching backend becomes available, update the branch runtime account's Invoker grant before redeploying. Recheck pairing after backend rollbacks or traffic migrations.
+Open the published `/login` URL, and sign in with the authorized Google account. The UI verifies the signed IAP assertion for that service and opens the configured seeded profile. Confirm that the badge identifies the expected backend and database. When a matching backend becomes available, update the branch runtime account's Invoker grant before redeploying. Recheck pairing after backend rollbacks or traffic migrations.
 
 ## Remove a preview
 
-Use the service name in Cloud Run to remove the branch UI when review is complete. Remove that branch’s backend Invoker grant, runtime account, and preview secrets. Closing a PR or removing its label does not delete the service. The UI workflow does not manage backend services or databases. Coordinated cleanup and orphan reaping remain follow-up work.
+Use the service name in Cloud Run to remove the branch UI when review is complete. Remove that branch’s backend Invoker grant, runtime account, and session signing secret. Closing a PR or removing its label does not delete the service. The UI workflow does not manage backend services or databases. Coordinated cleanup and orphan reaping remain follow-up work.
