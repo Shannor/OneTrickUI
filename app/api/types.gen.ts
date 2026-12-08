@@ -811,6 +811,106 @@ export type SessionParticipant = {
   emblemUrl?: string;
 };
 
+export type SessionMatchCompanion = {
+  characterId: string;
+  sessionId?: string;
+  snapshotId?: string;
+  hasPerformance: boolean;
+  kills: number;
+  deaths: number;
+  assists: number;
+};
+
+export type SessionMatch = {
+  id: string;
+  activityId: string;
+  period: Date;
+  location: string;
+  activity: string;
+  mode?: string;
+  estimatedGameMode?: GameMode;
+  imageUrl: string;
+  activityIcon: string;
+  isPrivate: boolean;
+  hasPerformance: boolean;
+  kills: number;
+  deaths: number;
+  assists: number;
+  won: boolean;
+  snapshotId?: string;
+  confidenceLevel?: ConfidenceLevel;
+  companions: Array<SessionMatchCompanion>;
+};
+
+export type SessionSubclass = {
+  itemHash: bigint;
+  name: string;
+  icon?: string;
+  super?: Socket;
+};
+
+export type CatalystState = 'none' | 'empty' | 'active';
+
+export type SessionLoadoutWeapon = {
+  bucketHash: bigint;
+  itemHash: bigint;
+  instanceId: string;
+  name: string;
+  icon?: string;
+  itemTypeDisplayName?: string;
+  tierType: number;
+  tierTypeName?: string;
+  isEnhanced: boolean;
+  catalystState: CatalystState;
+  sockets: Array<Socket>;
+};
+
+export type SessionClassStat = {
+  name: string;
+  value: number;
+};
+
+export type SessionLoadout = {
+  id: string;
+  name: string;
+  characterId: string;
+  subclass?: SessionSubclass;
+  weapons: Array<SessionLoadoutWeapon>;
+  stats: Array<SessionClassStat>;
+};
+
+export type SessionSubclassPreview = {
+  name: string;
+  icon?: string;
+};
+
+export type SessionWeaponPreview = {
+  itemHash: bigint;
+  name: string;
+  icon?: string;
+  isEnhanced: boolean;
+  hasActiveCatalyst: boolean;
+};
+
+export type SessionCompanionLoadout = {
+  subclass?: SessionSubclassPreview;
+  weapons: Array<SessionWeaponPreview>;
+};
+
+export type SessionDetailResponse = {
+  session: Session;
+  matches: Array<SessionMatch>;
+  loadouts: {
+    [key: string]: SessionLoadout;
+  };
+  companionLoadouts: {
+    [key: string]: SessionCompanionLoadout;
+  };
+  participants: {
+    [key: string]: SessionParticipant;
+  };
+};
+
 /**
  * Summary counters and runtime metrics from a session tick execution
  */
@@ -876,6 +976,20 @@ export type StartFireteamSessionsResponseWritable = {
   results: Array<FireteamSessionResultWritable>;
 };
 
+export type SessionDetailResponseWritable = {
+  session: SessionWritable;
+  matches: Array<SessionMatch>;
+  loadouts: {
+    [key: string]: SessionLoadout;
+  };
+  companionLoadouts: {
+    [key: string]: SessionCompanionLoadout;
+  };
+  participants: {
+    [key: string]: SessionParticipant;
+  };
+};
+
 export type XUserId = string;
 
 export type XMembershipId = string;
@@ -903,6 +1017,16 @@ export type BackfillAllUsersCharacterIdsData = {
   url: '/admin/backfill-character-ids';
 };
 
+export type BackfillAllUsersCharacterIdsErrors = {
+  /**
+   * Internal server error
+   */
+  500: OneTrickError;
+};
+
+export type BackfillAllUsersCharacterIdsError =
+  BackfillAllUsersCharacterIdsErrors[keyof BackfillAllUsersCharacterIdsErrors];
+
 export type BackfillAllUsersCharacterIdsResponses = {
   /**
    * Summary of backfilled users
@@ -923,6 +1047,16 @@ export type BackfillSnapshotInfoData = {
   url: '/admin/backfill-snapshot-base-info';
 };
 
+export type BackfillSnapshotInfoErrors = {
+  /**
+   * Internal server error
+   */
+  500: OneTrickError;
+};
+
+export type BackfillSnapshotInfoError =
+  BackfillSnapshotInfoErrors[keyof BackfillSnapshotInfoErrors];
+
 export type BackfillSnapshotInfoResponses = {
   /**
    * Summary of backfilled users
@@ -942,6 +1076,16 @@ export type BackfillAggregateDataData = {
   query?: never;
   url: '/admin/backfill-aggregate-data';
 };
+
+export type BackfillAggregateDataErrors = {
+  /**
+   * Internal server error
+   */
+  500: OneTrickError;
+};
+
+export type BackfillAggregateDataError =
+  BackfillAggregateDataErrors[keyof BackfillAggregateDataErrors];
 
 export type BackfillAggregateDataResponses = {
   /**
@@ -1057,9 +1201,17 @@ export type GetFireteamData = {
 
 export type GetFireteamErrors = {
   /**
+   * Destiny 2 fireteam is private
+   */
+  403: OneTrickError;
+  /**
    * User not found
    */
   404: OneTrickError;
+  /**
+   * Internal server error
+   */
+  500: OneTrickError;
   /**
    * Server is down
    */
@@ -1149,6 +1301,14 @@ export type GetUserData = {
 
 export type GetUserErrors = {
   /**
+   * User not found
+   */
+  404: OneTrickError;
+  /**
+   * Internal server error
+   */
+  500: OneTrickError;
+  /**
    * Server is down
    */
   503: {
@@ -1172,13 +1332,34 @@ export type GetUserResponses = {
 export type GetUserResponse = GetUserResponses[keyof GetUserResponses];
 
 export type LoginData = {
-  body?: {
+  body: {
     code: string;
   };
   path?: never;
   query?: never;
   url: '/login';
 };
+
+export type LoginErrors = {
+  /**
+   * Bungie account has no linked Destiny 2 membership
+   */
+  400: OneTrickError;
+  /**
+   * Invalid or expired OAuth authorization code
+   */
+  401: OneTrickError;
+  /**
+   * Internal server error
+   */
+  500: OneTrickError;
+  /**
+   * Destiny 2 servers are currently unavailable
+   */
+  503: OneTrickError;
+};
+
+export type LoginError = LoginErrors[keyof LoginErrors];
 
 export type LoginResponses = {
   /**
@@ -1190,13 +1371,38 @@ export type LoginResponses = {
 export type LoginResponse = LoginResponses[keyof LoginResponses];
 
 export type RefreshTokenData = {
-  body?: {
+  body: {
     code: string;
   };
   path?: never;
   query?: never;
   url: '/refresh';
 };
+
+export type RefreshTokenErrors = {
+  /**
+   * Invalid refresh request
+   */
+  400: OneTrickError;
+  /**
+   * Invalid or expired OAuth refresh token
+   */
+  401: OneTrickError;
+  /**
+   * User not found
+   */
+  404: OneTrickError;
+  /**
+   * Internal server error
+   */
+  500: OneTrickError;
+  /**
+   * Destiny 2 servers are currently unavailable
+   */
+  503: OneTrickError;
+};
+
+export type RefreshTokenError = RefreshTokenErrors[keyof RefreshTokenErrors];
 
 export type RefreshTokenResponses = {
   /**
@@ -1221,6 +1427,16 @@ export type GetUserSessionsData = {
   };
   url: '/users/{userId}/sessions';
 };
+
+export type GetUserSessionsErrors = {
+  /**
+   * Internal server error
+   */
+  500: OneTrickError;
+};
+
+export type GetUserSessionsError =
+  GetUserSessionsErrors[keyof GetUserSessionsErrors];
 
 export type GetUserSessionsResponses = {
   /**
@@ -1375,6 +1591,19 @@ export type GetSnapshotsData = {
   url: '/snapshots';
 };
 
+export type GetSnapshotsErrors = {
+  /**
+   * Invalid snapshot query
+   */
+  400: OneTrickError;
+  /**
+   * Internal server error
+   */
+  500: OneTrickError;
+};
+
+export type GetSnapshotsError = GetSnapshotsErrors[keyof GetSnapshotsErrors];
+
 export type GetSnapshotsResponses = {
   /**
    * Returns loadouts response with optional metrics map and match counts
@@ -1420,6 +1649,32 @@ export type CreateSnapshotData = {
   query?: never;
   url: '/snapshots';
 };
+
+export type CreateSnapshotErrors = {
+  /**
+   * Invalid snapshot request
+   */
+  400: OneTrickError;
+  /**
+   * Destiny 2 profile is private
+   */
+  403: OneTrickError;
+  /**
+   * User not found
+   */
+  404: OneTrickError;
+  /**
+   * Internal server error
+   */
+  500: OneTrickError;
+  /**
+   * Destiny 2 API unavailable
+   */
+  503: OneTrickError;
+};
+
+export type CreateSnapshotError =
+  CreateSnapshotErrors[keyof CreateSnapshotErrors];
 
 export type CreateSnapshotResponses = {
   /**
@@ -1489,6 +1744,19 @@ export type GetSnapshotData = {
   query?: never;
   url: '/snapshots/{snapshotId}';
 };
+
+export type GetSnapshotErrors = {
+  /**
+   * Snapshot not found
+   */
+  404: OneTrickError;
+  /**
+   * Internal server error
+   */
+  500: OneTrickError;
+};
+
+export type GetSnapshotError = GetSnapshotErrors[keyof GetSnapshotErrors];
 
 export type GetSnapshotResponses = {
   /**
@@ -1696,6 +1964,20 @@ export type GetSnapshotAggregatesData = {
   url: '/snapshots/{snapshotId}/aggregates';
 };
 
+export type GetSnapshotAggregatesErrors = {
+  /**
+   * Snapshot not found
+   */
+  404: OneTrickError;
+  /**
+   * Internal server error
+   */
+  500: OneTrickError;
+};
+
+export type GetSnapshotAggregatesError =
+  GetSnapshotAggregatesErrors[keyof GetSnapshotAggregatesErrors];
+
 export type GetSnapshotAggregatesResponses = {
   /**
    * Aggregates for a snapshot
@@ -1721,6 +2003,31 @@ export type GetActivitiesData = {
   };
   url: '/activities';
 };
+
+export type GetActivitiesErrors = {
+  /**
+   * Invalid query parameters
+   */
+  400: OneTrickError;
+  /**
+   * Destiny 2 activity history is private
+   */
+  403: OneTrickError;
+  /**
+   * User not found
+   */
+  404: OneTrickError;
+  /**
+   * Internal server error
+   */
+  500: OneTrickError;
+  /**
+   * Destiny 2 servers are currently unavailable
+   */
+  503: OneTrickError;
+};
+
+export type GetActivitiesError = GetActivitiesErrors[keyof GetActivitiesErrors];
 
 export type GetActivitiesResponses = {
   /**
@@ -1759,6 +2066,10 @@ export type GetActivityErrors = {
    * Internal server error
    */
   500: OneTrickError;
+  /**
+   * Destiny 2 API is throttling activity requests
+   */
+  503: OneTrickError;
 };
 
 export type GetActivityError = GetActivityErrors[keyof GetActivityErrors];
@@ -1799,6 +2110,15 @@ export type GetSessionsData = {
   };
   url: '/sessions';
 };
+
+export type GetSessionsErrors = {
+  /**
+   * Internal server error
+   */
+  500: OneTrickError;
+};
+
+export type GetSessionsError = GetSessionsErrors[keyof GetSessionsErrors];
 
 export type GetSessionsResponses = {
   /**
@@ -1921,6 +2241,19 @@ export type GetSessionData = {
   url: '/sessions/{sessionId}';
 };
 
+export type GetSessionErrors = {
+  /**
+   * Session not found
+   */
+  404: OneTrickError;
+  /**
+   * Internal Server Error
+   */
+  500: OneTrickError;
+};
+
+export type GetSessionError = GetSessionErrors[keyof GetSessionErrors];
+
 export type GetSessionResponses = {
   /**
    * Return a session
@@ -1948,6 +2281,23 @@ export type UpdateSessionData = {
   query?: never;
   url: '/sessions/{sessionId}';
 };
+
+export type UpdateSessionErrors = {
+  /**
+   * Invalid request body
+   */
+  400: OneTrickError;
+  /**
+   * Session not found
+   */
+  404: OneTrickError;
+  /**
+   * Internal server error
+   */
+  500: OneTrickError;
+};
+
+export type UpdateSessionError = UpdateSessionErrors[keyof UpdateSessionErrors];
 
 export type UpdateSessionResponses = {
   /**
@@ -1978,6 +2328,20 @@ export type CompleteSessionData = {
   query?: never;
   url: '/sessions/{sessionId}/complete';
 };
+
+export type CompleteSessionErrors = {
+  /**
+   * Session not found
+   */
+  404: OneTrickError;
+  /**
+   * Internal server error
+   */
+  500: OneTrickError;
+};
+
+export type CompleteSessionError =
+  CompleteSessionErrors[keyof CompleteSessionErrors];
 
 export type CompleteSessionResponses = {
   /**
@@ -2029,6 +2393,43 @@ export type GetSessionAggregatesResponses = {
 
 export type GetSessionAggregatesResponse =
   GetSessionAggregatesResponses[keyof GetSessionAggregatesResponses];
+
+export type GetSessionDetailData = {
+  body?: never;
+  path: {
+    sessionId: string;
+  };
+  query?: never;
+  url: '/sessions/{sessionId}/detail';
+};
+
+export type GetSessionDetailErrors = {
+  /**
+   * Invalid session ID
+   */
+  400: OneTrickError;
+  /**
+   * Session not found
+   */
+  404: OneTrickError;
+  /**
+   * Internal Server Error
+   */
+  500: OneTrickError;
+};
+
+export type GetSessionDetailError =
+  GetSessionDetailErrors[keyof GetSessionDetailErrors];
+
+export type GetSessionDetailResponses = {
+  /**
+   * Slim session detail payload
+   */
+  200: SessionDetailResponse;
+};
+
+export type GetSessionDetailResponse =
+  GetSessionDetailResponses[keyof GetSessionDetailResponses];
 
 export type FinalizeSessionsCompData = {
   body: {
@@ -2140,6 +2541,20 @@ export type GetBestPerformingLoadoutsData = {
   };
   url: '/metrics/best-performing-loadouts';
 };
+
+export type GetBestPerformingLoadoutsErrors = {
+  /**
+   * Invalid loadout query
+   */
+  400: OneTrickError;
+  /**
+   * Internal server error
+   */
+  500: OneTrickError;
+};
+
+export type GetBestPerformingLoadoutsError =
+  GetBestPerformingLoadoutsErrors[keyof GetBestPerformingLoadoutsErrors];
 
 export type GetBestPerformingLoadoutsResponses = {
   /**

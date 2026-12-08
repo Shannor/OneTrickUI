@@ -1,37 +1,13 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
-import type { Aggregate } from '~/api';
+import { makeSessionMatch } from '~/test/session-fixtures';
 
 import {
   SessionMatchCard,
   hasMatchLoadoutConfidence,
 } from './session-match-card';
-
-const makeAggregate = (standing: number): Aggregate =>
-  ({
-    id: 'agg-1',
-    activityDetails: {
-      instanceId: 'inst-1',
-      activity: 'Trials of Osiris',
-      mode: 'Trials of OsirisDominion',
-      location: 'Burnout',
-      period: new Date('2026-01-15T18:30:00Z'),
-      imageUrl: '/map.jpg',
-      activityIcon: '/icon.png',
-    },
-    snapshotLinks: {},
-    performance: {
-      'char-1': {
-        playerStats: {
-          kills: { value: 12 },
-          assists: { value: 4 },
-          deaths: { value: 6 },
-          standing: { value: standing },
-        },
-      },
-    },
-  }) as unknown as Aggregate;
 
 describe('hasMatchLoadoutConfidence', () => {
   it('returns true for high, medium, and low confidence levels', () => {
@@ -44,14 +20,14 @@ describe('hasMatchLoadoutConfidence', () => {
 });
 
 describe('SessionMatchCard', () => {
-  it('renders Victory card with native game details link, composed slot, and card click handler', () => {
+  it('renders Victory card with native game details link, composed slot, and card click handler', async () => {
+    const user = userEvent.setup();
     const onSelect = vi.fn();
 
     render(
       <MemoryRouter>
         <SessionMatchCard
-          aggregate={makeAggregate(0)}
-          characterId="char-1"
+          match={makeSessionMatch({ location: 'Burnout' })}
           activityPath="/profile/u-1/c/char-1/sessions/s-1/activities/inst-1"
           onSelect={onSelect}
         >
@@ -72,10 +48,10 @@ describe('SessionMatchCard', () => {
       'href',
       '/profile/u-1/c/char-1/sessions/s-1/activities/inst-1',
     );
-    fireEvent.click(detailsLink);
+    await user.click(detailsLink);
     expect(onSelect).not.toHaveBeenCalled();
 
-    fireEvent.click(heading);
+    await user.click(heading);
     expect(onSelect).toHaveBeenCalledTimes(1);
   });
 
@@ -83,8 +59,7 @@ describe('SessionMatchCard', () => {
     render(
       <MemoryRouter>
         <SessionMatchCard
-          aggregate={makeAggregate(1)}
-          characterId="char-1"
+          match={makeSessionMatch({ won: false })}
           activityPath="/profile/u-1/c/char-1/activities/inst-1"
           onSelect={vi.fn()}
         />
@@ -98,8 +73,7 @@ describe('SessionMatchCard', () => {
     render(
       <MemoryRouter>
         <SessionMatchCard
-          aggregate={makeAggregate(0)}
-          characterId="char-1"
+          match={makeSessionMatch({ location: 'Burnout' })}
           activityPath="/profile/u-1/c/char-1/sessions/s-1/activities/inst-1"
           onSelect={vi.fn()}
         />

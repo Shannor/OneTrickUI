@@ -4,47 +4,25 @@ import {
   SwordsIcon,
   TrophyIcon,
 } from 'lucide-react';
-import { useMemo } from 'react';
-import type { Aggregate, Session } from '~/api';
+import type { Session } from '~/api';
 import { MetricsTrendPanel } from '~/charts/metrics-trend';
 import { SessionCompTrackingBanner } from '~/components/comp-tracking';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import { WinLossRecord } from '~/components/win-loss-record';
-import {
-  aggregatesToTelemetryMatches,
-  generateMatchSeries,
-  timeWindowToCustom,
-} from '~/lib/metrics';
+import type { generateMatchSeries } from '~/lib/metrics';
 import { cn } from '~/lib/utils';
 
 export interface SessionOverviewProps {
   session: Session;
-  aggregates?: Aggregate[];
-  characterId: string;
+  matchSeries?: ReturnType<typeof generateMatchSeries>;
   className?: string;
 }
 
 export function SessionOverview({
   session,
-  aggregates = [],
-  characterId,
+  matchSeries,
   className,
 }: SessionOverviewProps) {
-  const telemetryMatches = useMemo(() => {
-    return aggregatesToTelemetryMatches(aggregates, characterId);
-  }, [aggregates, characterId]);
-
-  const customTime = useMemo(() => {
-    return timeWindowToCustom('all-time', telemetryMatches);
-  }, [telemetryMatches]);
-
-  const matchSeries = useMemo(() => {
-    if (telemetryMatches.length === 0) {
-      return null;
-    }
-    return generateMatchSeries(telemetryMatches, customTime);
-  }, [telemetryMatches, customTime]);
-
   const hasMatches = Boolean(matchSeries && matchSeries.points.length > 0);
   const gamesCount =
     matchSeries && matchSeries.summary.games > 0

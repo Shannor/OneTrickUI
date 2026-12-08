@@ -3,8 +3,7 @@ import type { Session } from '~/api';
 
 import { loader } from './og.session.$sessionId.png';
 
-const mockGetSession = vi.fn();
-const mockGetSessionAggregates = vi.fn();
+const mockGetSessionDetail = vi.fn();
 const mockGetCachedUser = vi.fn();
 const mockGenerateSessionOgPng = vi.fn();
 const mockGetFallbackOgPng = vi.fn();
@@ -14,9 +13,7 @@ const mockLogger = {
 };
 
 vi.mock('~/api', () => ({
-  getSession: (...args: unknown[]) => mockGetSession(...args),
-  getSessionAggregates: (...args: unknown[]) =>
-    mockGetSessionAggregates(...args),
+  getSessionDetail: (...args: unknown[]) => mockGetSessionDetail(...args),
 }));
 
 vi.mock('~/.server/auth', () => ({
@@ -58,21 +55,23 @@ function makeLoaderArgs(sessionId = 'sess-1'): Parameters<typeof loader>[0] {
 describe('og.session.$sessionId.png loader', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockGetSessionAggregates.mockResolvedValue({ data: { aggregates: [] } });
     mockGetCachedUser.mockResolvedValue({ data: undefined });
     mockGenerateSessionOgPng.mockResolvedValue(FAKE_PNG);
     mockGetFallbackOgPng.mockResolvedValue(FALLBACK_PNG);
   });
 
   it('sets short edge cache headers for active sessions and passes bounded AbortSignals', async () => {
-    mockGetSession.mockResolvedValue({
+    mockGetSessionDetail.mockResolvedValue({
       data: {
-        id: 'sess-1',
-        userId: 'user-1',
-        characterId: 'char-1',
-        status: 'pending',
-        aggregateIds: [],
-      } satisfies Partial<Session>,
+        session: {
+          id: 'sess-1',
+          userId: 'user-1',
+          characterId: 'char-1',
+          status: 'pending',
+          aggregateIds: [],
+        } satisfies Partial<Session>,
+        matches: [],
+      },
     });
 
     const response = await loader(makeLoaderArgs('sess-1'));
@@ -88,13 +87,8 @@ describe('og.session.$sessionId.png loader', () => {
     expect(response.headers.get('Cloudflare-CDN-Cache-Control')).toBe(
       'public, max-age=60',
     );
-    expect(mockGetSession).toHaveBeenCalledWith(
-      expect.objectContaining({
-        path: { sessionId: 'sess-1' },
-        signal: expect.any(AbortSignal),
-      }),
-    );
-    expect(mockGetSessionAggregates).toHaveBeenCalledWith(
+    expect(mockGetSessionDetail).toHaveBeenCalledTimes(1);
+    expect(mockGetSessionDetail).toHaveBeenCalledWith(
       expect.objectContaining({
         path: { sessionId: 'sess-1' },
         signal: expect.any(AbortSignal),
@@ -106,14 +100,17 @@ describe('og.session.$sessionId.png loader', () => {
   });
 
   it('sets long edge cache headers for completed sessions', async () => {
-    mockGetSession.mockResolvedValue({
+    mockGetSessionDetail.mockResolvedValue({
       data: {
-        id: 'sess-2',
-        userId: 'user-1',
-        characterId: 'char-1',
-        status: 'complete',
-        aggregateIds: ['agg-1'],
-      } satisfies Partial<Session>,
+        session: {
+          id: 'sess-2',
+          userId: 'user-1',
+          characterId: 'char-1',
+          status: 'complete',
+          aggregateIds: ['agg-1'],
+        } satisfies Partial<Session>,
+        matches: [],
+      },
     });
 
     const response = await loader(makeLoaderArgs('sess-2'));
@@ -130,8 +127,8 @@ describe('og.session.$sessionId.png loader', () => {
     });
   });
 
-  it('returns not-found cache headers (300s) without error logging when getSession returns 404', async () => {
-    mockGetSession.mockResolvedValue({
+  it('returns not-found cache headers (300s) without error logging when getSessionDetail returns 404', async () => {
+    mockGetSessionDetail.mockResolvedValue({
       data: undefined,
       error: { message: 'Not Found' },
       response: new Response(null, { status: 404 }),
@@ -151,8 +148,8 @@ describe('og.session.$sessionId.png loader', () => {
     });
   });
 
-  it('returns fallback headers (60s) and logs an error when getSession returns a non-404 error', async () => {
-    mockGetSession.mockResolvedValue({
+  it('returns fallback headers (60s) and logs an error when getSessionDetail returns a non-404 error', async () => {
+    mockGetSessionDetail.mockResolvedValue({
       data: undefined,
       error: 'Internal Server Error',
       response: new Response(null, { status: 500 }),
@@ -176,75 +173,18 @@ describe('og.session.$sessionId.png loader', () => {
     });
   });
 
-  it('bails out to fallback (60s) instead of caching fabricated zero stats when getSessionAggregates fails', async () => {
-    mockGetSession.mockResolvedValue({
-      data: {
-        id: 'sess-partial',
-        userId: 'user-1',
-        characterId: 'char-1',
-        status: 'complete',
-        aggregateIds: ['agg-1', 'agg-2'],
-      } satisfies Partial<Session>,
-    });
-    mockGetSessionAggregates.mockResolvedValue({
-      data: undefined,
-      error: 'Upstream 503',
-      response: new Response(null, { status: 503 }),
-    });
-
-    const response = await loader(makeLoaderArgs('sess-partial'));
-    const body = Buffer.from(await response.arrayBuffer());
-
-    expect(response.status).toBe(200);
-    expect(body.equals(FALLBACK_PNG)).toBe(true);
-    expect(mockGenerateSessionOgPng).not.toHaveBeenCalled();
-    expect(response.headers.get('Cloudflare-CDN-Cache-Control')).toBe(
-      'public, max-age=60',
-    );
-    expect(mockLogger.error).toHaveBeenCalledTimes(1);
-    expect(mockLogger.set).toHaveBeenCalledWith({
-      og: {
-        cacheProfile: 'fallback',
-        fallback: true,
-        reason: 'aggregates_fetch_failed',
-      },
-    });
-  });
-
-  it('allows rendering when session has no recorded games and getSessionAggregates returns 404', async () => {
-    mockGetSession.mockResolvedValue({
-      data: {
-        id: 'sess-empty',
-        userId: 'user-1',
-        characterId: 'char-1',
-        status: 'pending',
-        aggregateIds: [],
-      } satisfies Partial<Session>,
-    });
-    mockGetSessionAggregates.mockResolvedValue({
-      data: undefined,
-      error: { message: 'No aggregates yet' },
-      response: new Response(null, { status: 404 }),
-    });
-
-    const response = await loader(makeLoaderArgs('sess-empty'));
-    const body = Buffer.from(await response.arrayBuffer());
-
-    expect(response.status).toBe(200);
-    expect(body.equals(FAKE_PNG)).toBe(true);
-    expect(mockGenerateSessionOgPng).toHaveBeenCalledTimes(1);
-    expect(mockLogger.error).not.toHaveBeenCalled();
-  });
-
   it('returns fallback PNG with short cache headers if generation throws', async () => {
-    mockGetSession.mockResolvedValue({
+    mockGetSessionDetail.mockResolvedValue({
       data: {
-        id: 'sess-3',
-        userId: 'user-1',
-        characterId: 'char-1',
-        status: 'complete',
-        aggregateIds: [],
-      } satisfies Partial<Session>,
+        session: {
+          id: 'sess-3',
+          userId: 'user-1',
+          characterId: 'char-1',
+          status: 'complete',
+          aggregateIds: [],
+        } satisfies Partial<Session>,
+        matches: [],
+      },
     });
     mockGenerateSessionOgPng.mockRejectedValue(new Error('render timeout'));
 

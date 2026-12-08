@@ -1,7 +1,13 @@
 import '@testing-library/jest-dom';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import type { Aggregate, Session } from '~/api';
+import type { Session } from '~/api';
+import {
+  generateMatchSeries,
+  sessionMatchesToTelemetry,
+  timeWindowToCustom,
+} from '~/lib/metrics';
+import { makeSessionMatch } from '~/test/session-fixtures';
 
 import { SessionOverview } from './session-overview';
 
@@ -27,44 +33,25 @@ const mockSession: Session = {
   aggregateIds: ['agg-1'],
 };
 
-const mockAggregate = {
-  id: 'agg-1',
-  sessionId: 'sess-123',
-  activityDetails: {
-    instanceId: 'inst-1',
-    activity: 'Competitive',
-    location: 'Javelin-4',
-    period: new Date('2024-08-29T10:30:00Z'),
-    imageUrl: '/jav.png',
-    activityIcon: '/comp.png',
-  },
-  snapshotLinks: {
-    'char-1': {
-      snapshotId: 'snap-1',
-      confidenceLevel: 'high',
-    },
-  },
-  performance: {
-    'char-1': {
-      playerStats: {
-        kills: { value: 20 },
-        deaths: { value: 10 },
-        assists: { value: 5 },
-        standing: { value: 0 },
-      },
-      weapons: {},
-    },
-  },
-} as unknown as Aggregate;
+const mockMatch = makeSessionMatch({
+  period: new Date('2024-08-29T10:30:00Z'),
+  kills: 20,
+  deaths: 10,
+  assists: 5,
+});
+
+function makeSeries(match = mockMatch) {
+  const telemetry = sessionMatchesToTelemetry([match]);
+  return generateMatchSeries(
+    telemetry,
+    timeWindowToCustom('all-time', telemetry),
+  );
+}
 
 describe('SessionOverview', () => {
   it('renders overall session stat metrics correctly', () => {
     render(
-      <SessionOverview
-        session={mockSession}
-        aggregates={[mockAggregate]}
-        characterId="char-1"
-      />,
+      <SessionOverview session={mockSession} matchSeries={makeSeries()} />,
     );
 
     expect(screen.getByText('Matches')).toBeInTheDocument();
@@ -83,23 +70,13 @@ describe('SessionOverview', () => {
 
   it('renders performance graph wrapper without class or armor loadout details', () => {
     render(
-      <SessionOverview
-        session={mockSession}
-        aggregates={[mockAggregate]}
-        characterId="char-1"
-      />,
+      <SessionOverview session={mockSession} matchSeries={makeSeries()} />,
     );
 
     expect(screen.getByText('Session Performance Graph')).toBeInTheDocument();
-    expect(
-      screen.queryByText('Class & Armor Loadout'),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByText('Class Stats Overview'),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByText('Armor Pieces & Mods'),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText('Class & Armor Loadout')).not.toBeInTheDocument();
+    expect(screen.queryByText('Class Stats Overview')).not.toBeInTheDocument();
+    expect(screen.queryByText('Armor Pieces & Mods')).not.toBeInTheDocument();
   });
 
   it('renders Tracking Competitive status and starting division on active sessions with compTracking', () => {
@@ -117,13 +94,7 @@ describe('SessionOverview', () => {
       },
     };
 
-    render(
-      <SessionOverview
-        session={activeCompSession}
-        aggregates={[]}
-        characterId="char-1"
-      />,
-    );
+    render(<SessionOverview session={activeCompSession} />);
 
     expect(screen.getByText('Tracking Competitive')).toBeInTheDocument();
     expect(
@@ -154,8 +125,7 @@ describe('SessionOverview', () => {
     render(
       <SessionOverview
         session={completedCompSession}
-        aggregates={[mockAggregate]}
-        characterId="char-1"
+        matchSeries={makeSeries()}
       />,
     );
 
@@ -166,26 +136,18 @@ describe('SessionOverview', () => {
   });
 
   it('renders negative win rate label with red styling instead of amber', () => {
-    const lossAggregate = {
-      ...mockAggregate,
-      performance: {
-        'char-1': {
-          playerStats: {
-            kills: { value: 8 },
-            deaths: { value: 14 },
-            assists: { value: 2 },
-            standing: { value: 1 },
-          },
-          weapons: {},
-        },
-      },
-    } as unknown as Aggregate;
+    const lossMatch = {
+      ...mockMatch,
+      kills: 8,
+      deaths: 14,
+      assists: 2,
+      won: false,
+    };
 
     render(
       <SessionOverview
         session={mockSession}
-        aggregates={[lossAggregate]}
-        characterId="char-1"
+        matchSeries={makeSeries(lossMatch)}
       />,
     );
 

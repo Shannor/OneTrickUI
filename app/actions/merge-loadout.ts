@@ -1,9 +1,59 @@
 import { isRouteErrorResponse } from 'react-router';
 import { getAuth } from '~/.server/auth';
+import { optOutPublicCache } from '~/.server/cache-control';
 import { getRequestLogger } from '~/.server/logger';
-import { mergeSnapshots } from '~/api';
+import { getSessionDetail, getSnapshot, mergeSnapshots } from '~/api';
+import { areSnapshotsCompatible } from '~/hooks/use-loadout';
+import { getSessionLoadoutCompatibilityKey } from '~/lib/session-loadout';
 
 import type { Route } from './+types/merge-loadout';
+
+export async function loader({ request, context }: Route.LoaderArgs) {
+  optOutPublicCache(context);
+  const url = new URL(request.url);
+  const sessionId = url.searchParams.get('sessionId');
+  const baseId = url.searchParams.get('baseSnapshotId');
+  const auth = await getAuth(request);
+  const unavailable = { baseSnapshot: null, availableSnapshots: [] };
+
+  if (!auth || !sessionId || !baseId) return unavailable;
+
+  const { data: detail } = await getSessionDetail({ path: { sessionId } });
+  if (!detail || detail.session.userId !== auth.id) return unavailable;
+
+  if (!Object.hasOwn(detail.loadouts, baseId)) return unavailable;
+  const base = detail.loadouts[baseId];
+  const key = base && getSessionLoadoutCompatibilityKey(base);
+  if (!key) return unavailable;
+
+  const candidates = Object.values(detail.loadouts).filter(
+    (loadout) =>
+      loadout.id !== baseId &&
+      loadout.characterId === base.characterId &&
+      getSessionLoadoutCompatibilityKey(loadout) === key,
+  );
+  if (!candidates.length) return unavailable;
+
+  const [baseSnapshot, ...snapshots] = await Promise.all(
+    [base, ...candidates].map(async (loadout) => {
+      const { data: snapshot } = await getSnapshot({
+        path: { snapshotId: loadout.id },
+      });
+      return snapshot?.userId === auth.id &&
+        snapshot.characterId === detail.session.characterId
+        ? snapshot
+        : undefined;
+    }),
+  );
+  if (!baseSnapshot) return unavailable;
+
+  return {
+    baseSnapshot,
+    availableSnapshots: snapshots
+      .filter((snapshot) => snapshot !== undefined)
+      .filter((snapshot) => areSnapshotsCompatible(baseSnapshot, snapshot)),
+  };
+}
 
 export async function action({ request, context }: Route.ActionArgs) {
   const log = getRequestLogger(context);

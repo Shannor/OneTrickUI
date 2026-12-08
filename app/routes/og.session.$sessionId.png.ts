@@ -6,7 +6,7 @@ import {
   generateSessionOgPng,
   getFallbackOgPng,
 } from '~/.server/og-image';
-import { getSession, getSessionAggregates } from '~/api';
+import { getSessionDetail } from '~/api';
 
 import type { Route } from './+types/og.session.$sessionId.png';
 
@@ -19,19 +19,11 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   });
 
   try {
-    const [sessionRes, aggRes] = await Promise.all([
-      getSession({
-        path: { sessionId },
-        signal: AbortSignal.timeout(OG_UPSTREAM_TIMEOUT_MS),
-      }),
-      getSessionAggregates({
-        path: { sessionId },
-        signal: AbortSignal.timeout(OG_UPSTREAM_TIMEOUT_MS),
-      }),
-    ]);
-
-    const session = sessionRes.data;
-    if (sessionRes.error || !session) {
+    const sessionRes = await getSessionDetail({
+      path: { sessionId },
+      signal: AbortSignal.timeout(OG_UPSTREAM_TIMEOUT_MS),
+    });
+    if (sessionRes.error || !sessionRes.data) {
       if (sessionRes.response?.status === 404) {
         log.set({
           og: {
@@ -71,33 +63,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
       });
     }
 
-    const hasRecordedGames = (session.aggregateIds?.length ?? 0) > 0;
-    const isAggregatesFailure =
-      Boolean(aggRes.error) &&
-      (hasRecordedGames || aggRes.response?.status !== 404);
-    if (isAggregatesFailure) {
-      log.error(
-        aggRes.error instanceof Error ? aggRes.error : String(aggRes.error),
-        {
-          step: 'fetch_session_aggregates_for_og',
-          sessionId,
-          upstreamStatus: aggRes.response?.status,
-        },
-      );
-      log.set({
-        og: {
-          cacheProfile: 'fallback',
-          fallback: true,
-          reason: 'aggregates_fetch_failed',
-        },
-      });
-      const fallback = await getFallbackOgPng();
-      return new Response(new Uint8Array(fallback), {
-        status: 200,
-        headers: buildOgImageHeaders('fallback'),
-      });
-    }
-
+    const { session, matches } = sessionRes.data;
     const { data: profile } = await getCachedUser(
       request,
       session.userId,
@@ -105,7 +71,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
 
     const pngBuffer = await generateSessionOgPng({
       session,
-      aggregates: aggRes.data?.aggregates ?? [],
+      matches,
       profile,
     });
 

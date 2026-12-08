@@ -7,16 +7,83 @@ import {
   createMemoryRouter,
 } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cacheControlContext } from '~/.server/cache-control';
+import { type SessionDetailResponse, getSessionDetail } from '~/api';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import {
   type DocumentSubscriptionCallbacks,
   subscribeToDocument,
 } from '~/lib/firebaseConfig';
+import {
+  makeSessionCompanion,
+  makeSessionMatch,
+} from '~/test/session-fixtures';
 
 import Session, {
   SESSION_SNAPSHOT_REVALIDATE_DEBOUNCE_MS,
+  loader,
   shouldRevalidate,
 } from './session';
+
+vi.mock('~/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/api')>()),
+  getSessionDetail: vi.fn(),
+}));
+
+describe('session loader', () => {
+  it.each([
+    ['complete', undefined, true],
+    ['pending', undefined, false],
+    ['complete', { enabled: true, start: { points: 100 } }, false],
+  ] as const)(
+    'reads one compact detail and sets cache eligibility for %s',
+    async (status, compTracking, cacheable) => {
+      const cache = { publicEligible: false, optOut: false };
+      const detail: SessionDetailResponse = {
+        session: {
+          id: 'session',
+          userId: 'owner',
+          characterId: 'char',
+          status,
+          compTracking,
+          startedAt: new Date(),
+          aggregateIds: [],
+        },
+        matches: [makeSessionMatch()],
+        loadouts: {},
+        companionLoadouts: {},
+        participants: {},
+      };
+      vi.mocked(getSessionDetail)
+        .mockClear()
+        .mockResolvedValueOnce({ data: detail } as Awaited<
+          ReturnType<typeof getSessionDetail>
+        >);
+      const result = await loader({
+        request: new Request(
+          'https://d2onetrick.com/profile/owner/c/char/sessions/session',
+        ),
+        params: { id: 'owner', characterId: 'char', sessionId: 'session' },
+        context: new Map([[cacheControlContext, cache]]),
+      } as unknown as Parameters<typeof loader>[0]);
+
+      expect(getSessionDetail).toHaveBeenCalledExactlyOnceWith({
+        path: { sessionId: 'session' },
+      });
+      expect(result).toMatchObject(detail);
+      expect(cache).toEqual({ publicEligible: cacheable, optOut: !cacheable });
+    },
+  );
+});
+
+vi.stubGlobal(
+  'ResizeObserver',
+  class ResizeObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  },
+);
 
 const mockRevalidate = vi.fn().mockResolvedValue(undefined);
 let mockRevalidatorState: 'idle' | 'loading' = 'idle';
@@ -85,8 +152,8 @@ describe('Session Page Route Component', () => {
           startedAt: new Date().toISOString(),
           aggregateIds: [],
         },
-        aggregates: [],
-        snapshots: {},
+        matches: [],
+        loadouts: {},
         error: undefined,
         path: 'http://localhost/test',
       },
@@ -125,8 +192,8 @@ describe('Session Page Route Component', () => {
           startedAt: new Date().toISOString(),
           aggregateIds: ['game-1', 'game-2', 'game-3'],
         },
-        aggregates: [],
-        snapshots: {},
+        matches: [],
+        loadouts: {},
         error: undefined,
         path: 'http://localhost/test',
       },
@@ -161,8 +228,8 @@ describe('Session Page Route Component', () => {
           startedAt: new Date().toISOString(),
           aggregateIds: [],
         },
-        aggregates: [],
-        snapshots: {},
+        matches: [],
+        loadouts: {},
         error: undefined,
         path: 'http://localhost/test',
       },
@@ -204,8 +271,8 @@ describe('Session Page Route Component', () => {
           startedAt: new Date().toISOString(),
           aggregateIds: ['game-1'],
         },
-        aggregates: [],
-        snapshots: {},
+        matches: [],
+        loadouts: {},
         error: undefined,
         path: 'http://localhost/test',
       },
@@ -255,8 +322,8 @@ describe('Session Page Route Component', () => {
             },
           },
         },
-        aggregates: [],
-        snapshots: {},
+        matches: [],
+        loadouts: {},
         error: undefined,
         path: 'http://localhost/test',
       },
@@ -317,8 +384,8 @@ describe('Session Page Route Component', () => {
           startedAt: new Date().toISOString(),
           aggregateIds: [],
         },
-        aggregates: [],
-        snapshots: {},
+        matches: [],
+        loadouts: {},
         error: undefined,
         path: 'http://localhost/test',
       },
@@ -383,8 +450,8 @@ describe('Session Page Route Component', () => {
           startedAt: new Date().toISOString(),
           aggregateIds: [],
         },
-        aggregates: [],
-        snapshots: {},
+        matches: [],
+        loadouts: {},
         error: undefined,
         path: 'http://localhost/test',
       },
@@ -438,8 +505,8 @@ describe('Session Page Route Component', () => {
           startedAt: new Date().toISOString(),
           aggregateIds: [],
         },
-        aggregates: [],
-        snapshots: {},
+        matches: [],
+        loadouts: {},
         error: undefined,
         path: 'http://localhost/test',
       },
@@ -525,8 +592,8 @@ describe('Session Page Route Component', () => {
           startedAt: new Date().toISOString(),
           aggregateIds: [],
         },
-        aggregates: [],
-        snapshots: {},
+        matches: [],
+        loadouts: {},
         error: undefined,
         path: 'http://localhost/test',
       },
@@ -583,8 +650,8 @@ describe('Session Page Route Component', () => {
           startedAt: new Date().toISOString(),
           aggregateIds: [],
         },
-        aggregates: [],
-        snapshots: {},
+        matches: [],
+        loadouts: {},
         error: undefined,
         path: 'http://localhost/test',
       },
@@ -655,8 +722,8 @@ describe('Session Page Route Component', () => {
           startedAt: new Date().toISOString(),
           aggregateIds: [],
         },
-        aggregates: [],
-        snapshots: {},
+        matches: [],
+        loadouts: {},
         error: undefined,
         path: 'http://localhost/test',
       },
@@ -692,8 +759,8 @@ describe('Session Page Route Component', () => {
           startedAt: new Date().toISOString(),
           aggregateIds: ['game-1'],
         },
-        aggregates: [],
-        snapshots: {},
+        matches: [],
+        loadouts: {},
         error: undefined,
         path: 'https://d2onetrick.com/profile/user-1/c/char-1/sessions/session-done',
       },
@@ -746,8 +813,8 @@ describe('Session Page Route Component', () => {
           startedAt: new Date().toISOString(),
           aggregateIds: [],
         },
-        aggregates: [],
-        snapshots: {},
+        matches: [],
+        loadouts: {},
         error: undefined,
         path: 'http://localhost/test',
       },
@@ -795,8 +862,8 @@ describe('Session Page Route Component', () => {
             companions: [],
           },
         },
-        aggregates: [],
-        snapshots: {},
+        matches: [],
+        loadouts: {},
         participants: {},
         error: undefined,
         path: 'http://localhost/test',
@@ -873,82 +940,27 @@ describe('Session Page Route Component', () => {
             ],
           },
         },
-        aggregates: [
-          {
+        matches: [
+          makeSessionMatch({
             id: 'g1',
-            activityDetails: { isPrivate: false },
-            snapshotLinks: {
-              'char-1': { snapshotId: 's1' },
-              'char-tragic-titan': { sessionId: 'sess-tragic-1' },
-              'char-swap-hunter': { sessionId: 'sess-swap-hunter' },
-            },
-            performance: {
-              'char-1': {
-                playerStats: {
-                  standing: { value: 0 },
-                  fireTeamId: { value: 1 },
-                },
-              },
-              'char-tragic-titan': {
-                playerStats: {
-                  standing: { value: 0 },
-                  fireTeamId: { value: 1 },
-                },
-              },
-              'char-swap-hunter': {
-                playerStats: {
-                  standing: { value: 0 },
-                  fireTeamId: { value: 1 },
-                },
-              },
-            },
-          },
-          {
+            won: true,
+            companions: [
+              makeSessionCompanion('char-tragic-titan'),
+              makeSessionCompanion('char-swap-hunter'),
+            ],
+          }),
+          makeSessionMatch({
             id: 'g2',
-            activityDetails: { isPrivate: false },
-            snapshotLinks: {
-              'char-1': { snapshotId: 's1' },
-              'char-tragic-titan': { sessionId: 'sess-tragic-1' },
-            },
-            performance: {
-              'char-1': {
-                playerStats: {
-                  standing: { value: 0 },
-                  fireTeamId: { value: 2 },
-                },
-              },
-              'char-tragic-titan': {
-                playerStats: {
-                  standing: { value: 0 },
-                  fireTeamId: { value: 2 },
-                },
-              },
-            },
-          },
-          {
+            won: true,
+            companions: [makeSessionCompanion('char-tragic-titan')],
+          }),
+          makeSessionMatch({
             id: 'g3',
-            activityDetails: { isPrivate: false },
-            snapshotLinks: {
-              'char-1': { snapshotId: 's1' },
-              'char-swap-warlock': { sessionId: 'sess-swap-warlock' },
-            },
-            performance: {
-              'char-1': {
-                playerStats: {
-                  standing: { value: 1 },
-                  fireTeamId: { value: 3 },
-                },
-              },
-              'char-swap-warlock': {
-                playerStats: {
-                  standing: { value: 1 },
-                  fireTeamId: { value: 3 },
-                },
-              },
-            },
-          },
+            won: false,
+            companions: [makeSessionCompanion('char-swap-warlock')],
+          }),
         ],
-        snapshots: {},
+        loadouts: {},
         participants: {
           'char-tragic-titan': {
             userId: 'user-tragic',
@@ -1093,8 +1105,8 @@ describe('Session Page Route Component', () => {
             ],
           },
         },
-        aggregates: [],
-        snapshots: {},
+        matches: [],
+        loadouts: {},
         participants: {},
         error: undefined,
         path: 'http://localhost/test',
@@ -1204,75 +1216,23 @@ describe('Session Page Route Component', () => {
             ],
           },
         },
-        aggregates: [
-          {
+        matches: [
+          makeSessionMatch({
             id: 'g1',
-            activityDetails: { isPrivate: false },
-            snapshotLinks: {
-              'char-1': { snapshotId: 's1' },
-              'char-tragic-titan': { sessionId: 'sess-tragic-1' },
-              'char-swap-hunter': { sessionId: 'sess-swap-hunter' },
-            },
-            performance: {
-              'char-1': {
-                playerStats: {
-                  standing: { value: 0 },
-                  fireTeamId: { value: 1 },
-                },
-              },
-              'char-tragic-titan': {
-                playerStats: {
-                  standing: { value: 0 },
-                  fireTeamId: { value: 1 },
-                },
-              },
-              'char-swap-hunter': {
-                playerStats: {
-                  standing: { value: 0 },
-                  fireTeamId: { value: 1 },
-                },
-              },
-            },
-          },
-          {
+            won: true,
+            companions: [
+              makeSessionCompanion('char-tragic-titan'),
+              makeSessionCompanion('char-swap-hunter'),
+            ],
+          }),
+          makeSessionMatch({
             id: 'g2',
-            activityDetails: { isPrivate: false },
-            snapshotLinks: {
-              'char-1': { snapshotId: 's1' },
-              'char-tragic-titan': { sessionId: 'sess-tragic-1' },
-            },
-            performance: {
-              'char-1': {
-                playerStats: {
-                  standing: { value: 0 },
-                  fireTeamId: { value: 2 },
-                },
-              },
-              'char-tragic-titan': {
-                playerStats: {
-                  standing: { value: 0 },
-                  fireTeamId: { value: 2 },
-                },
-              },
-            },
-          },
-          {
-            id: 'g3',
-            activityDetails: { isPrivate: false },
-            snapshotLinks: {
-              'char-1': { snapshotId: 's1' },
-            },
-            performance: {
-              'char-1': {
-                playerStats: {
-                  standing: { value: 1 },
-                  fireTeamId: { value: 3 },
-                },
-              },
-            },
-          },
+            won: true,
+            companions: [makeSessionCompanion('char-tragic-titan')],
+          }),
+          makeSessionMatch({ id: 'g3', won: false, companions: [] }),
         ],
-        snapshots: {},
+        loadouts: {},
         participants: {
           'char-tragic-titan': {
             userId: 'user-tragic',

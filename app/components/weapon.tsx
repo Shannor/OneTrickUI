@@ -1,12 +1,16 @@
 import { ChevronDown } from 'lucide-react';
 import type React from 'react';
 import { useState } from 'react';
-import type { Socket, WeaponInstanceMetrics } from '~/api';
+import type {
+  SessionLoadoutWeapon,
+  Socket,
+  WeaponInstanceMetrics,
+} from '~/api';
 import { Sockets } from '~/components/sockets';
 import { Avatar, AvatarFallback, AvatarImage } from '~/components/ui/avatar';
 import { WeaponKills } from '~/components/weapon-kills';
 import { WeaponStats } from '~/components/weapon-stats';
-import { cn, getItemIconUrl } from '~/lib/utils';
+import { cn, getItemIconUrl, setBungieUrl } from '~/lib/utils';
 import {
   getExoticCatalystState,
   isEnhancedWeapon,
@@ -73,11 +77,7 @@ function WeaponAvatar({
         hasYellowBorder && 'border-yellow-500 dark:border-yellow-400',
       )}
     >
-      <AvatarImage
-        src={icon}
-        alt={`${name} image`}
-        className="object-cover"
-      />
+      <AvatarImage src={icon} alt={`${name} image`} className="object-cover" />
       <AvatarFallback
         className={cn(
           'text-xs font-bold',
@@ -149,6 +149,7 @@ function CompactWeaponHeader({
 }
 
 interface Props extends WeaponInstanceMetrics {
+  sessionWeapon?: SessionLoadoutWeapon;
   hideStats?: boolean;
   showTitle?: boolean;
   layout?: 'horizontal' | 'vertical';
@@ -160,6 +161,7 @@ interface Props extends WeaponInstanceMetrics {
 
 export const Weapon: React.FC<Props> = ({
   properties,
+  sessionWeapon,
   stats,
   display,
   itemTypeDisplayName,
@@ -172,10 +174,13 @@ export const Weapon: React.FC<Props> = ({
 }) => {
   const [socketsOpen, setSocketsOpen] = useState(defaultSocketsOpen);
   const isExotic =
-    properties?.baseInfo?.tierType === 6 ||
-    properties?.baseInfo?.tierTypeName?.toLowerCase() === 'exotic';
+    (sessionWeapon?.tierType ?? properties?.baseInfo?.tierType) === 6 ||
+    (
+      sessionWeapon?.tierTypeName ?? properties?.baseInfo?.tierTypeName
+    )?.toLowerCase() === 'exotic';
+  const sockets = sessionWeapon?.sockets ?? properties?.sockets;
 
-  const weaponSockets: WeaponSockets = properties?.sockets?.reduce(
+  const weaponSockets: WeaponSockets = sockets?.reduce(
     (acc, socket) => {
       if (!socket.isVisible || !socket.isEnabled) {
         return acc;
@@ -250,17 +255,26 @@ export const Weapon: React.FC<Props> = ({
     weaponSockets.originTrait,
   ].filter(Boolean) as Socket[];
 
-  const icon = getItemIconUrl(properties, display?.icon);
-  const name = properties?.baseInfo?.name ?? display?.name ?? 'Unknown Gun';
+  const icon = sessionWeapon
+    ? setBungieUrl(sessionWeapon.icon)
+    : getItemIconUrl(properties, display?.icon);
+  const name =
+    sessionWeapon?.name ??
+    properties?.baseInfo?.name ??
+    display?.name ??
+    'Unknown Gun';
   const itemType =
-    properties?.baseInfo?.itemTypeDisplayName ?? itemTypeDisplayName;
-  const enhanced = isEnhancedWeapon(properties);
-  const catalystState = getExoticCatalystState(properties);
+    sessionWeapon?.itemTypeDisplayName ??
+    properties?.baseInfo?.itemTypeDisplayName ??
+    itemTypeDisplayName;
+  const enhanced = sessionWeapon?.isEnhanced ?? isEnhancedWeapon(properties);
+  const catalystState =
+    sessionWeapon?.catalystState ?? getExoticCatalystState(properties);
   const hasYellowBorder = enhanced || catalystState === 'active';
 
   if (compact) {
     const allSockets = [...row1, ...row2];
-    const hasSockets = Boolean(properties?.sockets && allSockets.length > 0);
+    const hasSockets = Boolean(sockets && allSockets.length > 0);
     const canToggleSockets = hasSockets && expandableSockets;
 
     return (
@@ -352,7 +366,7 @@ export const Weapon: React.FC<Props> = ({
         </div>
       </div>
 
-      {properties?.sockets && (row1.length > 0 || row2.length > 0) && (
+      {sockets && (row1.length > 0 || row2.length > 0) && (
         <div className="flex flex-col gap-2 border-t pt-2.5">
           {row1.length > 0 && (
             <Sockets

@@ -1,8 +1,13 @@
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
+import {
+  makeSessionCompanion,
+  makeSessionMatch,
+} from '~/test/session-fixtures';
 
 import { SessionGames } from './session-games';
 
@@ -13,8 +18,19 @@ vi.mock('~/hooks/use-route-loaders', () => ({
   useOptionalProfileData: () => null,
 }));
 
+function makeTeamMatch(index: number, location: string, teammates: string[]) {
+  return makeSessionMatch({
+    id: `agg-${index}`,
+    activityId: `inst-${index}`,
+    location,
+    companions: teammates.map((characterId) =>
+      makeSessionCompanion(characterId),
+    ),
+  });
+}
+
 describe('SessionGames Route Component', () => {
-  it('renders "Get in the Crucible!" empty state when session has no recorded games or aggregates', () => {
+  it('renders "Get in the Crucible!" empty state when session has no recorded games or matches', () => {
     mockUseSessionData.mockReturnValue({
       session: {
         id: 'session-1',
@@ -22,8 +38,8 @@ describe('SessionGames Route Component', () => {
         aggregateIds: [],
         status: 'pending',
       },
-      aggregates: [],
-      snapshots: {},
+      matches: [],
+      loadouts: {},
       path: 'https://d2onetrick.com/profile/user-1/c/char-1/sessions/session-1',
     });
 
@@ -52,15 +68,15 @@ describe('SessionGames Route Component', () => {
     ).toBe('https://d2onetrick.com/profile/user-1/c/char-1/sessions/session-1');
   });
 
-  it('renders "Processing Match Data" empty state when game is recorded but aggregates are empty', () => {
+  it('renders "Processing Match Data" empty state when game is recorded but matches are empty', () => {
     mockUseSessionData.mockReturnValue({
       session: {
         id: 'session-1',
         aggregateIds: ['game-1'],
         status: 'pending',
       },
-      aggregates: [],
-      snapshots: {},
+      matches: [],
+      loadouts: {},
     });
 
     const props = {
@@ -82,15 +98,15 @@ describe('SessionGames Route Component', () => {
     ).toBeInTheDocument();
   });
 
-  it('renders "Get in the Crucible!" when snapshots is undefined', () => {
+  it('renders recorded matches without loadouts', () => {
     mockUseSessionData.mockReturnValue({
       session: {
         id: 'session-1',
         aggregateIds: ['game-1'],
         status: 'pending',
       },
-      aggregates: [{ id: 'agg-1' }],
-      snapshots: undefined,
+      matches: [makeSessionMatch()],
+      loadouts: {},
     });
 
     const props = {
@@ -106,7 +122,9 @@ describe('SessionGames Route Component', () => {
 
     render(<RouterProvider router={router} />);
 
-    expect(screen.getByText('Get in the Crucible!')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Javelin-4' }),
+    ).toBeInTheDocument();
   });
 
   it('renders a 44px loadout link pill wrapping both the snapshot name and external link icon', () => {
@@ -117,41 +135,15 @@ describe('SessionGames Route Component', () => {
         aggregateIds: ['game-1'],
         status: 'completed',
       },
-      aggregates: [
-        {
-          id: 'agg-1',
-          activityDetails: {
-            instanceId: 'inst-1',
-            period: '2026-11-24T20:00:00Z',
-            activity: 'Trials of Osiris',
-            mode: 'Trials of Osiris',
-            location: 'Javelin-4',
-            imageUrl: '/jav4.jpg',
-            activityIcon: '/trials.png',
-          },
-          snapshotLinks: {
-            'char-1': {
-              snapshotId: 'snap-1',
-              confidenceLevel: 'high',
-            },
-          },
-          performance: {
-            'char-1': {
-              playerStats: {
-                standing: { value: 0 },
-                kills: { value: 12 },
-                assists: { value: 4 },
-                deaths: { value: 5 },
-              },
-            },
-          },
-        },
+      matches: [
+        makeSessionMatch({ snapshotId: 'snap-1', confidenceLevel: 'high' }),
       ],
-      snapshots: {
+      loadouts: {
         'snap-1': {
           id: 'snap-1',
           name: 'Solar Ace Build',
-          loadout: {},
+          weapons: [],
+          stats: [],
         },
       },
     });
@@ -179,6 +171,7 @@ describe('SessionGames Route Component', () => {
   });
 
   it('navigates to the session-scoped activity URL when clicking a game card', async () => {
+    const user = userEvent.setup();
     mockUseSessionData.mockReturnValue({
       session: {
         id: 'session-1',
@@ -186,41 +179,15 @@ describe('SessionGames Route Component', () => {
         aggregateIds: ['game-1'],
         status: 'completed',
       },
-      aggregates: [
-        {
-          id: 'agg-1',
-          activityDetails: {
-            instanceId: 'inst-1',
-            period: '2026-11-24T20:00:00Z',
-            activity: 'Trials of Osiris',
-            mode: 'Trials of Osiris',
-            location: 'Javelin-4',
-            imageUrl: '/jav4.jpg',
-            activityIcon: '/trials.png',
-          },
-          snapshotLinks: {
-            'char-1': {
-              snapshotId: 'snap-1',
-              confidenceLevel: 'high',
-            },
-          },
-          performance: {
-            'char-1': {
-              playerStats: {
-                standing: { value: 0 },
-                kills: { value: 12 },
-                assists: { value: 4 },
-                deaths: { value: 5 },
-              },
-            },
-          },
-        },
+      matches: [
+        makeSessionMatch({ snapshotId: 'snap-1', confidenceLevel: 'high' }),
       ],
-      snapshots: {
+      loadouts: {
         'snap-1': {
           id: 'snap-1',
           name: 'Solar Ace Build',
-          loadout: {},
+          weapons: [],
+          stats: [],
         },
       },
     });
@@ -245,7 +212,7 @@ describe('SessionGames Route Component', () => {
 
     render(<RouterProvider router={router} />);
 
-    fireEvent.click(screen.getByText('Javelin-4'));
+    await user.click(screen.getByText('Javelin-4'));
 
     expect(
       await screen.findByText('Activity Details Page'),
@@ -256,62 +223,25 @@ describe('SessionGames Route Component', () => {
   });
 
   it('filters a partial drop-in session (3 of 6 matches) by teammate and renders companion stats and loadout icons on shared matches only', () => {
-    const makeMatch = (
-      idx: number,
-      location: string,
-      withCompanion: boolean,
-    ) => ({
-      id: `agg-${idx}`,
-      activityDetails: {
-        instanceId: `inst-${idx}`,
-        period: `2026-11-27T20:0${idx}:00Z`,
-        activity: 'Trials of Osiris',
-        mode: 'Trials of Osiris',
+    const makeMatch = (idx: number, location: string, withCompanion: boolean) =>
+      makeSessionMatch({
+        id: `agg-${idx}`,
+        activityId: `inst-${idx}`,
         location,
-        imageUrl: `/map-${idx}.jpg`,
-        activityIcon: '/trials.png',
-        isPrivate: false,
-      },
-      snapshotLinks: {
-        'char-1': {
-          snapshotId: 'snap-owner',
-          confidenceLevel: 'high',
-        },
-        ...(withCompanion
-          ? {
-              'char-tragic': {
+        snapshotId: 'snap-owner',
+        confidenceLevel: 'high',
+        companions: withCompanion
+          ? [
+              makeSessionCompanion('char-tragic', {
                 snapshotId: 'snap-tragic',
                 sessionId: 'sess-tragic',
-                confidenceLevel: 'high',
-              },
-            }
-          : {}),
-      },
-      performance: {
-        'char-1': {
-          playerStats: {
-            standing: { value: 0 },
-            kills: { value: 10 },
-            assists: { value: 3 },
-            deaths: { value: 5 },
-            fireTeamId: { value: 12345 },
-          },
-        },
-        ...(withCompanion
-          ? {
-              'char-tragic': {
-                playerStats: {
-                  standing: { value: 0 },
-                  kills: { value: 16 },
-                  assists: { value: 4 },
-                  deaths: { value: 8 },
-                  fireTeamId: { value: 12345 },
-                },
-              },
-            }
-          : {}),
-      },
-    });
+                kills: 16,
+                deaths: 8,
+                assists: 4,
+              }),
+            ]
+          : [],
+      });
 
     mockUseSessionData.mockReturnValue({
       session: {
@@ -343,7 +273,7 @@ describe('SessionGames Route Component', () => {
           ],
         },
       },
-      aggregates: [
+      matches: [
         makeMatch(1, 'Javelin-4', true),
         makeMatch(2, 'Burnout', true),
         makeMatch(3, 'Cauldron', true),
@@ -360,39 +290,27 @@ describe('SessionGames Route Component', () => {
           emblemUrl: '/img/tragic.jpg',
         },
       },
-      snapshots: {
+      loadouts: {
         'snap-owner': {
           id: 'snap-owner',
           characterId: 'char-1',
           name: 'Owner Build',
-          loadout: {},
+          weapons: [],
+          stats: [],
         },
+      },
+      companionLoadouts: {
         'snap-tragic': {
-          id: 'snap-tragic',
-          characterId: 'char-tragic',
-          name: 'Tragic Titan',
-          loadout: {
-            3284755031: {
-              itemHash: 3284755031n,
-              name: 'Striker',
-              details: {
-                baseInfo: {
-                  name: 'Striker',
-                  icon: '/img/striker.png',
-                },
-              },
-            },
-            1498876634: {
+          subclass: { name: 'Striker', icon: '/img/striker.png' },
+          weapons: [
+            {
               itemHash: 1111n,
               name: 'Rose',
-              details: {
-                baseInfo: {
-                  name: 'Rose',
-                  icon: '/img/rose.png',
-                },
-              },
+              icon: '/img/rose.png',
+              isEnhanced: true,
+              hasActiveCatalyst: false,
             },
-          },
+          ],
         },
       },
     });
@@ -465,102 +383,26 @@ describe('SessionGames Route Component', () => {
           ],
         },
       },
-      aggregates: [
-        {
+      matches: [
+        makeSessionMatch({
           id: 'agg-1',
-          activityDetails: {
-            instanceId: 'inst-1',
-            period: '2026-11-27T20:01:00Z',
-            activity: 'Control',
-            mode: 'Control',
-            location: 'Javelin-4',
-            imageUrl: '/m1.jpg',
-            activityIcon: '/c.png',
-          },
-          snapshotLinks: {
-            'char-1': { snapshotId: 'snap-1', confidenceLevel: 'high' },
-            'char-swap-titan': {
+          location: 'Javelin-4',
+          companions: [
+            makeSessionCompanion('char-swap-titan', {
               sessionId: 'sess-swap-titan',
-              confidenceLevel: 'high',
-            },
-          },
-          performance: {
-            'char-1': {
-              playerStats: {
-                standing: { value: 0 },
-                fireTeamId: { value: 111 },
-              },
-            },
-            'char-swap-titan': {
-              playerStats: {
-                standing: { value: 0 },
-                kills: { value: 14 },
-                deaths: { value: 7 },
-                assists: { value: 2 },
-                fireTeamId: { value: 111 },
-              },
-            },
-          },
-        },
-        {
+            }),
+          ],
+        }),
+        makeSessionMatch({
           id: 'agg-2',
-          activityDetails: {
-            instanceId: 'inst-2',
-            period: '2026-11-27T20:02:00Z',
-            activity: 'Control',
-            mode: 'Control',
-            location: 'Dead Cliffs',
-            imageUrl: '/m2.jpg',
-            activityIcon: '/c.png',
-          },
-          snapshotLinks: {
-            'char-1': { snapshotId: 'snap-1', confidenceLevel: 'high' },
-            'char-swap-warlock': {
+          location: 'Dead Cliffs',
+          companions: [
+            makeSessionCompanion('char-swap-warlock', {
               sessionId: 'sess-swap-warlock',
-              confidenceLevel: 'high',
-            },
-          },
-          performance: {
-            'char-1': {
-              playerStats: {
-                standing: { value: 0 },
-                fireTeamId: { value: 222 },
-              },
-            },
-            'char-swap-warlock': {
-              playerStats: {
-                standing: { value: 0 },
-                kills: { value: 15 },
-                deaths: { value: 5 },
-                assists: { value: 3 },
-                fireTeamId: { value: 222 },
-              },
-            },
-          },
-        },
-        {
-          id: 'agg-3',
-          activityDetails: {
-            instanceId: 'inst-3',
-            period: '2026-11-27T20:03:00Z',
-            activity: 'Control',
-            mode: 'Control',
-            location: 'Midtown',
-            imageUrl: '/m3.jpg',
-            activityIcon: '/c.png',
-          },
-          snapshotLinks: {
-            'char-1': { snapshotId: 'snap-1', confidenceLevel: 'high' },
-          },
-          performance: {
-            'char-1': {
-              playerStats: {
-                standing: { value: 0 },
-                fireTeamId: { value: 333 },
-              },
-            },
-          },
-        },
+            }),
+          ],
+        }),
+        makeSessionMatch({ id: 'agg-3', location: 'Midtown' }),
       ],
       participants: {
         'char-swap-titan': {
@@ -576,12 +418,13 @@ describe('SessionGames Route Component', () => {
           class: 'Warlock',
         },
       },
-      snapshots: {
+      loadouts: {
         'snap-1': {
           id: 'snap-1',
           characterId: 'char-1',
           name: 'Owner Build',
-          loadout: {},
+          weapons: [],
+          stats: [],
         },
       },
     });
@@ -613,82 +456,8 @@ describe('SessionGames Route Component', () => {
     expect(screen.getByText('Warlock')).toBeInTheDocument();
   });
 
-  it('applies AND semantics when multiple teammates are selected and clears cleanly on empty intersection', () => {
-    const makeMatch = (
-      idx: number,
-      location: string,
-      withTragic: boolean,
-      withNova: boolean,
-    ) => ({
-      id: `agg-${idx}`,
-      activityDetails: {
-        instanceId: `inst-${idx}`,
-        period: `2026-11-27T20:0${idx}:00Z`,
-        activity: 'Trials of Osiris',
-        mode: 'Trials of Osiris',
-        location,
-        imageUrl: `/map-${idx}.jpg`,
-        activityIcon: '/trials.png',
-        isPrivate: false,
-      },
-      snapshotLinks: {
-        'char-1': { snapshotId: 'snap-owner', confidenceLevel: 'high' },
-        ...(withTragic
-          ? {
-              'char-tragic': {
-                sessionId: 'sess-tragic',
-                confidenceLevel: 'high',
-              },
-            }
-          : {}),
-        ...(withNova
-          ? {
-              'char-nova': {
-                sessionId: 'sess-nova',
-                confidenceLevel: 'high',
-              },
-            }
-          : {}),
-      },
-      performance: {
-        'char-1': {
-          playerStats: {
-            standing: { value: 0 },
-            kills: { value: 10 },
-            deaths: { value: 5 },
-            assists: { value: 2 },
-            fireTeamId: { value: 500 + idx },
-          },
-        },
-        ...(withTragic
-          ? {
-              'char-tragic': {
-                playerStats: {
-                  standing: { value: 0 },
-                  kills: { value: 12 },
-                  deaths: { value: 4 },
-                  assists: { value: 3 },
-                  fireTeamId: { value: 500 + idx },
-                },
-              },
-            }
-          : {}),
-        ...(withNova
-          ? {
-              'char-nova': {
-                playerStats: {
-                  standing: { value: 0 },
-                  kills: { value: 8 },
-                  deaths: { value: 6 },
-                  assists: { value: 5 },
-                  fireTeamId: { value: 500 + idx },
-                },
-              },
-            }
-          : {}),
-      },
-    });
-
+  it('applies AND semantics when multiple teammates are selected and clears cleanly on empty intersection', async () => {
+    const user = userEvent.setup();
     const baseSessionData = {
       session: {
         id: 'session-1',
@@ -747,22 +516,23 @@ describe('SessionGames Route Component', () => {
           class: 'Warlock',
         },
       },
-      snapshots: {
+      loadouts: {
         'snap-owner': {
           id: 'snap-owner',
           characterId: 'char-1',
           name: 'Owner Build',
-          loadout: {},
+          weapons: [],
+          stats: [],
         },
       },
     };
 
     mockUseSessionData.mockReturnValue({
       ...baseSessionData,
-      aggregates: [
-        makeMatch(1, 'Javelin-4', true, true),
-        makeMatch(2, 'Burnout', true, false),
-        makeMatch(3, 'Cauldron', false, true),
+      matches: [
+        makeTeamMatch(1, 'Javelin-4', ['char-tragic', 'char-nova']),
+        makeTeamMatch(2, 'Burnout', ['char-tragic']),
+        makeTeamMatch(3, 'Cauldron', ['char-nova']),
       ],
     });
 
@@ -792,9 +562,9 @@ describe('SessionGames Route Component', () => {
 
     mockUseSessionData.mockReturnValue({
       ...baseSessionData,
-      aggregates: [
-        makeMatch(2, 'Burnout', true, false),
-        makeMatch(3, 'Cauldron', false, true),
+      matches: [
+        makeTeamMatch(2, 'Burnout', ['char-tragic']),
+        makeTeamMatch(3, 'Cauldron', ['char-nova']),
       ],
     });
 
@@ -818,88 +588,14 @@ describe('SessionGames Route Component', () => {
       screen.getByText('No Matches Found with Tragic & Nova'),
     ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /show all matches/i }));
+    await user.click(screen.getByRole('button', { name: /show all matches/i }));
 
     expect(screen.getByText('Burnout')).toBeInTheDocument();
     expect(screen.getByText('Cauldron')).toBeInTheDocument();
   });
 
-  it('filters down to solo matches when excluding all companions, supports mixed with/without filters, and clears empty exclusion states', () => {
-    const makeMatch = (
-      idx: number,
-      location: string,
-      withTragic: boolean,
-      withNova: boolean,
-    ) => ({
-      id: `agg-${idx}`,
-      activityDetails: {
-        instanceId: `inst-${idx}`,
-        period: `2026-11-27T20:0${idx}:00Z`,
-        activity: 'Trials of Osiris',
-        mode: 'Trials of Osiris',
-        location,
-        imageUrl: `/map-${idx}.jpg`,
-        activityIcon: '/trials.png',
-        isPrivate: false,
-      },
-      snapshotLinks: {
-        'char-1': { snapshotId: 'snap-owner', confidenceLevel: 'high' },
-        ...(withTragic
-          ? {
-              'char-tragic': {
-                sessionId: 'sess-tragic',
-                confidenceLevel: 'high',
-              },
-            }
-          : {}),
-        ...(withNova
-          ? {
-              'char-nova': {
-                sessionId: 'sess-nova',
-                confidenceLevel: 'high',
-              },
-            }
-          : {}),
-      },
-      performance: {
-        'char-1': {
-          playerStats: {
-            standing: { value: 0 },
-            kills: { value: 10 },
-            deaths: { value: 5 },
-            assists: { value: 2 },
-            fireTeamId: { value: 700 + idx },
-          },
-        },
-        ...(withTragic
-          ? {
-              'char-tragic': {
-                playerStats: {
-                  standing: { value: 0 },
-                  kills: { value: 12 },
-                  deaths: { value: 4 },
-                  assists: { value: 3 },
-                  fireTeamId: { value: 700 + idx },
-                },
-              },
-            }
-          : {}),
-        ...(withNova
-          ? {
-              'char-nova': {
-                playerStats: {
-                  standing: { value: 0 },
-                  kills: { value: 8 },
-                  deaths: { value: 6 },
-                  assists: { value: 5 },
-                  fireTeamId: { value: 700 + idx },
-                },
-              },
-            }
-          : {}),
-      },
-    });
-
+  it('filters down to solo matches when excluding all companions, supports mixed with/without filters, and clears empty exclusion states', async () => {
+    const user = userEvent.setup();
     const baseData = {
       session: {
         id: 'session-1',
@@ -958,23 +654,24 @@ describe('SessionGames Route Component', () => {
           class: 'Warlock',
         },
       },
-      snapshots: {
+      loadouts: {
         'snap-owner': {
           id: 'snap-owner',
           characterId: 'char-1',
           name: 'Owner Build',
-          loadout: {},
+          weapons: [],
+          stats: [],
         },
       },
     };
 
     mockUseSessionData.mockReturnValue({
       ...baseData,
-      aggregates: [
-        makeMatch(1, 'Javelin-4', true, true),
-        makeMatch(2, 'Burnout', true, false),
-        makeMatch(3, 'Cauldron', false, true),
-        makeMatch(4, 'Pacifica', false, false),
+      matches: [
+        makeTeamMatch(1, 'Javelin-4', ['char-tragic', 'char-nova']),
+        makeTeamMatch(2, 'Burnout', ['char-tragic']),
+        makeTeamMatch(3, 'Cauldron', ['char-nova']),
+        makeTeamMatch(4, 'Pacifica', []),
       ],
     });
 
@@ -1031,7 +728,7 @@ describe('SessionGames Route Component', () => {
     // Empty exclusion state when excluded teammate was in every match
     mockUseSessionData.mockReturnValue({
       ...baseData,
-      aggregates: [makeMatch(1, 'Javelin-4', true, false)],
+      matches: [makeTeamMatch(1, 'Javelin-4', ['char-tragic'])],
     });
     const emptyExcludeRouter = createMemoryRouter(
       [
@@ -1051,7 +748,7 @@ describe('SessionGames Route Component', () => {
       screen.getByText('No Matches Found without Tragic'),
     ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /show all matches/i }));
+    await user.click(screen.getByRole('button', { name: /show all matches/i }));
     expect(screen.getByText('Javelin-4')).toBeInTheDocument();
   });
 });

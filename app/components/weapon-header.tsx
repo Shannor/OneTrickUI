@@ -1,32 +1,38 @@
 import React from 'react';
-import type { WeaponInstanceMetrics } from '~/api';
+import type { SessionLoadoutWeapon, WeaponInstanceMetrics } from '~/api';
 import {
   Tooltip,
   TooltipArrow,
   TooltipContent,
   TooltipTrigger,
 } from '~/components/ui/tooltip';
-import { cn, getItemIconUrl } from '~/lib/utils';
+import { cn, getItemIconUrl, setBungieUrl } from '~/lib/utils';
 import {
   getExoticCatalystState,
   isEnhancedWeapon,
 } from '~/lib/weapon-enhancement';
 
 interface Props extends WeaponInstanceMetrics {
+  sessionWeapon?: SessionLoadoutWeapon;
   className?: string;
   onlyIcon?: boolean;
 }
 
 export const WeaponHeader: React.FC<Props> = ({
   properties,
+  sessionWeapon,
   display,
   className,
   onlyIcon,
 }) => {
-  const icon = getItemIconUrl(properties, display?.icon);
-  const name = properties?.baseInfo?.name ?? display?.name;
-  const enhanced = isEnhancedWeapon(properties);
-  const catalystState = getExoticCatalystState(properties);
+  const icon = sessionWeapon
+    ? setBungieUrl(sessionWeapon.icon)
+    : getItemIconUrl(properties, display?.icon);
+  const name =
+    sessionWeapon?.name ?? properties?.baseInfo?.name ?? display?.name;
+  const enhanced = sessionWeapon?.isEnhanced ?? isEnhancedWeapon(properties);
+  const catalystState =
+    sessionWeapon?.catalystState ?? getExoticCatalystState(properties);
   const hasYellowBorder = enhanced || catalystState === 'active';
 
   return (
@@ -56,7 +62,7 @@ export const WeaponHeader: React.FC<Props> = ({
       )}
       {onlyIcon && icon ? null : (
         <h3 className="text-xl font-semibold tracking-wide sm:text-2xl">
-          {properties?.baseInfo?.name ?? display?.name ?? 'Unknown Gun'}
+          {name ?? 'Unknown Gun'}
         </h3>
       )}
     </div>

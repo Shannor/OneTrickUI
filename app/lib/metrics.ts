@@ -11,6 +11,7 @@ import {
 import type {
   Aggregate,
   GameMode,
+  SessionMatch,
   TelemetryMatch,
   TelemetrySnapshotSummary,
 } from '~/api';
@@ -151,6 +152,43 @@ export function aggregatesToTelemetryMatches(
     });
   }
   return matches;
+}
+
+export function sessionMatchesToTelemetry(
+  matches: readonly SessionMatch[],
+): TelemetryMatch[] {
+  return matches
+    .filter(
+      (match) =>
+        match.hasPerformance && Number.isFinite(match.period.getTime()),
+    )
+    .map(
+      ({
+        activityId,
+        period,
+        location,
+        activity,
+        estimatedGameMode,
+        kills,
+        deaths,
+        assists,
+        won,
+        snapshotId,
+        confidenceLevel,
+      }) => ({
+        activityId,
+        period,
+        location,
+        activity,
+        estimatedGameMode,
+        kills,
+        deaths,
+        assists,
+        won,
+        snapshotId,
+        snapshotConfidence: confidenceLevel,
+      }),
+    );
 }
 
 export function timeWindowToCustom(

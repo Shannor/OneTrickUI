@@ -11,6 +11,7 @@ import {
   getFeaturedLoadoutsResponseTransformer,
   getFireteamResponseTransformer,
   getSessionAggregatesResponseTransformer,
+  getSessionDetailResponseTransformer,
   getSessionResponseTransformer,
   getSessionsResponseTransformer,
   getSimilarSnapshotsResponseTransformer,
@@ -31,17 +32,22 @@ import {
 } from './transformers.gen';
 import type {
   BackfillAggregateDataData,
+  BackfillAggregateDataErrors,
   BackfillAggregateDataResponses,
   BackfillAllUsersCharacterIdsData,
+  BackfillAllUsersCharacterIdsErrors,
   BackfillAllUsersCharacterIdsResponses,
   BackfillSessionSummariesData,
   BackfillSessionSummariesErrors,
   BackfillSessionSummariesResponses,
   BackfillSnapshotInfoData,
+  BackfillSnapshotInfoErrors,
   BackfillSnapshotInfoResponses,
   CompleteSessionData,
+  CompleteSessionErrors,
   CompleteSessionResponses,
   CreateSnapshotData,
+  CreateSnapshotErrors,
   CreateSnapshotResponses,
   DeleteSessionData,
   DeleteSessionErrors,
@@ -53,11 +59,13 @@ import type {
   FinalizeSessionsCompErrors,
   FinalizeSessionsCompResponses,
   GetActivitiesData,
+  GetActivitiesErrors,
   GetActivitiesResponses,
   GetActivityData,
   GetActivityErrors,
   GetActivityResponses,
   GetBestPerformingLoadoutsData,
+  GetBestPerformingLoadoutsErrors,
   GetBestPerformingLoadoutsResponses,
   GetCharacterTelemetryData,
   GetCharacterTelemetryErrors,
@@ -74,29 +82,40 @@ import type {
   GetSessionAggregatesErrors,
   GetSessionAggregatesResponses,
   GetSessionData,
+  GetSessionDetailData,
+  GetSessionDetailErrors,
+  GetSessionDetailResponses,
+  GetSessionErrors,
   GetSessionResponses,
   GetSessionsData,
+  GetSessionsErrors,
   GetSessionsResponses,
   GetSimilarSnapshotsData,
   GetSimilarSnapshotsErrors,
   GetSimilarSnapshotsResponses,
   GetSnapshotAggregatesData,
+  GetSnapshotAggregatesErrors,
   GetSnapshotAggregatesResponses,
   GetSnapshotData,
+  GetSnapshotErrors,
   GetSnapshotResponses,
   GetSnapshotsData,
+  GetSnapshotsErrors,
   GetSnapshotsResponses,
   GetUserData,
   GetUserErrors,
   GetUserResponses,
   GetUserSessionsData,
+  GetUserSessionsErrors,
   GetUserSessionsResponses,
   LoginData,
+  LoginErrors,
   LoginResponses,
   MergeSnapshotsData,
   MergeSnapshotsErrors,
   MergeSnapshotsResponses,
   RefreshTokenData,
+  RefreshTokenErrors,
   RefreshTokenResponses,
   RunSessionTickData,
   RunSessionTickErrors,
@@ -114,6 +133,7 @@ import type {
   StartUserSessionErrors,
   StartUserSessionResponses,
   UpdateSessionData,
+  UpdateSessionErrors,
   UpdateSessionResponses,
   UpdateSnapshotData,
   UpdateSnapshotErrors,
@@ -152,7 +172,7 @@ export const backfillAllUsersCharacterIds = <
 ) =>
   (options?.client ?? client).post<
     BackfillAllUsersCharacterIdsResponses,
-    unknown,
+    BackfillAllUsersCharacterIdsErrors,
     ThrowOnError
   >({ url: '/admin/backfill-character-ids', ...options });
 
@@ -161,7 +181,7 @@ export const backfillSnapshotInfo = <ThrowOnError extends boolean = false>(
 ) =>
   (options?.client ?? client).post<
     BackfillSnapshotInfoResponses,
-    unknown,
+    BackfillSnapshotInfoErrors,
     ThrowOnError
   >({ url: '/admin/backfill-snapshot-base-info', ...options });
 
@@ -170,7 +190,7 @@ export const backfillAggregateData = <ThrowOnError extends boolean = false>(
 ) =>
   (options?.client ?? client).post<
     BackfillAggregateDataResponses,
-    unknown,
+    BackfillAggregateDataErrors,
     ThrowOnError
   >({ url: '/admin/backfill-aggregate-data', ...options });
 
@@ -249,24 +269,24 @@ export const getUser = <ThrowOnError extends boolean = false>(
   );
 
 export const login = <ThrowOnError extends boolean = false>(
-  options?: Options<LoginData, ThrowOnError>,
+  options: Options<LoginData, ThrowOnError>,
 ) =>
-  (options?.client ?? client).post<LoginResponses, unknown, ThrowOnError>({
+  (options.client ?? client).post<LoginResponses, LoginErrors, ThrowOnError>({
     responseTransformer: loginResponseTransformer,
     url: '/login',
     ...options,
     headers: {
       'Content-Type': 'application/json',
-      ...options?.headers,
+      ...options.headers,
     },
   });
 
 export const refreshToken = <ThrowOnError extends boolean = false>(
-  options?: Options<RefreshTokenData, ThrowOnError>,
+  options: Options<RefreshTokenData, ThrowOnError>,
 ) =>
-  (options?.client ?? client).post<
+  (options.client ?? client).post<
     RefreshTokenResponses,
-    unknown,
+    RefreshTokenErrors,
     ThrowOnError
   >({
     responseTransformer: refreshTokenResponseTransformer,
@@ -274,7 +294,7 @@ export const refreshToken = <ThrowOnError extends boolean = false>(
     ...options,
     headers: {
       'Content-Type': 'application/json',
-      ...options?.headers,
+      ...options.headers,
     },
   });
 
@@ -283,7 +303,7 @@ export const getUserSessions = <ThrowOnError extends boolean = false>(
 ) =>
   (options.client ?? client).get<
     GetUserSessionsResponses,
-    unknown,
+    GetUserSessionsErrors,
     ThrowOnError
   >({
     responseTransformer: getUserSessionsResponseTransformer,
@@ -333,7 +353,11 @@ export const getCharacterTelemetry = <ThrowOnError extends boolean = false>(
 export const getSnapshots = <ThrowOnError extends boolean = false>(
   options: Options<GetSnapshotsData, ThrowOnError>,
 ) =>
-  (options.client ?? client).get<GetSnapshotsResponses, unknown, ThrowOnError>({
+  (options.client ?? client).get<
+    GetSnapshotsResponses,
+    GetSnapshotsErrors,
+    ThrowOnError
+  >({
     responseTransformer: getSnapshotsResponseTransformer,
     url: '/snapshots',
     ...options,
@@ -347,7 +371,7 @@ export const createSnapshot = <ThrowOnError extends boolean = false>(
 ) =>
   (options.client ?? client).post<
     CreateSnapshotResponses,
-    unknown,
+    CreateSnapshotErrors,
     ThrowOnError
   >({
     responseTransformer: createSnapshotResponseTransformer,
@@ -377,7 +401,11 @@ export const deleteSnapshot = <ThrowOnError extends boolean = false>(
 export const getSnapshot = <ThrowOnError extends boolean = false>(
   options: Options<GetSnapshotData, ThrowOnError>,
 ) =>
-  (options.client ?? client).get<GetSnapshotResponses, unknown, ThrowOnError>({
+  (options.client ?? client).get<
+    GetSnapshotResponses,
+    GetSnapshotErrors,
+    ThrowOnError
+  >({
     responseTransformer: getSnapshotResponseTransformer,
     url: '/snapshots/{snapshotId}',
     ...options,
@@ -446,7 +474,7 @@ export const getSnapshotAggregates = <ThrowOnError extends boolean = false>(
 ) =>
   (options.client ?? client).get<
     GetSnapshotAggregatesResponses,
-    unknown,
+    GetSnapshotAggregatesErrors,
     ThrowOnError
   >({
     responseTransformer: getSnapshotAggregatesResponseTransformer,
@@ -457,13 +485,15 @@ export const getSnapshotAggregates = <ThrowOnError extends boolean = false>(
 export const getActivities = <ThrowOnError extends boolean = false>(
   options: Options<GetActivitiesData, ThrowOnError>,
 ) =>
-  (options.client ?? client).get<GetActivitiesResponses, unknown, ThrowOnError>(
-    {
-      responseTransformer: getActivitiesResponseTransformer,
-      url: '/activities',
-      ...options,
-    },
-  );
+  (options.client ?? client).get<
+    GetActivitiesResponses,
+    GetActivitiesErrors,
+    ThrowOnError
+  >({
+    responseTransformer: getActivitiesResponseTransformer,
+    url: '/activities',
+    ...options,
+  });
 
 export const getActivity = <ThrowOnError extends boolean = false>(
   options: Options<GetActivityData, ThrowOnError>,
@@ -481,7 +511,11 @@ export const getActivity = <ThrowOnError extends boolean = false>(
 export const getSessions = <ThrowOnError extends boolean = false>(
   options: Options<GetSessionsData, ThrowOnError>,
 ) =>
-  (options.client ?? client).get<GetSessionsResponses, unknown, ThrowOnError>({
+  (options.client ?? client).get<
+    GetSessionsResponses,
+    GetSessionsErrors,
+    ThrowOnError
+  >({
     responseTransformer: getSessionsResponseTransformer,
     url: '/sessions',
     ...options,
@@ -525,7 +559,11 @@ export const deleteSession = <ThrowOnError extends boolean = false>(
 export const getSession = <ThrowOnError extends boolean = false>(
   options: Options<GetSessionData, ThrowOnError>,
 ) =>
-  (options.client ?? client).get<GetSessionResponses, unknown, ThrowOnError>({
+  (options.client ?? client).get<
+    GetSessionResponses,
+    GetSessionErrors,
+    ThrowOnError
+  >({
     responseTransformer: getSessionResponseTransformer,
     url: '/sessions/{sessionId}',
     ...options,
@@ -537,17 +575,19 @@ export const getSession = <ThrowOnError extends boolean = false>(
 export const updateSession = <ThrowOnError extends boolean = false>(
   options: Options<UpdateSessionData, ThrowOnError>,
 ) =>
-  (options.client ?? client).put<UpdateSessionResponses, unknown, ThrowOnError>(
-    {
-      responseTransformer: updateSessionResponseTransformer,
-      url: '/sessions/{sessionId}',
-      ...options,
-      headers: {
-        'Content-Type': 'application/json',
-        ...options.headers,
-      },
+  (options.client ?? client).put<
+    UpdateSessionResponses,
+    UpdateSessionErrors,
+    ThrowOnError
+  >({
+    responseTransformer: updateSessionResponseTransformer,
+    url: '/sessions/{sessionId}',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
     },
-  );
+  });
 
 /**
  * Complete a session
@@ -557,7 +597,7 @@ export const completeSession = <ThrowOnError extends boolean = false>(
 ) =>
   (options.client ?? client).put<
     CompleteSessionResponses,
-    unknown,
+    CompleteSessionErrors,
     ThrowOnError
   >({
     responseTransformer: completeSessionResponseTransformer,
@@ -579,6 +619,22 @@ export const getSessionAggregates = <ThrowOnError extends boolean = false>(
   >({
     responseTransformer: getSessionAggregatesResponseTransformer,
     url: '/sessions/{sessionId}/aggregates',
+    ...options,
+  });
+
+/**
+ * Returns a slim, session-scoped read model containing the session metadata, per-match stats and verified fireteam companions, slim owner loadouts, companion loadout previews, and participant metadata.
+ */
+export const getSessionDetail = <ThrowOnError extends boolean = false>(
+  options: Options<GetSessionDetailData, ThrowOnError>,
+) =>
+  (options.client ?? client).get<
+    GetSessionDetailResponses,
+    GetSessionDetailErrors,
+    ThrowOnError
+  >({
+    responseTransformer: getSessionDetailResponseTransformer,
+    url: '/sessions/{sessionId}/detail',
     ...options,
   });
 
@@ -626,7 +682,7 @@ export const getBestPerformingLoadouts = <ThrowOnError extends boolean = false>(
 ) =>
   (options.client ?? client).get<
     GetBestPerformingLoadoutsResponses,
-    unknown,
+    GetBestPerformingLoadoutsErrors,
     ThrowOnError
   >({
     responseTransformer: getBestPerformingLoadoutsResponseTransformer,

@@ -1,8 +1,13 @@
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Aggregate, CharacterSnapshot } from '~/api';
+import type { SessionLoadout } from '~/api';
+import {
+  makeSessionCompanion,
+  makeSessionMatch,
+} from '~/test/session-fixtures';
 
 import { SessionMetrics } from './session-metrics';
 
@@ -24,91 +29,56 @@ vi.mock('~/hooks/use-route-loaders', () => ({
   useOptionalProfileData: () => mockUseOptionalProfileData(),
 }));
 
+function makeMetricsMatch(
+  id: string,
+  location: string,
+  kills: number,
+  deaths: number,
+  withTragic: boolean,
+  withNova: boolean,
+) {
+  const companions = [];
+  if (withTragic) companions.push(makeSessionCompanion('char-tragic'));
+  if (withNova) companions.push(makeSessionCompanion('char-nova'));
+  return makeSessionMatch({
+    id,
+    activityId: `act-${id}`,
+    location,
+    kills,
+    deaths,
+    assists: 2,
+    snapshotId: 'snap-1',
+    confidenceLevel: 'high',
+    companions,
+  });
+}
+
 describe('SessionMetrics route component', () => {
-  const mockSnapshot: CharacterSnapshot = {
+  const mockLoadout: SessionLoadout = {
     id: 'snap-1',
     name: 'Trials Solar Hunter',
-    userId: 'user-1',
     characterId: 'char-1',
-    hash: 'hash-1',
-    createdAt: new Date('2026-10-01T10:00:00Z'),
-    updatedAt: new Date('2026-10-01T10:00:00Z'),
-    loadout: {},
+    weapons: [],
+    stats: [],
   };
 
-  const mockAggregates: Aggregate[] = [
-    {
+  const mockMatches = [
+    makeSessionMatch({
       id: 'agg-1',
-      activityId: 'act-1',
-      sessionIds: ['sess-1'],
-      characterIds: ['char-1'],
-      snapshotIds: ['snap-1'],
-      createdAt: new Date('2026-10-01T11:00:00Z'),
-      activityDetails: {
-        instanceId: 'inst-1',
-        activity: 'Trials of Osiris',
-        location: 'Endless Vale',
-        period: new Date('2026-10-01T11:00:00Z'),
-        imageUrl: '/vale.png',
-        activityIcon: '/trials.png',
-      } as any,
-      snapshotLinks: {
-        'char-1': {
-          characterId: 'char-1',
-          snapshotId: 'snap-1',
-          confidenceLevel: 'high',
-          confidenceSource: 'system',
-          createdAt: new Date('2026-10-01T11:00:00Z'),
-        },
-      },
-      performance: {
-        'char-1': {
-          playerStats: {
-            kills: { value: 16 },
-            deaths: { value: 7 },
-            assists: { value: 4 },
-            standing: { value: 0 },
-          },
-          weapons: {},
-        } as any,
-      },
-    },
-    {
+      location: 'Endless Vale',
+      kills: 16,
+      deaths: 7,
+      snapshotId: 'snap-1',
+      confidenceLevel: 'high',
+    }),
+    makeSessionMatch({
       id: 'agg-2',
-      activityId: 'act-2',
-      sessionIds: ['sess-1'],
-      characterIds: ['char-1'],
-      snapshotIds: ['snap-1'],
-      createdAt: new Date('2026-10-01T11:15:00Z'),
-      activityDetails: {
-        instanceId: 'inst-2',
-        activity: 'Trials of Osiris',
-        location: 'Endless Vale',
-        period: new Date('2026-10-01T11:15:00Z'),
-        imageUrl: '/vale.png',
-        activityIcon: '/trials.png',
-      } as any,
-      snapshotLinks: {
-        'char-1': {
-          characterId: 'char-1',
-          snapshotId: 'snap-1',
-          confidenceLevel: 'high',
-          confidenceSource: 'system',
-          createdAt: new Date('2026-10-01T11:00:00Z'),
-        },
-      },
-      performance: {
-        'char-1': {
-          playerStats: {
-            kills: { value: 14 },
-            deaths: { value: 6 },
-            assists: { value: 3 },
-            standing: { value: 0 },
-          },
-          weapons: {},
-        } as any,
-      },
-    },
+      location: 'Endless Vale',
+      kills: 14,
+      deaths: 6,
+      snapshotId: 'snap-1',
+      confidenceLevel: 'high',
+    }),
   ];
 
   beforeEach(() => {
@@ -121,8 +91,8 @@ describe('SessionMetrics route component', () => {
   it('renders overall Session Map Telemetry with top build and per-loadout MapTelemetryPanel', () => {
     mockUseSessionData.mockReturnValue({
       session: { id: 'sess-1', name: 'Flawless Card' },
-      aggregates: mockAggregates,
-      snapshots: { 'snap-1': mockSnapshot },
+      matches: mockMatches,
+      loadouts: { 'snap-1': mockLoadout },
       path: 'https://d2onetrick.com/profile/user-1/c/char-1/sessions/sess-1',
     });
 
@@ -145,11 +115,41 @@ describe('SessionMetrics route component', () => {
     );
   });
 
-  it('renders Empty state when session has no aggregates', () => {
+  it('counts matches with performance and a valid time even when no loadout was found', () => {
+    mockUseSessionData.mockReturnValue({
+      session: { id: 'sess-1' },
+      matches: [
+        makeSessionMatch({ id: 'valid', kills: 24, deaths: 0, assists: 6 }),
+        makeSessionMatch({ id: 'invalid', period: new Date(NaN), kills: 100 }),
+        makeSessionMatch({
+          id: 'unprocessed',
+          hasPerformance: false,
+          kills: 100,
+        }),
+      ],
+      loadouts: {},
+    });
+
+    render(
+      <MemoryRouter>
+        <SessionMetrics
+          params={{ id: 'user-1', characterId: 'char-1', sessionId: 'sess-1' }}
+          loaderData={undefined}
+          matches={[] as any}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getAllByText('24.00').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('30.00').length).toBeGreaterThan(0);
+    expect(screen.queryByText('By Loadout')).not.toBeInTheDocument();
+  });
+
+  it('renders Empty state when session has no matches', () => {
     mockUseSessionData.mockReturnValue({
       session: { id: 'sess-1', name: 'Empty Session' },
-      aggregates: [],
-      snapshots: {},
+      matches: [],
+      loadouts: {},
       path: 'https://d2onetrick.com/profile/user-1/c/char-1/sessions/sess-1',
     });
 
@@ -167,96 +167,6 @@ describe('SessionMetrics route component', () => {
   });
 
   it('filters metrics and map telemetry using AND semantics across selected teammates', () => {
-    const makeAgg = (
-      id: string,
-      location: string,
-      kills: number,
-      deaths: number,
-      withTragic: boolean,
-      withNova: boolean,
-    ): Aggregate => ({
-      id,
-      activityId: `act-${id}`,
-      sessionIds: ['sess-1'],
-      characterIds: ['char-1'],
-      snapshotIds: ['snap-1'],
-      createdAt: new Date('2026-10-01T11:00:00Z'),
-      activityDetails: {
-        instanceId: `inst-${id}`,
-        activity: 'Trials of Osiris',
-        location,
-        period: new Date('2026-10-01T11:00:00Z'),
-        imageUrl: '/map.png',
-        activityIcon: '/trials.png',
-        isPrivate: false,
-      } as any,
-      snapshotLinks: {
-        'char-1': {
-          characterId: 'char-1',
-          snapshotId: 'snap-1',
-          confidenceLevel: 'high',
-          confidenceSource: 'system',
-          createdAt: new Date('2026-10-01T11:00:00Z'),
-        },
-        ...(withTragic
-          ? {
-              'char-tragic': {
-                characterId: 'char-tragic',
-                sessionId: 'sess-tragic',
-                confidenceLevel: 'high',
-                confidenceSource: 'system',
-                createdAt: new Date('2026-10-01T11:00:00Z'),
-              },
-            }
-          : {}),
-        ...(withNova
-          ? {
-              'char-nova': {
-                characterId: 'char-nova',
-                sessionId: 'sess-nova',
-                confidenceLevel: 'high',
-                confidenceSource: 'system',
-                createdAt: new Date('2026-10-01T11:00:00Z'),
-              },
-            }
-          : {}),
-      },
-      performance: {
-        'char-1': {
-          playerStats: {
-            kills: { value: kills },
-            deaths: { value: deaths },
-            assists: { value: 2 },
-            standing: { value: 0 },
-            fireTeamId: { value: 777 },
-          },
-          weapons: {},
-        } as any,
-        ...(withTragic
-          ? {
-              'char-tragic': {
-                playerStats: {
-                  standing: { value: 0 },
-                  fireTeamId: { value: 777 },
-                },
-                weapons: {},
-              } as any,
-            }
-          : {}),
-        ...(withNova
-          ? {
-              'char-nova': {
-                playerStats: {
-                  standing: { value: 0 },
-                  fireTeamId: { value: 777 },
-                },
-                weapons: {},
-              } as any,
-            }
-          : {}),
-      },
-    });
-
     mockUseSessionData.mockReturnValue({
       session: {
         id: 'sess-1',
@@ -299,10 +209,10 @@ describe('SessionMetrics route component', () => {
           ],
         },
       },
-      aggregates: [
-        makeAgg('1', 'Javelin-4', 20, 5, true, true),
-        makeAgg('2', 'Burnout', 10, 10, true, false),
-        makeAgg('3', 'Cauldron', 5, 10, false, true),
+      matches: [
+        makeMetricsMatch('1', 'Javelin-4', 20, 5, true, true),
+        makeMetricsMatch('2', 'Burnout', 10, 10, true, false),
+        makeMetricsMatch('3', 'Cauldron', 5, 10, false, true),
       ],
       participants: {
         'char-tragic': {
@@ -318,7 +228,7 @@ describe('SessionMetrics route component', () => {
           class: 'Warlock',
         },
       },
-      snapshots: { 'snap-1': mockSnapshot },
+      loadouts: { 'snap-1': mockLoadout },
       path: 'https://d2onetrick.com/profile/user-1/c/char-1/sessions/sess-1',
     });
 
@@ -345,7 +255,8 @@ describe('SessionMetrics route component', () => {
     expect(screen.getAllByText('4.00').length).toBeGreaterThan(0);
   });
 
-  it('renders an empty state and clear action when no matches contain all selected teammates', () => {
+  it('renders an empty state and clear action when no matches contain all selected teammates', async () => {
+    const user = userEvent.setup();
     mockUseSessionData.mockReturnValue({
       session: {
         id: 'sess-1',
@@ -386,7 +297,7 @@ describe('SessionMetrics route component', () => {
           ],
         },
       },
-      aggregates: mockAggregates,
+      matches: mockMatches,
       participants: {
         'char-tragic': {
           userId: 'user-tragic',
@@ -399,7 +310,7 @@ describe('SessionMetrics route component', () => {
           characterId: 'char-nova',
         },
       },
-      snapshots: { 'snap-1': mockSnapshot },
+      loadouts: { 'snap-1': mockLoadout },
       path: 'https://d2onetrick.com/profile/user-1/c/char-1/sessions/sess-1',
     });
 
@@ -421,102 +332,13 @@ describe('SessionMetrics route component', () => {
       screen.getByText('No Matches Found with Tragic & Nova'),
     ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /show all matches/i }));
+    await user.click(screen.getByRole('button', { name: /show all matches/i }));
 
     expect(screen.getByText('Session Metrics')).toBeInTheDocument();
   });
 
-  it('recalculates metrics for solo-only exclusions, mixed with/without filters, and empty exclusion states', () => {
-    const makeAgg = (
-      id: string,
-      location: string,
-      kills: number,
-      deaths: number,
-      withTragic: boolean,
-      withNova: boolean,
-    ): Aggregate => ({
-      id,
-      activityId: `act-${id}`,
-      sessionIds: ['sess-1'],
-      characterIds: ['char-1'],
-      snapshotIds: ['snap-1'],
-      createdAt: new Date('2026-10-01T11:00:00Z'),
-      activityDetails: {
-        instanceId: `inst-${id}`,
-        activity: 'Trials of Osiris',
-        location,
-        period: new Date('2026-10-01T11:00:00Z'),
-        imageUrl: '/map.png',
-        activityIcon: '/trials.png',
-        isPrivate: false,
-      } as any,
-      snapshotLinks: {
-        'char-1': {
-          characterId: 'char-1',
-          snapshotId: 'snap-1',
-          confidenceLevel: 'high',
-          confidenceSource: 'system',
-          createdAt: new Date('2026-10-01T11:00:00Z'),
-        },
-        ...(withTragic
-          ? {
-              'char-tragic': {
-                characterId: 'char-tragic',
-                sessionId: 'sess-tragic',
-                confidenceLevel: 'high',
-                confidenceSource: 'system',
-                createdAt: new Date('2026-10-01T11:00:00Z'),
-              },
-            }
-          : {}),
-        ...(withNova
-          ? {
-              'char-nova': {
-                characterId: 'char-nova',
-                sessionId: 'sess-nova',
-                confidenceLevel: 'high',
-                confidenceSource: 'system',
-                createdAt: new Date('2026-10-01T11:00:00Z'),
-              },
-            }
-          : {}),
-      },
-      performance: {
-        'char-1': {
-          playerStats: {
-            kills: { value: kills },
-            deaths: { value: deaths },
-            assists: { value: 2 },
-            standing: { value: 0 },
-            fireTeamId: { value: 888 },
-          },
-          weapons: {},
-        } as any,
-        ...(withTragic
-          ? {
-              'char-tragic': {
-                playerStats: {
-                  standing: { value: 0 },
-                  fireTeamId: { value: 888 },
-                },
-                weapons: {},
-              } as any,
-            }
-          : {}),
-        ...(withNova
-          ? {
-              'char-nova': {
-                playerStats: {
-                  standing: { value: 0 },
-                  fireTeamId: { value: 888 },
-                },
-                weapons: {},
-              } as any,
-            }
-          : {}),
-      },
-    });
-
+  it('recalculates metrics for solo-only exclusions, mixed with/without filters, and empty exclusion states', async () => {
+    const user = userEvent.setup();
     const baseSessionData = {
       session: {
         id: 'sess-1',
@@ -569,17 +391,17 @@ describe('SessionMetrics route component', () => {
           characterId: 'char-nova',
         },
       },
-      snapshots: { 'snap-1': mockSnapshot },
+      loadouts: { 'snap-1': mockLoadout },
       path: 'https://d2onetrick.com/profile/user-1/c/char-1/sessions/sess-1',
     };
 
     mockUseSessionData.mockReturnValue({
       ...baseSessionData,
-      aggregates: [
-        makeAgg('1', 'Javelin-4', 20, 5, true, true),
-        makeAgg('2', 'Burnout', 15, 5, true, false),
-        makeAgg('3', 'Cauldron', 5, 10, false, true),
-        makeAgg('4', 'Pacifica', 12, 6, false, false),
+      matches: [
+        makeMetricsMatch('1', 'Javelin-4', 20, 5, true, true),
+        makeMetricsMatch('2', 'Burnout', 15, 5, true, false),
+        makeMetricsMatch('3', 'Cauldron', 5, 10, false, true),
+        makeMetricsMatch('4', 'Pacifica', 12, 6, false, false),
       ],
     });
 
@@ -632,7 +454,7 @@ describe('SessionMetrics route component', () => {
     // Empty exclusion state when Tragic is in every match
     mockUseSessionData.mockReturnValue({
       ...baseSessionData,
-      aggregates: [makeAgg('1', 'Javelin-4', 20, 5, true, false)],
+      matches: [makeMetricsMatch('1', 'Javelin-4', 20, 5, true, false)],
     });
 
     render(
@@ -653,7 +475,7 @@ describe('SessionMetrics route component', () => {
       screen.getByText('No Matches Found without Tragic'),
     ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /show all matches/i }));
+    await user.click(screen.getByRole('button', { name: /show all matches/i }));
     expect(screen.getByText('Session Metrics')).toBeInTheDocument();
   });
 });
