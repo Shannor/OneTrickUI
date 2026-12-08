@@ -163,8 +163,20 @@ jobs:
           url="$(verify_private_service)"
           [[ "$url" =~ ^https://onetrickui-[a-z0-9.-]+\.run\.app$ ]]
           printf 'url=%s\nbackend=%s\ndatabase=%s\n' "$url" "$name" "$database" >> "$GITHUB_OUTPUT"
-          printf '### UI preview deployed\n\n- URL: %s\n- API: `%s`\n- Firestore: `%s`\n- Commit: `%s`\n' \
-            "$url" "$name" "$database" "$SHA" >> "$GITHUB_STEP_SUMMARY"
+      - name: Configure IAP for the preview UI
+        env:
+          BRANCH: ${{ inputs.branch || github.event.pull_request.head.ref }}
+          PROJECT: ${{ vars.PREVIEW_PROJECT_ID }}
+          REGION: ${{ vars.PREVIEW_REGION }}
+          IAP_REVIEWER_EMAIL: ${{ vars.PREVIEW_IAP_REVIEWER_EMAIL }}
+          URL: ${{ steps.deploy.outputs.url }}
+          BACKEND: ${{ steps.deploy.outputs.backend }}
+          DATABASE: ${{ steps.deploy.outputs.database }}
+          SHA: ${{ needs.build.outputs.sha }}
+        run: |
+          bash scripts/configure-preview-iap.sh "$BRANCH" "$URL"
+          printf '### UI preview deployed\n\n- URL: %s/login\n- API: `%s`\n- Firestore: `%s`\n- Commit: `%s`\n' \
+            "$URL" "$BACKEND" "$DATABASE" "$SHA" >> "$GITHUB_STEP_SUMMARY"
 
   comment:
     if: github.event_name == 'pull_request_target'
@@ -186,11 +198,11 @@ jobs:
               marker,
               '### UI preview',
               '',
-              `- URL: ${process.env.PREVIEW_URL}`,
+              `- URL: ${process.env.PREVIEW_URL}/login`,
               `- API: \`${process.env.PREVIEW_BACKEND}\``,
               `- Firestore: \`${process.env.PREVIEW_DATABASE}\``,
               '',
-              'Access requires Cloud Run Invoker permission. See the UI preview runbook for sign-in.',
+              'Sign in with your authorized Google account, then enter the preview access token.',
             ].join('\n');
             const comments = await github.paginate(github.rest.issues.listComments, issue);
             const existing = comments.find(comment =>
