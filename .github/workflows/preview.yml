@@ -1,5 +1,5 @@
 name: UI preview
-run-name: UI preview for ${{ inputs.branch || github.event.pull_request.head.ref }}
+run-name: UI preview for ${{ inputs.branch || github.event.workflow_run.head_branch }}
 
 on:
   workflow_dispatch:
@@ -12,9 +12,9 @@ on:
         description: Require the matching backend and use UI main if the UI branch is absent
         type: boolean
         default: false
-  pull_request_target:
-    branches: [main]
-    types: [labeled, synchronize, reopened]
+  workflow_run:
+    workflows: [Preview PR deploy request]
+    types: [completed]
 
 permissions: {}
 
@@ -22,18 +22,52 @@ defaults:
   run:
     shell: bash
 
-concurrency:
-  group: ui-preview-${{ inputs.branch || github.event.pull_request.head.ref }}
-  cancel-in-progress: false
-
 jobs:
-  build:
+  resolve:
     if: >-
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'workflow_dispatch' ||
-        (github.event.pull_request.head.repo.full_name == github.repository &&
-          ((github.event.action == 'labeled' && github.event.label.name == 'preview') ||
-           (github.event.action != 'labeled' && contains(github.event.pull_request.labels.*.name, 'preview')))))
+        (github.event.workflow_run.conclusion == 'success' &&
+          github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      branch: ${{ steps.manual.outputs.branch || steps.pr.outputs.branch }}
+      sha: ${{ steps.pr.outputs.sha }}
+      pr: ${{ steps.pr.outputs.number }}
+    steps:
+      - name: Resolve manual request
+        if: github.event_name == 'workflow_dispatch'
+        id: manual
+        env:
+          BRANCH: ${{ inputs.branch }}
+        run: |
+          git check-ref-format "refs/heads/$BRANCH"
+          printf 'branch=%s\n' "$BRANCH" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: github.event_name == 'workflow_run'
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Resolve PR request
+        if: github.event_name == 'workflow_run'
+        id: pr
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { resolveRequest } = require('./scripts/preview-pr-request.cjs');
+            const pr = await resolveRequest(github, context, 'deploy');
+            if (!pr) return;
+            core.setOutput('branch', pr.head.ref);
+            core.setOutput('sha', pr.head.sha);
+            core.setOutput('number', pr.number);
+
+  build:
+    needs: resolve
+    if: needs.resolve.outputs.branch != ''
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -54,7 +88,7 @@ jobs:
         id: paired_source
         uses: actions/github-script@v7
         env:
-          BRANCH: ${{ inputs.branch }}
+          BRANCH: ${{ needs.resolve.outputs.branch }}
         with:
           script: |
             let sha = context.sha;
@@ -69,13 +103,13 @@ jobs:
       - name: Check out the preview source
         uses: actions/checkout@v4
         with:
-          ref: ${{ steps.paired_source.outputs.sha || github.event.pull_request.head.sha || format('refs/heads/{0}', inputs.branch) }}
+          ref: ${{ steps.paired_source.outputs.sha || needs.resolve.outputs.sha || format('refs/heads/{0}', needs.resolve.outputs.branch) }}
           path: source
           persist-credentials: false
       - name: Build the candidate without cloud credentials
         id: image
         env:
-          BRANCH: ${{ inputs.branch || github.event.pull_request.head.ref }}
+          BRANCH: ${{ needs.resolve.outputs.branch }}
         run: |
           slug="$(node scripts/ui-preview.mjs name "$BRANCH")"
           sha="$(git -C source rev-parse HEAD)"
@@ -94,21 +128,39 @@ jobs:
           if-no-files-found: error
 
   deploy:
-    needs: build
+    needs: [resolve, build]
     runs-on: ubuntu-latest
+    concurrency:
+      group: ui-preview-${{ needs.build.outputs.slug }}
+      cancel-in-progress: false
     environment: preview-deploy
     permissions:
       contents: read
       id-token: write
+      pull-requests: read
     outputs:
       url: ${{ steps.deploy.outputs.url }}
       backend: ${{ steps.deploy.outputs.backend }}
       database: ${{ steps.deploy.outputs.database }}
+      sha: ${{ needs.build.outputs.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - name: Recheck the approved PR candidate
+        if: needs.resolve.outputs.pr != ''
+        uses: actions/github-script@v7
+        env:
+          PR_NUMBER: ${{ needs.resolve.outputs.pr }}
+          SHA: ${{ needs.build.outputs.sha }}
+        with:
+          script: |
+            const { verifyDeployment } = require('./scripts/preview-pr-request.cjs');
+            if (!await verifyDeployment(github, context, process.env.PR_NUMBER, process.env.SHA)) {
+              core.setFailed('The approved commit no longer requests a preview. Review the current PR run.');
+            }
+
       - uses: actions/setup-node@v4
         with:
           node-version: '26.13.1'
@@ -127,7 +179,7 @@ jobs:
       - name: Pair with the backend and deploy
         id: deploy
         env:
-          BRANCH: ${{ inputs.branch || github.event.pull_request.head.ref }}
+          BRANCH: ${{ needs.resolve.outputs.branch }}
           REQUIRE_PAIRED_BACKEND: ${{ inputs.pair_backend && 'true' || 'false' }}
           SLUG: ${{ needs.build.outputs.slug }}
           SHA: ${{ needs.build.outputs.sha }}
@@ -196,7 +248,7 @@ jobs:
           printf 'url=%s\nbackend=%s\ndatabase=%s\n' "$url" "$name" "$database" >> "$GITHUB_OUTPUT"
       - name: Configure IAP for the preview UI
         env:
-          BRANCH: ${{ inputs.branch || github.event.pull_request.head.ref }}
+          BRANCH: ${{ needs.resolve.outputs.branch }}
           PROJECT: ${{ vars.PREVIEW_PROJECT_ID }}
           REGION: ${{ vars.PREVIEW_REGION }}
           IAP_REVIEWER_EMAIL: ${{ vars.PREVIEW_IAP_REVIEWER_EMAIL }}
@@ -210,21 +262,27 @@ jobs:
             "$URL" "$BACKEND" "$DATABASE" "$SHA" >> "$GITHUB_STEP_SUMMARY"
 
   comment:
-    if: github.event_name == 'pull_request_target'
-    needs: deploy
+    if: needs.resolve.outputs.pr != ''
+    needs: [resolve, deploy]
     runs-on: ubuntu-latest
     permissions:
       pull-requests: write
     steps:
       - uses: actions/github-script@v7
         env:
+          PR_NUMBER: ${{ needs.resolve.outputs.pr }}
+          SHA: ${{ needs.deploy.outputs.sha }}
           PREVIEW_URL: ${{ needs.deploy.outputs.url }}
           PREVIEW_BACKEND: ${{ needs.deploy.outputs.backend }}
           PREVIEW_DATABASE: ${{ needs.deploy.outputs.database }}
         with:
           script: |
+            const issue = { ...context.repo, issue_number: Number(process.env.PR_NUMBER) };
+            const { data: pr } = await github.rest.pulls.get({ ...context.repo, pull_number: issue.issue_number });
+            if (pr.state !== 'open' || pr.base.ref !== 'main' || pr.head.sha !== process.env.SHA ||
+                !pr.labels.some(label => label.name === 'preview')) return;
+
             const marker = '<!-- onetrickui-cloud-preview -->';
-            const issue = { ...context.repo, issue_number: context.issue.number };
             const body = [
               marker,
               '### UI preview',
