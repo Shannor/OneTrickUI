@@ -66,6 +66,7 @@ describe('root loader', () => {
   it('exposes only public preview configuration', async () => {
     vi.stubEnv('FIRESTORE_DATABASE_ID', 'sbx-ot-76');
     vi.stubEnv('PREVIEW_BRANCH', 'ot-76');
+    vi.stubEnv('PREVIEW_BRANCH_REF', ' feat/ot-76-preview-runtime ');
     vi.stubEnv('PREVIEW_API_TARGET', 'onetrick-ot-76');
     vi.stubEnv('PREVIEW_SESSION_SECRET', 'example-secret');
     vi.stubEnv('PREVIEW_FIREBASE_PROJECT_ID', 'isolated-preview');
@@ -80,6 +81,7 @@ describe('root loader', () => {
       expect(result.ENV).toEqual({
         FIRESTORE_DATABASE_ID: 'sbx-ot-76',
         PREVIEW_BRANCH: 'ot-76',
+        PREVIEW_BRANCH_REF: 'feat/ot-76-preview-runtime',
         PREVIEW_API_TARGET: 'onetrick-ot-76',
         PREVIEW_FIREBASE_CONFIG: {
           projectId: 'isolated-preview',

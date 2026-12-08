@@ -97,6 +97,7 @@ export type RootLoaderData = {
   ENV: {
     FIRESTORE_DATABASE_ID: string;
     PREVIEW_BRANCH?: string;
+    PREVIEW_BRANCH_REF?: string;
     PREVIEW_API_TARGET?: string;
     PREVIEW_FIREBASE_CONFIG?: PreviewFirebaseConfig;
   };
@@ -173,6 +174,9 @@ export const loader = async ({
       FIRESTORE_DATABASE_ID:
         process.env.FIRESTORE_DATABASE_ID?.trim() || '(default)',
       PREVIEW_BRANCH: previewBranch,
+      ...(previewBranch && {
+        PREVIEW_BRANCH_REF: process.env.PREVIEW_BRANCH_REF?.trim() || undefined,
+      }),
       ...(previewBranch && projectId && apiKey && appId
         ? { PREVIEW_FIREBASE_CONFIG: { projectId, apiKey, appId } }
         : {}),
@@ -242,7 +246,9 @@ export function App() {
       <body className="min-h-screen w-full max-w-full overflow-x-hidden bg-background font-sans text-foreground antialiased">
         <PreviewEnvironmentBadge env={data.ENV} />
         <Outlet />
-        {import.meta.env.DEV ? <DevWorktreeBadge /> : null}
+        {import.meta.env.DEV && !data.ENV.PREVIEW_BRANCH ? (
+          <DevWorktreeBadge />
+        ) : null}
         <Toaster />
         <ScrollRestoration />
         <Scripts />

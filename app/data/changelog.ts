@@ -17,11 +17,15 @@ export const CHANGELOG: ReleaseNote[] = [
   {
     id: '2026-12-07',
     date: 'December 7, 2026',
-    title: 'Faster Session Pages and Share Previews',
+    title: 'Faster Session Pages and a Compact Preview Badge',
     changes: [
       {
         type: 'improvement',
         text: 'Session pages and share previews load match results, fireteam details, and loadout previews together in a smaller download.',
+      },
+      {
+        type: 'improvement',
+        text: 'Open the floating Preview badge on a phone or desktop to see the full branch name, backend service, and Firestore database without taking up a row at the top of the page.',
       },
     ],
   },

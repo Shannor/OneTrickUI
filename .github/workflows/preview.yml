@@ -161,7 +161,7 @@ jobs:
             --image="$repository@$digest" --service-account="$runtime_account" \
             --min-instances=0 --max-instances=1 --cpu=1 --memory=1Gi \
             --invoker-iam-check --no-allow-unauthenticated --quiet \
-            --set-env-vars="PREVIEW_BRANCH=$SLUG,PREVIEW_IAP_AUDIENCE=$iap_audience,PREVIEW_IAP_REVIEWER_EMAIL=$IAP_REVIEWER_EMAIL,PREVIEW_API_TARGET=$name,API_URL=$api_url,FIRESTORE_DATABASE_ID=$database,DEV_USER_ID=$DEV_USER_ID,PREVIEW_FIREBASE_PROJECT_ID=$PROJECT,PREVIEW_FIREBASE_API_KEY=$FIREBASE_API_KEY,PREVIEW_FIREBASE_APP_ID=$FIREBASE_APP_ID" \
+            --set-env-vars="^~^PREVIEW_BRANCH=$SLUG~PREVIEW_BRANCH_REF=$BRANCH~PREVIEW_IAP_AUDIENCE=$iap_audience~PREVIEW_IAP_REVIEWER_EMAIL=$IAP_REVIEWER_EMAIL~PREVIEW_API_TARGET=$name~API_URL=$api_url~FIRESTORE_DATABASE_ID=$database~DEV_USER_ID=$DEV_USER_ID~PREVIEW_FIREBASE_PROJECT_ID=$PROJECT~PREVIEW_FIREBASE_API_KEY=$FIREBASE_API_KEY~PREVIEW_FIREBASE_APP_ID=$FIREBASE_APP_ID" \
             --set-secrets="PREVIEW_SESSION_SECRET=$account_id-session:latest"
 
           url="$(verify_private_service)"

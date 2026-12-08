@@ -2,6 +2,8 @@ import { GitBranch, X } from 'lucide-react';
 import { useState, useSyncExternalStore } from 'react';
 import { cn } from '~/lib/utils';
 
+import { floatingBadgeClasses } from './floating-badge-styles';
+
 const ACCENT_DOT_CLASSES = [
   'bg-emerald-500',
   'bg-sky-500',
@@ -104,10 +106,7 @@ export function DevWorktreeBadge({
       role="status"
       aria-label={`Active branch ${fullLabel}`}
       title={fullLabel}
-      className={cn(
-        'fixed bottom-3 right-14 z-40 flex max-w-[calc(100vw-4.5rem)] items-center gap-1.5 rounded-full border border-border/80 bg-background/90 px-2.5 py-1 text-xs font-medium text-foreground shadow-md backdrop-blur-sm sm:max-w-xs',
-        className,
-      )}
+      className={cn(floatingBadgeClasses, className)}
     >
       <span
         aria-hidden="true"
