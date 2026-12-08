@@ -9,7 +9,6 @@ url="${2:?Expected the deployed UI URL}"
 slug="$(node scripts/ui-preview.mjs name "$branch")"
 service="onetrickui-$slug"
 location=(--project="$PROJECT" --region="$REGION")
-iap_resource=("${location[@]}" --resource-type=cloud-run --service="$service")
 details="$(gcloud run services describe "$service" "${location[@]}" --format=json)"
 project_number="$(jq -er --arg service "$service" --arg url "$url" '
   select(.metadata.name == $service and .status.url == $url)
@@ -17,19 +16,49 @@ project_number="$(jq -er --arg service "$service" --arg url "$url" '
 ' <<< "$details")"
 previous_iap="$(jq -r '.metadata.annotations["run.googleapis.com/iap-enabled"] // "false"' <<< "$details")"
 
-verify_iap_policy() {
-  local policy
-  policy="$(gcloud iap web get-iam-policy "${iap_resource[@]}" --format=json)" || return
-  jq -e 'all(.bindings[]?.members[]?; . != "allUsers" and . != "allAuthenticatedUsers")' <<< "$policy" >/dev/null
+# The gcloud IAP commands look up project metadata before addressing the service.
+iap_resource="https://iap.googleapis.com/v1/projects/$project_number/iap_web/cloud_run-$REGION/services/$service"
+access_token="$(gcloud auth print-access-token)"
+reviewer="user:$IAP_REVIEWER_EMAIL"
+reviewer_role="roles/iap.httpsResourceAccessor"
+
+iap_policy_request() {
+  printf 'Authorization: Bearer %s\n' "$access_token" |
+    curl --silent --show-error --fail --max-time 30 --header @- \
+      --header 'Content-Type: application/json' --data-binary "$2" "$iap_resource:$1"
 }
 
-verify_iap_policy
+verify_iap_policy() {
+  jq -e 'all(.bindings[]?.members[]?; . != "allUsers" and . != "allAuthenticatedUsers")' <<< "$1" >/dev/null
+}
+
+has_reviewer() {
+  jq -e --arg role "$reviewer_role" --arg member "$reviewer" '
+    any(.bindings[]?; .role == $role and .condition == null
+      and any(.members[]; ascii_downcase == ($member | ascii_downcase)))
+  ' <<< "$1" >/dev/null
+}
+
+policy="$(iap_policy_request getIamPolicy '{"options":{"requestedPolicyVersion":3}}')"
+verify_iap_policy "$policy"
 gcloud run services add-iam-policy-binding "$service" "${location[@]}" \
   --member="serviceAccount:service-$project_number@gcp-sa-iap.iam.gserviceaccount.com" \
   --role=roles/run.invoker --quiet >/dev/null
-gcloud iap web add-iam-policy-binding "${iap_resource[@]}" \
-  --member="user:$IAP_REVIEWER_EMAIL" --role=roles/iap.httpsResourceAccessor --quiet >/dev/null
-verify_iap_policy
+if ! has_reviewer "$policy"; then
+  update="$(jq -ec --arg role "$reviewer_role" --arg member "$reviewer" '
+    select(.etag | type == "string" and length > 0)
+    | .version = 3
+    | if any(.bindings[]?; .role == $role and .condition == null) then
+        (.bindings[] | select(.role == $role and .condition == null) | .members) += [$member]
+      else
+        .bindings += [{role: $role, members: [$member]}]
+      end
+    | {policy: .}
+  ' <<< "$policy")"
+  policy="$(iap_policy_request setIamPolicy "$update")"
+  verify_iap_policy "$policy"
+  has_reviewer "$policy"
+fi
 
 if [[ "$previous_iap" != true ]]; then
   gcloud run services update "$service" "${location[@]}" --iap --quiet >/dev/null
