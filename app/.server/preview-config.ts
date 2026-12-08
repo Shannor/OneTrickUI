@@ -4,11 +4,27 @@ export function isLocalDevLogin() {
   );
 }
 
-export function getPreviewConfig() {
+export type PreviewConfig = {
+  branch: string;
+  databaseId: string;
+  apiUrl: string;
+  audience: string;
+  reviewerEmail: string;
+  userId: string;
+  sessionSecret: string;
+};
+
+export function getPreviewConfig(): PreviewConfig | undefined {
   const branch = process.env.PREVIEW_BRANCH?.trim();
   const databaseId = process.env.FIRESTORE_DATABASE_ID?.trim();
   const apiUrl = process.env.API_URL?.trim();
-  const token = process.env.PREVIEW_LOGIN_TOKEN;
+  const audience = process.env.PREVIEW_IAP_AUDIENCE?.trim();
+  const reviewerEmail =
+    process.env.PREVIEW_IAP_REVIEWER_EMAIL?.trim().toLowerCase();
+  const userId = process.env.DEV_USER_ID?.trim();
+  const iapService = audience?.match(
+    /^\/projects\/[0-9]+\/locations\/[a-z0-9-]+\/services\/(onetrickui-[a-z0-9-]+)$/,
+  )?.[1];
   const sessionSecret = process.env.PREVIEW_SESSION_SECRET;
 
   if (
@@ -16,9 +32,12 @@ export function getPreviewConfig() {
     !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(branch) ||
     !apiUrl ||
     !URL.canParse(apiUrl) ||
-    !token?.trim() ||
-    !sessionSecret?.trim() ||
-    sessionSecret === token
+    !audience ||
+    iapService !== `onetrickui-${branch}` ||
+    process.env.K_SERVICE !== iapService ||
+    !reviewerEmail ||
+    !userId ||
+    !sessionSecret?.trim()
   ) {
     return undefined;
   }
@@ -27,6 +46,7 @@ export function getPreviewConfig() {
   const service =
     databaseId === 'sandbox' ? 'onetrick-sandbox' : `onetrick-${branch}`;
   if (
+    !databaseId ||
     (databaseId !== 'sandbox' && databaseId !== `sbx-${branch}`) ||
     api.protocol !== 'https:' ||
     api.username ||
@@ -41,5 +61,13 @@ export function getPreviewConfig() {
     return undefined;
   }
 
-  return { branch, databaseId, apiUrl: api.origin, token, sessionSecret };
+  return {
+    branch,
+    databaseId,
+    apiUrl: api.origin,
+    audience,
+    reviewerEmail,
+    userId,
+    sessionSecret,
+  };
 }

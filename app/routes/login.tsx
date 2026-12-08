@@ -1,12 +1,11 @@
 import { ArrowLeft } from 'lucide-react';
 import { Link, redirect, useLoaderData } from 'react-router';
-import { getAuth } from '~/.server/auth';
+import { getAuth, signInToPreview } from '~/.server/auth';
 import { getRequestLogger } from '~/.server/logger';
 import { getPreviewConfig, isLocalDevLogin } from '~/.server/preview-config';
 import { Logo } from '~/components/logo';
 import { Alert, AlertDescription, AlertTitle } from '~/components/ui/alert';
 import { buttonVariants } from '~/components/ui/button';
-import { Input } from '~/components/ui/input';
 import { getBungieAuthUrl } from '~/lib/auth-utils';
 import { extractRequestMeta } from '~/lib/request-logger';
 import { cn, getSiteOrigin } from '~/lib/utils';
@@ -34,18 +33,19 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     return redirect(`/profile/${auth.id}`);
   }
 
+  const showDevLogin = isLocalDevLogin();
+  const preview = showDevLogin ? undefined : getPreviewConfig();
+  if (preview) {
+    return signInToPreview(request, preview);
+  }
+
   if (error) {
     log.warn('Login page rendered with error query parameter', {
       login: { error },
     });
   }
 
-  const showDevLogin = isLocalDevLogin();
-  return {
-    error,
-    showDevLogin,
-    showPreviewLogin: !showDevLogin && Boolean(getPreviewConfig()),
-  };
+  return { error, showDevLogin };
 }
 
 export function Login() {
@@ -131,33 +131,6 @@ export function Login() {
                   >
                     Dev Login (Local Test User)
                   </Link>
-                )}
-
-                {loaderData?.showPreviewLogin && (
-                  <form
-                    action="/action/dev-login"
-                    method="post"
-                    className="grid gap-2"
-                  >
-                    <label
-                      htmlFor="preview-login-token"
-                      className="text-sm font-medium"
-                    >
-                      Preview access token
-                    </label>
-                    <Input
-                      id="preview-login-token"
-                      type="password"
-                      name="token"
-                      required
-                    />
-                    <button
-                      type="submit"
-                      className={buttonVariants({ variant: 'secondary' })}
-                    >
-                      Sign in to preview
-                    </button>
-                  </form>
                 )}
 
                 <Link
