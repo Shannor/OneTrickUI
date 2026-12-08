@@ -15,6 +15,17 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
+    id: '2026-12-07',
+    date: 'December 7, 2026',
+    title: 'Compact Cloud Preview Badge',
+    changes: [
+      {
+        type: 'improvement',
+        text: 'Open the floating Preview badge on a phone or desktop to see the full branch name, backend service, and Firestore database without taking up a row at the top of the page.',
+      },
+    ],
+  },
+  {
     id: '2026-12-06',
     date: 'December 6, 2026',
     title: 'One-Click Open in DIM for Loadouts',
