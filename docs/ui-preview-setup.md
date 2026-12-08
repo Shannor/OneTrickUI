@@ -41,10 +41,14 @@ runtime_account="$account_id@$PREVIEW_PROJECT_ID.iam.gserviceaccount.com"
 
 Run **UI preview** from GitHub Actions on `main` with the branch input or apply the `preview` label to a same-repository PR targeting `main`. Subsequent pushes to a labeled PR build the new head commit. Review the candidate SHA and approve the deployment. The workflow summary and the PR comment for labeled runs show the URL, API service, and database.
 
+When a verified backend deployment requests this workflow with `pair_backend`, the branch input identifies the backend and the named sandbox. The build uses the commit at the matching UI branch when it exists, or the UI `main` commit otherwise. The deployment requires the matching backend to be ready and serving the named sandbox. Provision the UI service and grant its runtime account Invoker on that backend before approving. The IAP sign-in link appears in the UI workflow summary after deployment.
+
 The workflow enables IAP on the branch UI service, grants the IAP service agent Cloud Run Invoker on that service, and grants the configured reviewer IAP access there. It publishes the browser URL after verifying the Google sign-in redirect. If the OAuth setup is incomplete and the workflow just enabled IAP, it restores the service's prior authentication mode.
 
 Open the published `/login` URL, and sign in with the authorized Google account. The UI verifies the signed IAP assertion for that service and opens the configured seeded profile. Confirm that the badge identifies the expected backend and database. When a matching backend becomes available, update the branch runtime account's Invoker grant before redeploying. Recheck pairing after backend rollbacks or traffic migrations.
 
 ## Remove a preview
 
-Use the service name in Cloud Run to remove the branch UI when review is complete. Remove that branch’s backend Invoker grant, runtime account, and session signing secret. Closing a PR or removing its label does not delete the service. The UI workflow does not manage backend services or databases. Coordinated cleanup and orphan reaping remain follow-up work.
+Closing a same-repository PR with the `preview` label or removing that label requests the backend **Preview cleanup** workflow for the full branch name. The backend workflow checks both repositories before deleting shared resources and requires approval. It keeps the preview if a labeled PR or pending preview deployment still needs it.
+
+After the backend cleanup workflow is available on `main`, create the OneTrickUI GitHub environment `preview-cleanup-dispatch` and restrict it to `main`. Install a GitHub App on OneTrick with Actions write permissions. Configure its ID as `PREVIEW_BACKEND_APP_ID` and its private key as the `PREVIEW_BACKEND_APP_PRIVATE_KEY` secret in that environment. The UI relay requests cleanup using GitHub credentials only. Remove the branch runtime account, backend Invoker grant, and session signing secret separately when they are no longer needed.

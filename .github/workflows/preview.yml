@@ -1,12 +1,17 @@
 name: UI preview
+run-name: UI preview for ${{ inputs.branch || github.event.pull_request.head.ref }}
 
 on:
   workflow_dispatch:
     inputs:
       branch:
-        description: Existing OneTrickUI branch (dispatch the workflow from main)
+        description: Branch to preview (dispatch the workflow from main)
         required: true
         type: string
+      pair_backend:
+        description: Require the matching backend and use UI main if the UI branch is absent
+        type: boolean
+        default: false
   pull_request_target:
     branches: [main]
     types: [labeled, synchronize, reopened]
@@ -44,10 +49,27 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '26.13.1'
+      - name: Select the UI source for a backend preview
+        if: inputs.pair_backend
+        id: paired_source
+        uses: actions/github-script@v7
+        env:
+          BRANCH: ${{ inputs.branch }}
+        with:
+          script: |
+            let sha = context.sha;
+            try {
+              const { data } = await github.rest.git.getRef({ ...context.repo, ref: `heads/${process.env.BRANCH}` });
+              sha = data.object.sha;
+            } catch (error) {
+              if (error.status !== 404) throw error;
+              core.info('No matching UI branch exists. Building the UI main commit for this backend preview.');
+            }
+            core.setOutput('sha', sha);
       - name: Check out the preview source
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || format('refs/heads/{0}', inputs.branch) }}
+          ref: ${{ steps.paired_source.outputs.sha || github.event.pull_request.head.sha || format('refs/heads/{0}', inputs.branch) }}
           path: source
           persist-credentials: false
       - name: Build the candidate without cloud credentials
@@ -106,6 +128,7 @@ jobs:
         id: deploy
         env:
           BRANCH: ${{ inputs.branch || github.event.pull_request.head.ref }}
+          REQUIRE_PAIRED_BACKEND: ${{ inputs.pair_backend && 'true' || 'false' }}
           SLUG: ${{ needs.build.outputs.slug }}
           SHA: ${{ needs.build.outputs.sha }}
           PROJECT: ${{ vars.PREVIEW_PROJECT_ID }}
@@ -126,6 +149,17 @@ jobs:
           account_id="$(node scripts/ui-preview.mjs account "$BRANCH")"
           runtime_account="$account_id@$PROJECT.iam.gserviceaccount.com"
 
+          service="onetrickui-$SLUG"
+          services="$(gcloud run services list "${location[@]}" --format=json)"
+          backend_args=(backend "$BRANCH")
+          if [[ "$REQUIRE_PAIRED_BACKEND" == true ]]; then
+            backend_args+=(--require-paired)
+          fi
+          backend="$(node scripts/ui-preview.mjs "${backend_args[@]}" <<< "$services")"
+          name="$(jq -er .name <<< "$backend")"
+          database="$(jq -er .database <<< "$backend")"
+          api_url="$(jq -er .url <<< "$backend")"
+
           registry="$REGION-docker.pkg.dev"
           repository="$registry/$PROJECT/$REPOSITORY/onetrickui"
           gcloud auth configure-docker "$registry" --quiet
@@ -133,13 +167,6 @@ jobs:
           docker push "$repository:$SHA" | tee "$RUNNER_TEMP/ui-preview-push.txt"
           digest="$(sed -nE "s/^$SHA: digest: (sha256:[a-f0-9]{64}) size: [0-9]+$/\1/p" "$RUNNER_TEMP/ui-preview-push.txt")"
           [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
-
-          service="onetrickui-$SLUG"
-          services="$(gcloud run services list "${location[@]}" --format=json)"
-          backend="$(node scripts/ui-preview.mjs backend "$BRANCH" <<< "$services")"
-          name="$(jq -er .name <<< "$backend")"
-          database="$(jq -er .database <<< "$backend")"
-          api_url="$(jq -er .url <<< "$backend")"
 
           verify_private_service() {
             local policy details
