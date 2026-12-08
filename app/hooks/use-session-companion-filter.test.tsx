@@ -2,7 +2,11 @@ import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter, Outlet, Route, Routes, useLocation } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
-import type { Aggregate, Session, SessionParticipant } from '~/api';
+import type { Session, SessionParticipant } from '~/api';
+import {
+  makeSessionCompanion,
+  makeSessionMatch,
+} from '~/test/session-fixtures';
 
 import {
   type SessionCompanionFilterState,
@@ -62,63 +66,75 @@ const mockParticipants: Record<string, SessionParticipant> = {
   'char-b': { userId: 'user-b', characterId: 'char-b', displayName: 'Bravo' },
 };
 
-const makeAgg = (id: string, charIds: string[]): Aggregate => {
-  const performance: Record<string, unknown> = {
-    'char-owner': {
-      playerStats: {
-        fireTeamId: { value: 99, displayValue: '99' },
-        team: { value: 18, displayValue: '18' },
-        standing: { value: 0, displayValue: 'Victory' },
-      },
-    },
-  };
-  for (const cid of charIds) {
-    performance[cid] = {
-      playerStats: {
-        fireTeamId: { value: 99, displayValue: '99' },
-        team: { value: 18, displayValue: '18' },
-        standing: { value: 0, displayValue: 'Victory' },
-      },
-    };
-  }
-  return {
-    id,
-    activityDetails: { instanceId: id, isPrivate: false },
-    snapshotLinks: {},
-    performance,
-  } as unknown as Aggregate;
-};
-
-const mockAggregates = [
-  makeAgg('m1', ['char-a']),
-  makeAgg('m2', ['char-a', 'char-b']),
-  makeAgg('m3', ['char-b']),
-  makeAgg('m4-solo', []),
+const mockMatches = [
+  makeSessionMatch({ id: 'm1', companions: [makeSessionCompanion('char-a')] }),
+  makeSessionMatch({
+    id: 'm2',
+    companions: [
+      makeSessionCompanion('char-a'),
+      makeSessionCompanion('char-b'),
+    ],
+  }),
+  makeSessionMatch({ id: 'm3', companions: [makeSessionCompanion('char-b')] }),
+  makeSessionMatch({ id: 'm4-solo' }),
 ];
 
 describe('useSessionCompanionFilter', () => {
+  it('derives companions from verified matches before a summary is available', () => {
+    const matches = [
+      ...mockMatches,
+      makeSessionMatch({
+        id: 'private',
+        isPrivate: true,
+        companions: [makeSessionCompanion('char-a')],
+      }),
+    ];
+    const { result } = renderHook(
+      () =>
+        useSessionCompanionFilter({
+          session: { ...mockSession, summary: undefined },
+          matches,
+          participants: mockParticipants,
+        }),
+      { wrapper: createWrapper(['/sessions/sess-1?teammate=user-a']) },
+    );
+
+    expect(
+      result.current.companions.map(({ userId, sharedMatches }) => ({
+        userId,
+        sharedMatches,
+      })),
+    ).toEqual([
+      { userId: 'user-a', sharedMatches: 2 },
+      { userId: 'user-b', sharedMatches: 2 },
+    ]);
+    expect(result.current.filteredMatches.map(({ id }) => id)).toEqual([
+      'm1',
+      'm2',
+    ]);
+  });
+
   it('supports toggling single and multiple teammates with AND filtering and clearing', () => {
     const { result } = renderHook(
       () =>
         useSessionCompanionFilter({
           session: mockSession,
-          aggregates: mockAggregates,
+          matches: mockMatches,
           participants: mockParticipants,
-          characterId: 'char-owner',
         }),
       { wrapper: createWrapper(['/sessions/sess-1']) },
     );
 
     expect(result.current.companions).toHaveLength(2);
     expect(result.current.selectedUserIds).toEqual([]);
-    expect(result.current.filteredAggregates).toHaveLength(4);
+    expect(result.current.filteredMatches).toHaveLength(4);
     expect(result.current.teammateSearch).toBe('');
 
     act(() => {
       result.current.toggleCompanion('user-a');
     });
     expect(result.current.selectedUserIds).toEqual(['user-a']);
-    expect(result.current.filteredAggregates.map((a) => a.id)).toEqual([
+    expect(result.current.filteredMatches.map((a) => a.id)).toEqual([
       'm1',
       'm2',
     ]);
@@ -128,16 +144,14 @@ describe('useSessionCompanionFilter', () => {
       result.current.toggleCompanion('user-b');
     });
     expect(result.current.selectedUserIds).toEqual(['user-a', 'user-b']);
-    expect(result.current.filteredAggregates.map((a) => a.id)).toEqual(['m2']);
-    expect(result.current.teammateSearch).toBe(
-      '?teammate=user-a%2Cuser-b',
-    );
+    expect(result.current.filteredMatches.map((a) => a.id)).toEqual(['m2']);
+    expect(result.current.teammateSearch).toBe('?teammate=user-a%2Cuser-b');
 
     act(() => {
       result.current.clearFilters();
     });
     expect(result.current.selectedUserIds).toEqual([]);
-    expect(result.current.filteredAggregates).toHaveLength(4);
+    expect(result.current.filteredMatches).toHaveLength(4);
     expect(result.current.teammateSearch).toBe('');
   });
 
@@ -146,9 +160,8 @@ describe('useSessionCompanionFilter', () => {
       () =>
         useSessionCompanionFilter({
           session: mockSession,
-          aggregates: mockAggregates,
+          matches: mockMatches,
           participants: mockParticipants,
-          characterId: 'char-owner',
         }),
       {
         wrapper: createWrapper([
@@ -158,7 +171,7 @@ describe('useSessionCompanionFilter', () => {
     );
 
     expect(result.current.selectedUserIds).toEqual(['user-b']);
-    expect(result.current.filteredAggregates.map((a) => a.id)).toEqual([
+    expect(result.current.filteredMatches.map((a) => a.id)).toEqual([
       'm2',
       'm3',
     ]);
@@ -172,7 +185,7 @@ describe('useSessionCompanionFilter', () => {
       selectedCompanions: [mockSession.summary!.companions![0]],
       excludedCompanions: [],
       hasActiveFilter: true,
-      filteredAggregates: [mockAggregates[0]],
+      filteredMatches: [mockMatches[0]],
       teammateSearch: '?teammate=user-a',
       toggleCompanion: vi.fn(),
       clearFilters: vi.fn(),
@@ -194,9 +207,8 @@ describe('useSessionCompanionFilter', () => {
       () =>
         useSessionOutletCompanionFilter({
           session: mockSession,
-          aggregates: mockAggregates,
+          matches: mockMatches,
           participants: mockParticipants,
-          characterId: 'char-owner',
         }),
       { wrapper: OutletWrapper },
     );
@@ -209,9 +221,8 @@ describe('useSessionCompanionFilter', () => {
       () =>
         useSessionCompanionFilter({
           session: mockSession,
-          aggregates: mockAggregates,
+          matches: mockMatches,
           participants: mockParticipants,
-          characterId: 'char-owner',
         }),
       { wrapper: createWrapper(['/sessions/sess-1']) },
     );
@@ -223,7 +234,7 @@ describe('useSessionCompanionFilter', () => {
     expect(result.current.selectedUserIds).toEqual(['user-a']);
     expect(result.current.excludedUserIds).toEqual([]);
     expect(result.current.hasActiveFilter).toBe(true);
-    expect(result.current.filteredAggregates.map((a) => a.id)).toEqual([
+    expect(result.current.filteredMatches.map((a) => a.id)).toEqual([
       'm1',
       'm2',
     ]);
@@ -238,7 +249,7 @@ describe('useSessionCompanionFilter', () => {
     });
     expect(result.current.selectedUserIds).toEqual(['user-a']);
     expect(result.current.excludedUserIds).toEqual(['user-b']);
-    expect(result.current.filteredAggregates.map((a) => a.id)).toEqual(['m1']);
+    expect(result.current.filteredMatches.map((a) => a.id)).toEqual(['m1']);
     expect(result.current.teammateSearch).toBe(
       '?teammate=user-a&excludeTeammate=user-b',
     );
@@ -252,7 +263,7 @@ describe('useSessionCompanionFilter', () => {
     expect(result.current.excludedCompanions.map((c) => c.displayName)).toEqual(
       ['Alpha', 'Bravo'],
     );
-    expect(result.current.filteredAggregates.map((a) => a.id)).toEqual([
+    expect(result.current.filteredMatches.map((a) => a.id)).toEqual([
       'm4-solo',
     ]);
     expect(result.current.teammateSearch).toBe(
@@ -265,7 +276,7 @@ describe('useSessionCompanionFilter', () => {
     });
     expect(result.current.selectedUserIds).toEqual([]);
     expect(result.current.excludedUserIds).toEqual(['user-b']);
-    expect(result.current.filteredAggregates.map((a) => a.id)).toEqual([
+    expect(result.current.filteredMatches.map((a) => a.id)).toEqual([
       'm1',
       'm4-solo',
     ]);
@@ -277,7 +288,7 @@ describe('useSessionCompanionFilter', () => {
     expect(result.current.selectedUserIds).toEqual([]);
     expect(result.current.excludedUserIds).toEqual([]);
     expect(result.current.hasActiveFilter).toBe(false);
-    expect(result.current.filteredAggregates).toHaveLength(4);
+    expect(result.current.filteredMatches).toHaveLength(4);
     expect(result.current.teammateSearch).toBe('');
   });
 
@@ -286,9 +297,8 @@ describe('useSessionCompanionFilter', () => {
       () =>
         useSessionCompanionFilter({
           session: mockSession,
-          aggregates: mockAggregates,
+          matches: mockMatches,
           participants: mockParticipants,
-          characterId: 'char-owner',
         }),
       {
         wrapper: createWrapper([
@@ -299,7 +309,7 @@ describe('useSessionCompanionFilter', () => {
 
     expect(result.current.selectedUserIds).toEqual(['user-a']);
     expect(result.current.excludedUserIds).toEqual(['user-b']);
-    expect(result.current.filteredAggregates.map((a) => a.id)).toEqual(['m1']);
+    expect(result.current.filteredMatches.map((a) => a.id)).toEqual(['m1']);
   });
 
   it('keeps companion arrays in canonical order even when URL params are reversed', () => {
@@ -307,9 +317,8 @@ describe('useSessionCompanionFilter', () => {
       () =>
         useSessionCompanionFilter({
           session: mockSession,
-          aggregates: mockAggregates,
+          matches: mockMatches,
           participants: mockParticipants,
-          characterId: 'char-owner',
         }),
       {
         wrapper: createWrapper([
@@ -329,9 +338,8 @@ describe('useSessionCompanionFilter', () => {
       () => ({
         filter: useSessionCompanionFilter({
           session: mockSession,
-          aggregates: mockAggregates,
+          matches: mockMatches,
           participants: mockParticipants,
-          characterId: 'char-owner',
         }),
         location: useLocation(),
       }),

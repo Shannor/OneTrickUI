@@ -1,19 +1,19 @@
 import { ExternalLink, GitMerge } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useFetcher } from 'react-router';
+import type { loader as mergePreviewLoader } from '~/actions/merge-loadout';
 import { CondensedLoadout } from '~/components/condensed-loadout';
 import { Empty } from '~/components/empty';
 import { MergeLoadoutDialog } from '~/components/merge-loadout-dialog';
 import { Button } from '~/components/ui/button';
-import { groupSnapshotsByCompatibility } from '~/hooks/use-loadout';
 import { useProfileData, useSessionData } from '~/hooks/use-route-loaders';
 import { buildSessionOgImageUrl } from '~/lib/og-url';
-import { filterOwnerSnapshots } from '~/lib/session-companions';
+import { getSessionLoadoutCompatibilityKey } from '~/lib/session-loadout';
 
 import type { Route } from './+types/session-loadouts';
 
 export function SessionLoadouts({ params }: Route.ComponentProps) {
-  const { snapshots, aggregates, session, path } = useSessionData();
+  const { loadouts, matches, session, path } = useSessionData();
   const { profile, type } = useProfileData();
   const isOwner = type === 'owner';
 
@@ -31,11 +31,7 @@ export function SessionLoadouts({ params }: Route.ComponentProps) {
 
   const canonicalUrl = path ? `${path}/loadouts` : '';
   const origin = path ? new URL(path).origin : 'https://d2onetrick.com';
-  const ogImageUrl = buildSessionOgImageUrl(
-    origin,
-    session,
-    aggregates?.length,
-  );
+  const ogImageUrl = buildSessionOgImageUrl(origin, session, matches?.length);
 
   const metaTags = (
     <>
@@ -57,21 +53,37 @@ export function SessionLoadouts({ params }: Route.ComponentProps) {
     </>
   );
 
-  const allSnapshots = useMemo(
-    () => filterOwnerSnapshots(snapshots, params.characterId),
-    [snapshots, params.characterId],
+  const allLoadouts = useMemo(
+    () =>
+      Object.values(loadouts ?? {}).filter(
+        (loadout) =>
+          !loadout.characterId || loadout.characterId === params.characterId,
+      ),
+    [loadouts, params.characterId],
   );
+  const compatibility = useMemo(() => {
+    const keys = new Map<string, string>();
+    const counts = new Map<string, number>();
+    for (const loadout of allLoadouts) {
+      const key = getSessionLoadoutCompatibilityKey(loadout);
+      if (!key) continue;
+      keys.set(loadout.id, key);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return { keys, counts };
+  }, [allLoadouts]);
 
-  const compatibleById = useMemo(
-    () => groupSnapshotsByCompatibility(allSnapshots),
-    [allSnapshots],
-  );
+  const mergePreview = useFetcher<typeof mergePreviewLoader>();
+  const [selectedId, setSelectedId] = useState<string>();
+  const loadingMerge = mergePreview.state !== 'idle';
+  const mergeData =
+    selectedId && mergePreview.data?.baseSnapshot?.id === selectedId
+      ? mergePreview.data
+      : undefined;
+  const mergeUnavailable =
+    selectedId && !loadingMerge && !mergeData?.availableSnapshots.length;
 
-  const [selectedSnapshot, setSelectedSnapshot] = useState<
-    (typeof allSnapshots)[0] | null
-  >(null);
-
-  if (allSnapshots.length === 0) {
+  if (allLoadouts.length === 0) {
     return (
       <>
         {metaTags}
@@ -87,20 +99,22 @@ export function SessionLoadouts({ params }: Route.ComponentProps) {
     <div className="w-full">
       {metaTags}
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-        {allSnapshots.map((snapshot) => {
-          const compatibleSnapshots = compatibleById[snapshot.id] ?? [];
+        {allLoadouts.map((loadout) => {
+          const key = compatibility.keys.get(loadout.id);
+          const hasCandidates =
+            key !== undefined && (compatibility.counts.get(key) ?? 0) > 1;
           return (
             <div
-              key={snapshot.id}
+              key={loadout.id}
               className="flex flex-col gap-3.5 rounded-xl border bg-card p-4 sm:p-5"
             >
               <div className="flex flex-col gap-2.5 border-b border-border/50 pb-3">
                 <Link
-                  to={`/profile/${params?.id}/c/${params.characterId}/loadouts/${snapshot.id}`}
+                  to={`/profile/${params?.id}/c/${params.characterId}/loadouts/${loadout.id}`}
                   className="group flex min-h-11 touch-manipulation items-center justify-between gap-2 rounded-lg px-1 py-1 transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >
                   <h3 className="truncate text-2xl font-bold tracking-wide group-hover:underline">
-                    {snapshot.name ?? 'Loadout'}
+                    {loadout.name || 'Loadout'}
                   </h3>
                   <ExternalLink className="h-4 w-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary" />
                 </Link>
@@ -109,28 +123,44 @@ export function SessionLoadouts({ params }: Route.ComponentProps) {
                     type="button"
                     variant="outline"
                     size="sm"
-                    disabled={compatibleSnapshots.length === 0}
-                    onClick={() => setSelectedSnapshot(snapshot)}
+                    disabled={!hasCandidates || loadingMerge}
+                    onClick={() => {
+                      setSelectedId(loadout.id);
+                      const query = new URLSearchParams({
+                        sessionId: params.sessionId,
+                        baseSnapshotId: loadout.id,
+                      });
+                      void mergePreview.load(`/action/merge-loadout?${query}`);
+                    }}
                     className="min-h-11 w-full touch-manipulation justify-center gap-1.5 text-sm sm:min-h-9"
                   >
                     <GitMerge className="h-4 w-4 shrink-0" />
-                    <span>Merge Into This Loadout</span>
+                    <span>
+                      {loadingMerge && selectedId === loadout.id
+                        ? 'Loading Loadouts…'
+                        : 'Merge Into This Loadout'}
+                    </span>
                   </Button>
                 )}
               </div>
-              <CondensedLoadout snapshot={snapshot} />
+              {mergeUnavailable && selectedId === loadout.id && (
+                <p role="status" className="text-sm text-muted-foreground">
+                  Couldn’t load compatible loadouts. Try again.
+                </p>
+              )}
+              <CondensedLoadout loadout={loadout} />
             </div>
           );
         })}
       </div>
       {isOwner && (
         <MergeLoadoutDialog
-          isOpen={!!selectedSnapshot}
-          onOpenChange={(open) => !open && setSelectedSnapshot(null)}
-          baseSnapshot={selectedSnapshot}
-          availableSnapshots={
-            selectedSnapshot ? (compatibleById[selectedSnapshot.id] ?? []) : []
-          }
+          isOpen={Boolean(mergeData?.availableSnapshots.length)}
+          onOpenChange={(open) => {
+            if (!open) setSelectedId(undefined);
+          }}
+          baseSnapshot={mergeData?.baseSnapshot ?? null}
+          availableSnapshots={mergeData?.availableSnapshots ?? []}
         />
       )}
     </div>

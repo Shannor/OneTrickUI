@@ -9,6 +9,7 @@ import type {
   GetFeaturedLoadoutsResponse,
   GetFireteamResponse,
   GetSessionAggregatesResponse,
+  GetSessionDetailResponse,
   GetSessionResponse,
   GetSessionsResponse,
   GetSimilarSnapshotsResponse,
@@ -353,6 +354,26 @@ export const getSessionAggregatesResponseTransformer = async (
   data.aggregates = data.aggregates.map((item: any) =>
     aggregateSchemaResponseTransformer(item),
   );
+  return data;
+};
+
+const sessionMatchSchemaResponseTransformer = (data: any) => {
+  data.period = new Date(data.period);
+  return data;
+};
+
+const sessionDetailResponseSchemaResponseTransformer = (data: any) => {
+  data.session = sessionSchemaResponseTransformer(data.session);
+  data.matches = data.matches.map((item: any) =>
+    sessionMatchSchemaResponseTransformer(item),
+  );
+  return data;
+};
+
+export const getSessionDetailResponseTransformer = async (
+  data: any,
+): Promise<GetSessionDetailResponse> => {
+  data = sessionDetailResponseSchemaResponseTransformer(data);
   return data;
 };
 

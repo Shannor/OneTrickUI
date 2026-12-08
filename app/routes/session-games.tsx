@@ -17,12 +17,12 @@ import {
 } from '~/hooks/use-route-loaders';
 import { useSessionOutletCompanionFilter } from '~/hooks/use-session-companion-filter';
 import { buildSessionOgImageUrl } from '~/lib/og-url';
-import { getMatchCompanions } from '~/lib/session-companions';
+import { getVerifiedMatchCompanions } from '~/lib/session-companions';
 
 import type { Route } from './+types/session-games';
 
 export function SessionGames({ params }: Route.ComponentProps) {
-  const { session, aggregates, snapshots, participants, path } =
+  const { session, matches, loadouts, companionLoadouts, participants, path } =
     useSessionData();
   const { profile } = useOptionalProfileData() ?? {};
   const { characterId, id, sessionId } = params;
@@ -33,25 +33,21 @@ export function SessionGames({ params }: Route.ComponentProps) {
     selectedCompanions,
     excludedCompanions,
     hasActiveFilter: hasTeammateFilter,
-    filteredAggregates,
+    filteredMatches,
     clearFilters,
   } = useSessionOutletCompanionFilter({
     session,
-    aggregates,
+    matches,
     participants,
-    characterId,
   });
 
-  const sortedFilteredAggregates = useMemo(() => {
-    if (filteredAggregates.length === 0) {
-      return [];
-    }
-    return [...filteredAggregates].sort(
-      (a, b) =>
-        new Date(b.activityDetails.period).getTime() -
-        new Date(a.activityDetails.period).getTime(),
-    );
-  }, [filteredAggregates]);
+  const sortedFilteredMatches = useMemo(
+    () =>
+      [...filteredMatches].sort(
+        (a, b) => b.period.getTime() - a.period.getTime(),
+      ),
+    [filteredMatches],
+  );
 
   const sessionName = session?.name || 'Session';
   const displayName = profile?.displayName;
@@ -66,11 +62,7 @@ export function SessionGames({ params }: Route.ComponentProps) {
     `Browse games, loadouts, and performance details for ${displayName ?? 'player'}'s session${sessionNameText} on 1 Trick.`;
 
   const origin = path ? new URL(path).origin : 'https://d2onetrick.com';
-  const ogImageUrl = buildSessionOgImageUrl(
-    origin,
-    session,
-    aggregates?.length,
-  );
+  const ogImageUrl = buildSessionOgImageUrl(origin, session, matches?.length);
 
   const metaTags = (
     <>
@@ -92,7 +84,7 @@ export function SessionGames({ params }: Route.ComponentProps) {
     </>
   );
 
-  if (!aggregates || aggregates.length === 0) {
+  if (!matches || matches.length === 0) {
     const gamesRecorded = session?.aggregateIds?.length ?? 0;
     if (gamesRecorded > 0) {
       return (
@@ -116,24 +108,12 @@ export function SessionGames({ params }: Route.ComponentProps) {
     );
   }
 
-  if (!snapshots) {
-    return (
-      <>
-        {metaTags}
-        <Empty
-          title="Get in the Crucible!"
-          description="Play some games so we can get new information!"
-        />
-      </>
-    );
-  }
-
   return (
     <TooltipProvider>
       <div className="flex flex-col gap-4">
         {metaTags}
 
-        {hasTeammateFilter && sortedFilteredAggregates.length === 0 ? (
+        {hasTeammateFilter && sortedFilteredMatches.length === 0 ? (
           <EmptyFilteredMatches
             selectedCompanions={selectedCompanions}
             excludedCompanions={excludedCompanions}
@@ -141,48 +121,39 @@ export function SessionGames({ params }: Route.ComponentProps) {
             context="games"
           />
         ) : (
-          sortedFilteredAggregates.map((aggregate, index, arr) => {
-            const { activityDetails, snapshotLinks } = aggregate;
-            const link = snapshotLinks[characterId];
-            const snapshot = link?.snapshotId
-              ? snapshots[link.snapshotId]
+          sortedFilteredMatches.map((match, index, matches) => {
+            const loadout = match.snapshotId
+              ? loadouts?.[match.snapshotId]
               : undefined;
-            const hasLoadout = hasMatchLoadoutConfidence(link?.confidenceLevel);
-            const previous = index > 0 ? arr[index - 1] : undefined;
+            const hasLoadout = hasMatchLoadoutConfidence(match.confidenceLevel);
             const showLoadout =
-              !previous ||
-              previous.snapshotLinks[characterId]?.snapshotId !==
-                link?.snapshotId;
+              index === 0 || matches[index - 1].snapshotId !== match.snapshotId;
 
-            const matchCompanions = getMatchCompanions(
-              aggregate,
-              characterId,
-              session?.userId ?? id,
+            const matchCompanions = getVerifiedMatchCompanions(
+              match,
               participants,
-              snapshots,
+              companionLoadouts,
             );
-
             const activityPath = activeSessionId
-              ? `/profile/${id}/c/${characterId}/sessions/${activeSessionId}/activities/${activityDetails.instanceId}`
-              : `/profile/${id}/c/${characterId}/activities/${activityDetails.instanceId}`;
+              ? `/profile/${id}/c/${characterId}/sessions/${activeSessionId}/activities/${match.activityId}`
+              : `/profile/${id}/c/${characterId}/activities/${match.activityId}`;
 
             return (
-              <div key={aggregate.id} className="flex flex-col gap-4">
+              <div key={match.id} className="flex flex-col gap-4">
                 {!hasLoadout && (
                   <div className="flex flex-row items-center gap-4 py-2 text-sm text-muted-foreground">
                     No Found Loadout for Games
                   </div>
                 )}
-                {snapshot && showLoadout && (
+                {loadout && showLoadout && (
                   <SessionMatchLoadoutHeader
-                    snapshot={snapshot}
-                    loadoutPath={`/profile/${id}/c/${characterId}/loadouts/${snapshot.id}`}
+                    loadout={loadout}
+                    loadoutPath={`/profile/${id}/c/${characterId}/loadouts/${loadout.id}`}
                     showWeapons={hasLoadout}
                   />
                 )}
                 <SessionMatchCard
-                  aggregate={aggregate}
-                  characterId={characterId}
+                  match={match}
                   activityPath={activityPath}
                   onSelect={() => navigate(activityPath)}
                 >

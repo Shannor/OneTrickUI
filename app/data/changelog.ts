@@ -15,6 +15,17 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
+    id: '2026-12-07',
+    date: 'December 7, 2026',
+    title: 'Faster Session Pages and Share Previews',
+    changes: [
+      {
+        type: 'improvement',
+        text: 'Session pages and share previews load match results, fireteam details, and loadout previews together in a smaller download.',
+      },
+    ],
+  },
+  {
     id: '2026-12-06',
     date: 'December 6, 2026',
     title: 'One-Click Open in DIM for Loadouts',

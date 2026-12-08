@@ -1,14 +1,9 @@
 import '@testing-library/jest-dom';
-import {
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CharacterSnapshot } from '~/api';
+import type { CharacterSnapshot, SessionLoadout } from '~/api';
 import { MergeLoadoutDialog } from '~/components/merge-loadout-dialog';
 import {
   ENERGY_BUCKET,
@@ -35,10 +30,14 @@ beforeAll(() => {
   }
 });
 
-function selectCompatibleOption(optionTextMatch: RegExp) {
+async function selectCompatibleOption(
+  user: ReturnType<typeof userEvent.setup>,
+  optionTextMatch: RegExp,
+) {
   const trigger = screen.getByRole('combobox');
-  fireEvent.keyDown(trigger, { key: 'ArrowDown' });
-  fireEvent.click(screen.getByRole('option', { name: optionTextMatch }));
+  trigger.focus();
+  await user.keyboard('{ArrowDown}');
+  await user.click(screen.getByRole('option', { name: optionTextMatch }));
 }
 
 const mockUseSessionData = vi.fn();
@@ -50,8 +49,8 @@ vi.mock('~/hooks/use-route-loaders', () => ({
 }));
 
 vi.mock('~/components/condensed-loadout', () => ({
-  CondensedLoadout: ({ snapshot }: { snapshot: CharacterSnapshot }) => (
-    <div data-testid={`condensed-${snapshot.id}`}>{snapshot.name}</div>
+  CondensedLoadout: ({ loadout }: { loadout: SessionLoadout }) => (
+    <div data-testid={`condensed-${loadout.id}`}>{loadout.name}</div>
   ),
 }));
 
@@ -148,6 +147,32 @@ function makeSnapshot({
   };
 }
 
+function toLoadout(snapshot: CharacterSnapshot): SessionLoadout {
+  return {
+    id: snapshot.id,
+    name: snapshot.name ?? '',
+    characterId: snapshot.characterId,
+    weapons: [KINETIC_BUCKET, ENERGY_BUCKET].map((bucket) => {
+      const weapon = snapshot.loadout[bucket];
+      return {
+        bucketHash: BigInt(bucket),
+        itemHash: weapon.itemHash,
+        instanceId: effectiveInstanceId(weapon),
+        name: weapon.name,
+        tierType: 5,
+        isEnhanced: false,
+        catalystState: 'none',
+        sockets: [],
+      };
+    }),
+    subclass: {
+      itemHash: snapshot.loadout[SUBCLASS_BUCKET].itemHash,
+      name: 'Hunter',
+    },
+    stats: [],
+  };
+}
+
 describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -198,10 +223,10 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
     });
 
     mockUseSessionData.mockReturnValue({
-      snapshots: {
-        'snap-1': baseSnap,
-        'snap-2': compatibleSnap,
-        'snap-3': differentSubclassSnap,
+      loadouts: {
+        'snap-1': toLoadout(baseSnap),
+        'snap-2': toLoadout(compatibleSnap),
+        'snap-3': toLoadout(differentSubclassSnap),
       },
     });
 
@@ -233,6 +258,7 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
   });
 
   it('keeps MergeLoadoutDialog open and renders error message when merge action returns { ok: false, error }', async () => {
+    const user = userEvent.setup();
     const baseSnap = makeSnapshot({
       id: 'snap-1',
       name: 'Primary Session Loadout',
@@ -282,9 +308,9 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
       ),
     ).toBeInTheDocument();
 
-    selectCompatibleOption(/Duplicate Session Loadout/i);
-    fireEvent.click(screen.getByRole('button', { name: /review merge/i }));
-    fireEvent.click(screen.getByRole('button', { name: /confirm merge/i }));
+    await selectCompatibleOption(user, /Duplicate Session Loadout/i);
+    await user.click(screen.getByRole('button', { name: /review merge/i }));
+    await user.click(screen.getByRole('button', { name: /confirm merge/i }));
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent(
@@ -295,15 +321,16 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
   });
 
   it('does not immediately auto-close when opened a second time after a successful merge', async () => {
+    const user = userEvent.setup();
     const snapA = makeSnapshot({ id: 'snap-a', name: 'Session Loadout A' });
     const snapB = makeSnapshot({ id: 'snap-b', name: 'Session Loadout B' });
     const snapC = makeSnapshot({ id: 'snap-c', name: 'Session Loadout C' });
 
     mockUseSessionData.mockReturnValue({
-      snapshots: {
-        'snap-a': snapA,
-        'snap-b': snapB,
-        'snap-c': snapC,
+      loadouts: {
+        'snap-a': toLoadout(snapA),
+        'snap-b': toLoadout(snapB),
+        'snap-c': toLoadout(snapC),
       },
     });
 
@@ -329,6 +356,21 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
       },
       {
         path: '/action/merge-loadout',
+        loader: ({ request }) => {
+          const baseId = new URL(request.url).searchParams.get(
+            'baseSnapshotId',
+          );
+          expect(new URL(request.url).searchParams.get('sessionId')).toBe(
+            'sess-1',
+          );
+          const candidates = [snapA, snapB, snapC];
+          return {
+            baseSnapshot: candidates.find((snapshot) => snapshot.id === baseId),
+            availableSnapshots: candidates.filter(
+              (snapshot) => snapshot.id !== baseId,
+            ),
+          };
+        },
         action: async ({ request }) => {
           const formData = await request.formData();
           submittedPayloads.push({
@@ -345,10 +387,10 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
     const mergeButtons = screen.getAllByRole('button', {
       name: /merge into this loadout/i,
     });
-    fireEvent.click(mergeButtons[0]);
+    await user.click(mergeButtons[0]);
 
     expect(
-      within(screen.getByTestId('merge-step1-keep-section')).getByText(
+      within(await screen.findByTestId('merge-step1-keep-section')).getByText(
         'Session Loadout A',
       ),
     ).toBeInTheDocument();
@@ -356,9 +398,9 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
     const reviewBtn = screen.getByRole('button', { name: /review merge/i });
     expect(reviewBtn).toBeDisabled();
 
-    selectCompatibleOption(/Session Loadout C/i);
-    fireEvent.click(reviewBtn);
-    fireEvent.click(screen.getByRole('button', { name: /confirm merge/i }));
+    await selectCompatibleOption(user, /Session Loadout C/i);
+    await user.click(reviewBtn);
+    await user.click(screen.getByRole('button', { name: /confirm merge/i }));
 
     await waitFor(() => {
       expect(
@@ -373,11 +415,11 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
       },
     ]);
 
-    fireEvent.click(
+    await user.click(
       screen.getAllByRole('button', { name: /merge into this loadout/i })[1],
     );
 
-    expect(screen.getByText('Step 1 of 2')).toBeInTheDocument();
+    expect(await screen.findByText('Step 1 of 2')).toBeInTheDocument();
     expect(
       within(screen.getByTestId('merge-step1-keep-section')).getByText(
         'Session Loadout B',
@@ -397,9 +439,9 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
     };
 
     mockUseSessionData.mockReturnValue({
-      snapshots: {
-        'snap-owner': ownerSnap,
-        'snap-companion': companionSnap,
+      loadouts: {
+        'snap-owner': toLoadout(ownerSnap),
+        'snap-companion': toLoadout(companionSnap),
       },
     });
 

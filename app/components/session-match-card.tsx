@@ -1,15 +1,14 @@
 import { ArrowRight, ExternalLink } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
-import type { Aggregate, CharacterSnapshot } from '~/api';
-import { computePlayerCombatStats } from '~/calculations/precision';
+import type { SessionLoadout, SessionMatch } from '~/api';
+import { calculateRatio } from '~/calculations/precision';
 import { FormattedDate } from '~/components/formatted-date';
 import { HorizontalBanner } from '~/components/horizontal-banner';
 import { Button } from '~/components/ui/button';
 import { Card, CardContent } from '~/components/ui/card';
 import VerticalBanner from '~/components/vertical-banner';
 import { WeaponHeader } from '~/components/weapon-header';
-import { getWeapons } from '~/hooks/use-loadout';
 import { formatActivityLabel } from '~/lib/activity-display';
 import { cn } from '~/lib/utils';
 import { Performance, type StatItem } from '~/organisims/performance';
@@ -23,13 +22,13 @@ export function hasMatchLoadoutConfidence(confidenceLevel?: string): boolean {
 }
 
 export interface SessionMatchLoadoutHeaderProps {
-  snapshot: CharacterSnapshot;
+  loadout: SessionLoadout;
   loadoutPath: string;
   showWeapons: boolean;
 }
 
 export function SessionMatchLoadoutHeader({
-  snapshot,
+  loadout,
   loadoutPath,
   showWeapons,
 }: SessionMatchLoadoutHeaderProps) {
@@ -40,7 +39,7 @@ export function SessionMatchLoadoutHeader({
         className="group inline-flex min-h-11 w-full touch-manipulation items-center justify-between gap-2 rounded-lg border border-border/60 bg-muted/30 px-3.5 py-2 text-base font-semibold text-foreground transition-colors hover:border-primary/50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:min-h-0 sm:w-fit sm:justify-start sm:rounded-md sm:px-2.5 sm:py-1 sm:text-sm"
       >
         <span className="truncate group-hover:underline">
-          {snapshot.name ?? 'Snapshot'}
+          {loadout.name || 'Snapshot'}
         </span>
         <ExternalLink className="h-4 w-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary sm:h-3.5 sm:w-3.5" />
       </Link>
@@ -49,10 +48,10 @@ export function SessionMatchLoadoutHeader({
           hidden: !showWeapons,
         })}
       >
-        {getWeapons(snapshot.loadout).map((weapon) => (
+        {loadout.weapons.map((weapon) => (
           <WeaponHeader
-            key={weapon.itemHash}
-            properties={weapon.details}
+            key={String(weapon.bucketHash)}
+            sessionWeapon={weapon}
             onlyIcon
           />
         ))}
@@ -62,34 +61,29 @@ export function SessionMatchLoadoutHeader({
 }
 
 export interface SessionMatchCardProps {
-  aggregate: Aggregate;
-  characterId: string;
+  match: SessionMatch;
   activityPath: string;
   onSelect: () => void;
   children?: ReactNode;
 }
 
 export function SessionMatchCard({
-  aggregate,
-  characterId,
+  match,
   activityPath,
   onSelect,
   children,
 }: SessionMatchCardProps) {
-  const { activityDetails, performance: performances } = aggregate;
-  const performance = performances[characterId];
-  const won = performance?.playerStats?.standing?.value === 0;
+  const { won, kills, deaths, assists } = match;
   const { label: activityLabel, modeLabel } = formatActivityLabel(
-    activityDetails.activity,
-    activityDetails.mode,
+    match.activity,
+    match.mode,
   );
 
   const stats: StatItem[] = [];
   const kdStats: StatItem[] = [];
-  if (performance) {
-    const { kills, assists, deaths, kd, efficiency } = computePlayerCombatStats(
-      performance.playerStats,
-    );
+  if (match.hasPerformance) {
+    const kd = calculateRatio(kills, deaths);
+    const efficiency = calculateRatio(kills + assists, deaths);
     stats.push(
       { label: 'Kills', value: kills.toString() },
       { label: 'Deaths', value: deaths.toString() },
@@ -121,7 +115,7 @@ export function SessionMatchCard({
               />
             )}
             <img
-              src={activityDetails.imageUrl}
+              src={match.imageUrl}
               className="hidden h-auto w-36 rounded-lg object-cover md:block md:w-28 lg:w-36 xl:w-44"
               alt="activity image"
             />
@@ -140,14 +134,14 @@ export function SessionMatchCard({
                 />
               )}
               <img
-                src={activityDetails.imageUrl}
+                src={match.imageUrl}
                 className="h-28 w-full rounded-lg object-cover md:hidden"
                 alt="activity image"
               />
             </div>
             <div className="flex flex-row items-center gap-3">
               <img
-                src={activityDetails.activityIcon}
+                src={match.activityIcon}
                 className="h-12 w-12 shrink-0 rounded-lg bg-black/50 object-cover"
                 alt="activity image"
               />
@@ -157,11 +151,11 @@ export function SessionMatchCard({
                   {modeLabel && <span>{' - ' + modeLabel}</span>}
                 </div>
                 <h3 className="truncate text-base font-semibold tracking-tight text-foreground transition-colors group-hover:text-primary sm:text-lg lg:text-xl">
-                  {activityDetails.location}
+                  {match.location}
                 </h3>
 
                 <FormattedDate
-                  date={activityDetails.period}
+                  date={match.period}
                   formatStr="p"
                   fallbackFormatStr="HH:mm"
                   className="text-xs text-muted-foreground"

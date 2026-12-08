@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { ReactElement, ReactNode } from 'react';
 import type { Font } from 'satori';
-import type { Aggregate, CharacterSnapshot, Profile, Session } from '~/api';
+import type { CharacterSnapshot, Profile, Session, SessionMatch } from '~/api';
 import {
   ENERGY_BUCKET,
   KINETIC_BUCKET,
@@ -659,13 +659,13 @@ function BrandFooter() {
 
 export interface SessionOgCardData {
   session: Session;
-  aggregates: Aggregate[];
+  matches: SessionMatch[];
   profile?: Profile | null;
 }
 
 export async function buildSessionOgElement({
   session,
-  aggregates,
+  matches,
   profile,
 }: SessionOgCardData): Promise<ReactElement> {
   const character = profile?.characters?.find(
@@ -676,14 +676,13 @@ export async function buildSessionOgElement({
     fetchIconAsDataUri(character?.emblemURL),
   ]);
 
-  const summary = aggregates.reduce(
-    (acc, agg) => {
-      const p = agg.performance?.[session.characterId];
-      if (!p) return acc;
-      acc.kills += p.playerStats?.kills?.value ?? 0;
-      acc.deaths += p.playerStats?.deaths?.value ?? 0;
-      acc.assists += p.playerStats?.assists?.value ?? 0;
-      acc.wins += p.playerStats?.standing?.value === 0 ? 1 : 0;
+  const summary = matches.reduce(
+    (acc, match) => {
+      if (!match.hasPerformance) return acc;
+      acc.kills += match.kills;
+      acc.deaths += match.deaths;
+      acc.assists += match.assists;
+      acc.wins += Number(match.won);
       acc.games += 1;
       return acc;
     },

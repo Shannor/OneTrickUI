@@ -1,9 +1,9 @@
 import { useCallback, useMemo } from 'react';
 import { useOutletContext, useSearchParams } from 'react-router';
 import type {
-  Aggregate,
   Session,
   SessionCompanion,
+  SessionMatch,
   SessionParticipant,
 } from '~/api';
 import {
@@ -11,10 +11,10 @@ import {
   EXCLUDE_TEAMMATE_QUERY_PARAM,
   type ParsedCompanionFilters,
   TEAMMATE_QUERY_PARAM,
-  filterAggregatesByCompanions,
+  filterSessionMatches,
   getNextCompanionFilterMode,
   parseCompanionFilters,
-  resolveSessionCompanions,
+  resolveDetailCompanions,
 } from '~/lib/session-companions';
 
 const EMPTY_COMPANION_FILTERS: ParsedCompanionFilters = {
@@ -26,9 +26,8 @@ const EMPTY_COMPANION_FILTERS: ParsedCompanionFilters = {
 
 export interface UseSessionCompanionFilterOptions {
   session?: Session;
-  aggregates?: Aggregate[];
+  matches?: SessionMatch[];
   participants?: Record<string, SessionParticipant>;
-  characterId: string;
   enabled?: boolean;
 }
 
@@ -39,7 +38,7 @@ export interface SessionCompanionFilterState {
   selectedCompanions: SessionCompanion[];
   excludedCompanions: SessionCompanion[];
   hasActiveFilter: boolean;
-  filteredAggregates: Aggregate[];
+  filteredMatches: SessionMatch[];
   teammateSearch: string;
   toggleCompanion: (userId: string) => void;
   clearFilters: () => void;
@@ -61,24 +60,16 @@ function getCompanionMode(
 
 export function useSessionCompanionFilter({
   session,
-  aggregates,
+  matches,
   participants,
-  characterId,
   enabled = true,
 }: UseSessionCompanionFilterOptions): SessionCompanionFilterState {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const companions = useMemo(
     () =>
-      enabled
-        ? resolveSessionCompanions(
-            session,
-            aggregates,
-            participants,
-            characterId,
-          )
-        : [],
-    [enabled, session, aggregates, participants, characterId],
+      enabled ? resolveDetailCompanions(session, matches, participants) : [],
+    [enabled, session, matches, participants],
   );
 
   const {
@@ -97,25 +88,17 @@ export function useSessionCompanionFilter({
   const hasActiveFilter =
     selectedCompanions.length > 0 || excludedCompanions.length > 0;
 
-  const filteredAggregates = useMemo(() => {
-    if (!enabled || !aggregates || aggregates.length === 0) {
+  const filteredMatches = useMemo(() => {
+    if (!enabled || !matches || matches.length === 0) {
       return [];
     }
-    return filterAggregatesByCompanions(
-      aggregates,
-      characterId,
+    return filterSessionMatches(
+      matches,
       selectedCompanions,
-      participants,
       excludedCompanions,
+      participants,
     );
-  }, [
-    enabled,
-    aggregates,
-    characterId,
-    selectedCompanions,
-    participants,
-    excludedCompanions,
-  ]);
+  }, [enabled, matches, selectedCompanions, participants, excludedCompanions]);
 
   const toggleCompanion = useCallback(
     (userId: string) => {
@@ -215,7 +198,7 @@ export function useSessionCompanionFilter({
       selectedCompanions,
       excludedCompanions,
       hasActiveFilter,
-      filteredAggregates,
+      filteredMatches,
       teammateSearch,
       toggleCompanion,
       clearFilters,
@@ -227,7 +210,7 @@ export function useSessionCompanionFilter({
       selectedCompanions,
       excludedCompanions,
       hasActiveFilter,
-      filteredAggregates,
+      filteredMatches,
       teammateSearch,
       toggleCompanion,
       clearFilters,

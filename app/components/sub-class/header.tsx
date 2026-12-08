@@ -1,4 +1,5 @@
 import { ChevronDown } from 'lucide-react';
+import type { Socket } from '~/api';
 import { Sockets } from '~/components/sockets';
 import { Button } from '~/components/ui/button';
 import { setBungieUrl } from '~/lib/utils';
@@ -14,7 +15,28 @@ export function SubClassHeader({
   onToggleShowMore,
 }: SubClassHeaderProps) {
   const { name, icon, abilities } = useSubClass();
-  const superSocket = abilities.super;
+  return (
+    <SubclassHeading
+      name={name}
+      icon={icon}
+      superSocket={abilities.super ?? undefined}
+      showMore={showMore}
+      onToggleShowMore={onToggleShowMore}
+    />
+  );
+}
+
+export function SubclassHeading({
+  name,
+  icon,
+  superSocket,
+  showMore,
+  onToggleShowMore,
+}: SubClassHeaderProps & {
+  name: string;
+  icon?: string;
+  superSocket?: Socket;
+}) {
   const fallbackIconUrl = icon ? setBungieUrl(icon) : undefined;
 
   return (

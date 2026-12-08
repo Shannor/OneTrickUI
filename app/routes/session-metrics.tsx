@@ -1,22 +1,21 @@
-import { log } from 'evlog';
 import { ExternalLink } from 'lucide-react';
 import { useMemo } from 'react';
 import { Link } from 'react-router';
-import type { Aggregate, CharacterSnapshot } from '~/api';
+import type { SessionLoadout, TelemetryMatch } from '~/api';
 import { calculatePercentage, calculateRatio } from '~/calculations/precision';
 import { MapTelemetryPanel } from '~/charts/map-telemetry';
 import { Empty } from '~/components/empty';
 import { EmptyFilteredMatches } from '~/components/session-companions';
+import { hasMatchLoadoutConfidence } from '~/components/session-match-card';
 import { WeaponHeader } from '~/components/weapon-header';
-import { getWeapons } from '~/hooks/use-loadout';
 import {
   useOptionalProfileData,
   useSessionData,
 } from '~/hooks/use-route-loaders';
 import { useSessionOutletCompanionFilter } from '~/hooks/use-session-companion-filter';
 import {
-  aggregatesToTelemetryMatches,
   generateMapTelemetry,
+  sessionMatchesToTelemetry,
   timeWindowToCustom,
 } from '~/lib/metrics';
 import { buildSessionOgImageUrl } from '~/lib/og-url';
@@ -26,8 +25,7 @@ import { Performance } from '~/organisims/performance';
 import type { Route } from './+types/session-metrics';
 
 export function SessionMetrics({ params }: Route.ComponentProps) {
-  const { aggregates, snapshots, participants, session, path } =
-    useSessionData();
+  const { matches, loadouts, participants, session, path } = useSessionData();
   const { profile } = useOptionalProfileData() ?? {};
   const { characterId, id } = params;
 
@@ -35,30 +33,42 @@ export function SessionMetrics({ params }: Route.ComponentProps) {
     selectedCompanions,
     excludedCompanions,
     hasActiveFilter: hasTeammateFilter,
-    filteredAggregates,
+    filteredMatches,
     clearFilters,
   } = useSessionOutletCompanionFilter({
     session,
-    aggregates,
+    matches,
     participants,
-    characterId,
   });
 
   const { data, overallItem } = useMemo(() => {
-    if (filteredAggregates.length === 0) {
+    if (filteredMatches.length === 0) {
       return { data: [], overallItem: undefined };
     }
-    const groupedBySnapshot = groupAggregates(filteredAggregates, characterId);
-    const loadoutData = getLoadoutData(groupedBySnapshot, characterId);
-    const overallTuple = [['overall', filteredAggregates]] as GroupTuple[];
-    const [overall] = getLoadoutData(
-      overallTuple,
-      characterId,
-      true,
-      snapshots,
-    );
-    return { data: loadoutData, overallItem: overall };
-  }, [filteredAggregates, characterId, snapshots]);
+    const telemetry = sessionMatchesToTelemetry(filteredMatches);
+    const grouped = new Map<string, TelemetryMatch[]>();
+    for (const match of telemetry) {
+      const { snapshotId, snapshotConfidence } = match;
+      if (
+        !snapshotId ||
+        !loadouts?.[snapshotId] ||
+        !hasMatchLoadoutConfidence(snapshotConfidence)
+      )
+        continue;
+      const group = grouped.get(snapshotId);
+      if (group) group.push(match);
+      else grouped.set(snapshotId, [match]);
+    }
+    const data = Array.from(grouped.entries())
+      .sort(([, a], [, b]) => b.length - a.length)
+      .map(([snapshotId, group]) => ({ snapshotId, ...getLoadoutData(group) }));
+    return {
+      data,
+      overallItem: telemetry.length
+        ? getLoadoutData(telemetry, loadouts)
+        : undefined,
+    };
+  }, [filteredMatches, loadouts]);
 
   const sessionName = session?.name || 'Session';
   const displayName = profile?.displayName;
@@ -74,11 +84,7 @@ export function SessionMetrics({ params }: Route.ComponentProps) {
 
   const canonicalUrl = path ? `${path}/metrics` : '';
   const origin = path ? new URL(path).origin : 'https://d2onetrick.com';
-  const ogImageUrl = buildSessionOgImageUrl(
-    origin,
-    session,
-    aggregates?.length,
-  );
+  const ogImageUrl = buildSessionOgImageUrl(origin, session, matches?.length);
 
   const metaTags = (
     <>
@@ -100,19 +106,7 @@ export function SessionMetrics({ params }: Route.ComponentProps) {
     </>
   );
 
-  if (!aggregates || aggregates.length === 0) {
-    return (
-      <>
-        {metaTags}
-        <Empty
-          title="Get in the Crucible!"
-          description="Play some games so we can get new information!"
-        />
-      </>
-    );
-  }
-
-  if (!snapshots || Object.keys(snapshots).length === 0) {
+  if (!matches || matches.length === 0) {
     return (
       <>
         {metaTags}
@@ -129,7 +123,7 @@ export function SessionMetrics({ params }: Route.ComponentProps) {
     excludedCompanions,
   );
 
-  if (hasTeammateFilter && (!overallItem || filteredAggregates.length === 0)) {
+  if (hasTeammateFilter && (!overallItem || filteredMatches.length === 0)) {
     return (
       <div className="mt-4">
         {metaTags}
@@ -144,13 +138,21 @@ export function SessionMetrics({ params }: Route.ComponentProps) {
   }
 
   if (!overallItem) {
-    return null;
+    return (
+      <>
+        {metaTags}
+        <Empty
+          title="Match Stats Unavailable"
+          description="Stats will appear when match processing is complete."
+        />
+      </>
+    );
   }
 
   const { stats, matchStats, rawStats, mapData: overallMapData } = overallItem;
   const loadoutBasePath = `/profile/${id}/c/${characterId}/loadouts`;
   const overallCaption = hasTeammateFilter
-    ? `Stats for ${filteredAggregates.length} ${filteredAggregates.length === 1 ? 'match' : 'matches'} ${filterPhrase}, including games where no snapshot was found.`
+    ? `Stats for ${filteredMatches.length} ${filteredMatches.length === 1 ? 'match' : 'matches'} ${filterPhrase}, including games where no snapshot was found.`
     : 'Stats for all games including ones where no snapshot was found.';
 
   return (
@@ -188,11 +190,10 @@ export function SessionMetrics({ params }: Route.ComponentProps) {
           <div className="flex flex-col gap-16">
             {data.map(
               ({ snapshotId, stats, mapData, matchStats, rawStats }) => {
-                const snapshot = snapshots[snapshotId];
-                if (!snapshot) {
+                const loadout = loadouts?.[snapshotId];
+                if (!loadout) {
                   return null;
                 }
-                const weapons = getWeapons(snapshot.loadout);
 
                 return (
                   <div className="flex flex-col gap-5" key={snapshotId}>
@@ -201,15 +202,15 @@ export function SessionMetrics({ params }: Route.ComponentProps) {
                       className="group inline-flex min-h-11 w-full touch-manipulation items-center justify-between gap-2 rounded-lg border border-border/60 bg-muted/30 px-3.5 py-2 text-base font-semibold text-foreground transition-colors hover:border-primary/50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:min-h-0 sm:w-fit sm:justify-start sm:rounded-md sm:px-2.5 sm:py-1 sm:text-sm"
                     >
                       <span className="truncate group-hover:underline">
-                        {snapshot?.name ?? 'Snapshot'}
+                        {loadout.name || 'Snapshot'}
                       </span>
                       <ExternalLink className="h-4 w-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary sm:h-3.5 sm:w-3.5" />
                     </Link>
                     <div className="flex flex-row gap-4">
-                      {weapons.map((weapon) => (
+                      {loadout.weapons.map((weapon) => (
                         <WeaponHeader
-                          key={weapon.itemHash}
-                          properties={weapon.details}
+                          key={String(weapon.bucketHash)}
+                          sessionWeapon={weapon}
                           onlyIcon
                         />
                       ))}
@@ -249,135 +250,51 @@ export function SessionMetrics({ params }: Route.ComponentProps) {
 
 export default SessionMetrics;
 
-type GroupTuple = [string, Aggregate[]];
-
-function groupAggregates(
-  aggregates: Aggregate[],
-  characterId: string,
-): GroupTuple[] {
-  const grouped = aggregates.reduce(
-    (state, current) => {
-      const link = current.snapshotLinks[characterId];
-      if (!link) {
-        return state;
-      }
-      switch (link.confidenceLevel) {
-        case 'high':
-        case 'medium':
-        case 'low':
-          if (link.snapshotId) {
-            if (state[link.snapshotId]) {
-              state[link.snapshotId].push(current);
-            } else {
-              state[link.snapshotId] = [current];
-            }
-          } else {
-            log.warn(
-              'session-metrics',
-              "Applied confidence level to aggregate but didn't have a snapshotId",
-            );
-          }
-          break;
-      }
-      return state;
+function getLoadoutData(
+  matches: TelemetryMatch[],
+  loadouts?: Record<string, SessionLoadout>,
+) {
+  const { wins, kills, deaths, assists } = matches.reduce(
+    (totals, match) => {
+      totals.kills += match.kills;
+      totals.deaths += match.deaths;
+      totals.assists += match.assists;
+      totals.wins += Number(match.won);
+      return totals;
     },
-    {} as Record<string, Aggregate[]>,
+    { wins: 0, kills: 0, deaths: 0, assists: 0 },
   );
 
-  return Object.entries(grouped).sort((a, b) => b[1].length - a[1].length);
-}
-
-function getLoadoutData(
-  groupedBySnapshot: GroupTuple[],
-  characterId: string,
-  allowAll: boolean = false,
-  snapshots?: Record<string, CharacterSnapshot>,
-) {
-  return groupedBySnapshot.map(([snapshotId, aggs]) => {
-    const performances = getPerformances(aggs, characterId, allowAll);
-    const matches = aggregatesToTelemetryMatches(aggs, characterId);
-    const customTime = timeWindowToCustom('all-time', matches);
-    const { wins, kills, deaths, assists } = performances.reduce(
-      (state, p) => {
-        state.kills += p.playerStats.kills?.value ?? 0;
-        state.deaths += p.playerStats.deaths?.value ?? 0;
-        state.assists += p.playerStats.assists?.value ?? 0;
-        state.wins += p.playerStats.standing?.value === 0 ? 1 : 0;
-        return state;
-      },
-      {
-        wins: 0,
-        kills: 0,
-        deaths: 0,
-        assists: 0,
-      },
-    );
-
-    const winPercentage = calculatePercentage(wins, performances.length);
-    const kd = calculateRatio(kills, deaths);
-    const kda = calculateRatio(kills + assists, deaths);
-    const rawStats = [
+  const winPercentage = calculatePercentage(wins, matches.length);
+  return {
+    rawStats: [
       { label: 'Kills', value: kills.toString() },
       { label: 'Deaths', value: deaths.toString() },
       { label: 'Assists', value: assists.toString() },
-    ];
-    const stats = [
-      { label: 'K/D', value: kd.toFixed(2) },
-      { label: 'Efficiency', value: kda.toFixed(2) },
-    ];
-    const matchStats = [];
-    if (performances.length >= 1) {
-      matchStats.push({
-        label: 'Matches',
-        value: performances.length.toString(),
-      });
-
-      matchStats.push({
+    ],
+    stats: [
+      { label: 'K/D', value: calculateRatio(kills, deaths).toFixed(2) },
+      {
+        label: 'Efficiency',
+        value: calculateRatio(kills + assists, deaths).toFixed(2),
+      },
+    ],
+    matchStats: [
+      { label: 'Matches', value: matches.length.toString() },
+      {
         label: 'Win Rate',
         value: `${winPercentage.toFixed(0)}%`,
         valueClassName:
           winPercentage >= 50
             ? 'text-emerald-600 dark:text-emerald-400'
             : 'text-red-600 dark:text-red-400',
-      });
-    }
-
-    const mapData = generateMapTelemetry(
+      },
+    ],
+    mapData: generateMapTelemetry(
       matches,
-      customTime,
+      timeWindowToCustom('all-time', matches),
       'allGameModes',
-      snapshots,
-    );
-    return {
-      snapshotId,
-      stats,
-      rawStats,
-      matchStats,
-      mapData,
-      time: customTime,
-    };
-  });
-}
-
-function getPerformances(
-  aggregates: Aggregate[],
-  characterId: string,
-  allowAll: boolean = false,
-) {
-  return aggregates
-    .map((agg) => {
-      const snapshot = agg.snapshotLinks[characterId];
-      if (allowAll) {
-        return agg.performance[characterId];
-      }
-      if (
-        snapshot &&
-        snapshot.confidenceLevel !== 'noMatch' &&
-        snapshot.confidenceLevel !== 'notFound'
-      ) {
-        return agg.performance[characterId];
-      }
-      return null;
-    })
-    .filter((x) => !!x);
+      loadouts,
+    ),
+  };
 }

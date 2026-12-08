@@ -1,8 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getAuth } from '~/.server/auth';
-import { mergeSnapshots } from '~/api';
+import {
+  type CharacterSnapshot,
+  type SessionLoadout,
+  getSessionDetail,
+  getSnapshot,
+  mergeSnapshots,
+} from '~/api';
+import {
+  ENERGY_BUCKET,
+  KINETIC_BUCKET,
+  SUBCLASS_BUCKET,
+} from '~/hooks/use-loadout';
 
-import { action, clientAction } from './merge-loadout';
+import { action, clientAction, loader } from './merge-loadout';
 
 vi.mock('~/.server/auth', () => ({
   getAuth: vi.fn(),
@@ -10,6 +21,8 @@ vi.mock('~/.server/auth', () => ({
 
 vi.mock('~/api', () => ({
   mergeSnapshots: vi.fn(),
+  getSessionDetail: vi.fn(),
+  getSnapshot: vi.fn(),
 }));
 
 describe('merge-loadout action', () => {
@@ -206,5 +219,114 @@ describe('merge-loadout action', () => {
       ok: false,
       error: 'Failed to merge loadouts (403 Forbidden). Please try again.',
     });
+  });
+});
+
+describe('merge preview loader', () => {
+  const request = new Request(
+    'http://localhost/action/merge-loadout?sessionId=sess-1&baseSnapshotId=base',
+  );
+  const args = { request, context: new Map() } as unknown as Parameters<
+    typeof loader
+  >[0];
+
+  function makeLoadout(id: string, subclassHash = 1n): SessionLoadout {
+    return {
+      id,
+      name: id,
+      characterId: 'char-1',
+      stats: [],
+      subclass: { itemHash: subclassHash, name: 'Solar' },
+      weapons: [KINETIC_BUCKET, ENERGY_BUCKET].map((bucketHash) => ({
+        bucketHash: BigInt(bucketHash),
+        itemHash: 10n,
+        instanceId: `instance-${bucketHash}`,
+        name: 'Weapon',
+        tierType: 5,
+        catalystState: 'none',
+        isEnhanced: false,
+        sockets: [],
+      })),
+    };
+  }
+
+  function makeSnapshot(id: string, userId = 'user-1'): CharacterSnapshot {
+    return {
+      id,
+      userId,
+      characterId: 'char-1',
+      name: id,
+      hash: id,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      loadout: {
+        [KINETIC_BUCKET]: {
+          itemHash: 10n,
+          instanceId: `instance-${KINETIC_BUCKET}`,
+        },
+        [ENERGY_BUCKET]: {
+          itemHash: 10n,
+          instanceId: `instance-${ENERGY_BUCKET}`,
+        },
+        [SUBCLASS_BUCKET]: { itemHash: 1n },
+      } as unknown as CharacterSnapshot['loadout'],
+    };
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('hydrates only compatible candidates and keeps only snapshots the session owner can merge', async () => {
+    vi.mocked(getAuth).mockResolvedValueOnce({ id: 'user-1' } as Awaited<
+      ReturnType<typeof getAuth>
+    >);
+    vi.mocked(getSessionDetail).mockResolvedValueOnce({
+      data: {
+        session: { userId: 'user-1', characterId: 'char-1' },
+        loadouts: {
+          base: makeLoadout('base'),
+          compatible: makeLoadout('compatible'),
+          differentSubclass: makeLoadout('differentSubclass', 2n),
+          otherUser: makeLoadout('otherUser'),
+        },
+      },
+    } as unknown as Awaited<ReturnType<typeof getSessionDetail>>);
+    const base = makeSnapshot('base');
+    const compatible = makeSnapshot('compatible');
+    for (const snapshot of [
+      base,
+      compatible,
+      makeSnapshot('otherUser', 'user-2'),
+    ]) {
+      vi.mocked(getSnapshot).mockResolvedValueOnce({
+        data: snapshot,
+      } as Awaited<ReturnType<typeof getSnapshot>>);
+    }
+
+    await expect(loader(args)).resolves.toEqual({
+      baseSnapshot: base,
+      availableSnapshots: [compatible],
+    });
+    expect(
+      vi
+        .mocked(getSnapshot)
+        .mock.calls.map(([options]) => options.path.snapshotId),
+    ).toEqual(['base', 'compatible', 'otherUser']);
+  });
+
+  it('returns no snapshots when the viewer does not own the session', async () => {
+    vi.mocked(getAuth).mockResolvedValueOnce({ id: 'viewer' } as Awaited<
+      ReturnType<typeof getAuth>
+    >);
+    vi.mocked(getSessionDetail).mockResolvedValueOnce({
+      data: { session: { userId: 'user-1' } },
+    } as unknown as Awaited<ReturnType<typeof getSessionDetail>>);
+
+    await expect(loader(args)).resolves.toEqual({
+      baseSnapshot: null,
+      availableSnapshots: [],
+    });
+    expect(getSnapshot).not.toHaveBeenCalled();
   });
 });

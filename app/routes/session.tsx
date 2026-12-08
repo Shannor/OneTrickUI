@@ -13,7 +13,7 @@ import {
   optOutPublicCache,
 } from '~/.server/cache-control';
 import { getRequestLogger } from '~/.server/logger';
-import { getSession, getSessionAggregates } from '~/api';
+import { type Session as SessionData, getSessionDetail } from '~/api';
 import { Empty } from '~/components/empty';
 import { SessionCompanionsBar } from '~/components/session-companions';
 import { SessionDate } from '~/components/session-date';
@@ -43,31 +43,29 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     route: 'routes/session',
     session: { id: sessionId, userId: id, characterId },
   });
-  const [res, aggRes] = await Promise.all([
-    getSession({
-      path: {
-        sessionId,
-      },
-    }),
-    getSessionAggregates({
-      path: {
-        sessionId,
-      },
-    }),
-  ]);
+  const { data: detail } = await getSessionDetail({ path: { sessionId } });
 
-  if (!res.data) {
+  if (!detail) {
     optOutPublicCache(context);
-    return { session: undefined, error: 'Session Not Found' };
+    return {
+      session: undefined,
+      matches: undefined,
+      participants: undefined,
+      loadouts: undefined,
+      companionLoadouts: undefined,
+      path: undefined,
+      error: 'Session Not Found',
+    };
   }
 
+  const { session } = detail;
   const isCompFinalizing =
-    res.data.status === 'complete' &&
-    Boolean(res.data.compTracking?.enabled) &&
-    Boolean(res.data.compTracking?.start) &&
-    !res.data.compTracking?.end;
+    session.status === 'complete' &&
+    Boolean(session.compTracking?.enabled) &&
+    Boolean(session.compTracking?.start) &&
+    !session.compTracking?.end;
 
-  if (res.data.status === 'complete' && !isCompFinalizing && aggRes.data) {
+  if (session.status === 'complete' && !isCompFinalizing) {
     markPublicCacheable(context);
   } else {
     optOutPublicCache(context);
@@ -81,24 +79,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     process.env.NODE_ENV === 'development'
       ? `${devOrigin}/${sharablePath}`
       : `https://d2onetrick.com/${sharablePath}`;
-  if (!aggRes.data) {
-    return {
-      session: res.data,
-      aggregates: [],
-      snapshots: {},
-      participants: {},
-      error: undefined,
-      path,
-    };
-  }
-  return {
-    session: res.data,
-    aggregates: aggRes.data.aggregates,
-    snapshots: aggRes.data.snapshots,
-    participants: aggRes.data.participants ?? {},
-    error: undefined,
-    path,
-  };
+  return { ...detail, error: undefined, path };
 }
 
 export function shouldRevalidate({
@@ -121,16 +102,14 @@ export function shouldRevalidate({
   return false;
 }
 
-type ISession = Awaited<ReturnType<typeof getSession>>;
-
-type FirestoreSessionData = NonNullable<ISession['data']> & {
+type FirestoreSessionData = SessionData & {
   lastSeenActivityId?: string | null;
 };
 
 export function Session({ loaderData, params }: Route.ComponentProps) {
   const { profile, type } = useProfileData();
   const { isSubTab: isSwitchingTab } = useNavigationState();
-  const { session, aggregates, participants, error, path } = loaderData;
+  const { session, matches, participants, error, path } = loaderData;
   const { characterId } = params;
   const isOwner = type === 'owner';
   const env = useRootData()?.ENV;
@@ -160,15 +139,14 @@ export function Session({ loaderData, params }: Route.ComponentProps) {
 
   const companionFilter = useSessionCompanionFilter({
     session,
-    aggregates,
+    matches,
     participants,
-    characterId,
   });
   const {
     companions,
     selectedUserIds,
     excludedUserIds,
-    filteredAggregates,
+    filteredMatches,
     teammateSearch,
     toggleCompanion: handleToggleCompanion,
     clearFilters: handleClearFilters,
@@ -410,11 +388,7 @@ export function Session({ loaderData, params }: Route.ComponentProps) {
           </div>
         )}
 
-        <SessionOverview
-          session={session}
-          aggregates={aggregates}
-          characterId={characterId}
-        />
+        <SessionOverview session={session} matches={matches} />
 
         <Tabs value={currentTab} className="mt-6 sm:mt-8">
           <TabsList>
@@ -447,14 +421,12 @@ export function Session({ loaderData, params }: Route.ComponentProps) {
           <SessionCompanionsBar
             companions={companions}
             totalMatches={
-              aggregates && aggregates.length > 0
-                ? aggregates.length
+              matches && matches.length > 0
+                ? matches.length
                 : (session.summary?.totalMatches ?? gamesRecorded)
             }
             filteredCount={
-              aggregates && aggregates.length > 0
-                ? filteredAggregates.length
-                : undefined
+              matches && matches.length > 0 ? filteredMatches.length : undefined
             }
             selectedUserIds={selectedUserIds}
             excludedUserIds={excludedUserIds}

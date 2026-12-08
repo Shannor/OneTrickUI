@@ -5,34 +5,32 @@ import {
   TrophyIcon,
 } from 'lucide-react';
 import { useMemo } from 'react';
-import type { Aggregate, Session } from '~/api';
+import type { Session, SessionMatch } from '~/api';
 import { MetricsTrendPanel } from '~/charts/metrics-trend';
 import { SessionCompTrackingBanner } from '~/components/comp-tracking';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import { WinLossRecord } from '~/components/win-loss-record';
 import {
-  aggregatesToTelemetryMatches,
   generateMatchSeries,
+  sessionMatchesToTelemetry,
   timeWindowToCustom,
 } from '~/lib/metrics';
 import { cn } from '~/lib/utils';
 
 export interface SessionOverviewProps {
   session: Session;
-  aggregates?: Aggregate[];
-  characterId: string;
+  matches?: SessionMatch[];
   className?: string;
 }
 
 export function SessionOverview({
   session,
-  aggregates = [],
-  characterId,
+  matches,
   className,
 }: SessionOverviewProps) {
   const telemetryMatches = useMemo(() => {
-    return aggregatesToTelemetryMatches(aggregates, characterId);
-  }, [aggregates, characterId]);
+    return sessionMatchesToTelemetry(matches ?? []);
+  }, [matches]);
 
   const customTime = useMemo(() => {
     return timeWindowToCustom('all-time', telemetryMatches);

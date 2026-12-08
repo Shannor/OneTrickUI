@@ -1,6 +1,6 @@
 import { renderAsync } from '@resvg/resvg-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Aggregate, CharacterSnapshot, Profile, Session } from '~/api';
+import type { CharacterSnapshot, Profile, Session, SessionMatch } from '~/api';
 
 import {
   buildLoadoutOgElement,
@@ -43,70 +43,22 @@ const mockSession: Session = {
   aggregateIds: ['agg-1', 'agg-2'],
 };
 
-const mockAggregates: Aggregate[] = [
+const mockMatches: SessionMatch[] = [
   {
     id: 'agg-1',
     activityId: '1',
-    sessionIds: ['sess-123'],
-    characterIds: ['char-1'],
-    snapshotIds: [],
-    createdAt: new Date('2026-03-01T18:15:00Z'),
-    activityDetails: {
-      instanceId: '1',
-      mode: 'Trials of Osiris',
-      activity: 'Competitive',
-      description: 'Trials of Osiris',
-      location: 'Javelin-4',
-      period: new Date('2026-03-01T18:15:00Z'),
-      referenceId: 1n,
-      activityHash: 1n,
-      imageUrl: '',
-      activityIcon: '',
-      isPrivate: false,
-    } as Aggregate['activityDetails'],
-    performance: {
-      'char-1': {
-        playerStats: {
-          kills: { value: 14, displayValue: '14' },
-          deaths: { value: 4, displayValue: '4' },
-          assists: { value: 5, displayValue: '5' },
-          standing: { value: 0, displayValue: 'Victory' },
-        },
-      } as unknown as Aggregate['performance'][string],
-    },
-    snapshotLinks: {},
-  },
-  {
-    id: 'agg-2',
-    activityId: '2',
-    sessionIds: ['sess-123'],
-    characterIds: ['char-1'],
-    snapshotIds: [],
-    createdAt: new Date('2026-03-01T18:30:00Z'),
-    activityDetails: {
-      instanceId: '2',
-      mode: 'Trials of Osiris',
-      activity: 'Competitive',
-      description: 'Trials of Osiris',
-      location: 'Burnout',
-      period: new Date('2026-03-01T18:30:00Z'),
-      referenceId: 2n,
-      activityHash: 2n,
-      imageUrl: '',
-      activityIcon: '',
-      isPrivate: false,
-    } as Aggregate['activityDetails'],
-    performance: {
-      'char-1': {
-        playerStats: {
-          kills: { value: 10, displayValue: '10' },
-          deaths: { value: 6, displayValue: '6' },
-          assists: { value: 3, displayValue: '3' },
-          standing: { value: 0, displayValue: 'Victory' },
-        },
-      } as unknown as Aggregate['performance'][string],
-    },
-    snapshotLinks: {},
+    period: new Date('2026-03-01T18:15:00Z'),
+    activity: 'Competitive',
+    location: 'Javelin-4',
+    imageUrl: '',
+    activityIcon: '',
+    isPrivate: false,
+    hasPerformance: true,
+    kills: 14,
+    deaths: 4,
+    assists: 5,
+    won: true,
+    companions: [],
   },
 ];
 
@@ -184,7 +136,7 @@ describe('og-image generator', () => {
   it('generates a valid 1200x630 PNG for a session with BrandFooter visibly inside bounds', async () => {
     const element = await buildSessionOgElement({
       session: mockSession,
-      aggregates: mockAggregates,
+      matches: mockMatches,
       profile: mockProfile,
     });
     const svg = await renderOgElementToSvg(element);
@@ -196,7 +148,7 @@ describe('og-image generator', () => {
 
     const png = await generateSessionOgPng({
       session: mockSession,
-      aggregates: mockAggregates,
+      matches: mockMatches,
       profile: mockProfile,
     });
 

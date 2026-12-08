@@ -5,10 +5,15 @@ import type {
   PlayerStats,
   Session,
   SessionCompanion,
+  SessionCompanionLoadout,
+  SessionMatch,
   SessionParticipant,
   StatsValuePair,
 } from '~/api';
-import { computePlayerCombatStats } from '~/calculations/precision';
+import {
+  calculateRatio,
+  computePlayerCombatStats,
+} from '~/calculations/precision';
 import { getWeapons } from '~/hooks/use-loadout';
 import { getSnapshotSubclassPreview } from '~/lib/match-scoreboard';
 import { getItemIconUrl, setBungieUrl } from '~/lib/utils';
@@ -562,6 +567,138 @@ export function getMatchCompanions(
       return nameDiff;
     }
     return a.characterId.localeCompare(b.characterId);
+  });
+}
+
+export function getVerifiedMatchCompanions(
+  match: SessionMatch,
+  participants: Record<string, SessionParticipant> | undefined,
+  loadouts: Record<string, SessionCompanionLoadout> | undefined,
+): MatchCompanion[] {
+  if (!participants || match.isPrivate) return [];
+
+  return match.companions
+    .flatMap((companion) => {
+      const participant = participants[companion.characterId];
+      if (!participant?.userId) return [];
+      const loadout = companion.snapshotId
+        ? loadouts?.[companion.snapshotId]
+        : undefined;
+      const { kills, deaths, assists } = companion;
+      return [
+        {
+          ...companion,
+          userId: participant.userId,
+          displayName: participant.displayName || 'Guardian',
+          characterClass: participant.class,
+          emblemUrl: setBungieUrl(participant.emblemUrl),
+          kd: calculateRatio(kills, deaths),
+          kda: calculateRatio(kills + assists, deaths),
+          subclassName: loadout?.subclass?.name,
+          subclassIcon: setBungieUrl(loadout?.subclass?.icon),
+          weapons: (loadout?.weapons ?? []).map((weapon) => ({
+            ...weapon,
+            itemHash: String(weapon.itemHash),
+            icon: setBungieUrl(weapon.icon),
+          })),
+        },
+      ];
+    })
+    .sort(
+      (a, b) =>
+        a.displayName
+          .toLowerCase()
+          .localeCompare(b.displayName.toLowerCase()) ||
+        a.characterId.localeCompare(b.characterId),
+    );
+}
+
+export function resolveDetailCompanions(
+  session: Session | undefined,
+  matches: SessionMatch[] | undefined,
+  participants: Record<string, SessionParticipant> | undefined,
+): SessionCompanion[] {
+  if (session?.summary?.companions?.length) return session.summary.companions;
+  const byUser = new Map<string, CompanionAccumulator>();
+
+  for (const match of matches ?? []) {
+    if (match.isPrivate) continue;
+    const seenUsers = new Set<string>();
+    const seenInstances = new Set<CompanionInstance>();
+    for (const companion of match.companions) {
+      const participant = participants?.[companion.characterId];
+      if (!participant?.userId || participant.userId === session?.userId)
+        continue;
+      const { userId, displayName } = participant;
+      let user = byUser.get(userId);
+      if (!user) {
+        user = {
+          userId,
+          displayName: displayName || 'Guardian',
+          sharedMatches: 0,
+          wins: 0,
+          losses: 0,
+          sessions: new Map(),
+        };
+        byUser.set(userId, user);
+      }
+      if (!seenUsers.has(userId)) {
+        seenUsers.add(userId);
+        user.sharedMatches++;
+        if (match.hasPerformance) {
+          if (match.won) user.wins++;
+          else user.losses++;
+        }
+      }
+      const sessionId = companion.sessionId ?? '';
+      const key = sessionId || companion.characterId;
+      let instance = user.sessions.get(key);
+      if (!instance) {
+        instance = {
+          sessionId,
+          characterId: companion.characterId,
+          class: participant.class,
+          emblemUrl: participant.emblemUrl,
+          sharedMatches: 0,
+        };
+        user.sessions.set(key, instance);
+      }
+      if (!seenInstances.has(instance)) {
+        seenInstances.add(instance);
+        instance.sharedMatches++;
+      }
+    }
+  }
+
+  return Array.from(byUser.values(), ({ sessions, ...user }) => ({
+    ...user,
+    sessions: Array.from(sessions.values()).sort(compareCompanionInstances),
+  })).sort(compareCompanions);
+}
+
+export function filterSessionMatches(
+  matches: SessionMatch[],
+  included: SessionCompanion[],
+  excluded: SessionCompanion[],
+  participants?: Record<string, SessionParticipant>,
+): SessionMatch[] {
+  if (!included.length && !excluded.length) return matches;
+  const includedIds = included.map((companion) =>
+    getCompanionCharacterIds(companion, participants),
+  );
+  const excludedIds = excluded.map((companion) =>
+    getCompanionCharacterIds(companion, participants),
+  );
+  return matches.filter((match) => {
+    const companions = match.isPrivate ? [] : match.companions;
+    return (
+      includedIds.every((ids) =>
+        companions.some(({ characterId }) => ids.has(characterId)),
+      ) &&
+      excludedIds.every(
+        (ids) => !companions.some(({ characterId }) => ids.has(characterId)),
+      )
+    );
   });
 }
 
