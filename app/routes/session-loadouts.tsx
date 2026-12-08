@@ -157,7 +157,9 @@ export function SessionLoadouts({ params }: Route.ComponentProps) {
         <MergeLoadoutDialog
           isOpen={Boolean(mergeData?.availableSnapshots.length)}
           onOpenChange={(open) => {
-            if (!open) setSelectedId(undefined);
+            if (open) return;
+            setSelectedId(undefined);
+            mergePreview.reset();
           }}
           baseSnapshot={mergeData?.baseSnapshot ?? null}
           availableSnapshots={mergeData?.availableSnapshots ?? []}

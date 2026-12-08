@@ -427,6 +427,82 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
     ).toBeInTheDocument();
   });
 
+  it('waits for a fresh preview when reopening the same loadout', async () => {
+    const user = userEvent.setup();
+    const base = makeSnapshot({ id: 'base', name: 'Base Loadout' });
+    const original = makeSnapshot({
+      id: 'original',
+      name: 'Original Candidate',
+    });
+    const updated = makeSnapshot({ id: 'updated', name: 'Updated Candidate' });
+    const updatedPreview = {
+      baseSnapshot: base,
+      availableSnapshots: [updated],
+    };
+    let resolveRefresh!: (preview: typeof updatedPreview) => void;
+    const refresh = new Promise<typeof updatedPreview>((resolve) => {
+      resolveRefresh = resolve;
+    });
+    const loader = vi
+      .fn()
+      .mockResolvedValueOnce({
+        baseSnapshot: base,
+        availableSnapshots: [original],
+      })
+      .mockReturnValueOnce(refresh);
+
+    mockUseSessionData.mockReturnValue({
+      loadouts: {
+        base: toLoadout(base),
+        original: toLoadout(original),
+        updated: toLoadout(updated),
+      },
+    });
+
+    const router = createMemoryRouter([
+      {
+        path: '/',
+        element: (
+          <SessionLoadouts
+            params={{
+              id: 'user-1',
+              characterId: 'char-1',
+              sessionId: 'sess-1',
+            }}
+            loaderData={undefined}
+            matches={[] as any}
+          />
+        ),
+      },
+      { path: '/action/merge-loadout', loader },
+    ]);
+
+    render(<RouterProvider router={router} />);
+    const mergeButton = screen.getAllByRole('button', {
+      name: 'Merge Into This Loadout',
+    })[0];
+
+    await user.click(mergeButton);
+    await screen.findByRole('dialog');
+    await selectCompatibleOption(user, /Original Candidate/i);
+    await user.keyboard('{Escape}');
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    );
+
+    await user.click(mergeButton);
+    expect(loader).toHaveBeenCalledTimes(2);
+    expect(
+      screen.getByRole('button', { name: 'Loading Loadouts…' }),
+    ).toBeDisabled();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    resolveRefresh(updatedPreview);
+    await screen.findByRole('dialog');
+    await selectCompatibleOption(user, /Updated Candidate/i);
+    expect(screen.getByRole('combobox')).toHaveTextContent('Updated Candidate');
+  });
+
   it('excludes hydrated fireteam companion snapshots belonging to other characters', () => {
     const ownerSnap = makeSnapshot({ id: 'snap-owner', name: 'Owner Loadout' });
     const companionSnap: CharacterSnapshot = {
