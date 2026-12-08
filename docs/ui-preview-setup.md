@@ -41,6 +41,8 @@ runtime_account="$account_id@$PREVIEW_PROJECT_ID.iam.gserviceaccount.com"
 
 Run **UI preview** from GitHub Actions on `main` with the branch input or apply the `preview` label to a same-repository PR targeting `main`. Subsequent pushes to a labeled PR build the new head commit. Review the candidate SHA and approve the deployment. The workflow summary and the PR comment for labeled runs show the URL, API service, and database.
 
+When a verified backend deployment requests this workflow with `pair_backend`, the branch input identifies the backend and the named sandbox. The build uses the commit at the matching UI branch when it exists, or the UI `main` commit otherwise. The deployment requires the matching backend to be ready and serving the named sandbox. Provision the UI service and grant its runtime account Invoker on that backend before approving. The IAP sign-in link appears in the UI workflow summary after deployment.
+
 The workflow enables IAP on the branch UI service, grants the IAP service agent Cloud Run Invoker on that service, and grants the configured reviewer IAP access there. It publishes the browser URL after verifying the Google sign-in redirect. If the OAuth setup is incomplete and the workflow just enabled IAP, it restores the service's prior authentication mode.
 
 Open the published `/login` URL, and sign in with the authorized Google account. The UI verifies the signed IAP assertion for that service and opens the configured seeded profile. Confirm that the badge identifies the expected backend and database. When a matching backend becomes available, update the branch runtime account's Invoker grant before redeploying. Recheck pairing after backend rollbacks or traffic migrations.
