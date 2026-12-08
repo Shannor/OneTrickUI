@@ -1,4 +1,5 @@
 name: UI preview
+run-name: UI preview for ${{ inputs.branch || github.event.pull_request.head.ref }}
 
 on:
   workflow_dispatch:
