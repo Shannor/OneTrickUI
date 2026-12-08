@@ -18,9 +18,17 @@ export function previewSlug(branch) {
   return `${base.slice(0, 27).replace(/-$/, '')}-${hash}`;
 }
 
-export function previewBackend(services, slug, listRevisions) {
+export function previewBackend(
+  services,
+  slug,
+  listRevisions,
+  { requirePaired = false } = {},
+) {
   const paired = `onetrick-${slug}`;
   const target = services.find(({ metadata }) => metadata.name === paired);
+  if (requirePaired && !target) {
+    throw new Error(`Expected matching backend service ${paired}`);
+  }
   const service =
     target ??
     services.find(({ metadata }) => metadata.name === 'onetrick-sandbox');
@@ -72,10 +80,18 @@ export function previewBackend(services, slug, listRevisions) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [command, branch] = process.argv.slice(2);
-  if (!branch || !['name', 'account', 'backend'].includes(command)) {
+  const [command, branch, ...flags] = process.argv.slice(2);
+  const requirePaired =
+    command === 'backend' &&
+    flags.length === 1 &&
+    flags[0] === '--require-paired';
+  if (
+    !branch ||
+    !['name', 'account', 'backend'].includes(command) ||
+    (flags.length > 0 && !requirePaired)
+  ) {
     throw new Error(
-      'Usage: node scripts/ui-preview.mjs <name|account|backend> <branch>',
+      'Usage: node scripts/ui-preview.mjs <name|account|backend> <branch> [--require-paired]',
     );
   }
 
@@ -106,6 +122,10 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
           { encoding: 'utf8' },
         ),
       );
-    console.log(JSON.stringify(previewBackend(services, slug, listRevisions)));
+    console.log(
+      JSON.stringify(
+        previewBackend(services, slug, listRevisions, { requirePaired }),
+      ),
+    );
   }
 }

@@ -70,6 +70,16 @@ describe('previewBackend', () => {
     );
   });
 
+  it('requires the matching backend when requested by a backend deployment', () => {
+    const options = { requirePaired: true };
+    expect(() =>
+      previewBackend([baseline], slug, listRevisions, options),
+    ).toThrow(`Expected matching backend service ${pairedName}`);
+    expect(
+      previewBackend([baseline, paired], slug, listRevisions, options).database,
+    ).toBe(pairedDatabase);
+  });
+
   it('fails when the selected backend is unready or missing', () => {
     expect(() =>
       previewBackend(
