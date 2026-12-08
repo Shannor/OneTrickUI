@@ -2,7 +2,6 @@ import { ExternalLink } from 'lucide-react';
 import { useMemo } from 'react';
 import { Link } from 'react-router';
 import type { SessionLoadout, TelemetryMatch } from '~/api';
-import { calculatePercentage, calculateRatio } from '~/calculations/precision';
 import { MapTelemetryPanel } from '~/charts/map-telemetry';
 import { Empty } from '~/components/empty';
 import { EmptyFilteredMatches } from '~/components/session-companions';
@@ -14,8 +13,10 @@ import {
 } from '~/hooks/use-route-loaders';
 import { useSessionOutletCompanionFilter } from '~/hooks/use-session-companion-filter';
 import {
+  type TelemetrySummary,
   generateMapTelemetry,
   sessionMatchesToTelemetry,
+  summarizeMatchSamples,
   timeWindowToCustom,
 } from '~/lib/metrics';
 import { buildSessionOgImageUrl } from '~/lib/og-url';
@@ -34,6 +35,7 @@ export function SessionMetrics({ params }: Route.ComponentProps) {
     excludedCompanions,
     hasActiveFilter: hasTeammateFilter,
     filteredMatches,
+    sessionSummary,
     clearFilters,
   } = useSessionOutletCompanionFilter({
     session,
@@ -65,10 +67,14 @@ export function SessionMetrics({ params }: Route.ComponentProps) {
     return {
       data,
       overallItem: telemetry.length
-        ? getLoadoutData(telemetry, loadouts)
+        ? getLoadoutData(
+            telemetry,
+            loadouts,
+            hasTeammateFilter ? undefined : sessionSummary,
+          )
         : undefined,
     };
-  }, [filteredMatches, loadouts]);
+  }, [filteredMatches, hasTeammateFilter, loadouts, sessionSummary]);
 
   const sessionName = session?.name || 'Session';
   const displayName = profile?.displayName;
@@ -253,19 +259,9 @@ export default SessionMetrics;
 function getLoadoutData(
   matches: TelemetryMatch[],
   loadouts?: Record<string, SessionLoadout>,
+  summary: TelemetrySummary = summarizeMatchSamples(matches),
 ) {
-  const { wins, kills, deaths, assists } = matches.reduce(
-    (totals, match) => {
-      totals.kills += match.kills;
-      totals.deaths += match.deaths;
-      totals.assists += match.assists;
-      totals.wins += Number(match.won);
-      return totals;
-    },
-    { wins: 0, kills: 0, deaths: 0, assists: 0 },
-  );
-
-  const winPercentage = calculatePercentage(wins, matches.length);
+  const { games, kills, deaths, assists, kd, kda, winPct } = summary;
   return {
     rawStats: [
       { label: 'Kills', value: kills.toString() },
@@ -273,19 +269,19 @@ function getLoadoutData(
       { label: 'Assists', value: assists.toString() },
     ],
     stats: [
-      { label: 'K/D', value: calculateRatio(kills, deaths).toFixed(2) },
+      { label: 'K/D', value: kd.toFixed(2) },
       {
         label: 'Efficiency',
-        value: calculateRatio(kills + assists, deaths).toFixed(2),
+        value: kda.toFixed(2),
       },
     ],
     matchStats: [
-      { label: 'Matches', value: matches.length.toString() },
+      { label: 'Matches', value: games.toString() },
       {
         label: 'Win Rate',
-        value: `${winPercentage.toFixed(0)}%`,
+        value: `${winPct}%`,
         valueClassName:
-          winPercentage >= 50
+          winPct >= 50
             ? 'text-emerald-600 dark:text-emerald-400'
             : 'text-red-600 dark:text-red-400',
       },

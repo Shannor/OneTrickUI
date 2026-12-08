@@ -115,6 +115,36 @@ describe('SessionMetrics route component', () => {
     );
   });
 
+  it('counts matches with performance and a valid time even when no loadout was found', () => {
+    mockUseSessionData.mockReturnValue({
+      session: { id: 'sess-1' },
+      matches: [
+        makeSessionMatch({ id: 'valid', kills: 24, deaths: 0, assists: 6 }),
+        makeSessionMatch({ id: 'invalid', period: new Date(NaN), kills: 100 }),
+        makeSessionMatch({
+          id: 'unprocessed',
+          hasPerformance: false,
+          kills: 100,
+        }),
+      ],
+      loadouts: {},
+    });
+
+    render(
+      <MemoryRouter>
+        <SessionMetrics
+          params={{ id: 'user-1', characterId: 'char-1', sessionId: 'sess-1' }}
+          loaderData={undefined}
+          matches={[] as any}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getAllByText('24.00').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('30.00').length).toBeGreaterThan(0);
+    expect(screen.queryByText('By Loadout')).not.toBeInTheDocument();
+  });
+
   it('renders Empty state when session has no matches', () => {
     mockUseSessionData.mockReturnValue({
       session: { id: 'sess-1', name: 'Empty Session' },

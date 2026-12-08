@@ -6,6 +6,7 @@ import type {
   SessionMatch,
   SessionParticipant,
 } from '~/api';
+import type { TelemetrySummary } from '~/lib/metrics';
 import {
   type CompanionFilterMode,
   EXCLUDE_TEAMMATE_QUERY_PARAM,
@@ -32,6 +33,7 @@ export interface UseSessionCompanionFilterOptions {
 }
 
 export interface SessionCompanionFilterState {
+  sessionSummary?: TelemetrySummary;
   companions: SessionCompanion[];
   selectedUserIds: string[];
   excludedUserIds: string[];

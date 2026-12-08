@@ -30,6 +30,11 @@ import {
 } from '~/hooks/use-route-loaders';
 import { useSessionCompanionFilter } from '~/hooks/use-session-companion-filter';
 import { subscribeToDocument } from '~/lib/firebaseConfig';
+import {
+  generateMatchSeries,
+  sessionMatchesToTelemetry,
+  timeWindowToCustom,
+} from '~/lib/metrics';
 import { cn } from '~/lib/utils';
 
 import type { Route } from './+types/session';
@@ -136,6 +141,16 @@ export function Session({ loaderData, params }: Route.ComponentProps) {
   }, [location.pathname]);
 
   const showCompanionsBar = currentTab === 'games' || currentTab === 'metrics';
+
+  const matchSeries = useMemo(() => {
+    const telemetry = sessionMatchesToTelemetry(matches ?? []);
+    if (telemetry.length === 0) return undefined;
+    return generateMatchSeries(
+      telemetry,
+      timeWindowToCustom('all-time', telemetry),
+    );
+  }, [matches]);
+  const sessionSummary = matchSeries?.summary;
 
   const companionFilter = useSessionCompanionFilter({
     session,
@@ -388,7 +403,7 @@ export function Session({ loaderData, params }: Route.ComponentProps) {
           </div>
         )}
 
-        <SessionOverview session={session} matches={matches} />
+        <SessionOverview session={session} matchSeries={matchSeries} />
 
         <Tabs value={currentTab} className="mt-6 sm:mt-8">
           <TabsList>
@@ -442,7 +457,7 @@ export function Session({ loaderData, params }: Route.ComponentProps) {
           isSwitchingTab && 'opacity-60',
         )}
       >
-        <Outlet context={companionFilter} />
+        <Outlet context={{ ...companionFilter, sessionSummary }} />
       </div>
     </div>
   );

@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import { useNavigate } from 'react-router';
 import { Empty } from '~/components/empty';
 import {
@@ -40,14 +39,6 @@ export function SessionGames({ params }: Route.ComponentProps) {
     matches,
     participants,
   });
-
-  const sortedFilteredMatches = useMemo(
-    () =>
-      [...filteredMatches].sort(
-        (a, b) => b.period.getTime() - a.period.getTime(),
-      ),
-    [filteredMatches],
-  );
 
   const sessionName = session?.name || 'Session';
   const displayName = profile?.displayName;
@@ -113,7 +104,7 @@ export function SessionGames({ params }: Route.ComponentProps) {
       <div className="flex flex-col gap-4">
         {metaTags}
 
-        {hasTeammateFilter && sortedFilteredMatches.length === 0 ? (
+        {hasTeammateFilter && filteredMatches.length === 0 ? (
           <EmptyFilteredMatches
             selectedCompanions={selectedCompanions}
             excludedCompanions={excludedCompanions}
@@ -121,7 +112,7 @@ export function SessionGames({ params }: Route.ComponentProps) {
             context="games"
           />
         ) : (
-          sortedFilteredMatches.map((match, index, matches) => {
+          filteredMatches.map((match, index, matches) => {
             const loadout = match.snapshotId
               ? loadouts?.[match.snapshotId]
               : undefined;

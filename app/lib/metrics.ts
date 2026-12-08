@@ -158,7 +158,10 @@ export function sessionMatchesToTelemetry(
   matches: readonly SessionMatch[],
 ): TelemetryMatch[] {
   return matches
-    .filter((match) => match.hasPerformance)
+    .filter(
+      (match) =>
+        match.hasPerformance && Number.isFinite(match.period.getTime()),
+    )
     .map(
       ({
         activityId,

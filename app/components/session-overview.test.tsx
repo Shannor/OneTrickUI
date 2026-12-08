@@ -2,6 +2,11 @@ import '@testing-library/jest-dom';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Session } from '~/api';
+import {
+  generateMatchSeries,
+  sessionMatchesToTelemetry,
+  timeWindowToCustom,
+} from '~/lib/metrics';
 import { makeSessionMatch } from '~/test/session-fixtures';
 
 import { SessionOverview } from './session-overview';
@@ -35,9 +40,19 @@ const mockMatch = makeSessionMatch({
   assists: 5,
 });
 
+function makeSeries(match = mockMatch) {
+  const telemetry = sessionMatchesToTelemetry([match]);
+  return generateMatchSeries(
+    telemetry,
+    timeWindowToCustom('all-time', telemetry),
+  );
+}
+
 describe('SessionOverview', () => {
   it('renders overall session stat metrics correctly', () => {
-    render(<SessionOverview session={mockSession} matches={[mockMatch]} />);
+    render(
+      <SessionOverview session={mockSession} matchSeries={makeSeries()} />,
+    );
 
     expect(screen.getByText('Matches')).toBeInTheDocument();
     expect(screen.getByText('1')).toBeInTheDocument();
@@ -54,7 +69,9 @@ describe('SessionOverview', () => {
   });
 
   it('renders performance graph wrapper without class or armor loadout details', () => {
-    render(<SessionOverview session={mockSession} matches={[mockMatch]} />);
+    render(
+      <SessionOverview session={mockSession} matchSeries={makeSeries()} />,
+    );
 
     expect(screen.getByText('Session Performance Graph')).toBeInTheDocument();
     expect(screen.queryByText('Class & Armor Loadout')).not.toBeInTheDocument();
@@ -77,7 +94,7 @@ describe('SessionOverview', () => {
       },
     };
 
-    render(<SessionOverview session={activeCompSession} matches={[]} />);
+    render(<SessionOverview session={activeCompSession} />);
 
     expect(screen.getByText('Tracking Competitive')).toBeInTheDocument();
     expect(
@@ -106,7 +123,10 @@ describe('SessionOverview', () => {
     };
 
     render(
-      <SessionOverview session={completedCompSession} matches={[mockMatch]} />,
+      <SessionOverview
+        session={completedCompSession}
+        matchSeries={makeSeries()}
+      />,
     );
 
     expect(screen.getByText('(5,820)')).toBeInTheDocument();
@@ -124,7 +144,12 @@ describe('SessionOverview', () => {
       won: false,
     };
 
-    render(<SessionOverview session={mockSession} matches={[lossMatch]} />);
+    render(
+      <SessionOverview
+        session={mockSession}
+        matchSeries={makeSeries(lossMatch)}
+      />,
+    );
 
     const negativeLabel = screen.getByText('Negative');
     expect(negativeLabel).toHaveClass('text-red-600');
