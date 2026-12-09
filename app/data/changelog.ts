@@ -17,15 +17,11 @@ export const CHANGELOG: ReleaseNote[] = [
   {
     id: '2026-12-08',
     date: 'December 8, 2026',
-    title: 'Weapon Rarity and Cloud Preview Test Accounts',
+    title: 'Weapon Rarity on Session Cards',
     changes: [
       {
         type: 'improvement',
         text: 'Spot your top Exotic and Legendary weapons at a glance on session cards, with gold and purple names in both light and dark mode.',
-      },
-      {
-        type: 'feature',
-        text: 'Open the Preview badge and choose a test account to check the new-player, regular, or veteran experience without redeploying the preview.',
       },
     ],
   },
