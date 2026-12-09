@@ -49,6 +49,8 @@ The workflow enables IAP on the branch UI service, grants the IAP service agent 
 
 Open the published `/login` URL, and sign in with the authorized Google account. The UI verifies the signed IAP assertion for that service and opens the configured seeded profile. Confirm that the badge identifies the expected backend and database. When a matching backend becomes available, update the branch runtime account's Invoker grant before redeploying. Recheck pairing after backend rollbacks or traffic migrations.
 
+With the OT-81 fixture dataset in the sandbox, open the floating **Preview** badge and choose an account under **Test as**. The preview opens that account's profile with owner controls. Use the same menu to switch back to Preview Guardian.
+
 ## Remove a preview
 
 Closing a same-repository PR with the `preview` label or removing that label requests the backend **Preview cleanup** workflow for the full branch name. The backend workflow checks both repositories before deleting shared resources and requires approval. It keeps the preview if a labeled PR or pending preview deployment still needs it.

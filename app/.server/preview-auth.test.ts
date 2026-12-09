@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { action as switchPreviewUser } from '~/actions/switch-preview-user';
 import type { AuthResponse } from '~/api';
 
 import {
@@ -59,7 +60,7 @@ describe('preview session isolation', () => {
 
   afterEach(() => vi.unstubAllEnvs());
 
-  it('accepts and refreshes the preview session on its issuing deployment and clears it on logout', async () => {
+  it('accepts the preview session without reissuing its cookie and clears it on logout', async () => {
     const signIn = await setAuth(
       new Request(origin, { headers: verified }),
       fixtureAuth,
@@ -76,7 +77,7 @@ describe('preview session isolation', () => {
     expect(auth).toMatchObject({ id: 'guardian' });
     expect(
       (await refreshHeaders(request, auth!)).headers['Set-Cookie'],
-    ).toMatch(/^__Host-preview_auth_session=/);
+    ).toBeUndefined();
     const cleared = (await logout(request)).headers.get('Set-Cookie');
     expect(cleared).toMatch(/^__Host-preview_auth_session=;/);
     expect(cleared).toContain('Expires=');
@@ -141,6 +142,98 @@ describe('preview session isolation', () => {
     });
     expect(response.headers.get('Location')).toBe('/profile/guardian');
     expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+  });
+
+  it('switches fixture accounts and keeps the cookie bound to the IAP subject', async () => {
+    const signIn = await setAuth(
+      new Request(origin, { headers: verified }),
+      fixtureAuth,
+    );
+    const cookie = signIn.headers.get('Set-Cookie')!.split(';')[0];
+    const post = (userId: string, headers: Record<string, string>) =>
+      new Request(`${origin}/action/switch-preview-user`, {
+        method: 'POST',
+        headers: { Origin: origin, ...headers },
+        body: new URLSearchParams({ userId }),
+      });
+
+    getUser.mockImplementation(({ path }) =>
+      Promise.resolve({
+        data: { id: path.userId, membershipId: 'fixture-member' },
+      }),
+    );
+    let switchedCookie = cookie;
+    for (const id of [
+      'preview-veteran',
+      'preview-regular',
+      'preview-smoke-user',
+    ]) {
+      const result = await switchPreviewUser({
+        request: post(id, { ...verified, Cookie: switchedCookie }),
+      });
+      expect(result).toBeInstanceOf(Response);
+      const response = result as Response;
+      expect(response.status).toBe(303);
+      expect(response.headers.get('Location')).toBe(`/profile/${id}`);
+      expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+      switchedCookie = response.headers.get('Set-Cookie')!.split(';')[0];
+      expect(
+        await getAuth(
+          new Request(origin, {
+            headers: { ...verified, Cookie: switchedCookie },
+          }),
+        ),
+      ).toMatchObject({ id });
+    }
+    expect(
+      await getAuth(
+        new Request(origin, {
+          headers: {
+            Cookie: switchedCookie,
+            'x-test-verified-subject': 'other-account',
+          },
+        }),
+      ),
+    ).toBeUndefined();
+  });
+
+  it('rejects cross-origin, unauthenticated, and non-fixture switches', async () => {
+    const signIn = await setAuth(
+      new Request(origin, { headers: verified }),
+      fixtureAuth,
+    );
+    const Cookie = signIn.headers.get('Set-Cookie')!.split(';')[0];
+    const post = (userId: string, headers: Record<string, string>) =>
+      new Request(origin, {
+        method: 'POST',
+        headers,
+        body: new URLSearchParams({ userId }),
+      });
+
+    for (const headers of [
+      { ...verified, Cookie, Origin: 'https://another.example' },
+      { ...verified, Origin: origin },
+      { Cookie, Origin: origin },
+    ]) {
+      await expect(
+        switchPreviewUser({ request: post('preview-regular', headers) }),
+      ).rejects.toMatchObject({ status: 403 });
+    }
+    const signedIn = { ...verified, Cookie, Origin: origin };
+    expect(
+      await switchPreviewUser({ request: post('production-user', signedIn) }),
+    ).toMatchObject({ init: { status: 400 } });
+    expect(getUser).not.toHaveBeenCalled();
+
+    getUser.mockResolvedValue({ data: undefined });
+    expect(
+      await switchPreviewUser({ request: post('preview-regular', signedIn) }),
+    ).toMatchObject({ init: { status: 503 } });
+
+    vi.stubEnv('PREVIEW_IAP_AUDIENCE', undefined);
+    await expect(
+      switchPreviewUser({ request: post('preview-regular', signedIn) }),
+    ).rejects.toMatchObject({ status: 404 });
   });
 
   it('fails closed for an unverified reviewer or unavailable fixture', async () => {

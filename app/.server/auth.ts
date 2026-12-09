@@ -8,6 +8,7 @@ import {
 } from '~/.server/preview-config';
 import { getPreviewSubject } from '~/.server/preview-iap';
 import { type AuthResponse, getUser, refreshToken } from '~/api';
+import { previewFixtures } from '~/lib/preview-fixtures';
 import { extractRequestMeta } from '~/lib/request-logger';
 
 type SessionData = {
@@ -88,6 +89,7 @@ export function createFixtureAuth(
 export async function signInToPreview(
   request: Request,
   preview: PreviewConfig,
+  userId = preview.userId,
 ) {
   const headers = {
     'Cache-Control': 'private, no-store',
@@ -110,14 +112,14 @@ export async function signInToPreview(
     );
   }
 
-  const profile = await getCachedUser(request, preview.userId)
+  const profile = await getCachedUser(request, userId)
     .then(({ data }) => data)
     .catch(() => undefined);
-  if (profile?.id !== preview.userId || !profile.membershipId) {
+  if (profile?.id !== userId || !profile.membershipId) {
     log.audit({
       action: 'auth.preview_login',
       actor: { type: 'user', id: 'iap-reviewer' },
-      target: { type: 'user', id: preview.userId },
+      target: { type: 'user', id: userId },
       outcome: 'failure',
       reason: 'preview_profile_unavailable',
     });
@@ -129,7 +131,7 @@ export async function signInToPreview(
 
   const response = await setAuth(
     request,
-    createFixtureAuth(preview.userId, profile.membershipId),
+    createFixtureAuth(userId, profile.membershipId),
   );
   for (const [name, value] of Object.entries(headers)) {
     response.headers.set(name, value);
@@ -137,7 +139,7 @@ export async function signInToPreview(
   log.audit({
     action: 'auth.preview_login',
     actor: { type: 'user', id: 'iap-reviewer' },
-    target: { type: 'user', id: preview.userId },
+    target: { type: 'user', id: userId },
     outcome: 'success',
   });
   return response;
@@ -171,6 +173,13 @@ function sessionStorageFor(request: Request) {
       secure: true,
     },
   });
+}
+
+function isPreviewUser(userId: string, preview: PreviewConfig) {
+  return (
+    userId === preview.userId ||
+    previewFixtures.some((fixture) => fixture.id === userId)
+  );
 }
 
 function isSyntheticAuth(auth: AuthResponse) {
@@ -208,7 +217,7 @@ async function resolveAuth(
       if (
         !subject ||
         subject !== session.get('previewSubject') ||
-        auth.id !== preview.userId ||
+        !isPreviewUser(auth.id, preview) ||
         !synthetic
       ) {
         return undefined;
@@ -259,7 +268,13 @@ async function resolveAuth(
   return auth;
 }
 
-async function refreshHeaders(request: Request, auth: AuthResponse) {
+async function refreshHeaders(
+  request: Request,
+  auth: AuthResponse,
+): Promise<{ headers: Record<string, string> }> {
+  // Preview fixture sessions never refresh. A slower loader must not reissue
+  // the old cookie after an account switch.
+  if (!isLocalDevLogin() && getPreviewConfig()) return { headers: {} };
   const log = getRequestLogger();
   log.set({
     fn: 'refreshHeaders',
@@ -306,7 +321,11 @@ async function setAuth(request: Request, auth: AuthResponse) {
   const preview = !isLocalDevLogin() ? getPreviewConfig() : undefined;
   if (preview) {
     const subject = await getPreviewSubject(request, preview);
-    if (!subject || auth.id !== preview.userId || !isSyntheticAuth(auth)) {
+    if (
+      !subject ||
+      !isPreviewUser(auth.id, preview) ||
+      !isSyntheticAuth(auth)
+    ) {
       throw new Response('Forbidden', { status: 403 });
     }
     session.set('previewSubject', subject);

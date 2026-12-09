@@ -19,6 +19,7 @@ import { cacheControlMiddleware } from '~/.server/cache-control';
 import { cloudRunAuthMiddleware } from '~/.server/cloud-run-auth';
 import { evlogMiddleware, getRequestLogger } from '~/.server/logger';
 import { prefetchGuardMiddleware } from '~/.server/prefetch-guard';
+import { getPreviewConfig, isLocalDevLogin } from '~/.server/preview-config';
 import { queryGuardMiddleware } from '~/.server/query-guard';
 import { themeSessionResolver } from '~/.server/sessions';
 import type { Character } from '~/api';
@@ -103,6 +104,7 @@ export type RootLoaderData = {
   };
   theme: Theme | null;
   user: RootUser | null;
+  previewUserId?: string;
 };
 
 export const loader = async ({
@@ -170,6 +172,8 @@ export const loader = async ({
   return {
     theme,
     user,
+    previewUserId:
+      !isLocalDevLogin() && getPreviewConfig() ? user?.id : undefined,
     ENV: {
       FIRESTORE_DATABASE_ID:
         process.env.FIRESTORE_DATABASE_ID?.trim() || '(default)',
@@ -244,7 +248,10 @@ export function App() {
         <Links />
       </head>
       <body className="min-h-screen w-full max-w-full overflow-x-hidden bg-background font-sans text-foreground antialiased">
-        <PreviewEnvironmentBadge env={data.ENV} />
+        <PreviewEnvironmentBadge
+          env={data.ENV}
+          activeUserId={data.previewUserId}
+        />
         <Outlet />
         {import.meta.env.DEV && !data.ENV.PREVIEW_BRANCH ? (
           <DevWorktreeBadge />
