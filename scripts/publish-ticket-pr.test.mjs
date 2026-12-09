@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'vitest';
 
+import { parsePublishArguments } from './publish-ticket-pr.mjs';
+
 const publisher = resolve('scripts/publish-ticket-pr.mjs');
 
 function withRepo(t) {
@@ -77,4 +79,31 @@ test('rejects staged symlinks before retrieving the key', (t) => {
   const result = run(fakeConfig);
   assert.equal(result.status, 1);
   assert.match(result.stderr, /cannot safely represent.*link\.txt/);
+});
+
+test.each(['OneTrick', 'OneTrickUI'])(
+  'opens %s PRs ready for review by default',
+  (repo) => {
+    const args = [
+      repo,
+      'Test publish (OT-88)',
+      '[OT-88]: Test publish',
+      'pr-body.md',
+    ];
+    assert.equal(parsePublishArguments(args).draft, false);
+  },
+);
+
+test('opens a draft only when requested', () => {
+  const args = [
+    'OneTrickUI',
+    'Test publish (OT-88)',
+    '[OT-88]: Test publish',
+    'pr-body.md',
+  ];
+  assert.equal(parsePublishArguments([...args, '--draft']).draft, true);
+  assert.throws(
+    () => parsePublishArguments([...args, '--drfat']),
+    /Unknown option/,
+  );
 });

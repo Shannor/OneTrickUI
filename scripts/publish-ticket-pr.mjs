@@ -1,6 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { createPrivateKey, sign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
 
 const owner = 'Shannor';
 const supportedRepos = ['OneTrick', 'OneTrickUI'];
@@ -106,16 +108,34 @@ function stagedChanges() {
   return { additions, deletions };
 }
 
+export function parsePublishArguments(args) {
+  const { values, positionals } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: { draft: { type: 'boolean', default: false } },
+  });
+  const [repo, headline, title, bodyFile] = positionals;
+  if (
+    positionals.length !== 4 ||
+    !supportedRepos.includes(repo) ||
+    !headline ||
+    !title ||
+    !bodyFile
+  ) {
+    throw new Error(
+      'Usage: node publish-ticket-pr.mjs <OneTrick|OneTrickUI> <commit headline> <PR title> <PR body file> [--draft]',
+    );
+  }
+  return { repo, headline, title, bodyFile, draft: values.draft };
+}
+
 async function publish() {
-  const [repo, headline, title, bodyFile] = process.argv.slice(2);
+  const { repo, headline, title, bodyFile, draft } = parsePublishArguments(
+    process.argv.slice(2),
+  );
   const appId = process.env.ONETRICK_APP_ID ?? '';
   const installationId = process.env.ONETRICK_APP_INSTALLATION_ID ?? '';
   const keyReference = process.env.ONETRICK_APP_KEY_DOCUMENT ?? '';
-  if (!supportedRepos.includes(repo) || !headline || !title || !bodyFile) {
-    throw new Error(
-      'Usage: node publish-ticket-pr.mjs <OneTrick|OneTrickUI> <commit headline> <PR title> <PR body file>',
-    );
-  }
   if (
     !/^\d+$/.test(appId) ||
     !/^\d+$/.test(installationId) ||
@@ -233,7 +253,7 @@ async function publish() {
       body,
       head: branch,
       base: 'main',
-      draft: true,
+      draft,
     }));
   if (pr.user?.login !== `${app.slug}[bot]` || pr.head.sha !== commit.sha) {
     throw new Error(
@@ -243,7 +263,12 @@ async function publish() {
   console.log(`PR: ${pr.html_url}`);
 }
 
-publish().catch((error) => {
-  console.error(error.message);
-  process.exitCode = 1;
-});
+if (
+  process.argv[1] &&
+  pathToFileURL(process.argv[1]).href === import.meta.url
+) {
+  publish().catch((error) => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
+}
