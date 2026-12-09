@@ -265,7 +265,11 @@ describe('buildDimLoadoutUrl', () => {
     ]);
 
     const viewerPayload = parseDimLoadoutUrl(
-      buildDimLoadoutUrl({ snapshot, isOwner: false }),
+      buildDimLoadoutUrl({
+        snapshot,
+        isOwner: false,
+        characterClass: 'Hunter',
+      }),
     );
     expect(viewerPayload.equipped).toEqual([
       { id: '0', hash: 1001 },
@@ -314,12 +318,17 @@ describe('buildDimLoadoutUrl', () => {
     };
 
     const template = parseDimLoadoutUrl(
-      buildDimLoadoutUrl({ snapshot, isOwner: false }),
+      buildDimLoadoutUrl({
+        snapshot,
+        isOwner: false,
+        characterClass: 'Hunter',
+      }),
     );
     expect(template.equipped).toEqual([
       { id: '0', hash: 1006, socketOverrides: { 4: 678 } },
     ]);
     expect(template.parameters).toEqual({
+      autoStatMods: false,
       exoticArmorHash: 1005,
       setBonuses: { 123: 2, 456: 4 },
       mods: [987],
@@ -327,6 +336,19 @@ describe('buildDimLoadoutUrl', () => {
     expect(
       parseDimLoadoutUrl(buildDimLoadoutUrl({ snapshot })).parameters,
     ).toEqual({ mods: [987] });
+  });
+
+  it('hides shared templates when the snapshot character class is unavailable', () => {
+    const snapshot = makeSnapshot({ [KINETIC_BUCKET]: makeItem(1001) });
+    expect(buildDimLoadoutUrl({ snapshot, isOwner: false })).toBeNull();
+    expect(
+      buildDimLoadoutUrl({
+        snapshot,
+        isOwner: false,
+        characterClass: 'Unknown',
+      }),
+    ).toBeNull();
+    expect(buildDimLoadoutUrl({ snapshot, isOwner: true })).not.toBeNull();
   });
 
   it('extracts active armor mod hashes across armor buckets while preserving duplicates and excluding empty, disabled, hidden, non-mod, and weapon mod sockets', () => {

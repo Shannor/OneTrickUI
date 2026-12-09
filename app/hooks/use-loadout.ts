@@ -155,6 +155,7 @@ export interface DimApiLoadout {
   unequipped: DimLoadoutItem[];
   parameters?: {
     mods?: number[];
+    autoStatMods?: boolean;
     exoticArmorHash?: number;
     setBonuses?: Record<number, number>;
   };
@@ -328,6 +329,9 @@ export function buildDimLoadoutUrl({
   const loadout = snapshot?.loadout;
   if (!snapshot || !loadout) return null;
 
+  const classType = resolveDimClassType(characterClass);
+  if (!isOwner && classType === DESTINY_CLASS_TYPE.unknown) return null;
+
   const equipped: DimLoadoutItem[] = [];
 
   let exoticArmorHash: number | undefined;
@@ -376,6 +380,7 @@ export function buildDimLoadoutUrl({
     : buildDimSetBonusConstraints(snapshot.armorSetBonuses);
   const parameters: NonNullable<DimApiLoadout['parameters']> = {
     ...(mods.length > 0 ? { mods } : {}),
+    ...(!isOwner && mods.length > 0 ? { autoStatMods: false } : {}),
     ...(exoticArmorHash !== undefined ? { exoticArmorHash } : {}),
     ...(Object.keys(setBonuses).length > 0 ? { setBonuses } : {}),
   };
@@ -386,7 +391,7 @@ export function buildDimLoadoutUrl({
     id: DIM_DEFAULT_LOADOUT_ID,
     name,
     ...(notes ? { notes } : {}),
-    classType: resolveDimClassType(characterClass),
+    classType,
     clearSpace: false,
     equipped,
     unequipped: [],

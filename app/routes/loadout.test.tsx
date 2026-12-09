@@ -605,6 +605,14 @@ describe('loadout route loader and component', () => {
       ...mockSnapshot,
       name: 'Trials Solar Hunter',
       description: 'Precision build',
+      armorSetBonuses: [
+        {
+          setHash: 742845781n,
+          setName: 'Cruel Electrum',
+          activeCount: 4,
+          activePerks: [],
+        },
+      ],
       loadout: {
         1498876634: {
           itemHash: 1432682459n,
@@ -648,6 +656,35 @@ describe('loadout route loader and component', () => {
             sockets: [],
           },
         },
+        14239492: {
+          itemHash: 368733541n,
+          instanceId: '6917530208470402508',
+          name: "The Dragon's Shadow",
+          details: {
+            baseInfo: {
+              bucketHash: 14239492n,
+              instanceId: '6917530208470402508',
+              itemHash: 368733541n,
+              itemTypeAndTierDisplayName: 'Exotic Chest Armor',
+              itemTypeDisplayName: 'Chest Armor',
+              name: "The Dragon's Shadow",
+              tierType: 6,
+              tierTypeName: 'Exotic',
+            },
+            stats: {},
+            perks: [],
+            sockets: [
+              {
+                plugHash: 1180408010,
+                name: 'Health Mod',
+                description: '',
+                itemTypeDisplayName: 'General Armor Mod',
+                isVisible: true,
+                isEnabled: true,
+              },
+            ],
+          },
+        },
         3284755031: {
           itemHash: 2240888816n,
           instanceId: '6917529759372517206',
@@ -666,7 +703,16 @@ describe('loadout route loader and component', () => {
             },
             stats: {},
             perks: [],
-            sockets: [],
+            sockets: [
+              {
+                plugHash: 2946990961,
+                name: 'Tripmine Grenade',
+                description: '',
+                itemTypeDisplayName: 'Grenade Ability',
+                isVisible: true,
+                isEnabled: true,
+              },
+            ],
           },
         },
       },
@@ -709,14 +755,16 @@ describe('loadout route loader and component', () => {
     expect(ownerPayload.equipped).toEqual([
       { id: '6917530208470402506', hash: 1432682459 },
       { id: '6917530208470402507', hash: 123 },
-      { id: '0', hash: 2240888816 },
+      { id: '6917530208470402508', hash: 368733541 },
+      { id: '0', hash: 2240888816, socketOverrides: { 4: 2946990961 } },
     ]);
+    expect(ownerPayload.parameters).toEqual({ mods: [1180408010] });
     unmount();
 
     mockUseProfileData.mockReturnValue({
       type: 'public',
       profile: { id: 'user-1', displayName: 'TestGuardian' },
-      character: { id: 'char-1', class: 'Warlock' },
+      character: { id: 'char-1', class: 'Hunter' },
     });
 
     const publicRouter = createMemoryRouter(
@@ -743,10 +791,16 @@ describe('loadout route loader and component', () => {
     const publicPayload = JSON.parse(
       new URL(publicHref).searchParams.get('loadout')!,
     );
-    expect(publicPayload.classType).toBe(2);
+    expect(publicPayload.classType).toBe(1);
     expect(publicPayload.equipped).toEqual([
       { id: '0', hash: 1432682459 },
-      { id: '0', hash: 2240888816 },
+      { id: '0', hash: 2240888816, socketOverrides: { 4: 2946990961 } },
     ]);
+    expect(publicPayload.parameters).toEqual({
+      autoStatMods: false,
+      exoticArmorHash: 368733541,
+      setBonuses: { 742845781: 4 },
+      mods: [1180408010],
+    });
   });
 });
