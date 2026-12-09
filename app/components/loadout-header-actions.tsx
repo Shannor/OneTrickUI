@@ -83,11 +83,17 @@ export function LoadoutHeaderActions({
             >
               <a href={dimLoadoutUrl} target="_blank" rel="noopener noreferrer">
                 <ExternalLink className="h-4 w-4" />
-                <span>Open in DIM</span>
+                <span>
+                  {isOwner ? 'Open in DIM' : 'Open in DIM as Template'}
+                </span>
               </a>
             </Button>
           </TooltipTrigger>
-          <TooltipContent>Open this build in DIM Loadout Drawer</TooltipContent>
+          <TooltipContent>
+            {isOwner
+              ? 'Open this build in DIM Loadout Drawer'
+              : 'Recreate this build with your armor in DIM Loadout Optimizer'}
+          </TooltipContent>
         </Tooltip>
       )}
 
