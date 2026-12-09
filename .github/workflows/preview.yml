@@ -47,7 +47,7 @@ jobs:
         run: |
           git check-ref-format "refs/heads/$BRANCH"
           printf 'branch=%s\n' "$BRANCH" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         if: github.event_name == 'workflow_run'
         with:
           ref: ${{ github.sha }}
@@ -55,7 +55,7 @@ jobs:
       - name: Resolve PR request
         if: github.event_name == 'workflow_run'
         id: pr
-        uses: actions/github-script@v7
+        uses: actions/github-script@v8
         with:
           script: |
             const { resolveRequest } = require('./scripts/preview-pr-request.cjs');
@@ -76,17 +76,17 @@ jobs:
       slug: ${{ steps.image.outputs.slug }}
       artifact: ${{ steps.image.outputs.artifact }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '26.13.1'
       - name: Select the UI source for a backend preview
         if: inputs.pair_backend
         id: paired_source
-        uses: actions/github-script@v7
+        uses: actions/github-script@v8
         env:
           BRANCH: ${{ needs.resolve.outputs.branch }}
         with:
@@ -101,7 +101,7 @@ jobs:
             }
             core.setOutput('sha', sha);
       - name: Check out the preview source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           ref: ${{ steps.paired_source.outputs.sha || needs.resolve.outputs.sha || format('refs/heads/{0}', needs.resolve.outputs.branch) }}
           path: source
@@ -120,7 +120,7 @@ jobs:
           printf 'sha=%s\nslug=%s\n' "$sha" "$slug" >> "$GITHUB_OUTPUT"
           printf '### UI preview candidate\n\nReview commit `%s` for preview `%s` before approving deployment.\n' \
             "$sha" "$slug" >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: ${{ steps.image.outputs.artifact }}
           path: ${{ runner.temp }}/ui-preview.tar
@@ -144,13 +144,13 @@ jobs:
       database: ${{ steps.deploy.outputs.database }}
       sha: ${{ needs.build.outputs.sha }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
       - name: Recheck the approved PR candidate
         if: needs.resolve.outputs.pr != ''
-        uses: actions/github-script@v7
+        uses: actions/github-script@v8
         env:
           PR_NUMBER: ${{ needs.resolve.outputs.pr }}
           SHA: ${{ needs.build.outputs.sha }}
@@ -161,10 +161,10 @@ jobs:
               core.setFailed('The approved commit no longer requests a preview. Review the current PR run.');
             }
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '26.13.1'
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: ${{ needs.build.outputs.artifact }}
           path: ${{ runner.temp }}/preview
@@ -268,7 +268,7 @@ jobs:
     permissions:
       pull-requests: write
     steps:
-      - uses: actions/github-script@v7
+      - uses: actions/github-script@v8
         env:
           PR_NUMBER: ${{ needs.resolve.outputs.pr }}
           SHA: ${{ needs.deploy.outputs.sha }}

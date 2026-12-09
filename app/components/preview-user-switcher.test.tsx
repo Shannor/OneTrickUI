@@ -1,7 +1,8 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { createRoutesStub, data } from 'react-router';
+import { createRoutesStub, data, useFetcher } from 'react-router';
 import { expect, it, vi } from 'vitest';
+import type { action } from '~/actions/switch-preview-user';
 
 import { PreviewUserSwitcher } from './preview-user-switcher';
 
@@ -10,9 +11,15 @@ it('marks the current account, submits a selected fixture, and shows an unavaila
   const Stub = createRoutesStub([
     {
       path: '/',
-      Component: () => (
-        <PreviewUserSwitcher activeUserId="preview-smoke-user" />
-      ),
+      Component: () => {
+        const fetcher = useFetcher<typeof action>();
+        return (
+          <PreviewUserSwitcher
+            activeUserId="preview-smoke-user"
+            fetcher={fetcher}
+          />
+        );
+      },
     },
     {
       path: '/action/switch-preview-user',

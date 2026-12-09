@@ -46,6 +46,35 @@ describe('ActiveSessionCard', () => {
     );
   });
 
+  it('shows weapon rarity on active sessions', () => {
+    const session: Session = {
+      ...mockSession,
+      summary: {
+        topWeapons: [
+          { name: 'Ace of Spades', tierType: 6 },
+          { name: 'Rose', tierTypeName: 'Legendary' },
+        ],
+      },
+    };
+
+    render(
+      <MemoryRouter>
+        <ActiveSessionCard session={session} profile={mockProfile} />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('Ace of Spades')).toHaveClass(
+      'font-sans',
+      'text-yellow-700',
+      'dark:text-yellow-400',
+    );
+    expect(screen.getByText('Rose')).toHaveClass(
+      'font-sans',
+      'text-purple-700',
+      'dark:text-purple-400',
+    );
+  });
+
   it('renders character class below session name and display name + title on emblem banner', () => {
     const profileWithCharacter: Profile = {
       ...mockProfile,

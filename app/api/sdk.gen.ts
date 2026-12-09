@@ -195,7 +195,7 @@ export const backfillAggregateData = <ThrowOnError extends boolean = false>(
   >({ url: '/admin/backfill-aggregate-data', ...options });
 
 /**
- * Backfill SnapshotLink participant metadata on multi-character aggregates and recompute SessionSummary companions on affected sessions
+ * Backfill SnapshotLink participant metadata on multi-character aggregates and recompute session summaries, including weapon rarity, for historical sessions linked to aggregates
  */
 export const backfillSessionSummaries = <ThrowOnError extends boolean = false>(
   options?: Options<BackfillSessionSummariesData, ThrowOnError>,

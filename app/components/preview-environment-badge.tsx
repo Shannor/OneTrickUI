@@ -1,5 +1,7 @@
 import { Close } from '@radix-ui/react-popover';
 import { ChevronUp, GitBranch } from 'lucide-react';
+import { useFetcher } from 'react-router';
+import type { action } from '~/actions/switch-preview-user';
 import {
   Popover,
   PopoverContent,
@@ -17,6 +19,7 @@ export function PreviewEnvironmentBadge({
   env: RootLoaderData['ENV'];
   activeUserId?: string;
 }) {
+  const switchUser = useFetcher<typeof action>();
   if (!env.PREVIEW_BRANCH) {
     return null;
   }
@@ -61,7 +64,12 @@ export function PreviewEnvironmentBadge({
             <dd className="font-mono">{env.FIRESTORE_DATABASE_ID}</dd>
           </div>
         </dl>
-        {activeUserId && <PreviewUserSwitcher activeUserId={activeUserId} />}
+        {activeUserId && (
+          <PreviewUserSwitcher
+            activeUserId={activeUserId}
+            fetcher={switchUser}
+          />
+        )}
         <Close className="mt-2 min-h-8 rounded px-2 font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           Close
         </Close>

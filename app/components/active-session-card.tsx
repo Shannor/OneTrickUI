@@ -19,7 +19,8 @@ import { SessionCardCompanions } from '~/components/session-companions';
 import { Badge } from '~/components/ui/badge';
 import { Card, CardContent } from '~/components/ui/card';
 import { useHydrated } from '~/hooks/use-hydrated';
-import { setBungieUrl } from '~/lib/utils';
+import { cn, setBungieUrl } from '~/lib/utils';
+import { getWeaponRarityClass } from '~/lib/weapon-rarity';
 
 export interface ActiveSessionCardProps {
   session: Session;
@@ -219,7 +220,12 @@ export function ActiveSessionCard({
                             className="h-4 w-4 shrink-0 rounded object-cover"
                           />
                         ) : null}
-                        <span className="max-w-[85px] truncate font-medium">
+                        <span
+                          className={cn(
+                            'max-w-[85px] truncate font-sans font-medium',
+                            getWeaponRarityClass(w),
+                          )}
+                        >
                           {w.name}
                         </span>
                       </div>

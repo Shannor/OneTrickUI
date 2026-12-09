@@ -1,14 +1,15 @@
-import { useFetcher } from 'react-router';
+import type { FetcherWithComponents, SerializeFrom } from 'react-router';
 import type { action } from '~/actions/switch-preview-user';
 import { Button } from '~/components/ui/button';
 import { previewFixtures } from '~/lib/preview-fixtures';
 
 export function PreviewUserSwitcher({
   activeUserId,
+  fetcher,
 }: {
   activeUserId: string;
+  fetcher: FetcherWithComponents<SerializeFrom<typeof action>>;
 }) {
-  const fetcher = useFetcher<typeof action>();
   return (
     <fetcher.Form
       method="post"
