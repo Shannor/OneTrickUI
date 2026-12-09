@@ -21,13 +21,13 @@ jobs:
     outputs:
       branch: ${{ steps.pr.outputs.branch }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
       - name: Resolve PR request
         id: pr
-        uses: actions/github-script@v7
+        uses: actions/github-script@v8
         with:
           script: |
             const { resolveRequest } = require('./scripts/preview-pr-request.cjs');
@@ -43,15 +43,15 @@ jobs:
     steps:
       - name: Authenticate to the backend repository
         id: backend_token
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@v3
         with:
-          app-id: ${{ vars.PREVIEW_BACKEND_APP_ID }}
+          client-id: ${{ vars.PREVIEW_BACKEND_APP_CLIENT_ID }}
           private-key: ${{ secrets.PREVIEW_BACKEND_APP_PRIVATE_KEY }}
           owner: Shannor
           repositories: OneTrick
           permission-actions: write
       - name: Request backend-coordinated cleanup
-        uses: actions/github-script@v7
+        uses: actions/github-script@v8
         env:
           BRANCH: ${{ needs.resolve.outputs.branch }}
         with:
