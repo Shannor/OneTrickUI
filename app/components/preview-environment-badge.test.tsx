@@ -2,7 +2,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
 import { createRoutesStub, redirect } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { PreviewEnvironmentBadge } from './preview-environment-badge';
 
@@ -78,8 +78,11 @@ describe('PreviewEnvironmentBadge', () => {
 
   it('opens the selected profile after the popover closes during a switch', async () => {
     const user = userEvent.setup();
-    const requestStarted = Promise.withResolvers<FormData>();
-    const finishSwitch = Promise.withResolvers<void>();
+    const selectUser = vi.fn();
+    let finishSwitch!: () => void;
+    const pendingSwitch = new Promise<void>((resolve) => {
+      finishSwitch = resolve;
+    });
     const veteranPath = '/profile/preview-veteran/c/2305843009000000021';
     const Stub = createRoutesStub([
       {
@@ -94,8 +97,8 @@ describe('PreviewEnvironmentBadge', () => {
       {
         path: '/action/switch-preview-user',
         action: async ({ request }) => {
-          requestStarted.resolve(await request.formData());
-          await finishSwitch.promise;
+          selectUser((await request.formData()).get('userId'));
+          await pendingSwitch;
           return redirect(veteranPath);
         },
       },
@@ -105,13 +108,13 @@ describe('PreviewEnvironmentBadge', () => {
 
     await user.click(screen.getByRole('button', { name: `Preview ${branch}` }));
     await user.click(screen.getByRole('button', { name: 'Preview Veteran' }));
-    expect((await requestStarted.promise).get('userId')).toBe(
-      'preview-veteran',
+    await waitFor(() =>
+      expect(selectUser).toHaveBeenCalledWith('preview-veteran'),
     );
     await user.click(screen.getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
-    finishSwitch.resolve();
+    finishSwitch();
     expect(
       await screen.findByRole('heading', { name: 'Preview Veteran profile' }),
     ).toBeVisible();
