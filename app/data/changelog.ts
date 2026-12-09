@@ -15,6 +15,17 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
+    id: '2026-12-08',
+    date: 'December 8, 2026',
+    title: 'Weapon Rarity on Session Cards',
+    changes: [
+      {
+        type: 'improvement',
+        text: 'Spot your top Exotic and Legendary weapons at a glance on session cards, with gold and purple names in both light and dark mode.',
+      },
+    ],
+  },
+  {
     id: '2026-12-07',
     date: 'December 7, 2026',
     title: 'Faster Session Pages and a Compact Preview Badge',

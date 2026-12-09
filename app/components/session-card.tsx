@@ -21,6 +21,7 @@ import {
 } from '~/components/ui/tooltip';
 import { WinLossRecord } from '~/components/win-loss-record';
 import { cn, setBungieUrl } from '~/lib/utils';
+import { getWeaponRarityClass } from '~/lib/weapon-rarity';
 
 export interface SessionCardProps {
   onClick: () => void | Promise<void>;
@@ -269,7 +270,12 @@ export function SessionCardTopWeapons({
                         className="h-5 w-5 shrink-0 rounded object-cover md:h-6 md:w-6 lg:h-8 lg:w-8"
                       />
                     ) : null}
-                    <span className="max-w-[110px] truncate text-xs font-semibold md:max-w-[140px] lg:max-w-[180px] lg:text-sm">
+                    <span
+                      className={cn(
+                        'max-w-[110px] truncate font-sans text-xs font-semibold md:max-w-[140px] lg:max-w-[180px] lg:text-sm',
+                        getWeaponRarityClass(weapon),
+                      )}
+                    >
                       {name}
                     </span>
                     {weapon.kills != null && (

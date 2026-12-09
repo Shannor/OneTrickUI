@@ -124,6 +124,8 @@ export type SessionWeaponSummary = {
   name?: string;
   icon?: string;
   kills?: number;
+  tierType?: number;
+  tierTypeName?: string;
 };
 
 export type CompanionInstance = {
