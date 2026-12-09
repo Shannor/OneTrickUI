@@ -15,6 +15,17 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
+    id: '2026-12-08',
+    date: 'December 8, 2026',
+    title: 'Switch Test Accounts in Cloud Previews',
+    changes: [
+      {
+        type: 'feature',
+        text: 'Open the Preview badge and choose a test account to check the new-player, regular, or veteran experience without redeploying the preview.',
+      },
+    ],
+  },
+  {
     id: '2026-12-07',
     date: 'December 7, 2026',
     title: 'Faster Session Pages and a Compact Preview Badge',
