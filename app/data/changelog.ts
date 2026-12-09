@@ -17,8 +17,12 @@ export const CHANGELOG: ReleaseNote[] = [
   {
     id: '2026-12-08',
     date: 'December 8, 2026',
-    title: 'Weapon Rarity on Session Cards',
+    title: 'Mid-Session Competitive Tracking',
     changes: [
+      {
+        type: 'feature',
+        text: 'Select Track Comp on an active session to start recording Competitive rank without restarting. If you forget, tracking starts after your first Competitive match and shows when your rank baseline was captured.',
+      },
       {
         type: 'improvement',
         text: 'Spot your top Exotic and Legendary weapons at a glance on session cards, with gold and purple names in both light and dark mode.',

@@ -4,9 +4,13 @@ import { Link, useLocation } from 'react-router';
 import type { FireteamSessionOutcome } from '~/api';
 import { CompDivisionSnapshot } from '~/components/comp-tracking';
 import { StartSessionDialog } from '~/components/start-session-dialog';
+import { TrackCompButton } from '~/components/track-comp-button';
 import { Badge } from '~/components/ui/badge';
 import { buttonVariants } from '~/components/ui/button';
-import type { MemberSessionData } from '~/lib/fireteam-sessions';
+import type {
+  DevFireteamMockScenario,
+  MemberSessionData,
+} from '~/lib/fireteam-sessions';
 import { cn } from '~/lib/utils';
 
 import { useFireteam } from './fireteam-context';
@@ -22,6 +26,7 @@ function formatStartedRelative(startedAt?: Date | string): string | undefined {
 export interface ActiveMemberSessionProps {
   session: MemberSessionData;
   bulkOutcome?: FireteamSessionOutcome;
+  devMockScenario?: DevFireteamMockScenario;
   userId: string;
   characterId?: string;
 }
@@ -29,6 +34,7 @@ export interface ActiveMemberSessionProps {
 export function ActiveMemberSession({
   session,
   bulkOutcome,
+  devMockScenario,
   userId,
   characterId,
 }: ActiveMemberSessionProps) {
@@ -113,6 +119,14 @@ export function ActiveMemberSession({
         </div>
       )}
 
+      {!isCompTracking && session.status === 'pending' && session.id && (
+        <TrackCompButton
+          key={session.id}
+          sessionId={session.id}
+          mockScenario={import.meta.env.DEV ? devMockScenario : undefined}
+        />
+      )}
+
       <Link
         to={sessionPath}
         className={cn(
@@ -187,7 +201,7 @@ export function InactiveMemberSession({
 }
 
 export function MemberSessionStatus() {
-  const { isSubmitting } = useFireteam();
+  const { isSubmitting, devMockScenario } = useFireteam();
   const {
     memberKey,
     effectiveCharId,
@@ -202,6 +216,7 @@ export function MemberSessionStatus() {
       <ActiveMemberSession
         session={selectedActiveSession}
         bulkOutcome={bulkOutcome}
+        devMockScenario={devMockScenario}
         userId={memberKey}
         characterId={effectiveCharId}
       />

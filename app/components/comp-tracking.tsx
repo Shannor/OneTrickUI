@@ -1,4 +1,4 @@
-import { ArrowRightIcon, SwordsIcon } from 'lucide-react';
+import { ArrowRightIcon, Info, SwordsIcon } from 'lucide-react';
 import type { CompRankSnapshot, CompTracking } from '~/api';
 import { DeltaBadge } from '~/components/delta-badge';
 import { Badge } from '~/components/ui/badge';
@@ -143,6 +143,17 @@ export function SessionCompTrackingBanner({
   const { start, end } = compTracking;
   const delta = getCompPointDelta(compTracking);
   const divisionChange = getDivisionChangeStatus(compTracking);
+  const autoTriggeredNotice = compTracking.autoTriggered && (
+    <p className="flex w-full items-start gap-2 text-xs text-muted-foreground">
+      <Info className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <span>
+        Competitive tracking started automatically after your first Competitive
+        match. The starting rank was captured after that match, so its points
+        are excluded from the session total. Select <strong>Track Comp</strong>{' '}
+        before queuing next time to capture every match.
+      </span>
+    </p>
+  );
   const isInline = variant === 'inline';
 
   if (isPending) {
@@ -173,6 +184,7 @@ export function SessionCompTrackingBanner({
             </>
           )}
         </div>
+        {autoTriggeredNotice}
       </div>
     );
   }
@@ -252,7 +264,15 @@ export function SessionCompTrackingBanner({
         )}
       </div>
 
-      {delta != null && <CompPointDeltaBadge delta={delta} />}
+      {delta != null &&
+        (compTracking.autoTriggered && delta === 0 ? (
+          <span className="text-xs text-muted-foreground">
+            No net change since tracking began
+          </span>
+        ) : (
+          <CompPointDeltaBadge delta={delta} />
+        ))}
+      {autoTriggeredNotice}
     </div>
   );
 }

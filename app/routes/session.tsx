@@ -8,10 +8,12 @@ import {
   useLocation,
   useRevalidator,
 } from 'react-router';
+import { getAuth } from '~/.server/auth';
 import {
   markPublicCacheable,
   optOutPublicCache,
 } from '~/.server/cache-control';
+import { getFireteamData } from '~/.server/fireteam';
 import { getRequestLogger } from '~/.server/logger';
 import { type Session as SessionData, getSessionDetail } from '~/api';
 import { Empty } from '~/components/empty';
@@ -84,7 +86,22 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     process.env.NODE_ENV === 'development'
       ? `${devOrigin}/${sharablePath}`
       : `https://d2onetrick.com/${sharablePath}`;
-  return { ...detail, error: undefined, path };
+  let isFireteamMember = false;
+  if (
+    session.status === 'pending' &&
+    !session.compTracking?.enabled &&
+    request
+  ) {
+    const auth = await getAuth(request);
+    if (auth && auth.id !== session.userId) {
+      const response = await getFireteamData(request);
+      isFireteamMember =
+        response.fireteam?.some((member) => member.id === session.userId) ??
+        false;
+    }
+  }
+
+  return { ...detail, error: undefined, path, isFireteamMember };
 }
 
 export function shouldRevalidate({
@@ -262,7 +279,8 @@ export function Session({ loaderData, params }: Route.ComponentProps) {
               statusChanged ||
               newCount !== currentCount ||
               activityChanged ||
-              compFinalized
+              compFinalized ||
+              newData.compTracking?.enabled !== current?.compTracking?.enabled
             ) {
               scheduleRevalidate(true);
             }
@@ -376,6 +394,10 @@ export function Session({ loaderData, params }: Route.ComponentProps) {
           <SessionHeaderActions
             isOwner={isOwner}
             isCurrent={isCurrent}
+            canTrackComp={
+              !session.compTracking?.enabled &&
+              (isOwner || loaderData.isFireteamMember)
+            }
             sessionId={session.id}
             sessionName={session.name}
             characterId={characterId}

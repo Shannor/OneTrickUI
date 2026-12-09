@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import type { FireteamMember } from '~/api';
@@ -80,6 +81,23 @@ function renderWithContext(viewOverrides: Partial<FireteamMemberView> = {}) {
 }
 
 describe('ActiveMemberSession', () => {
+  it('shows Track Comp only for an active session without Competitive tracking', () => {
+    const { unmount } = renderWithContext({
+      selectedActiveSession: mockPendingSession,
+    });
+    expect(
+      screen.getByRole('button', { name: 'Track Comp' }),
+    ).toBeInTheDocument();
+    unmount();
+
+    renderWithContext({
+      selectedActiveSession: { ...mockPendingSession, trackComp: true },
+    });
+    expect(
+      screen.queryByRole('button', { name: 'Track Comp' }),
+    ).not.toBeInTheDocument();
+  });
+
   it('renders active session badge, title, games count and link when status is pending', () => {
     const router = createMemoryRouter([
       {
@@ -179,7 +197,7 @@ describe('ActiveMemberSession', () => {
 });
 
 describe('InactiveMemberSession', () => {
-  it('renders inactive status and opens StartSessionDialog when Start a Session is clicked', () => {
+  it('renders inactive status and opens StartSessionDialog when Start a Session is clicked', async () => {
     const router = createMemoryRouter([
       {
         path: '/',
@@ -197,7 +215,7 @@ describe('InactiveMemberSession', () => {
     });
     expect(startButton).toBeInTheDocument();
 
-    fireEvent.click(startButton);
+    await userEvent.setup().click(startButton);
 
     expect(
       screen.getByRole('checkbox', { name: /track competitive score/i }),

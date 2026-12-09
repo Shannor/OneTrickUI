@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '~/components/ui/tooltip';
@@ -69,13 +70,30 @@ describe('SessionHeaderActions', () => {
     ).not.toBeInTheDocument();
   });
 
+  it.each([
+    [true, true, true],
+    [false, true, false],
+    [true, false, false],
+  ])(
+    'gates Track Comp for active=%s and eligible=%s',
+    (isCurrent, canTrackComp, visible) => {
+      renderActions({
+        isOwner: false,
+        isCurrent,
+        canTrackComp,
+        sessionId: 'sess-1',
+        shareUrl: 'https://example.com/share',
+      });
+
+      expect(
+        Boolean(screen.queryByRole('button', { name: 'Track Comp' })),
+      ).toBe(visible);
+    },
+  );
+
   it('copies share link when share button is clicked', async () => {
-    const writeTextMock = vi.fn().mockResolvedValue(undefined);
-    Object.assign(navigator, {
-      clipboard: {
-        writeText: writeTextMock,
-      },
-    });
+    const user = userEvent.setup();
+    const writeTextMock = vi.spyOn(navigator.clipboard, 'writeText');
 
     renderActions({
       isOwner: false,
@@ -85,7 +103,7 @@ describe('SessionHeaderActions', () => {
     });
 
     const shareButton = screen.getByRole('button', { name: /share/i });
-    fireEvent.click(shareButton);
+    await user.click(shareButton);
 
     expect(writeTextMock).toHaveBeenCalledWith(
       'https://d2onetrick.com/share/sess-1',
