@@ -600,7 +600,7 @@ describe('loadout route loader and component', () => {
     expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
   });
 
-  it('renders Open in DIM link with owner instance IDs for owner and "0" IDs for public viewer', () => {
+  it('exports exact gear for owners and a DIM template for public viewers', () => {
     const populatedSnapshot: CharacterSnapshot = {
       ...mockSnapshot,
       name: 'Trials Solar Hunter',
@@ -619,6 +619,27 @@ describe('loadout route loader and component', () => {
               itemTypeAndTierDisplayName: '',
               itemTypeDisplayName: 'Scout Rifle',
               name: 'Fang of Ir Yut',
+              tierType: 5,
+              tierTypeName: 'Legendary',
+            },
+            stats: {},
+            perks: [],
+            sockets: [],
+          },
+        },
+        3448274439: {
+          itemHash: 123n,
+          instanceId: '6917530208470402507',
+          name: 'Legendary Helmet',
+          details: {
+            baseInfo: {
+              bucketHash: 3448274439n,
+              icon: '',
+              instanceId: '6917530208470402507',
+              itemHash: 123n,
+              itemTypeAndTierDisplayName: '',
+              itemTypeDisplayName: 'Helmet',
+              name: 'Legendary Helmet',
               tierType: 5,
               tierTypeName: 'Legendary',
             },
@@ -687,6 +708,7 @@ describe('loadout route loader and component', () => {
     expect(ownerPayload.notes).toBe('Precision build');
     expect(ownerPayload.equipped).toEqual([
       { id: '6917530208470402506', hash: 1432682459 },
+      { id: '6917530208470402507', hash: 123 },
       { id: '0', hash: 2240888816 },
     ]);
     unmount();
@@ -714,7 +736,9 @@ describe('loadout route loader and component', () => {
     );
 
     render(<RouterProvider router={publicRouter} />);
-    const publicLink = screen.getByRole('link', { name: /open in dim/i });
+    const publicLink = screen.getByRole('link', {
+      name: /open in dim as template/i,
+    });
     const publicHref = publicLink.getAttribute('href')!;
     const publicPayload = JSON.parse(
       new URL(publicHref).searchParams.get('loadout')!,

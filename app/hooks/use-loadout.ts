@@ -155,6 +155,8 @@ export interface DimApiLoadout {
   unequipped: DimLoadoutItem[];
   parameters?: {
     mods?: number[];
+    exoticArmorHash?: number;
+    setBonuses?: Record<number, number>;
   };
 }
 
@@ -305,6 +307,19 @@ function extractSubclassSocketOverrides(
   return Object.keys(overrides).length > 0 ? overrides : undefined;
 }
 
+function buildDimSetBonusConstraints(
+  bonuses: CharacterSnapshot['armorSetBonuses'],
+): Record<number, number> {
+  const constraints: Record<number, number> = {};
+  for (const { setHash, activeCount } of bonuses ?? []) {
+    const hash = Number(setHash);
+    if (!Number.isSafeInteger(hash) || hash <= 0 || activeCount < 2) continue;
+    const piecesRequired = activeCount >= 4 ? 4 : 2;
+    constraints[hash] = Math.max(constraints[hash] ?? 0, piecesRequired);
+  }
+  return constraints;
+}
+
 export function buildDimLoadoutUrl({
   snapshot,
   characterClass,
@@ -315,11 +330,22 @@ export function buildDimLoadoutUrl({
 
   const equipped: DimLoadoutItem[] = [];
 
+  let exoticArmorHash: number | undefined;
+
   for (const bucket of GEAR_BUCKETS) {
     const item = loadout[bucket];
     if (!item) continue;
     const hash = Number(item.itemHash);
     if (!Number.isFinite(hash) || hash <= 0) continue;
+    if (
+      !isOwner &&
+      ARMOR_BUCKETS.some((armorBucket) => armorBucket === bucket)
+    ) {
+      if (exoticArmorHash === undefined && isExoticItem(item)) {
+        exoticArmorHash = hash;
+      }
+      continue;
+    }
     equipped.push({
       id: resolveDimItemId(item, isOwner),
       hash,
@@ -342,11 +368,19 @@ export function buildDimLoadoutUrl({
     }
   }
 
-  if (equipped.length === 0) return null;
-
   const name = snapshot.name?.trim() || DIM_DEFAULT_LOADOUT_NAME;
   const notes = snapshot.description?.trim();
   const mods = extractArmorModHashes(loadout);
+  const setBonuses = isOwner
+    ? {}
+    : buildDimSetBonusConstraints(snapshot.armorSetBonuses);
+  const parameters: NonNullable<DimApiLoadout['parameters']> = {
+    ...(mods.length > 0 ? { mods } : {}),
+    ...(exoticArmorHash !== undefined ? { exoticArmorHash } : {}),
+    ...(Object.keys(setBonuses).length > 0 ? { setBonuses } : {}),
+  };
+  const hasParameters = Object.keys(parameters).length > 0;
+  if (equipped.length === 0 && (isOwner || !hasParameters)) return null;
 
   const payload: DimApiLoadout = {
     id: DIM_DEFAULT_LOADOUT_ID,
@@ -356,7 +390,7 @@ export function buildDimLoadoutUrl({
     clearSpace: false,
     equipped,
     unequipped: [],
-    ...(mods.length > 0 ? { parameters: { mods } } : {}),
+    ...(hasParameters ? { parameters } : {}),
   };
 
   return `${DIM_LOADOUTS_URL}?loadout=${encodeURIComponent(JSON.stringify(payload))}`;

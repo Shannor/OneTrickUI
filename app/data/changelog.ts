@@ -23,6 +23,10 @@ export const CHANGELOG: ReleaseNote[] = [
         type: 'improvement',
         text: 'Spot your top Exotic and Legendary weapons at a glance on session cards, with gold and purple names in both light and dark mode.',
       },
+      {
+        type: 'improvement',
+        text: 'Open shared loadouts as DIM templates to recreate a build using your own armor while keeping its Exotic, set bonuses, mods, weapons, and subclass.',
+      },
     ],
   },
   {

@@ -245,7 +245,7 @@ describe('buildDimLoadoutUrl', () => {
     expect('notes' in payload).toBe(false);
   });
 
-  it('uses "0" for uninstanced, hash-fallback, or non-numeric IDs, and for all gear when isOwner is false', () => {
+  it('uses "0" for uninstanced, hash-fallback, or non-numeric IDs, and exports only weapon hashes for viewers', () => {
     const loadout: Loadout = {
       [KINETIC_BUCKET]: makeItem(1001, '6917530200000000001'),
       [ENERGY_BUCKET]: makeItem(1002, ''),
@@ -271,8 +271,62 @@ describe('buildDimLoadoutUrl', () => {
       { id: '0', hash: 1001 },
       { id: '0', hash: 1002 },
       { id: '0', hash: 1003 },
-      { id: '0', hash: 1004 },
     ]);
+    expect(viewerPayload.parameters).toBeUndefined();
+  });
+
+  it('carries Exotic armor, active set bonus thresholds, mods, and subclass sockets into shared templates', () => {
+    const exotic = makeItem(1005, '6917530200000000005');
+    exotic.details.baseInfo.tierType = 6;
+    const helmet = makeItem(1004, '6917530200000000004');
+    helmet.details.sockets = [
+      {
+        plugHash: 987,
+        name: 'Targeting',
+        description: '',
+        itemTypeDisplayName: 'Helmet Armor Mod',
+        isEnabled: true,
+        isVisible: true,
+      },
+    ];
+    const subclass = makeItem(1006);
+    subclass.details.sockets = [
+      {
+        plugHash: 678,
+        name: 'Grenade',
+        description: '',
+        itemTypeDisplayName: 'Grenade Ability',
+        isEnabled: true,
+        isVisible: true,
+      },
+    ];
+    const snapshot = {
+      ...makeSnapshot({
+        [HELMET_BUCKET]: helmet,
+        [CHEST_BUCKET]: exotic,
+        [SUBCLASS_BUCKET]: subclass,
+      }),
+      armorSetBonuses: [
+        { setHash: 123n, setName: 'First', activeCount: 3, activePerks: [] },
+        { setHash: 456n, setName: 'Second', activeCount: 5, activePerks: [] },
+        { setHash: 789n, setName: 'Inactive', activeCount: 1, activePerks: [] },
+      ],
+    };
+
+    const template = parseDimLoadoutUrl(
+      buildDimLoadoutUrl({ snapshot, isOwner: false }),
+    );
+    expect(template.equipped).toEqual([
+      { id: '0', hash: 1006, socketOverrides: { 4: 678 } },
+    ]);
+    expect(template.parameters).toEqual({
+      exoticArmorHash: 1005,
+      setBonuses: { 123: 2, 456: 4 },
+      mods: [987],
+    });
+    expect(
+      parseDimLoadoutUrl(buildDimLoadoutUrl({ snapshot })).parameters,
+    ).toEqual({ mods: [987] });
   });
 
   it('extracts active armor mod hashes across armor buckets while preserving duplicates and excluding empty, disabled, hidden, non-mod, and weapon mod sockets', () => {
