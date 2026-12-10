@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type {
-  Aggregate,
   ConfidenceLevel,
   GameMode,
   TelemetryMatch,
@@ -8,7 +7,6 @@ import type {
 } from '~/api';
 
 import {
-  aggregatesToTelemetryMatches,
   classifyMapSignal,
   generateMapTelemetry,
   generateMatchSeries,
@@ -522,89 +520,5 @@ describe('metrics telemetry helpers', () => {
       winPct: 100,
       count: 1,
     });
-  });
-
-  it('converts Aggregate records to TelemetryMatch records via aggregatesToTelemetryMatches', () => {
-    const aggregates: Aggregate[] = [
-      {
-        id: 'agg-1',
-        activityId: 'act-1',
-        sessionIds: ['sess-1'],
-        characterIds: ['char-1'],
-        snapshotIds: ['snap-1'],
-        createdAt: new Date('2026-11-10T10:00:00Z'),
-        activityDetails: {
-          location: 'Burnout',
-          activity: 'Trials of Osiris',
-          description: 'Trials',
-          period: new Date('2026-11-10T10:00:00Z'),
-          referenceId: 1n,
-          activityHash: 1n,
-          activityIcon: '/icon.png',
-          instanceId: 'inst-1',
-          imageUrl: '/map.png',
-          estimatedGameMode: 'trials',
-        },
-        snapshotLinks: {
-          'char-1': {
-            characterId: 'char-1',
-            snapshotId: 'snap-1',
-            confidenceLevel: 'high',
-            confidenceSource: 'system',
-            createdAt: new Date('2026-11-10T10:00:00Z'),
-          },
-        },
-        performance: {
-          'char-1': {
-            playerStats: {
-              kills: { value: 16 },
-              deaths: { value: 8 },
-              assists: { value: 4 },
-              standing: { value: 0 },
-            },
-            weapons: {},
-          },
-        },
-      },
-      {
-        id: 'agg-other-char',
-        activityId: 'act-2',
-        sessionIds: ['sess-1'],
-        characterIds: ['char-2'],
-        snapshotIds: [],
-        createdAt: new Date('2026-11-10T10:20:00Z'),
-        activityDetails: {
-          location: 'Midtown',
-          activity: 'Control',
-          description: 'Control',
-          period: new Date('2026-11-10T10:20:00Z'),
-          referenceId: 2n,
-          activityHash: 2n,
-          activityIcon: '/icon.png',
-          instanceId: 'inst-2',
-          imageUrl: '/map.png',
-          estimatedGameMode: 'quickplay',
-        },
-        snapshotLinks: {},
-        performance: {},
-      },
-    ];
-
-    const converted = aggregatesToTelemetryMatches(aggregates, 'char-1');
-    expect(converted).toEqual([
-      {
-        activityId: 'act-1',
-        period: new Date('2026-11-10T10:00:00Z'),
-        location: 'Burnout',
-        activity: 'Trials of Osiris',
-        estimatedGameMode: 'trials',
-        kills: 16,
-        deaths: 8,
-        assists: 4,
-        won: true,
-        snapshotId: 'snap-1',
-        snapshotConfidence: 'high',
-      },
-    ]);
   });
 });

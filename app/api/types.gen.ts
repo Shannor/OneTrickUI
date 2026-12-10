@@ -571,6 +571,9 @@ export type SimilarSnapshotItem = {
   };
 };
 
+export type ActivityMode =
+  'competitive' | 'quickplay' | 'allPvP' | 'ironBanner';
+
 export type ActivityHistory = {
   location: string;
   activity: string;
@@ -601,41 +604,15 @@ export type ActivityHistory = {
   estimatedGameMode?: GameMode;
 };
 
-export type ConfidenceSource = 'system' | 'user';
+export type DetailActivity = {
+  activity: ActivityHistory;
+};
 
-export type SnapshotLink = {
-  characterId: string;
-  /**
-   * ID of the snapshot for the user. Can be updated by the user during a merge
-   */
-  snapshotId?: string;
-  /**
-   * ID of the snapshot that was used to create this link
-   */
-  originalSnapshotId?: string;
-  /**
-   * Optional ID of a session if this Snapshot link was added by a session check-in. Will be null in the case, where the link is added after the fact
-   */
-  sessionId?: string;
-  confidenceLevel: ConfidenceLevel;
-  confidenceSource: ConfidenceSource;
-  createdAt: Date;
-  /**
-   * Owner user ID stamped at write time for zero-read participant resolution
-   */
-  userId?: string;
-  /**
-   * Owner display name stamped at write time
-   */
-  displayName?: string;
-  /**
-   * Character class name stamped at write time
-   */
-  characterClass?: string;
-  /**
-   * Character emblem URL stamped at write time
-   */
-  emblemUrl?: string;
+export type Team = {
+  id: string;
+  standing: string;
+  score: string;
+  teamName?: string;
 };
 
 export type Display = {
@@ -693,37 +670,6 @@ export type InstancePerformance = {
   extra?: {
     [key: string]: UniqueStatValue;
   };
-};
-
-export type Aggregate = {
-  id: string;
-  activityId: string;
-  sessionIds: Array<string>;
-  characterIds: Array<string>;
-  snapshotIds: Array<string>;
-  activityDetails: ActivityHistory;
-  snapshotLinks: {
-    [key: string]: SnapshotLink;
-  };
-  performance: {
-    [key: string]: InstancePerformance;
-  };
-  createdAt: Date;
-};
-
-export type ActivityMode =
-  'competitive' | 'quickplay' | 'allPvP' | 'ironBanner';
-
-export type DetailActivity = {
-  activity: ActivityHistory;
-  aggregate?: Aggregate;
-};
-
-export type Team = {
-  id: string;
-  standing: string;
-  score: string;
-  teamName?: string;
 };
 
 export type ActivityParticipant = {
@@ -807,14 +753,6 @@ export type User = {
   memberships: Array<Membership>;
   createdAt: Date;
   characterIds: Array<string>;
-};
-
-export type SessionParticipant = {
-  userId: string;
-  displayName: string;
-  characterId: string;
-  class?: string;
-  emblemUrl?: string;
 };
 
 export type SessionMatchCompanion = {
@@ -901,6 +839,14 @@ export type SessionWeaponPreview = {
 export type SessionCompanionLoadout = {
   subclass?: SessionSubclassPreview;
   weapons: Array<SessionWeaponPreview>;
+};
+
+export type SessionParticipant = {
+  userId: string;
+  displayName: string;
+  characterId: string;
+  class?: string;
+  emblemUrl?: string;
 };
 
 export type SessionDetailResponse = {
@@ -1954,47 +1900,6 @@ export type GetSimilarSnapshotsResponses = {
 export type GetSimilarSnapshotsResponse =
   GetSimilarSnapshotsResponses[keyof GetSimilarSnapshotsResponses];
 
-export type GetSnapshotAggregatesData = {
-  body?: never;
-  path: {
-    /**
-     * The unique identifier for the snapshot.
-     */
-    snapshotId: string;
-  };
-  query?: {
-    /**
-     * The game mode for the snapshot metrics
-     */
-    gameMode?: GameMode;
-  };
-  url: '/snapshots/{snapshotId}/aggregates';
-};
-
-export type GetSnapshotAggregatesErrors = {
-  /**
-   * Snapshot not found
-   */
-  404: OneTrickError;
-  /**
-   * Internal server error
-   */
-  500: OneTrickError;
-};
-
-export type GetSnapshotAggregatesError =
-  GetSnapshotAggregatesErrors[keyof GetSnapshotAggregatesErrors];
-
-export type GetSnapshotAggregatesResponses = {
-  /**
-   * Aggregates for a snapshot
-   */
-  200: Array<Aggregate>;
-};
-
-export type GetSnapshotAggregatesResponse =
-  GetSnapshotAggregatesResponses[keyof GetSnapshotAggregatesResponses];
-
 export type GetActivitiesData = {
   body?: never;
   headers: {
@@ -2089,7 +1994,6 @@ export type GetActivityResponses = {
     activity: ActivityHistory;
     teams: Array<Team>;
     participants: Array<ActivityParticipant>;
-    aggregate?: Aggregate;
     snapshots: {
       [key: string]: CharacterSnapshot;
     };
@@ -2415,47 +2319,6 @@ export type CompleteSessionResponses = {
 
 export type CompleteSessionResponse =
   CompleteSessionResponses[keyof CompleteSessionResponses];
-
-export type GetSessionAggregatesData = {
-  body?: never;
-  path: {
-    sessionId: string;
-  };
-  query?: never;
-  url: '/sessions/{sessionId}/aggregates';
-};
-
-export type GetSessionAggregatesErrors = {
-  /**
-   * Session not found
-   */
-  404: OneTrickError;
-  /**
-   * Internal Server Error
-   */
-  500: OneTrickError;
-};
-
-export type GetSessionAggregatesError =
-  GetSessionAggregatesErrors[keyof GetSessionAggregatesErrors];
-
-export type GetSessionAggregatesResponses = {
-  /**
-   * Array of aggregates
-   */
-  200: {
-    aggregates: Array<Aggregate>;
-    snapshots: {
-      [key: string]: CharacterSnapshot;
-    };
-    participants: {
-      [key: string]: SessionParticipant;
-    };
-  };
-};
-
-export type GetSessionAggregatesResponse =
-  GetSessionAggregatesResponses[keyof GetSessionAggregatesResponses];
 
 export type GetSessionDetailData = {
   body?: never;

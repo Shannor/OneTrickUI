@@ -11,12 +11,10 @@ import {
   getCharacterTelemetryResponseTransformer,
   getFeaturedLoadoutsResponseTransformer,
   getFireteamResponseTransformer,
-  getSessionAggregatesResponseTransformer,
   getSessionDetailResponseTransformer,
   getSessionResponseTransformer,
   getSessionsResponseTransformer,
   getSimilarSnapshotsResponseTransformer,
-  getSnapshotAggregatesResponseTransformer,
   getSnapshotResponseTransformer,
   getSnapshotsResponseTransformer,
   getUserResponseTransformer,
@@ -82,9 +80,6 @@ import type {
   GetFireteamResponses,
   GetPingData,
   GetPingResponses,
-  GetSessionAggregatesData,
-  GetSessionAggregatesErrors,
-  GetSessionAggregatesResponses,
   GetSessionData,
   GetSessionDetailData,
   GetSessionDetailErrors,
@@ -97,9 +92,6 @@ import type {
   GetSimilarSnapshotsData,
   GetSimilarSnapshotsErrors,
   GetSimilarSnapshotsResponses,
-  GetSnapshotAggregatesData,
-  GetSnapshotAggregatesErrors,
-  GetSnapshotAggregatesResponses,
   GetSnapshotData,
   GetSnapshotErrors,
   GetSnapshotResponses,
@@ -470,22 +462,6 @@ export const getSimilarSnapshots = <ThrowOnError extends boolean = false>(
     ...options,
   });
 
-/**
- * Returns a collection of aggregate metrics for a snapshot
- */
-export const getSnapshotAggregates = <ThrowOnError extends boolean = false>(
-  options: Options<GetSnapshotAggregatesData, ThrowOnError>,
-) =>
-  (options.client ?? client).get<
-    GetSnapshotAggregatesResponses,
-    GetSnapshotAggregatesErrors,
-    ThrowOnError
-  >({
-    responseTransformer: getSnapshotAggregatesResponseTransformer,
-    url: '/snapshots/{snapshotId}/aggregates',
-    ...options,
-  });
-
 export const getActivities = <ThrowOnError extends boolean = false>(
   options: Options<GetActivitiesData, ThrowOnError>,
 ) =>
@@ -628,19 +604,6 @@ export const completeSession = <ThrowOnError extends boolean = false>(
       'Content-Type': 'application/json',
       ...options.headers,
     },
-  });
-
-export const getSessionAggregates = <ThrowOnError extends boolean = false>(
-  options: Options<GetSessionAggregatesData, ThrowOnError>,
-) =>
-  (options.client ?? client).get<
-    GetSessionAggregatesResponses,
-    GetSessionAggregatesErrors,
-    ThrowOnError
-  >({
-    responseTransformer: getSessionAggregatesResponseTransformer,
-    url: '/sessions/{sessionId}/aggregates',
-    ...options,
   });
 
 /**

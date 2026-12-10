@@ -9,12 +9,10 @@ import type {
   GetCharacterTelemetryResponse,
   GetFeaturedLoadoutsResponse,
   GetFireteamResponse,
-  GetSessionAggregatesResponse,
   GetSessionDetailResponse,
   GetSessionResponse,
   GetSessionsResponse,
   GetSimilarSnapshotsResponse,
-  GetSnapshotAggregatesResponse,
   GetSnapshotResponse,
   GetSnapshotsResponse,
   GetUserResponse,
@@ -274,26 +272,8 @@ const activityHistorySchemaResponseTransformer = (data: any) => {
   return data;
 };
 
-const aggregateSchemaResponseTransformer = (data: any) => {
-  data.activityDetails = activityHistorySchemaResponseTransformer(
-    data.activityDetails,
-  );
-  data.createdAt = new Date(data.createdAt);
-  return data;
-};
-
-export const getSnapshotAggregatesResponseTransformer = async (
-  data: any,
-): Promise<GetSnapshotAggregatesResponse> => {
-  data = data.map((item: any) => aggregateSchemaResponseTransformer(item));
-  return data;
-};
-
 const detailActivitySchemaResponseTransformer = (data: any) => {
   data.activity = activityHistorySchemaResponseTransformer(data.activity);
-  if (data.aggregate) {
-    data.aggregate = aggregateSchemaResponseTransformer(data.aggregate);
-  }
   return data;
 };
 
@@ -308,9 +288,6 @@ export const getActivityResponseTransformer = async (
   data: any,
 ): Promise<GetActivityResponse> => {
   data.activity = activityHistorySchemaResponseTransformer(data.activity);
-  if (data.aggregate) {
-    data.aggregate = aggregateSchemaResponseTransformer(data.aggregate);
-  }
   return data;
 };
 
@@ -353,15 +330,6 @@ export const completeSessionResponseTransformer = async (
   data: any,
 ): Promise<CompleteSessionResponse> => {
   data = sessionSchemaResponseTransformer(data);
-  return data;
-};
-
-export const getSessionAggregatesResponseTransformer = async (
-  data: any,
-): Promise<GetSessionAggregatesResponse> => {
-  data.aggregates = data.aggregates.map((item: any) =>
-    aggregateSchemaResponseTransformer(item),
-  );
   return data;
 };
 
