@@ -4,9 +4,13 @@ import { Link, useLocation } from 'react-router';
 import type { FireteamSessionOutcome } from '~/api';
 import { CompDivisionSnapshot } from '~/components/comp-tracking';
 import { StartSessionDialog } from '~/components/start-session-dialog';
+import { TrackCompButton } from '~/components/track-comp-button';
 import { Badge } from '~/components/ui/badge';
 import { buttonVariants } from '~/components/ui/button';
-import type { MemberSessionData } from '~/lib/fireteam-sessions';
+import type {
+  DevFireteamMockScenario,
+  MemberSessionData,
+} from '~/lib/fireteam-sessions';
 import { cn } from '~/lib/utils';
 
 import { useFireteam } from './fireteam-context';
@@ -22,6 +26,7 @@ function formatStartedRelative(startedAt?: Date | string): string | undefined {
 export interface ActiveMemberSessionProps {
   session: MemberSessionData;
   bulkOutcome?: FireteamSessionOutcome;
+  devMockScenario?: DevFireteamMockScenario;
   userId: string;
   characterId?: string;
 }
@@ -29,6 +34,7 @@ export interface ActiveMemberSessionProps {
 export function ActiveMemberSession({
   session,
   bulkOutcome,
+  devMockScenario,
   userId,
   characterId,
 }: ActiveMemberSessionProps) {
@@ -113,6 +119,14 @@ export function ActiveMemberSession({
         </div>
       )}
 
+      {!isCompTracking && session.status === 'pending' && session.id && (
+        <TrackCompButton
+          key={session.id}
+          sessionId={session.id}
+          mockScenario={import.meta.env.DEV ? devMockScenario : undefined}
+        />
+      )}
+
       <Link
         to={sessionPath}
         className={cn(
@@ -129,6 +143,7 @@ export function ActiveMemberSession({
 export interface InactiveMemberSessionProps {
   otherActiveSession?: MemberSessionData;
   otherActiveCharacterClass?: string;
+  devMockScenario?: DevFireteamMockScenario;
   userId: string;
   characterId?: string;
   isSubmitting?: boolean;
@@ -137,6 +152,7 @@ export interface InactiveMemberSessionProps {
 export function InactiveMemberSession({
   otherActiveSession,
   otherActiveCharacterClass,
+  devMockScenario,
   userId,
   characterId,
   isSubmitting = false,
@@ -155,7 +171,7 @@ export function InactiveMemberSession({
       </div>
 
       {otherActiveSession && otherSessionPath && (
-        <div className="flex items-center justify-between gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1.5 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1.5 text-xs">
           <span className="flex min-w-0 items-center gap-1.5 font-medium text-emerald-700 dark:text-emerald-300">
             <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
             <span className="truncate">
@@ -163,12 +179,25 @@ export function InactiveMemberSession({
               {otherActiveCharacterClass || 'another Guardian'}
             </span>
           </span>
-          <Link
-            to={otherSessionPath}
-            className="shrink-0 font-semibold text-emerald-700 underline-offset-2 hover:underline dark:text-emerald-300"
-          >
-            View
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            {otherActiveSession.status === 'pending' &&
+              !otherActiveSession.compTracking?.enabled &&
+              !otherActiveSession.trackComp && (
+                <TrackCompButton
+                  key={otherActiveSession.id}
+                  sessionId={otherActiveSession.id}
+                  mockScenario={
+                    import.meta.env.DEV ? devMockScenario : undefined
+                  }
+                />
+              )}
+            <Link
+              to={otherSessionPath}
+              className="shrink-0 font-semibold text-emerald-700 underline-offset-2 hover:underline dark:text-emerald-300"
+            >
+              View
+            </Link>
+          </div>
         </div>
       )}
 
@@ -187,7 +216,7 @@ export function InactiveMemberSession({
 }
 
 export function MemberSessionStatus() {
-  const { isSubmitting } = useFireteam();
+  const { isSubmitting, devMockScenario } = useFireteam();
   const {
     memberKey,
     effectiveCharId,
@@ -202,6 +231,7 @@ export function MemberSessionStatus() {
       <ActiveMemberSession
         session={selectedActiveSession}
         bulkOutcome={bulkOutcome}
+        devMockScenario={devMockScenario}
         userId={memberKey}
         characterId={effectiveCharId}
       />
@@ -212,6 +242,7 @@ export function MemberSessionStatus() {
     <InactiveMemberSession
       otherActiveSession={otherActiveSession}
       otherActiveCharacterClass={otherActiveCharacterClass}
+      devMockScenario={devMockScenario}
       userId={memberKey}
       characterId={effectiveCharId}
       isSubmitting={isSubmitting}

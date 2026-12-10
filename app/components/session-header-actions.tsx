@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useFetcher } from 'react-router';
 import { DeleteSessionDialog } from '~/components/delete-session-dialog';
 import { LoadingButton } from '~/components/loading-button';
+import { TrackCompButton } from '~/components/track-comp-button';
 import { Button } from '~/components/ui/button';
 import {
   Tooltip,
@@ -14,6 +15,7 @@ import {
 export interface SessionHeaderActionsProps {
   isOwner: boolean;
   isCurrent: boolean;
+  canTrackComp?: boolean;
   sessionId: string;
   sessionName?: string;
   characterId?: string;
@@ -24,6 +26,7 @@ export interface SessionHeaderActionsProps {
 export function SessionHeaderActions({
   isOwner,
   isCurrent,
+  canTrackComp,
   sessionId,
   sessionName,
   characterId,
@@ -51,6 +54,9 @@ export function SessionHeaderActions({
 
   return (
     <div className="flex flex-wrap items-center gap-2">
+      {isCurrent && canTrackComp && (
+        <TrackCompButton key={sessionId} sessionId={sessionId} />
+      )}
       {isOwner && isCurrent && (
         <fetcher.Form method="post" action="/action/end-session">
           <input type="hidden" name="characterId" value={characterId} />

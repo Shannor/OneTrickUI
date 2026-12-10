@@ -110,6 +110,42 @@ describe('CompDivisionSnapshot & SessionCompTrackingBanner', () => {
     expect(container.querySelector('svg')).toBeInTheDocument();
   });
 
+  it.each([true, false])(
+    'explains the automatic baseline when pending=%s',
+    (isPending) => {
+      render(
+        <SessionCompTrackingBanner
+          compTracking={{ enabled: true, autoTriggered: true, pointDelta: 0 }}
+          isPending={isPending}
+        />,
+      );
+
+      expect(
+        screen.getByText(
+          /started automatically after your first competitive match/i,
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByText('+0')).not.toBeInTheDocument();
+      if (!isPending) {
+        expect(
+          screen.getByText(/no net change since tracking began/i),
+        ).toBeInTheDocument();
+      }
+    },
+  );
+
+  it('omits the notice for manual tracking', () => {
+    render(
+      <SessionCompTrackingBanner
+        compTracking={{ enabled: true, autoTriggered: false }}
+        isPending
+      />,
+    );
+    expect(
+      screen.queryByText(/started automatically/i),
+    ).not.toBeInTheDocument();
+  });
+
   it('returns null when compTracking is disabled', () => {
     const { container } = render(
       <SessionCompTrackingBanner

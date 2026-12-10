@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import type { FireteamMember } from '~/api';
@@ -80,6 +81,23 @@ function renderWithContext(viewOverrides: Partial<FireteamMemberView> = {}) {
 }
 
 describe('ActiveMemberSession', () => {
+  it('shows Track Comp only for an active session without Competitive tracking', () => {
+    const { unmount } = renderWithContext({
+      selectedActiveSession: mockPendingSession,
+    });
+    expect(
+      screen.getByRole('button', { name: 'Track Comp' }),
+    ).toBeInTheDocument();
+    unmount();
+
+    renderWithContext({
+      selectedActiveSession: { ...mockPendingSession, trackComp: true },
+    });
+    expect(
+      screen.queryByRole('button', { name: 'Track Comp' }),
+    ).not.toBeInTheDocument();
+  });
+
   it('renders active session badge, title, games count and link when status is pending', () => {
     const router = createMemoryRouter([
       {
@@ -179,7 +197,7 @@ describe('ActiveMemberSession', () => {
 });
 
 describe('InactiveMemberSession', () => {
-  it('renders inactive status and opens StartSessionDialog when Start a Session is clicked', () => {
+  it('renders inactive status and opens StartSessionDialog when Start a Session is clicked', async () => {
     const router = createMemoryRouter([
       {
         path: '/',
@@ -197,43 +215,55 @@ describe('InactiveMemberSession', () => {
     });
     expect(startButton).toBeInTheDocument();
 
-    fireEvent.click(startButton);
+    await userEvent.setup().click(startButton);
 
     expect(
       screen.getByRole('checkbox', { name: /track competitive score/i }),
     ).toBeInTheDocument();
   });
 
-  it('renders link to active session on another character when selected character is inactive', () => {
-    const otherActive: MemberSessionData = {
-      id: 'sess-warlock',
-      userId: 'user-1',
-      characterId: 'char-warlock',
-      status: 'pending',
-    };
+  it.each([true, false])(
+    'renders the other character session and gates Track Comp when tracking=%s',
+    (trackComp) => {
+      const otherActive: MemberSessionData = {
+        id: 'sess-warlock',
+        userId: 'user-1',
+        characterId: 'char-warlock',
+        status: 'pending',
+        trackComp,
+      };
 
-    const router = createMemoryRouter([
-      {
-        path: '/',
-        element: (
-          <InactiveMemberSession
-            otherActiveSession={otherActive}
-            otherActiveCharacterClass="Warlock"
-            userId="user-1"
-            characterId="char-hunter"
-          />
-        ),
-      },
-    ]);
+      const router = createMemoryRouter([
+        {
+          path: '/',
+          element: (
+            <InactiveMemberSession
+              otherActiveSession={otherActive}
+              otherActiveCharacterClass="Warlock"
+              userId="user-1"
+              characterId="char-hunter"
+            />
+          ),
+        },
+      ]);
 
-    render(<RouterProvider router={router} />);
+      render(<RouterProvider router={router} />);
 
-    expect(screen.getByText('Active session on Warlock')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /^view$/i })).toHaveAttribute(
-      'href',
-      '/profile/user-1/c/char-warlock/sessions/sess-warlock',
-    );
-  });
+      expect(screen.getByText('Active session on Warlock')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: /^view$/i })).toHaveAttribute(
+        'href',
+        '/profile/user-1/c/char-warlock/sessions/sess-warlock',
+      );
+      const button = screen.queryByRole('button', { name: 'Track Comp' });
+      if (trackComp) {
+        expect(button).not.toBeInTheDocument();
+      } else {
+        expect(
+          button?.closest('form')?.elements.namedItem('sessionId'),
+        ).toHaveValue('sess-warlock');
+      }
+    },
+  );
 });
 
 describe('MemberSessionStatus', () => {

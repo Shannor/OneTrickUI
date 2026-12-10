@@ -139,7 +139,12 @@ export function getMemberActiveSessions(
 
     const mapped = toBulkResultSessionData(result);
     if (mapped.characterId) {
-      byCharacter.set(mapped.characterId, mapped);
+      const active = byCharacter.get(mapped.characterId);
+      byCharacter.set(mapped.characterId, {
+        ...mapped,
+        trackComp:
+          mapped.trackComp || (active?.id === mapped.id && active?.trackComp),
+      });
     }
   }
 

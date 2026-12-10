@@ -23,6 +23,7 @@ import { useFireteamSelection } from './use-fireteam-selection';
 
 export interface FireteamContextValue {
   memberViews: FireteamMemberView[];
+  devMockScenario?: DevFireteamMockScenario;
   memberNames: Record<string, string>;
   selectedTargets: FireteamSessionMemberTarget[];
   readyCount: number;
@@ -114,6 +115,7 @@ export function FireteamProvider({
   const value = useMemo<FireteamContextValue>(
     () => ({
       ...viewModel,
+      devMockScenario: import.meta.env.DEV ? devMockScenario : undefined,
       trackComp,
       setTrackComp,
       isBulkSubmitting,
@@ -127,6 +129,7 @@ export function FireteamProvider({
     }),
     [
       viewModel,
+      devMockScenario,
       trackComp,
       isBulkSubmitting,
       isSubmitting,
