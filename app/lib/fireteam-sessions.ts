@@ -22,10 +22,16 @@ export interface MemberSessionData {
   compTracking?: CompTracking;
 }
 
+export type BulkFireteamResult = FireteamSessionResult & {
+  compTrackingEnabled?: boolean;
+};
+
+export type BulkFireteamOutcome = FireteamSessionOutcome | 'comp_enabled';
+
 export type StartFireteamSessionsActionData =
   | {
       ok: true;
-      results: FireteamSessionResult[];
+      results: BulkFireteamResult[];
     }
   | {
       ok: false;
@@ -154,8 +160,8 @@ export function getMemberActiveSessions(
 export function findMemberBulkOutcome(
   member: FireteamMember,
   characterId: string | undefined,
-  bulkResults?: FireteamSessionResult[],
-): FireteamSessionOutcome | undefined {
+  bulkResults?: BulkFireteamResult[],
+): BulkFireteamOutcome | undefined {
   if (!bulkResults || bulkResults.length === 0) return undefined;
 
   const matching = bulkResults.filter(
@@ -165,11 +171,10 @@ export function findMemberBulkOutcome(
   );
   if (matching.length === 0) return undefined;
 
-  if (characterId) {
-    return matching.find((r) => r.characterId === characterId)?.outcome;
-  }
-
-  return matching[0]?.outcome;
+  const result = characterId
+    ? matching.find((r) => r.characterId === characterId)
+    : matching[0];
+  return result?.compTrackingEnabled ? 'comp_enabled' : result?.outcome;
 }
 
 function indexBulkResultsByUserId(
@@ -220,7 +225,8 @@ export interface FireteamMemberView {
   hasAnyActive: boolean;
   isReadyToStart: boolean;
   isSelectedForBulk: boolean;
-  bulkOutcome?: FireteamSessionOutcome;
+  bulkOutcome?: BulkFireteamOutcome;
+  willEnableComp?: boolean;
 }
 
 export interface FireteamViewModel {
@@ -228,6 +234,8 @@ export interface FireteamViewModel {
   memberNames: Record<string, string>;
   selectedTargets: FireteamSessionMemberTarget[];
   readyCount: number;
+  compUpgradeCount: number;
+  selectedCompUpgradeCount: number;
   activeHeaderCount: number;
   activeSelectedCount: number;
 }
@@ -238,7 +246,8 @@ export interface BuildFireteamViewModelInput {
   draftCharacters: Record<string, string>;
   excludedMemberIds: Record<string, boolean>;
   bulkResults?: FireteamSessionResult[];
-  visibleResults?: FireteamSessionResult[];
+  visibleResults?: BulkFireteamResult[];
+  trackComp?: boolean;
 }
 
 export function buildFireteamViewModel({
@@ -248,6 +257,7 @@ export function buildFireteamViewModel({
   excludedMemberIds,
   bulkResults,
   visibleResults,
+  trackComp = false,
 }: BuildFireteamViewModelInput): FireteamViewModel {
   const bulkResultsByUserId = indexBulkResultsByUserId(bulkResults);
   const visibleResultsByUserId =
@@ -257,7 +267,9 @@ export function buildFireteamViewModel({
 
   const memberViews: FireteamMemberView[] = [];
   const memberNames: Record<string, string> = {};
-  const selectedTargets: FireteamSessionMemberTarget[] = [];
+  const targetsByMember = new Map<string, FireteamSessionMemberTarget>();
+  let compUpgradeCount = 0;
+  let selectedCompUpgradeCount = 0;
   let readyCount = 0;
   let activeHeaderCount = 0;
   let activeSelectedCount = 0;
@@ -299,13 +311,30 @@ export function buildFireteamViewModel({
 
     const isSelectedCharActive = Boolean(selectedActiveSession);
     const hasAnyActive = isSelectedCharActive || Boolean(otherActiveSession);
-    const isReadyToStart = !isSelectedCharActive && Boolean(effectiveCharId);
-    const isSelectedForBulk = isReadyToStart && !excludedMemberIds[memberKey];
+    const isReadyToStart =
+      !(trackComp ? hasAnyActive : isSelectedCharActive) &&
+      Boolean(effectiveCharId);
+    const activeSession = selectedActiveSession ?? otherActiveSession;
+    const canEnableComp = Boolean(
+      activeSession &&
+      !activeSession.trackComp &&
+      !activeSession.compTracking?.enabled,
+    );
+    const willEnableComp = trackComp && canEnableComp;
+    const targetCharId = willEnableComp
+      ? activeSession?.characterId
+      : effectiveCharId;
+    const isSelectedForBulk =
+      (isReadyToStart || willEnableComp) && !excludedMemberIds[memberKey];
     const bulkOutcome = findMemberBulkOutcome(
       member,
       effectiveCharId,
       memberVisibleResults,
     );
+
+    if (canEnableComp) {
+      compUpgradeCount += 1;
+    }
 
     if (isReadyToStart) {
       readyCount += 1;
@@ -316,11 +345,17 @@ export function buildFireteamViewModel({
     if (isSelectedCharActive) {
       activeSelectedCount += 1;
     }
-    if (isSelectedForBulk && effectiveCharId) {
-      selectedTargets.push({
+    if (
+      isSelectedForBulk &&
+      targetCharId &&
+      memberKey &&
+      !targetsByMember.has(memberKey)
+    ) {
+      targetsByMember.set(memberKey, {
         userId: memberKey,
-        characterId: effectiveCharId,
+        characterId: targetCharId,
       });
+      if (willEnableComp) selectedCompUpgradeCount += 1;
     }
 
     memberViews.push({
@@ -337,13 +372,16 @@ export function buildFireteamViewModel({
       isReadyToStart,
       isSelectedForBulk,
       bulkOutcome,
+      willEnableComp,
     });
   }
 
   return {
     memberViews,
     memberNames,
-    selectedTargets,
+    selectedTargets: Array.from(targetsByMember.values()),
+    compUpgradeCount,
+    selectedCompUpgradeCount,
     readyCount,
     activeHeaderCount,
     activeSelectedCount,
@@ -357,17 +395,35 @@ export interface BulkStartSummary {
 }
 
 export function formatBulkStartSummary(
-  results: FireteamSessionResult[],
+  results: BulkFireteamResult[],
 ): BulkStartSummary {
   let startedCount = 0;
   let skippedCount = 0;
+  let upgradedCount = 0;
 
   for (const result of results) {
     if (result.outcome === 'started') {
       startedCount += 1;
+    } else if (result.compTrackingEnabled) {
+      upgradedCount += 1;
     } else if (result.outcome === 'skipped_active') {
       skippedCount += 1;
     }
+  }
+
+  if (upgradedCount > 0) {
+    const parts = [];
+    if (startedCount > 0) {
+      parts.push(
+        `Started ${startedCount} ${startedCount === 1 ? 'session' : 'sessions'}`,
+      );
+    }
+    const enabled = startedCount > 0 ? 'enabled' : 'Enabled';
+    parts.push(
+      `${enabled} Competitive tracking on ${upgradedCount} active ${upgradedCount === 1 ? 'session' : 'sessions'}`,
+    );
+    if (skippedCount > 0) parts.push(`skipped ${skippedCount} already active`);
+    return { title: `${parts.join(', ')}.`, startedCount, skippedCount };
   }
 
   if (startedCount > 0 && skippedCount > 0) {

@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import type { FireteamMember } from '~/api';
@@ -58,6 +59,8 @@ function renderCard(
     memberViews: [view],
     memberNames: { 'user-10': 'TitanLeader' },
     selectedTargets: [],
+    compUpgradeCount: 0,
+    selectedCompUpgradeCount: 0,
     readyCount: 1,
     activeHeaderCount: 0,
     activeSelectedCount: 0,
@@ -135,7 +138,8 @@ describe('FireteamMemberCard', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('renders bulk selection checkbox for inactive members and calls toggleMemberBulkSelect', () => {
+  it('renders bulk selection checkbox for inactive members and calls toggleMemberBulkSelect', async () => {
+    const user = userEvent.setup();
     const ctx = renderCard({ isSelectedForBulk: true });
 
     const checkbox = screen.getByRole('checkbox', {
@@ -143,7 +147,7 @@ describe('FireteamMemberCard', () => {
     }) as HTMLInputElement;
     expect(checkbox.checked).toBe(true);
 
-    fireEvent.click(checkbox);
+    await user.click(checkbox);
     expect(ctx.toggleMemberBulkSelect).toHaveBeenCalledWith('user-10', false);
   });
 });

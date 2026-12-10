@@ -3,8 +3,15 @@ import { getAuth } from '~/.server/auth';
 import { handleDevMockBulkStart } from '~/.server/dev-fireteam-mock';
 import { getRequestLogger } from '~/.server/logger';
 import { getPreferences, setPreferences } from '~/.server/preferences';
-import { type FireteamSessionMemberTarget, startFireteamSessions } from '~/api';
-import type { StartFireteamSessionsActionData } from '~/lib/fireteam-sessions';
+import {
+  type FireteamSessionMemberTarget,
+  type FireteamSessionResult,
+  startFireteamSessions,
+} from '~/api';
+import type {
+  BulkFireteamResult,
+  StartFireteamSessionsActionData,
+} from '~/lib/fireteam-sessions';
 
 import type { Route } from './+types/start-fireteam-sessions';
 
@@ -89,6 +96,35 @@ async function saveFireteamMemberPreferences(
   });
 }
 
+async function completeBulkStart(
+  request: Request,
+  members: FireteamSessionMemberTarget[],
+  trackComp: boolean,
+  results: FireteamSessionResult[],
+) {
+  const upgradedMembers = new Set<string>();
+  const outcomes: BulkFireteamResult[] = results.map((result) => {
+    if (
+      trackComp &&
+      result.outcome === 'skipped_active' &&
+      result.session.compTracking?.enabled
+    ) {
+      upgradedMembers.add(result.userId);
+      return { ...result, compTrackingEnabled: true };
+    }
+    return result;
+  });
+
+  const preferences = members.filter(
+    (target) => !upgradedMembers.has(target.userId),
+  );
+  const headers = preferences.length
+    ? await saveFireteamMemberPreferences(request, preferences)
+    : undefined;
+
+  return data({ ok: true as const, results: outcomes }, { ...headers });
+}
+
 export async function action({
   request,
   context,
@@ -122,8 +158,7 @@ export async function action({
   if (import.meta.env.DEV) {
     const mockResults = handleDevMockBulkStart(formData, members, trackComp);
     if (mockResults) {
-      const headers = await saveFireteamMemberPreferences(request, members);
-      return data({ ok: true as const, results: mockResults }, { ...headers });
+      return completeBulkStart(request, members, trackComp, mockResults);
     }
   }
 
@@ -189,17 +224,7 @@ export async function action({
       },
     });
 
-    const headers = await saveFireteamMemberPreferences(request, members);
-
-    return data(
-      {
-        ok: true as const,
-        results,
-      },
-      {
-        ...headers,
-      },
-    );
+    return await completeBulkStart(request, members, trackComp, results);
   } catch (err: unknown) {
     const errorMessage =
       err instanceof Error

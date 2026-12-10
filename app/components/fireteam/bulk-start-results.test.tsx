@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import type { FireteamSessionResult } from '~/api';
@@ -17,6 +18,8 @@ function makeContextValue(
     memberViews: [],
     memberNames: {},
     selectedTargets: [],
+    compUpgradeCount: 0,
+    selectedCompUpgradeCount: 0,
     readyCount: 0,
     activeHeaderCount: 0,
     activeSelectedCount: 0,
@@ -61,7 +64,8 @@ describe('BulkStartErrorAlert', () => {
 });
 
 describe('BulkStartResultsSummary', () => {
-  it('renders per-member started and skipped_active results with session links and dismiss action', () => {
+  it('renders per-member started and skipped_active results with session links and dismiss action', async () => {
+    const user = userEvent.setup();
     const results: FireteamSessionResult[] = [
       {
         userId: 'u1',
@@ -125,7 +129,7 @@ describe('BulkStartResultsSummary', () => {
       name: /dismiss results/i,
     });
     expect(dismissButton).toHaveClass('h-11', 'w-11');
-    fireEvent.click(dismissButton);
+    await user.click(dismissButton);
     expect(value.dismissResults).toHaveBeenCalledTimes(1);
   });
 });

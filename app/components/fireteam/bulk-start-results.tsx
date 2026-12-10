@@ -79,7 +79,11 @@ export function BulkStartResultsSummary() {
               )}
               <span>{displayName}</span>
               <span className="opacity-75">
-                {isStarted ? 'Started' : 'Skipped (Active)'}
+                {isStarted && 'Started'}
+                {result.compTrackingEnabled && 'Competitive tracking enabled'}
+                {!isStarted &&
+                  !result.compTrackingEnabled &&
+                  'Skipped (Active)'}
               </span>
             </Link>
           );

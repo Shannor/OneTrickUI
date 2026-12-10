@@ -129,7 +129,7 @@ describe('start-fireteam-sessions action', () => {
     });
   });
 
-  it('calls POST /fireteam/sessions once with deduplicated members and returns backend results directly', async () => {
+  it('calls POST /fireteam/sessions once with deduplicated members and reports an upgraded session without changing its Guardian preference', async () => {
     vi.mocked(getAuth).mockResolvedValueOnce({
       id: 'user-1',
       accessToken: 'token-abc',
@@ -137,7 +137,7 @@ describe('start-fireteam-sessions action', () => {
     } as never);
 
     vi.mocked(getPreferences).mockResolvedValueOnce({
-      fireteam: { 'user-0': 'char-0' },
+      fireteam: { 'user-0': 'char-0', 'user-1': 'char-preferred' },
     });
 
     const startedAt = new Date('2026-11-25T00:00:00.000Z');
@@ -154,6 +154,7 @@ describe('start-fireteam-sessions action', () => {
           status: 'pending' as const,
           name: 'Existing Comp Session',
           aggregateIds: ['g1'],
+          compTracking: { enabled: true },
         },
       },
       {
@@ -238,7 +239,7 @@ describe('start-fireteam-sessions action', () => {
     expect(setPreferences).toHaveBeenCalledWith(request, {
       fireteam: {
         'user-0': 'char-0',
-        'user-1': 'char-1',
+        'user-1': 'char-preferred',
         'user-2': 'char-2',
         'user-3': 'char-3',
       },
@@ -246,7 +247,10 @@ describe('start-fireteam-sessions action', () => {
 
     expect(result.data).toEqual({
       ok: true,
-      results: backendResults,
+      results: [
+        { ...backendResults[0], compTrackingEnabled: true },
+        ...backendResults.slice(1),
+      ],
     });
   });
 });

@@ -51,6 +51,8 @@ function renderWithContext(viewOverrides: Partial<FireteamMemberView> = {}) {
     memberViews: [view],
     memberNames: { 'user-1': 'GuardianOne' },
     selectedTargets: [],
+    compUpgradeCount: 0,
+    selectedCompUpgradeCount: 0,
     readyCount: 1,
     activeHeaderCount: 0,
     activeSelectedCount: 0,

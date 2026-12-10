@@ -27,6 +27,23 @@ describe('dev-fireteam-mock', () => {
     expect(members[2].activeSessions).toBeUndefined();
   });
 
+  it('upgrades an existing mock session and starts a new session in the same request', () => {
+    const [active, ready] = getDevMockFireteamMembers('mixed');
+    const [upgrade, started] = buildDevMockBulkStartResults(
+      'mixed',
+      [
+        { userId: active.id, characterId: active.characters[0].id },
+        { userId: ready.id, characterId: ready.characters[0].id },
+      ],
+      true,
+    );
+
+    expect(upgrade.outcome).toBe('skipped_active');
+    expect(upgrade.session.id).toBe(active.activeSessions?.[0].sessionId);
+    expect(upgrade.session.compTracking?.enabled).toBe(true);
+    expect(started.outcome).toBe('started');
+  });
+
   it('simulates mixed skipped_active and started outcomes in race scenario', () => {
     const results = buildDevMockBulkStartResults(
       'race',

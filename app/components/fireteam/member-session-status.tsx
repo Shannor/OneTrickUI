@@ -1,13 +1,13 @@
 import { formatDistanceToNow } from 'date-fns';
 import { Activity, Clock, Gamepad2, Play, SwordsIcon } from 'lucide-react';
 import { Link, useLocation } from 'react-router';
-import type { FireteamSessionOutcome } from '~/api';
 import { CompDivisionSnapshot } from '~/components/comp-tracking';
 import { StartSessionDialog } from '~/components/start-session-dialog';
 import { TrackCompButton } from '~/components/track-comp-button';
 import { Badge } from '~/components/ui/badge';
 import { buttonVariants } from '~/components/ui/button';
 import type {
+  BulkFireteamOutcome,
   DevFireteamMockScenario,
   MemberSessionData,
 } from '~/lib/fireteam-sessions';
@@ -25,7 +25,7 @@ function formatStartedRelative(startedAt?: Date | string): string | undefined {
 
 export interface ActiveMemberSessionProps {
   session: MemberSessionData;
-  bulkOutcome?: FireteamSessionOutcome;
+  bulkOutcome?: BulkFireteamOutcome;
   devMockScenario?: DevFireteamMockScenario;
   userId: string;
   characterId?: string;
@@ -95,9 +95,9 @@ export function ActiveMemberSession({
                 : 'border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300',
             )}
           >
-            {bulkOutcome === 'started'
-              ? 'Started via Fireteam'
-              : 'Already Active (Skipped)'}
+            {bulkOutcome === 'started' && 'Started via Fireteam'}
+            {bulkOutcome === 'comp_enabled' && 'Competitive tracking enabled'}
+            {bulkOutcome === 'skipped_active' && 'Already Active (Skipped)'}
           </Badge>
         </div>
       )}
@@ -180,6 +180,10 @@ export function InactiveMemberSession({
             </span>
           </span>
           <div className="flex flex-wrap items-center gap-2">
+            {(otherActiveSession.compTracking?.enabled ||
+              otherActiveSession.trackComp) && (
+              <span className="font-medium">Tracking Comp</span>
+            )}
             {otherActiveSession.status === 'pending' &&
               !otherActiveSession.compTracking?.enabled &&
               !otherActiveSession.trackComp && (

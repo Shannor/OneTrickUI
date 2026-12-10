@@ -215,7 +215,7 @@ export function getDevMockFireteamMembers(
               sessionId: MOCK_SESSION_IDS_BY_USER[member.id],
               characterId: member.characters[0].id,
               startedAt: subMinutes(now, MIXED_ACTIVE_MINUTES_AGO),
-              trackComp: true,
+              trackComp: scenario === 'race',
             },
           ],
         }
@@ -230,11 +230,16 @@ export function buildDevMockBulkStartResults(
 ): FireteamSessionResult[] {
   const now = new Date();
 
+  const mockMembers = getDevMockFireteamMembers(scenario);
   return members.map((target, index) => {
+    const activeSession = mockMembers
+      .find((member) => member.id === target.userId)
+      ?.activeSessions?.find(
+        (session) => session.characterId === target.characterId,
+      );
     const isRaceSkipped = scenario === 'race' && index === 0;
-    const isAllActiveSkipped = scenario === 'all-active';
     const outcome: FireteamSessionOutcome =
-      isRaceSkipped || isAllActiveSkipped ? 'skipped_active' : 'started';
+      activeSession || isRaceSkipped ? 'skipped_active' : 'started';
 
     return {
       userId: target.userId,
@@ -242,24 +247,26 @@ export function buildDevMockBulkStartResults(
       outcome,
       session: {
         id:
+          activeSession?.sessionId ??
           MOCK_SESSION_IDS_BY_USER[target.userId] ??
           `mock-started-${index + 1}`,
         userId: target.userId,
         characterId: target.characterId,
-        startedAt: now,
+        startedAt: activeSession?.startedAt ?? now,
         status: 'pending',
         name: getMockSessionName(outcome, trackComp),
         aggregateIds: outcome === 'skipped_active' ? ['mock-game-1'] : [],
-        compTracking: trackComp
-          ? {
-              enabled: true,
-              start: {
-                divisionName: 'Adept II',
-                points: 7640,
-                stepIndex: 27,
-              },
-            }
-          : undefined,
+        compTracking:
+          trackComp || activeSession?.trackComp
+            ? {
+                enabled: true,
+                start: {
+                  divisionName: 'Adept II',
+                  points: 7640,
+                  stepIndex: 27,
+                },
+              }
+            : undefined,
       },
     };
   });

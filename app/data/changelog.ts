@@ -15,6 +15,17 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
+    id: '2026-12-09',
+    date: 'December 9, 2026',
+    title: 'Competitive Tracking for Active Fireteams',
+    changes: [
+      {
+        type: 'improvement',
+        text: 'Use Start Fireteam to turn on Competitive tracking for active teammates and start sessions for the rest of your selected fireteam in one step.',
+      },
+    ],
+  },
+  {
     id: '2026-12-08',
     date: 'December 8, 2026',
     title: 'Mid-Session Competitive Tracking',
