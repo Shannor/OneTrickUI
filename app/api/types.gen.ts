@@ -600,41 +600,15 @@ export type ActivityHistory = {
   estimatedGameMode?: GameMode;
 };
 
-export type ConfidenceSource = 'system' | 'user';
+export type DetailActivity = {
+  activity: ActivityHistory;
+};
 
-export type SnapshotLink = {
-  characterId: string;
-  /**
-   * ID of the snapshot for the user. Can be updated by the user during a merge
-   */
-  snapshotId?: string;
-  /**
-   * ID of the snapshot that was used to create this link
-   */
-  originalSnapshotId?: string;
-  /**
-   * Optional ID of a session if this Snapshot link was added by a session check-in. Will be null in the case, where the link is added after the fact
-   */
-  sessionId?: string;
-  confidenceLevel: ConfidenceLevel;
-  confidenceSource: ConfidenceSource;
-  createdAt: Date;
-  /**
-   * Owner user ID stamped at write time for zero-read participant resolution
-   */
-  userId?: string;
-  /**
-   * Owner display name stamped at write time
-   */
-  displayName?: string;
-  /**
-   * Character class name stamped at write time
-   */
-  characterClass?: string;
-  /**
-   * Character emblem URL stamped at write time
-   */
-  emblemUrl?: string;
+export type Team = {
+  id: string;
+  standing: string;
+  score: string;
+  teamName?: string;
 };
 
 export type Display = {
@@ -692,34 +666,6 @@ export type InstancePerformance = {
   extra?: {
     [key: string]: UniqueStatValue;
   };
-};
-
-export type Aggregate = {
-  id: string;
-  activityId: string;
-  sessionIds: Array<string>;
-  characterIds: Array<string>;
-  snapshotIds: Array<string>;
-  activityDetails: ActivityHistory;
-  snapshotLinks: {
-    [key: string]: SnapshotLink;
-  };
-  performance: {
-    [key: string]: InstancePerformance;
-  };
-  createdAt: Date;
-};
-
-export type DetailActivity = {
-  activity: ActivityHistory;
-  aggregate?: Aggregate;
-};
-
-export type Team = {
-  id: string;
-  standing: string;
-  score: string;
-  teamName?: string;
 };
 
 export type ActivityParticipant = {

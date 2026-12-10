@@ -271,19 +271,8 @@ const activityHistorySchemaResponseTransformer = (data: any) => {
   return data;
 };
 
-const aggregateSchemaResponseTransformer = (data: any) => {
-  data.activityDetails = activityHistorySchemaResponseTransformer(
-    data.activityDetails,
-  );
-  data.createdAt = new Date(data.createdAt);
-  return data;
-};
-
 const detailActivitySchemaResponseTransformer = (data: any) => {
   data.activity = activityHistorySchemaResponseTransformer(data.activity);
-  if (data.aggregate) {
-    data.aggregate = aggregateSchemaResponseTransformer(data.aggregate);
-  }
   return data;
 };
 
