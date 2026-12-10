@@ -2,7 +2,6 @@
 import type {
   CompleteSessionResponse,
   CreateSnapshotResponse,
-  EnableSessionCompTrackingResponse,
   GetActivitiesResponse,
   GetActivityResponse,
   GetBestPerformingLoadoutsResponse,
@@ -326,13 +325,6 @@ export const getSessionResponseTransformer = async (
 export const updateSessionResponseTransformer = async (
   data: any,
 ): Promise<UpdateSessionResponse> => {
-  data = sessionSchemaResponseTransformer(data);
-  return data;
-};
-
-export const enableSessionCompTrackingResponseTransformer = async (
-  data: any,
-): Promise<EnableSessionCompTrackingResponse> => {
   data = sessionSchemaResponseTransformer(data);
   return data;
 };

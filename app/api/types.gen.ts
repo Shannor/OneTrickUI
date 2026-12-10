@@ -170,10 +170,6 @@ export type CompRankSnapshot = {
 
 export type CompTracking = {
   enabled: boolean;
-  /**
-   * Whether tracking was enabled after the first linked Competitive match.
-   */
-  autoTriggered?: boolean;
   start?: CompRankSnapshot;
   end?: CompRankSnapshot;
   pointDelta?: number;
@@ -933,7 +929,6 @@ export type SessionTickResponse = {
   loadoutsFailed: number;
   activitiesFoundTotal: number;
   aggregatesAddedTotal: number;
-  compAutoTriggeredCount: number;
   compFinalizedCount: number;
   emptySessionsCleaned: number;
   errorsTotal: number;
@@ -2273,62 +2268,6 @@ export type UpdateSessionResponses = {
 
 export type UpdateSessionResponse =
   UpdateSessionResponses[keyof UpdateSessionResponses];
-
-export type EnableSessionCompTrackingData = {
-  body?: never;
-  headers?: {
-    /**
-     * Caller user ID. Required for authorization.
-     */
-    'X-User-ID'?: string;
-    'X-Membership-ID'?: string;
-  };
-  path: {
-    sessionId: string;
-  };
-  query?: never;
-  url: '/sessions/{sessionId}/comp-tracking';
-};
-
-export type EnableSessionCompTrackingErrors = {
-  /**
-   * Invalid session ID or session is no longer active
-   */
-  400: OneTrickError;
-  /**
-   * Unauthorized
-   */
-  401: OneTrickError;
-  /**
-   * Caller is outside the current fireteam
-   */
-  403: OneTrickError;
-  /**
-   * Session or user not found
-   */
-  404: OneTrickError;
-  /**
-   * Internal server error
-   */
-  500: OneTrickError;
-  /**
-   * Destiny 2 party lookup is unavailable
-   */
-  503: OneTrickError;
-};
-
-export type EnableSessionCompTrackingError =
-  EnableSessionCompTrackingErrors[keyof EnableSessionCompTrackingErrors];
-
-export type EnableSessionCompTrackingResponses = {
-  /**
-   * The session with Competitive tracking enabled
-   */
-  200: Session;
-};
-
-export type EnableSessionCompTrackingResponse =
-  EnableSessionCompTrackingResponses[keyof EnableSessionCompTrackingResponses];
 
 export type CompleteSessionData = {
   /**
