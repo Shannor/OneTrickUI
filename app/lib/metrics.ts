@@ -9,7 +9,6 @@ import {
   subWeeks,
 } from 'date-fns';
 import type {
-  Aggregate,
   GameMode,
   SessionMatch,
   TelemetryMatch,
@@ -125,34 +124,6 @@ const DOMINANT_SIGNAL_KD = 1.5;
 const SWAP_SIGNAL_MAX_KD = 0.95;
 const SWAP_SIGNAL_LOW_WIN_PCT = 35;
 const SWAP_SIGNAL_LOW_WIN_MAX_KD = 1.2;
-
-export function aggregatesToTelemetryMatches(
-  aggregates: readonly Aggregate[],
-  characterId: string,
-): TelemetryMatch[] {
-  const matches: TelemetryMatch[] = [];
-  for (const agg of aggregates) {
-    const perf = agg.performance?.[characterId];
-    if (!perf) {
-      continue;
-    }
-    const link = agg.snapshotLinks?.[characterId];
-    matches.push({
-      activityId: agg.activityId || agg.id,
-      period: agg.activityDetails.period,
-      location: agg.activityDetails.location || '',
-      activity: agg.activityDetails.activity || '',
-      estimatedGameMode: agg.activityDetails.estimatedGameMode,
-      kills: perf.playerStats.kills?.value ?? 0,
-      deaths: perf.playerStats.deaths?.value ?? 0,
-      assists: perf.playerStats.assists?.value ?? 0,
-      won: perf.playerStats.standing?.value === 0,
-      snapshotId: link?.snapshotId,
-      snapshotConfidence: link?.confidenceLevel,
-    });
-  }
-  return matches;
-}
 
 export function sessionMatchesToTelemetry(
   matches: readonly SessionMatch[],
