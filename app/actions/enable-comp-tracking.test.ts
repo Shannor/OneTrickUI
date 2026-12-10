@@ -67,6 +67,21 @@ describe('enable Comp tracking action', () => {
     expect(enableSessionCompTracking).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['session is not active', 'This session is no longer active.'],
+    ['invalid session ID', 'Could not enable Competitive tracking. Try again.'],
+  ])('handles a 400 response for %s', async (message, expected) => {
+    vi.mocked(enableSessionCompTracking).mockResolvedValue({
+      error: { message },
+      response: new Response(null, { status: 400 }),
+    } as Awaited<ReturnType<typeof enableSessionCompTracking>>);
+
+    await expect(runAction()).resolves.toMatchObject({
+      init: { status: 400 },
+      data: { error: expected },
+    });
+  });
+
   it('reports a rejected fireteam request', async () => {
     vi.mocked(enableSessionCompTracking).mockResolvedValue({
       response: new Response(null, { status: 403 }),

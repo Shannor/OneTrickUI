@@ -54,13 +54,15 @@ export async function action({ request, context }: Route.ActionArgs) {
 
   log.set({ user: { id: auth.id } });
 
+  const membershipId = auth.primaryMembershipId || auth.membershipId;
   let status = 502;
+  let sessionIsInactive = false;
   try {
     const result = await enableSessionCompTracking({
       path: { sessionId },
       headers: {
         Authorization: `Bearer ${auth.accessToken}`,
-        'X-Membership-ID': auth.primaryMembershipId || auth.membershipId,
+        ...(membershipId ? { 'X-Membership-ID': membershipId } : {}),
         'X-User-ID': auth.id,
       },
     });
@@ -68,18 +70,20 @@ export async function action({ request, context }: Route.ActionArgs) {
       return { enabled: true };
     }
     if (result.response.status >= 400) status = result.response.status;
+    sessionIsInactive =
+      status === 400 && result.error?.message === 'session is not active';
   } catch {
     log.set({ upstream: { transportFailed: true } });
   }
 
   const messages: Record<number, string> = {
-    400: 'This session is no longer active.',
     401: 'Sign in again to track Competitive.',
     403: 'Only the session owner or a current fireteam member can track Competitive.',
     404: 'This session could not be found.',
   };
-  const message =
-    messages[status] ?? 'Could not enable Competitive tracking. Try again.';
+  const message = sessionIsInactive
+    ? 'This session is no longer active.'
+    : (messages[status] ?? 'Could not enable Competitive tracking. Try again.');
   log.error(createError({ message, status }));
   return data({ error: message }, { status });
 }

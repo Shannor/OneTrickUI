@@ -222,36 +222,48 @@ describe('InactiveMemberSession', () => {
     ).toBeInTheDocument();
   });
 
-  it('renders link to active session on another character when selected character is inactive', () => {
-    const otherActive: MemberSessionData = {
-      id: 'sess-warlock',
-      userId: 'user-1',
-      characterId: 'char-warlock',
-      status: 'pending',
-    };
+  it.each([true, false])(
+    'renders the other character session and gates Track Comp when tracking=%s',
+    (trackComp) => {
+      const otherActive: MemberSessionData = {
+        id: 'sess-warlock',
+        userId: 'user-1',
+        characterId: 'char-warlock',
+        status: 'pending',
+        trackComp,
+      };
 
-    const router = createMemoryRouter([
-      {
-        path: '/',
-        element: (
-          <InactiveMemberSession
-            otherActiveSession={otherActive}
-            otherActiveCharacterClass="Warlock"
-            userId="user-1"
-            characterId="char-hunter"
-          />
-        ),
-      },
-    ]);
+      const router = createMemoryRouter([
+        {
+          path: '/',
+          element: (
+            <InactiveMemberSession
+              otherActiveSession={otherActive}
+              otherActiveCharacterClass="Warlock"
+              userId="user-1"
+              characterId="char-hunter"
+            />
+          ),
+        },
+      ]);
 
-    render(<RouterProvider router={router} />);
+      render(<RouterProvider router={router} />);
 
-    expect(screen.getByText('Active session on Warlock')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /^view$/i })).toHaveAttribute(
-      'href',
-      '/profile/user-1/c/char-warlock/sessions/sess-warlock',
-    );
-  });
+      expect(screen.getByText('Active session on Warlock')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: /^view$/i })).toHaveAttribute(
+        'href',
+        '/profile/user-1/c/char-warlock/sessions/sess-warlock',
+      );
+      const button = screen.queryByRole('button', { name: 'Track Comp' });
+      if (trackComp) {
+        expect(button).not.toBeInTheDocument();
+      } else {
+        expect(
+          button?.closest('form')?.elements.namedItem('sessionId'),
+        ).toHaveValue('sess-warlock');
+      }
+    },
+  );
 });
 
 describe('MemberSessionStatus', () => {
