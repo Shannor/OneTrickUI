@@ -2,18 +2,17 @@
 import type {
   CompleteSessionResponse,
   CreateSnapshotResponse,
+  EnableSessionCompTrackingResponse,
   GetActivitiesResponse,
   GetActivityResponse,
   GetBestPerformingLoadoutsResponse,
   GetCharacterTelemetryResponse,
   GetFeaturedLoadoutsResponse,
   GetFireteamResponse,
-  GetSessionAggregatesResponse,
   GetSessionDetailResponse,
   GetSessionResponse,
   GetSessionsResponse,
   GetSimilarSnapshotsResponse,
-  GetSnapshotAggregatesResponse,
   GetSnapshotResponse,
   GetSnapshotsResponse,
   GetUserResponse,
@@ -281,13 +280,6 @@ const aggregateSchemaResponseTransformer = (data: any) => {
   return data;
 };
 
-export const getSnapshotAggregatesResponseTransformer = async (
-  data: any,
-): Promise<GetSnapshotAggregatesResponse> => {
-  data = data.map((item: any) => aggregateSchemaResponseTransformer(item));
-  return data;
-};
-
 const detailActivitySchemaResponseTransformer = (data: any) => {
   data.activity = activityHistorySchemaResponseTransformer(data.activity);
   if (data.aggregate) {
@@ -307,9 +299,6 @@ export const getActivityResponseTransformer = async (
   data: any,
 ): Promise<GetActivityResponse> => {
   data.activity = activityHistorySchemaResponseTransformer(data.activity);
-  if (data.aggregate) {
-    data.aggregate = aggregateSchemaResponseTransformer(data.aggregate);
-  }
   return data;
 };
 
@@ -341,19 +330,17 @@ export const updateSessionResponseTransformer = async (
   return data;
 };
 
-export const completeSessionResponseTransformer = async (
+export const enableSessionCompTrackingResponseTransformer = async (
   data: any,
-): Promise<CompleteSessionResponse> => {
+): Promise<EnableSessionCompTrackingResponse> => {
   data = sessionSchemaResponseTransformer(data);
   return data;
 };
 
-export const getSessionAggregatesResponseTransformer = async (
+export const completeSessionResponseTransformer = async (
   data: any,
-): Promise<GetSessionAggregatesResponse> => {
-  data.aggregates = data.aggregates.map((item: any) =>
-    aggregateSchemaResponseTransformer(item),
-  );
+): Promise<CompleteSessionResponse> => {
+  data = sessionSchemaResponseTransformer(data);
   return data;
 };
 

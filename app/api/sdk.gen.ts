@@ -4,18 +4,17 @@ import { client } from './client.gen';
 import {
   completeSessionResponseTransformer,
   createSnapshotResponseTransformer,
+  enableSessionCompTrackingResponseTransformer,
   getActivitiesResponseTransformer,
   getActivityResponseTransformer,
   getBestPerformingLoadoutsResponseTransformer,
   getCharacterTelemetryResponseTransformer,
   getFeaturedLoadoutsResponseTransformer,
   getFireteamResponseTransformer,
-  getSessionAggregatesResponseTransformer,
   getSessionDetailResponseTransformer,
   getSessionResponseTransformer,
   getSessionsResponseTransformer,
   getSimilarSnapshotsResponseTransformer,
-  getSnapshotAggregatesResponseTransformer,
   getSnapshotResponseTransformer,
   getSnapshotsResponseTransformer,
   getUserResponseTransformer,
@@ -55,6 +54,9 @@ import type {
   DeleteSnapshotData,
   DeleteSnapshotErrors,
   DeleteSnapshotResponses,
+  EnableSessionCompTrackingData,
+  EnableSessionCompTrackingErrors,
+  EnableSessionCompTrackingResponses,
   FinalizeSessionsCompData,
   FinalizeSessionsCompErrors,
   FinalizeSessionsCompResponses,
@@ -78,9 +80,6 @@ import type {
   GetFireteamResponses,
   GetPingData,
   GetPingResponses,
-  GetSessionAggregatesData,
-  GetSessionAggregatesErrors,
-  GetSessionAggregatesResponses,
   GetSessionData,
   GetSessionDetailData,
   GetSessionDetailErrors,
@@ -93,9 +92,6 @@ import type {
   GetSimilarSnapshotsData,
   GetSimilarSnapshotsErrors,
   GetSimilarSnapshotsResponses,
-  GetSnapshotAggregatesData,
-  GetSnapshotAggregatesErrors,
-  GetSnapshotAggregatesResponses,
   GetSnapshotData,
   GetSnapshotErrors,
   GetSnapshotResponses,
@@ -237,7 +233,7 @@ export const getFireteam = <ThrowOnError extends boolean = false>(
   });
 
 /**
- * Idempotently start individual sessions for multiple fireteam members. Skips any requested (userId, characterId) pair that already has a pending session.
+ * Idempotently start individual sessions for multiple fireteam members. Returns skipped_active for pairs with a pending session and enables Competitive tracking in place when trackComp is true.
  */
 export const startFireteamSessions = <ThrowOnError extends boolean = false>(
   options: Options<StartFireteamSessionsData, ThrowOnError>,
@@ -466,22 +462,6 @@ export const getSimilarSnapshots = <ThrowOnError extends boolean = false>(
     ...options,
   });
 
-/**
- * Returns a collection of aggregate metrics for a snapshot
- */
-export const getSnapshotAggregates = <ThrowOnError extends boolean = false>(
-  options: Options<GetSnapshotAggregatesData, ThrowOnError>,
-) =>
-  (options.client ?? client).get<
-    GetSnapshotAggregatesResponses,
-    GetSnapshotAggregatesErrors,
-    ThrowOnError
-  >({
-    responseTransformer: getSnapshotAggregatesResponseTransformer,
-    url: '/snapshots/{snapshotId}/aggregates',
-    ...options,
-  });
-
 export const getActivities = <ThrowOnError extends boolean = false>(
   options: Options<GetActivitiesData, ThrowOnError>,
 ) =>
@@ -590,6 +570,23 @@ export const updateSession = <ThrowOnError extends boolean = false>(
   });
 
 /**
+ * Enable Competitive rank tracking for an active session as its owner or an active fireteam member.
+ */
+export const enableSessionCompTracking = <ThrowOnError extends boolean = false>(
+  options: Options<EnableSessionCompTrackingData, ThrowOnError>,
+) =>
+  (options.client ?? client).post<
+    EnableSessionCompTrackingResponses,
+    EnableSessionCompTrackingErrors,
+    ThrowOnError
+  >({
+    responseTransformer: enableSessionCompTrackingResponseTransformer,
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/sessions/{sessionId}/comp-tracking',
+    ...options,
+  });
+
+/**
  * Complete a session
  */
 export const completeSession = <ThrowOnError extends boolean = false>(
@@ -607,19 +604,6 @@ export const completeSession = <ThrowOnError extends boolean = false>(
       'Content-Type': 'application/json',
       ...options.headers,
     },
-  });
-
-export const getSessionAggregates = <ThrowOnError extends boolean = false>(
-  options: Options<GetSessionAggregatesData, ThrowOnError>,
-) =>
-  (options.client ?? client).get<
-    GetSessionAggregatesResponses,
-    GetSessionAggregatesErrors,
-    ThrowOnError
-  >({
-    responseTransformer: getSessionAggregatesResponseTransformer,
-    url: '/sessions/{sessionId}/aggregates',
-    ...options,
   });
 
 /**

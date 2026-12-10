@@ -170,6 +170,10 @@ export type CompRankSnapshot = {
 
 export type CompTracking = {
   enabled: boolean;
+  /**
+   * Whether tracking was enabled after the first linked Competitive match.
+   */
+  autoTriggered?: boolean;
   start?: CompRankSnapshot;
   end?: CompRankSnapshot;
   pointDelta?: number;
@@ -567,6 +571,9 @@ export type SimilarSnapshotItem = {
   };
 };
 
+export type ActivityMode =
+  'competitive' | 'quickplay' | 'allPvP' | 'ironBanner';
+
 export type ActivityHistory = {
   location: string;
   activity: string;
@@ -707,9 +714,6 @@ export type Aggregate = {
   createdAt: Date;
 };
 
-export type ActivityMode =
-  'competitive' | 'quickplay' | 'allPvP' | 'ironBanner';
-
 export type DetailActivity = {
   activity: ActivityHistory;
   aggregate?: Aggregate;
@@ -805,14 +809,6 @@ export type User = {
   characterIds: Array<string>;
 };
 
-export type SessionParticipant = {
-  userId: string;
-  displayName: string;
-  characterId: string;
-  class?: string;
-  emblemUrl?: string;
-};
-
 export type SessionMatchCompanion = {
   characterId: string;
   sessionId?: string;
@@ -899,6 +895,14 @@ export type SessionCompanionLoadout = {
   weapons: Array<SessionWeaponPreview>;
 };
 
+export type SessionParticipant = {
+  userId: string;
+  displayName: string;
+  characterId: string;
+  class?: string;
+  emblemUrl?: string;
+};
+
 export type SessionDetailResponse = {
   session: Session;
   matches: Array<SessionMatch>;
@@ -929,6 +933,7 @@ export type SessionTickResponse = {
   loadoutsFailed: number;
   activitiesFoundTotal: number;
   aggregatesAddedTotal: number;
+  compAutoTriggeredCount: number;
   compFinalizedCount: number;
   emptySessionsCleaned: number;
   errorsTotal: number;
@@ -1949,47 +1954,6 @@ export type GetSimilarSnapshotsResponses = {
 export type GetSimilarSnapshotsResponse =
   GetSimilarSnapshotsResponses[keyof GetSimilarSnapshotsResponses];
 
-export type GetSnapshotAggregatesData = {
-  body?: never;
-  path: {
-    /**
-     * The unique identifier for the snapshot.
-     */
-    snapshotId: string;
-  };
-  query?: {
-    /**
-     * The game mode for the snapshot metrics
-     */
-    gameMode?: GameMode;
-  };
-  url: '/snapshots/{snapshotId}/aggregates';
-};
-
-export type GetSnapshotAggregatesErrors = {
-  /**
-   * Snapshot not found
-   */
-  404: OneTrickError;
-  /**
-   * Internal server error
-   */
-  500: OneTrickError;
-};
-
-export type GetSnapshotAggregatesError =
-  GetSnapshotAggregatesErrors[keyof GetSnapshotAggregatesErrors];
-
-export type GetSnapshotAggregatesResponses = {
-  /**
-   * Aggregates for a snapshot
-   */
-  200: Array<Aggregate>;
-};
-
-export type GetSnapshotAggregatesResponse =
-  GetSnapshotAggregatesResponses[keyof GetSnapshotAggregatesResponses];
-
 export type GetActivitiesData = {
   body?: never;
   headers: {
@@ -2084,7 +2048,6 @@ export type GetActivityResponses = {
     activity: ActivityHistory;
     teams: Array<Team>;
     participants: Array<ActivityParticipant>;
-    aggregate?: Aggregate;
     snapshots: {
       [key: string]: CharacterSnapshot;
     };
@@ -2311,6 +2274,62 @@ export type UpdateSessionResponses = {
 export type UpdateSessionResponse =
   UpdateSessionResponses[keyof UpdateSessionResponses];
 
+export type EnableSessionCompTrackingData = {
+  body?: never;
+  headers?: {
+    /**
+     * Caller user ID. Required for authorization.
+     */
+    'X-User-ID'?: string;
+    'X-Membership-ID'?: string;
+  };
+  path: {
+    sessionId: string;
+  };
+  query?: never;
+  url: '/sessions/{sessionId}/comp-tracking';
+};
+
+export type EnableSessionCompTrackingErrors = {
+  /**
+   * Invalid session ID or session is no longer active
+   */
+  400: OneTrickError;
+  /**
+   * Unauthorized
+   */
+  401: OneTrickError;
+  /**
+   * Caller is outside the current fireteam
+   */
+  403: OneTrickError;
+  /**
+   * Session or user not found
+   */
+  404: OneTrickError;
+  /**
+   * Internal server error
+   */
+  500: OneTrickError;
+  /**
+   * Destiny 2 party lookup is unavailable
+   */
+  503: OneTrickError;
+};
+
+export type EnableSessionCompTrackingError =
+  EnableSessionCompTrackingErrors[keyof EnableSessionCompTrackingErrors];
+
+export type EnableSessionCompTrackingResponses = {
+  /**
+   * The session with Competitive tracking enabled
+   */
+  200: Session;
+};
+
+export type EnableSessionCompTrackingResponse =
+  EnableSessionCompTrackingResponses[keyof EnableSessionCompTrackingResponses];
+
 export type CompleteSessionData = {
   /**
    * Provide the character to complete the session for
@@ -2354,47 +2373,6 @@ export type CompleteSessionResponses = {
 
 export type CompleteSessionResponse =
   CompleteSessionResponses[keyof CompleteSessionResponses];
-
-export type GetSessionAggregatesData = {
-  body?: never;
-  path: {
-    sessionId: string;
-  };
-  query?: never;
-  url: '/sessions/{sessionId}/aggregates';
-};
-
-export type GetSessionAggregatesErrors = {
-  /**
-   * Session not found
-   */
-  404: OneTrickError;
-  /**
-   * Internal Server Error
-   */
-  500: OneTrickError;
-};
-
-export type GetSessionAggregatesError =
-  GetSessionAggregatesErrors[keyof GetSessionAggregatesErrors];
-
-export type GetSessionAggregatesResponses = {
-  /**
-   * Array of aggregates
-   */
-  200: {
-    aggregates: Array<Aggregate>;
-    snapshots: {
-      [key: string]: CharacterSnapshot;
-    };
-    participants: {
-      [key: string]: SessionParticipant;
-    };
-  };
-};
-
-export type GetSessionAggregatesResponse =
-  GetSessionAggregatesResponses[keyof GetSessionAggregatesResponses];
 
 export type GetSessionDetailData = {
   body?: never;
