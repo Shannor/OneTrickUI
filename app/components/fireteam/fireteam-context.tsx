@@ -6,10 +6,13 @@ import {
   useMemo,
   useState,
 } from 'react';
-import type { FireteamMember, FireteamSessionMemberTarget } from '~/api';
+import type {
+  FireteamMember,
+  FireteamSessionMemberTarget,
+  FireteamSessionResult,
+} from '~/api';
 import { useIsNavigating } from '~/hooks/use-route-loaders';
 import {
-  type BulkFireteamResult,
   type DevFireteamMockScenario,
   type FireteamMemberView,
   buildFireteamViewModel,
@@ -32,7 +35,7 @@ export interface FireteamContextValue {
   setTrackComp: (trackComp: boolean) => void;
   isBulkSubmitting: boolean;
   isSubmitting: boolean;
-  visibleResults?: BulkFireteamResult[];
+  visibleResults?: FireteamSessionResult[];
   errorMessage?: string;
   submitBulkStart: () => void;
   dismissResults: () => void;

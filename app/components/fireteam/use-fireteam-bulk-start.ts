@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useFetcher } from 'react-router';
-import type { FireteamSessionMemberTarget } from '~/api';
+import type { FireteamSessionMemberTarget, FireteamSessionResult } from '~/api';
 import { toast } from '~/components/ui/sonner';
 import {
-  type BulkFireteamResult,
   type DevFireteamMockScenario,
   type StartFireteamSessionsActionData,
   formatBulkStartSummary,
@@ -25,8 +24,8 @@ export function buildBulkStartFormData(
 
 export interface UseFireteamBulkStartResult {
   isBulkSubmitting: boolean;
-  bulkResults?: BulkFireteamResult[];
-  visibleResults?: BulkFireteamResult[];
+  bulkResults?: FireteamSessionResult[];
+  visibleResults?: FireteamSessionResult[];
   errorMessage?: string;
   submitBulkStart: (
     targets: FireteamSessionMemberTarget[],

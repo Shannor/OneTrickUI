@@ -22,16 +22,10 @@ export interface MemberSessionData {
   compTracking?: CompTracking;
 }
 
-export type BulkFireteamResult = FireteamSessionResult & {
-  compTrackingEnabled?: boolean;
-};
-
-export type BulkFireteamOutcome = FireteamSessionOutcome | 'comp_enabled';
-
 export type StartFireteamSessionsActionData =
   | {
       ok: true;
-      results: BulkFireteamResult[];
+      results: FireteamSessionResult[];
     }
   | {
       ok: false;
@@ -110,8 +104,9 @@ export function toMemberSessionData(
 
 export function toBulkResultSessionData(
   result: FireteamSessionResult,
-): MemberSessionData {
+): MemberSessionData | undefined {
   const { session } = result;
+  if (!session) return undefined;
   return {
     id: session.id,
     userId: session.userId || result.userId,
@@ -144,8 +139,13 @@ export function getMemberActiveSessions(
     if (!matchesMember) continue;
 
     const mapped = toBulkResultSessionData(result);
-    if (mapped.characterId) {
+    if (mapped?.characterId) {
       const active = byCharacter.get(mapped.characterId);
+      const isUpgrade =
+        result.outcome === 'comp_tracking_enabled' ||
+        result.outcome === 'comp_tracking_already_enabled';
+      if (isUpgrade && active?.id !== mapped.id) continue;
+
       byCharacter.set(mapped.characterId, {
         ...mapped,
         trackComp:
@@ -160,8 +160,8 @@ export function getMemberActiveSessions(
 export function findMemberBulkOutcome(
   member: FireteamMember,
   characterId: string | undefined,
-  bulkResults?: BulkFireteamResult[],
-): BulkFireteamOutcome | undefined {
+  bulkResults?: FireteamSessionResult[],
+): FireteamSessionOutcome | undefined {
   if (!bulkResults || bulkResults.length === 0) return undefined;
 
   const matching = bulkResults.filter(
@@ -174,7 +174,7 @@ export function findMemberBulkOutcome(
   const result = characterId
     ? matching.find((r) => r.characterId === characterId)
     : matching[0];
-  return result?.compTrackingEnabled ? 'comp_enabled' : result?.outcome;
+  return result?.outcome === 'stale_session' ? undefined : result?.outcome;
 }
 
 function indexBulkResultsByUserId(
@@ -225,7 +225,7 @@ export interface FireteamMemberView {
   hasAnyActive: boolean;
   isReadyToStart: boolean;
   isSelectedForBulk: boolean;
-  bulkOutcome?: BulkFireteamOutcome;
+  bulkOutcome?: FireteamSessionOutcome;
   willEnableComp?: boolean;
 }
 
@@ -246,7 +246,7 @@ export interface BuildFireteamViewModelInput {
   draftCharacters: Record<string, string>;
   excludedMemberIds: Record<string, boolean>;
   bulkResults?: FireteamSessionResult[];
-  visibleResults?: BulkFireteamResult[];
+  visibleResults?: FireteamSessionResult[];
   trackComp?: boolean;
 }
 
@@ -354,6 +354,9 @@ export function buildFireteamViewModel({
       targetsByMember.set(memberKey, {
         userId: memberKey,
         characterId: targetCharId,
+        ...(willEnableComp && activeSession
+          ? { expectedSessionId: activeSession.id }
+          : {}),
       });
       if (willEnableComp) selectedCompUpgradeCount += 1;
     }
@@ -395,33 +398,49 @@ export interface BulkStartSummary {
 }
 
 export function formatBulkStartSummary(
-  results: BulkFireteamResult[],
+  results: FireteamSessionResult[],
 ): BulkStartSummary {
   let startedCount = 0;
   let skippedCount = 0;
   let upgradedCount = 0;
+  let alreadyEnabledCount = 0;
+  let staleCount = 0;
 
   for (const result of results) {
     if (result.outcome === 'started') {
       startedCount += 1;
-    } else if (result.compTrackingEnabled) {
+    } else if (result.outcome === 'comp_tracking_enabled') {
       upgradedCount += 1;
+    } else if (result.outcome === 'comp_tracking_already_enabled') {
+      alreadyEnabledCount += 1;
+    } else if (result.outcome === 'stale_session') {
+      staleCount += 1;
     } else if (result.outcome === 'skipped_active') {
       skippedCount += 1;
     }
   }
 
-  if (upgradedCount > 0) {
+  if (upgradedCount || alreadyEnabledCount || staleCount) {
     const parts = [];
     if (startedCount > 0) {
       parts.push(
         `Started ${startedCount} ${startedCount === 1 ? 'session' : 'sessions'}`,
       );
     }
-    const enabled = startedCount > 0 ? 'enabled' : 'Enabled';
-    parts.push(
-      `${enabled} Competitive tracking on ${upgradedCount} active ${upgradedCount === 1 ? 'session' : 'sessions'}`,
-    );
+    if (upgradedCount > 0) {
+      const enabled = parts.length ? 'enabled' : 'Enabled';
+      parts.push(
+        `${enabled} Competitive tracking on ${upgradedCount} active ${upgradedCount === 1 ? 'session' : 'sessions'}`,
+      );
+    }
+    if (alreadyEnabledCount > 0) {
+      parts.push(`${alreadyEnabledCount} already tracking Competitive`);
+    }
+    if (staleCount > 0) {
+      parts.push(
+        `${staleCount} ${staleCount === 1 ? 'session is' : 'sessions are'} no longer active`,
+      );
+    }
     if (skippedCount > 0) parts.push(`skipped ${skippedCount} already active`);
     return { title: `${parts.join(', ')}.`, startedCount, skippedCount };
   }

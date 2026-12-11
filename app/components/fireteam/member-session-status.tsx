@@ -1,13 +1,13 @@
 import { formatDistanceToNow } from 'date-fns';
 import { Activity, Clock, Gamepad2, Play, SwordsIcon } from 'lucide-react';
 import { Link, useLocation } from 'react-router';
+import type { FireteamSessionOutcome } from '~/api';
 import { CompDivisionSnapshot } from '~/components/comp-tracking';
 import { StartSessionDialog } from '~/components/start-session-dialog';
 import { TrackCompButton } from '~/components/track-comp-button';
 import { Badge } from '~/components/ui/badge';
 import { buttonVariants } from '~/components/ui/button';
 import type {
-  BulkFireteamOutcome,
   DevFireteamMockScenario,
   MemberSessionData,
 } from '~/lib/fireteam-sessions';
@@ -25,7 +25,7 @@ function formatStartedRelative(startedAt?: Date | string): string | undefined {
 
 export interface ActiveMemberSessionProps {
   session: MemberSessionData;
-  bulkOutcome?: BulkFireteamOutcome;
+  bulkOutcome?: FireteamSessionOutcome;
   devMockScenario?: DevFireteamMockScenario;
   userId: string;
   characterId?: string;
@@ -96,7 +96,10 @@ export function ActiveMemberSession({
             )}
           >
             {bulkOutcome === 'started' && 'Started via Fireteam'}
-            {bulkOutcome === 'comp_enabled' && 'Competitive tracking enabled'}
+            {bulkOutcome === 'comp_tracking_enabled' &&
+              'Competitive tracking enabled'}
+            {bulkOutcome === 'comp_tracking_already_enabled' &&
+              'Already tracking Competitive'}
             {bulkOutcome === 'skipped_active' && 'Already Active (Skipped)'}
           </Badge>
         </div>

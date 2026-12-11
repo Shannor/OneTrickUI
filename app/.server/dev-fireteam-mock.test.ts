@@ -32,15 +32,19 @@ describe('dev-fireteam-mock', () => {
     const [upgrade, started] = buildDevMockBulkStartResults(
       'mixed',
       [
-        { userId: active.id, characterId: active.characters[0].id },
+        {
+          userId: active.id,
+          characterId: active.characters[0].id,
+          expectedSessionId: active.activeSessions?.[0].sessionId,
+        },
         { userId: ready.id, characterId: ready.characters[0].id },
       ],
       true,
     );
 
-    expect(upgrade.outcome).toBe('skipped_active');
-    expect(upgrade.session.id).toBe(active.activeSessions?.[0].sessionId);
-    expect(upgrade.session.compTracking?.enabled).toBe(true);
+    expect(upgrade.outcome).toBe('comp_tracking_enabled');
+    expect(upgrade.session?.id).toBe(active.activeSessions?.[0].sessionId);
+    expect(upgrade.session?.compTracking?.enabled).toBe(true);
     expect(started.outcome).toBe('started');
   });
 
@@ -56,11 +60,11 @@ describe('dev-fireteam-mock', () => {
 
     expect(results).toHaveLength(2);
     expect(results[0].outcome).toBe('skipped_active');
-    expect(results[0].session.name).toBe('Already Running Session');
-    expect(results[0].session.startedAt).toBeInstanceOf(Date);
+    expect(results[0].session?.name).toBe('Already Running Session');
+    expect(results[0].session?.startedAt).toBeInstanceOf(Date);
     expect(results[1].outcome).toBe('started');
-    expect(results[1].session.name).toBe('Comp Fireteam Grind');
-    expect(results[1].session.compTracking?.enabled).toBe(true);
+    expect(results[1].session?.name).toBe('Comp Fireteam Grind');
+    expect(results[1].session?.compTracking?.enabled).toBe(true);
   });
 
   it('handles bulk start mock formData only when a valid mockScenario is present', () => {
@@ -72,6 +76,6 @@ describe('dev-fireteam-mock', () => {
     mockForm.append('mockScenario', 'mixed');
     const results = handleDevMockBulkStart(mockForm, members, false);
     expect(results).toHaveLength(1);
-    expect(results?.[0].session.name).toBe('Crucible Fireteam Session');
+    expect(results?.[0].session?.name).toBe('Crucible Fireteam Session');
   });
 });

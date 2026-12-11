@@ -129,128 +129,143 @@ describe('start-fireteam-sessions action', () => {
     });
   });
 
-  it('calls POST /fireteam/sessions once with deduplicated members and reports an upgraded session without changing its Guardian preference', async () => {
-    vi.mocked(getAuth).mockResolvedValueOnce({
-      id: 'user-1',
-      accessToken: 'token-abc',
-      primaryMembershipId: 'mem-1',
-    } as never);
+  it.each([
+    'comp_tracking_enabled',
+    'comp_tracking_already_enabled',
+    'stale_session',
+  ] as const)(
+    'preserves Guardian preferences for an explicit upgrade with outcome %s',
+    async (outcome) => {
+      vi.mocked(getAuth).mockResolvedValueOnce({
+        id: 'user-1',
+        accessToken: 'token-abc',
+        primaryMembershipId: 'mem-1',
+      } as never);
 
-    vi.mocked(getPreferences).mockResolvedValueOnce({
-      fireteam: { 'user-0': 'char-0', 'user-1': 'char-preferred' },
-    });
+      vi.mocked(getPreferences).mockResolvedValueOnce({
+        fireteam: { 'user-0': 'char-0', 'user-1': 'char-preferred' },
+      });
 
-    const startedAt = new Date('2026-11-25T00:00:00.000Z');
-    const backendResults = [
-      {
-        userId: 'user-1',
-        characterId: 'char-1',
-        outcome: 'skipped_active' as const,
-        session: {
-          id: 'sess-existing',
+      const startedAt = new Date('2026-11-25T00:00:00.000Z');
+      const backendResults = [
+        {
           userId: 'user-1',
           characterId: 'char-1',
-          startedAt,
-          status: 'pending' as const,
-          name: 'Existing Comp Session',
-          aggregateIds: ['g1'],
-          compTracking: { enabled: true },
+          outcome,
+          session:
+            outcome === 'stale_session'
+              ? undefined
+              : {
+                  id: 'sess-existing',
+                  userId: 'user-1',
+                  characterId: 'char-1',
+                  startedAt,
+                  status: 'pending' as const,
+                  name: 'Existing Comp Session',
+                  aggregateIds: ['g1'],
+                  compTracking: { enabled: true },
+                },
         },
-      },
-      {
-        userId: 'user-2',
-        characterId: 'char-2',
-        outcome: 'started' as const,
-        session: {
-          id: 'sess-new-2',
+        {
           userId: 'user-2',
           characterId: 'char-2',
-          startedAt,
-          status: 'pending' as const,
-          aggregateIds: [],
-          compTracking: { enabled: true },
+          outcome: 'started' as const,
+          session: {
+            id: 'sess-new-2',
+            userId: 'user-2',
+            characterId: 'char-2',
+            startedAt,
+            status: 'pending' as const,
+            aggregateIds: [],
+            compTracking: { enabled: true },
+          },
         },
-      },
-      {
-        userId: 'user-3',
-        characterId: 'char-3',
-        outcome: 'started' as const,
-        session: {
-          id: 'sess-new-3',
+        {
           userId: 'user-3',
           characterId: 'char-3',
-          startedAt,
-          status: 'pending' as const,
-          aggregateIds: [],
-          compTracking: { enabled: true },
+          outcome: 'started' as const,
+          session: {
+            id: 'sess-new-3',
+            userId: 'user-3',
+            characterId: 'char-3',
+            startedAt,
+            status: 'pending' as const,
+            aggregateIds: [],
+            compTracking: { enabled: true },
+          },
         },
-      },
-    ];
+      ];
 
-    vi.mocked(startFireteamSessions).mockResolvedValueOnce({
-      data: {
-        results: backendResults,
-      },
-      error: undefined,
-    } as never);
+      vi.mocked(startFireteamSessions).mockResolvedValueOnce({
+        data: {
+          results: backendResults,
+        },
+        error: undefined,
+      } as never);
 
-    const formData = new FormData();
-    formData.append(
-      'members',
-      JSON.stringify([
-        { userId: 'user-1', characterId: 'char-1' },
-        { userId: 'user-2', characterId: 'char-2' },
-        { userId: 'user-2', characterId: 'char-2' },
-        { userId: 'user-3', characterId: 'char-3' },
-      ]),
-    );
-    formData.append('trackComp', 'true');
-
-    const request = new Request(
-      'http://localhost/action/start-fireteam-sessions',
-      {
-        method: 'POST',
-        body: formData,
-      },
-    );
-
-    const result = (await action({ request } as never)) as {
-      data: { ok: boolean; results: unknown[] };
-      init?: { headers?: Record<string, string> };
-    };
-
-    expect(startFireteamSessions).toHaveBeenCalledTimes(1);
-    expect(startFireteamSessions).toHaveBeenCalledWith({
-      body: {
-        members: [
-          { userId: 'user-1', characterId: 'char-1' },
+      const formData = new FormData();
+      formData.append(
+        'members',
+        JSON.stringify([
+          {
+            userId: 'user-1',
+            characterId: 'char-1',
+            expectedSessionId: 'sess-existing',
+          },
+          { userId: 'user-2', characterId: 'char-2' },
           { userId: 'user-2', characterId: 'char-2' },
           { userId: 'user-3', characterId: 'char-3' },
-        ],
-        trackComp: true,
-      },
-      headers: {
-        Authorization: 'Bearer token-abc',
-        'X-Membership-ID': 'mem-1',
-        'X-User-ID': 'user-1',
-      },
-    });
+        ]),
+      );
+      formData.append('trackComp', 'true');
 
-    expect(setPreferences).toHaveBeenCalledWith(request, {
-      fireteam: {
-        'user-0': 'char-0',
-        'user-1': 'char-preferred',
-        'user-2': 'char-2',
-        'user-3': 'char-3',
-      },
-    });
+      const request = new Request(
+        'http://localhost/action/start-fireteam-sessions',
+        {
+          method: 'POST',
+          body: formData,
+        },
+      );
 
-    expect(result.data).toEqual({
-      ok: true,
-      results: [
-        { ...backendResults[0], compTrackingEnabled: true },
-        ...backendResults.slice(1),
-      ],
-    });
-  });
+      const result = (await action({ request } as never)) as {
+        data: { ok: boolean; results: unknown[] };
+        init?: { headers?: Record<string, string> };
+      };
+
+      expect(startFireteamSessions).toHaveBeenCalledTimes(1);
+      expect(startFireteamSessions).toHaveBeenCalledWith({
+        body: {
+          members: [
+            {
+              userId: 'user-1',
+              characterId: 'char-1',
+              expectedSessionId: 'sess-existing',
+            },
+            { userId: 'user-2', characterId: 'char-2' },
+            { userId: 'user-3', characterId: 'char-3' },
+          ],
+          trackComp: true,
+        },
+        headers: {
+          Authorization: 'Bearer token-abc',
+          'X-Membership-ID': 'mem-1',
+          'X-User-ID': 'user-1',
+        },
+      });
+
+      expect(setPreferences).toHaveBeenCalledWith(request, {
+        fireteam: {
+          'user-0': 'char-0',
+          'user-1': 'char-preferred',
+          'user-2': 'char-2',
+          'user-3': 'char-3',
+        },
+      });
+
+      expect(result.data).toEqual({
+        ok: true,
+        results: backendResults,
+      });
+    },
+  );
 });

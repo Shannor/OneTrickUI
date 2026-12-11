@@ -294,14 +294,24 @@ describe('Fireteam Route Component', () => {
       allActive: false,
       trackComp: true,
       expected: [
-        { userId: 'user-1', characterId: 'char-1-hunter' },
+        {
+          userId: 'user-1',
+          characterId: 'char-1-hunter',
+          expectedSessionId: 'sess-existing-1',
+        },
         { userId: 'user-3', characterId: 'char-3-warlock' },
       ],
     },
     {
       allActive: true,
       trackComp: true,
-      expected: [{ userId: 'user-1', characterId: 'char-1-hunter' }],
+      expected: [
+        {
+          userId: 'user-1',
+          characterId: 'char-1-hunter',
+          expectedSessionId: 'sess-existing-1',
+        },
+      ],
     },
     {
       allActive: false,
@@ -353,8 +363,7 @@ describe('Fireteam Route Component', () => {
             return {
               userId,
               characterId,
-              outcome: upgraded ? 'skipped_active' : 'started',
-              compTrackingEnabled: upgraded,
+              outcome: upgraded ? 'comp_tracking_enabled' : 'started',
               session: {
                 id: upgraded ? 'sess-existing-1' : `sess-started-${userId}`,
                 userId,

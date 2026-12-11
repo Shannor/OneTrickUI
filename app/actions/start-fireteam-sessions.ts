@@ -8,10 +8,7 @@ import {
   type FireteamSessionResult,
   startFireteamSessions,
 } from '~/api';
-import type {
-  BulkFireteamResult,
-  StartFireteamSessionsActionData,
-} from '~/lib/fireteam-sessions';
+import type { StartFireteamSessionsActionData } from '~/lib/fireteam-sessions';
 
 import type { Route } from './+types/start-fireteam-sessions';
 
@@ -43,12 +40,22 @@ function parseMemberTargets(
           : '';
 
       if (!userId || !characterId) continue;
+      const expectedSessionId =
+        'expectedSessionId' in item &&
+        typeof item.expectedSessionId === 'string'
+          ? item.expectedSessionId.trim()
+          : undefined;
+      if ('expectedSessionId' in item && !expectedSessionId) continue;
 
       const dedupeKey = `${userId}:${characterId}`;
       if (seen.has(dedupeKey)) continue;
       seen.add(dedupeKey);
 
-      targets.push({ userId, characterId });
+      targets.push({
+        userId,
+        characterId,
+        ...(expectedSessionId ? { expectedSessionId } : {}),
+      });
     }
 
     return targets;
@@ -99,30 +106,14 @@ async function saveFireteamMemberPreferences(
 async function completeBulkStart(
   request: Request,
   members: FireteamSessionMemberTarget[],
-  trackComp: boolean,
   results: FireteamSessionResult[],
 ) {
-  const upgradedMembers = new Set<string>();
-  const outcomes: BulkFireteamResult[] = results.map((result) => {
-    if (
-      trackComp &&
-      result.outcome === 'skipped_active' &&
-      result.session.compTracking?.enabled
-    ) {
-      upgradedMembers.add(result.userId);
-      return { ...result, compTrackingEnabled: true };
-    }
-    return result;
-  });
-
-  const preferences = members.filter(
-    (target) => !upgradedMembers.has(target.userId),
-  );
+  const preferences = members.filter((target) => !target.expectedSessionId);
   const headers = preferences.length
     ? await saveFireteamMemberPreferences(request, preferences)
     : undefined;
 
-  return data({ ok: true as const, results: outcomes }, { ...headers });
+  return data({ ok: true as const, results }, { ...headers });
 }
 
 export async function action({
@@ -158,7 +149,7 @@ export async function action({
   if (import.meta.env.DEV) {
     const mockResults = handleDevMockBulkStart(formData, members, trackComp);
     if (mockResults) {
-      return completeBulkStart(request, members, trackComp, mockResults);
+      return completeBulkStart(request, members, mockResults);
     }
   }
 
@@ -224,7 +215,7 @@ export async function action({
       },
     });
 
-    return await completeBulkStart(request, members, trackComp, results);
+    return await completeBulkStart(request, members, results);
   } catch (err: unknown) {
     const errorMessage =
       err instanceof Error

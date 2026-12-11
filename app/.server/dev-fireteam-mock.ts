@@ -53,7 +53,7 @@ function getMockSessionName(
   outcome: FireteamSessionOutcome,
   trackComp: boolean,
 ): string {
-  if (outcome === 'skipped_active') {
+  if (outcome !== 'started') {
     return 'Already Running Session';
   }
   return trackComp ? 'Comp Fireteam Grind' : 'Crucible Fireteam Session';
@@ -238,8 +238,20 @@ export function buildDevMockBulkStartResults(
         (session) => session.characterId === target.characterId,
       );
     const isRaceSkipped = scenario === 'race' && index === 0;
-    const outcome: FireteamSessionOutcome =
+    let outcome: FireteamSessionOutcome =
       activeSession || isRaceSkipped ? 'skipped_active' : 'started';
+    if (target.expectedSessionId) {
+      if (target.expectedSessionId !== activeSession?.sessionId) {
+        return {
+          userId: target.userId,
+          characterId: target.characterId,
+          outcome: 'stale_session',
+        };
+      }
+      outcome = activeSession.trackComp
+        ? 'comp_tracking_already_enabled'
+        : 'comp_tracking_enabled';
+    }
 
     return {
       userId: target.userId,
@@ -255,9 +267,9 @@ export function buildDevMockBulkStartResults(
         startedAt: activeSession?.startedAt ?? now,
         status: 'pending',
         name: getMockSessionName(outcome, trackComp),
-        aggregateIds: outcome === 'skipped_active' ? ['mock-game-1'] : [],
+        aggregateIds: outcome === 'started' ? [] : ['mock-game-1'],
         compTracking:
-          trackComp || activeSession?.trackComp
+          trackComp || target.expectedSessionId || activeSession?.trackComp
             ? {
                 enabled: true,
                 start: {

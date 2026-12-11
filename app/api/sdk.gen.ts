@@ -241,7 +241,7 @@ export const getFireteam = <ThrowOnError extends boolean = false>(
   });
 
 /**
- * Idempotently start individual sessions for multiple fireteam members. Returns skipped_active for pairs with a pending session and enables Competitive tracking in place when trackComp is true.
+ * Start sessions and enable Competitive tracking for multiple fireteam members in one request. Targets with expectedSessionId request an upgrade of that exact active session, even when trackComp is omitted or false. These targets return comp_tracking_enabled, comp_tracking_already_enabled, or stale_session. For targets without expectedSessionId, trackComp applies to new or existing pending sessions, and already-active pairs return skipped_active.
  */
 export const startFireteamSessions = <ThrowOnError extends boolean = false>(
   options: Options<StartFireteamSessionsData, ThrowOnError>,
