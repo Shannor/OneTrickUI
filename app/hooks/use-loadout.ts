@@ -590,7 +590,8 @@ export function useClassStats(snapshot?: CharacterSnapshot) {
     .filter((it) => it.stat !== 'Power');
 }
 
-type SlimItemKind = 'subclass' | 'weapon' | 'armor';
+type SlimSubclassKind = 'subclass' | 'subclass-comparison';
+type SlimItemKind = SlimSubclassKind | 'weapon' | 'armor';
 
 function slimItemSockets(
   sockets: Socket[] | undefined,
@@ -601,14 +602,20 @@ function slimItemSockets(
     return [];
   }
 
-  if (kind === 'subclass') {
+  if (kind === 'subclass' || kind === 'subclass-comparison') {
+    const visibleSocketTypes =
+      kind === 'subclass-comparison'
+        ? ['super', 'aspect', 'fragment']
+        : ['super'];
     return sockets
-      .filter(
-        (socket) =>
+      .filter((socket) => {
+        const type = socket.itemTypeDisplayName?.toLowerCase() ?? '';
+        return (
           socket.isVisible &&
           socket.isEnabled &&
-          socket.itemTypeDisplayName?.toLowerCase().includes('super'),
-      )
+          visibleSocketTypes.some((socketType) => type.includes(socketType))
+        );
+      })
       .map((socket) => ({
         name: socket.name,
         icon: socket.icon,
@@ -646,7 +653,7 @@ function slimItemSnapshot(
   item: ItemSnapshot,
   kind: SlimItemKind,
 ): ItemSnapshot {
-  const isSubclass = kind === 'subclass';
+  const isSubclass = kind === 'subclass' || kind === 'subclass-comparison';
   const baseInfo = item.details?.baseInfo;
   const slimStats: Record<string, GunStat> = {};
 
@@ -714,6 +721,13 @@ function slimItemSnapshot(
 export function slimSnapshotForCard(
   snapshot: CharacterSnapshot,
 ): CharacterSnapshot {
+  return slimSnapshot(snapshot, 'subclass');
+}
+
+function slimSnapshot(
+  snapshot: CharacterSnapshot,
+  subclassKind: SlimSubclassKind,
+): CharacterSnapshot {
   const slimLoadout: Loadout = {};
 
   if (snapshot.loadout) {
@@ -727,7 +741,7 @@ export function slimSnapshotForCard(
       if (item) {
         slimLoadout[bucket] = slimItemSnapshot(
           item,
-          bucket === SUBCLASS_BUCKET ? 'subclass' : 'weapon',
+          bucket === SUBCLASS_BUCKET ? subclassKind : 'weapon',
         );
       }
     }
@@ -765,10 +779,10 @@ export function slimSimilarSnapshotPage(
 ): GetSimilarSnapshotsResponse {
   return {
     ...page,
-    target: slimSnapshotForCard(page.target),
+    target: slimSnapshot(page.target, 'subclass-comparison'),
     items: page.items.map((item) => ({
       ...item,
-      snapshot: slimSnapshotForCard(item.snapshot),
+      snapshot: slimSnapshot(item.snapshot, 'subclass-comparison'),
     })),
   };
 }
