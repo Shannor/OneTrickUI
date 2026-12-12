@@ -1,10 +1,11 @@
 import { RadioIcon } from 'lucide-react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useRevalidator } from 'react-router';
 import {
   markPublicCacheable,
   optOutPublicCache,
 } from '~/.server/cache-control';
 import { getRequestLogger, runWithForkedLogger } from '~/.server/logger';
+import { loadPlayerGoals } from '~/.server/player-goals';
 import { getBestPerformingLoadouts, getUserSessions } from '~/api';
 import { Empty } from '~/components/empty';
 import { EquippedHome } from '~/components/equipped-home';
@@ -13,6 +14,7 @@ import {
   OverviewHeader,
   RecentFormPulse,
 } from '~/components/overview-pulse';
+import { PlayerGoals } from '~/components/player-goals';
 import { SessionCard } from '~/components/session-card';
 import {
   EMPTY_TOP_LOADOUTS,
@@ -29,7 +31,7 @@ import type { Route } from './+types/home';
 
 const HOME_SESSIONS_COUNT = clampSessionCount(5);
 
-export async function loader({ params, context }: Route.LoaderArgs) {
+export async function loader({ params, request, context }: Route.LoaderArgs) {
   const log = getRequestLogger(context);
   const { characterId, id } = params;
   log.set({ route: 'routes/home', home: { userId: id, characterId } });
@@ -124,6 +126,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
 
     return {
       sessions,
+      goals: loadPlayerGoals(request, id, characterId),
       loadouts: loadoutsPromise as
         TopLoadoutsResult | Promise<TopLoadoutsResult>,
       error: undefined,
@@ -146,10 +149,12 @@ export async function loader({ params, context }: Route.LoaderArgs) {
 
 export function Home({ loaderData, params }: Route.ComponentProps) {
   const navigate = useNavigate();
+  const { revalidate } = useRevalidator();
   const routeParams = useParams();
   const data = useProfileData();
   const {
     sessions = [],
+    goals,
     loadouts = { data: EMPTY_TOP_LOADOUTS, error: undefined },
     error,
   } = loaderData ?? {};
@@ -246,6 +251,7 @@ export function Home({ loaderData, params }: Route.ComponentProps) {
               key={`${userId}/${characterId}`}
               characterId={characterId}
               userId={userId}
+              onBaselineReady={revalidate}
             >
               {!activeSession && (
                 <DirectSessionStartForm
@@ -255,6 +261,16 @@ export function Home({ loaderData, params }: Route.ComponentProps) {
                 />
               )}
             </EquippedHome>
+          )}
+
+          {userId && characterId && (
+            <PlayerGoals
+              type={type}
+              goals={goals}
+              userId={userId}
+              characterId={characterId}
+              activeSessionId={activeSession?.id}
+            />
           )}
 
           <RecentFormPulse

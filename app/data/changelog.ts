@@ -15,6 +15,17 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
+    id: '2026-12-12',
+    date: 'December 12, 2026',
+    title: 'Crucible Performance Goals',
+    changes: [
+      {
+        type: 'feature',
+        text: 'Pick a rolling K/D or win-rate target, start tracking from your goals, and check your progress after a Crucible session.',
+      },
+    ],
+  },
+  {
     id: '2026-12-11',
     date: 'December 11, 2026',
     title: 'Start a Session from Home',
