@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import type { Profile, Session } from '~/api';
@@ -99,7 +100,7 @@ describe('computeRecentFormStats', () => {
 });
 
 describe('OverviewHeader', () => {
-  it('renders Start Session trigger and opens StartSessionDialog for idle owner', () => {
+  it('leaves the Fireteam link available for the idle owner', () => {
     const router = createMemoryRouter([
       {
         path: '/',
@@ -109,7 +110,6 @@ describe('OverviewHeader', () => {
             character={mockCharacter}
             isOwner={true}
             characterId="char-1"
-            userId="user-1"
           />
         ),
       },
@@ -120,20 +120,7 @@ describe('OverviewHeader', () => {
     expect(
       screen.getByRole('heading', { name: /welcome zone 6 weegee!/i }),
     ).toBeInTheDocument();
-    const startBtn = screen.getByRole('button', { name: /start session/i });
-    expect(startBtn).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /fireteam/i })).toBeInTheDocument();
-
-    fireEvent.click(startBtn);
-
-    const checkbox = screen.getByRole('checkbox', {
-      name: /track competitive score/i,
-    });
-    expect(checkbox).toBeInTheDocument();
-    expect(checkbox.closest('form')).toHaveAttribute(
-      'action',
-      '/action/start-session',
-    );
   });
 
   it('renders Open Live Session and Stop Session form when owner has an active session', () => {
@@ -156,7 +143,6 @@ describe('OverviewHeader', () => {
             isOwner={true}
             activeSession={activeSession}
             characterId="char-1"
-            userId="user-1"
           />
         ),
       },
@@ -188,7 +174,6 @@ describe('OverviewHeader', () => {
             character={mockCharacter}
             isOwner={false}
             characterId="char-1"
-            userId="user-1"
           />
         ),
       },
@@ -209,7 +194,7 @@ describe('OverviewHeader', () => {
 });
 
 describe('RecentFormPulse', () => {
-  it('renders recent form summary with win rate, K/D trend deltas, and Competitive pointDelta in previous sessions strip', () => {
+  it('renders recent form summary with win rate, K/D trend deltas, and Competitive pointDelta in previous sessions strip', async () => {
     const onSelectSession = vi.fn();
     const sessions: Session[] = [
       {
@@ -273,7 +258,7 @@ describe('RecentFormPulse', () => {
     const prevPill = screen.getByRole('button', {
       name: /iron banner night/i,
     });
-    fireEvent.click(prevPill);
+    await userEvent.click(prevPill);
     expect(onSelectSession).toHaveBeenCalledWith('s2');
   });
 

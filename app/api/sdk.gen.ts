@@ -8,7 +8,9 @@ import {
   getActivitiesResponseTransformer,
   getActivityResponseTransformer,
   getBestPerformingLoadoutsResponseTransformer,
+  getCharacterBaselineResponseTransformer,
   getCharacterTelemetryResponseTransformer,
+  getEquippedBuildResponseTransformer,
   getFeaturedLoadoutsResponseTransformer,
   getFireteamResponseTransformer,
   getSessionDetailResponseTransformer,
@@ -69,9 +71,15 @@ import type {
   GetBestPerformingLoadoutsData,
   GetBestPerformingLoadoutsErrors,
   GetBestPerformingLoadoutsResponses,
+  GetCharacterBaselineData,
+  GetCharacterBaselineErrors,
+  GetCharacterBaselineResponses,
   GetCharacterTelemetryData,
   GetCharacterTelemetryErrors,
   GetCharacterTelemetryResponses,
+  GetEquippedBuildData,
+  GetEquippedBuildErrors,
+  GetEquippedBuildResponses,
   GetFeaturedLoadoutsData,
   GetFeaturedLoadoutsErrors,
   GetFeaturedLoadoutsResponses,
@@ -328,6 +336,23 @@ export const startUserSession = <ThrowOnError extends boolean = false>(
   });
 
 /**
+ * Read the owner's selected character's equipped build from Bungie's saved equipment, including while offline. This operation leaves snapshots and tracking history untouched.
+ */
+export const getEquippedBuild = <ThrowOnError extends boolean = false>(
+  options: Options<GetEquippedBuildData, ThrowOnError>,
+) =>
+  (options.client ?? client).get<
+    GetEquippedBuildResponses,
+    GetEquippedBuildErrors,
+    ThrowOnError
+  >({
+    responseTransformer: getEquippedBuildResponseTransformer,
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/users/{userId}/characters/{characterId}/equipped-build',
+    ...options,
+  });
+
+/**
  * Returns slim chronological match telemetry for a character alongside referenced snapshot summaries
  */
 export const getCharacterTelemetry = <ThrowOnError extends boolean = false>(
@@ -340,6 +365,23 @@ export const getCharacterTelemetry = <ThrowOnError extends boolean = false>(
   >({
     responseTransformer: getCharacterTelemetryResponseTransformer,
     url: '/users/{userId}/characters/{characterId}/telemetry',
+    ...options,
+  });
+
+/**
+ * Returns the authenticated owner's cached summary of up to 50 recent Crucible matches within 180 days at computation time.
+ */
+export const getCharacterBaseline = <ThrowOnError extends boolean = false>(
+  options: Options<GetCharacterBaselineData, ThrowOnError>,
+) =>
+  (options.client ?? client).get<
+    GetCharacterBaselineResponses,
+    GetCharacterBaselineErrors,
+    ThrowOnError
+  >({
+    responseTransformer: getCharacterBaselineResponseTransformer,
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/users/{userId}/characters/{characterId}/baseline',
     ...options,
   });
 

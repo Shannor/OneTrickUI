@@ -6,7 +6,9 @@ import type {
   GetActivitiesResponse,
   GetActivityResponse,
   GetBestPerformingLoadoutsResponse,
+  GetCharacterBaselineResponse,
   GetCharacterTelemetryResponse,
+  GetEquippedBuildResponse,
   GetFeaturedLoadoutsResponse,
   GetFireteamResponse,
   GetSessionDetailResponse,
@@ -176,6 +178,33 @@ export const startUserSessionResponseTransformer = async (
   return data;
 };
 
+const equippedBuildItemSchemaResponseTransformer = (data: any) => {
+  data.itemHash = BigInt(data.itemHash.toString());
+  data.bucketHash = BigInt(data.bucketHash.toString());
+  return data;
+};
+
+const equippedBuildSchemaResponseTransformer = (data: any) => {
+  data.checkedAt = new Date(data.checkedAt);
+  if (data.subclass) {
+    data.subclass = equippedBuildItemSchemaResponseTransformer(data.subclass);
+  }
+  data.weapons = data.weapons.map((item: any) =>
+    equippedBuildItemSchemaResponseTransformer(item),
+  );
+  data.exoticArmor = data.exoticArmor.map((item: any) =>
+    equippedBuildItemSchemaResponseTransformer(item),
+  );
+  return data;
+};
+
+export const getEquippedBuildResponseTransformer = async (
+  data: any,
+): Promise<GetEquippedBuildResponse> => {
+  data = equippedBuildSchemaResponseTransformer(data);
+  return data;
+};
+
 const telemetryMatchSchemaResponseTransformer = (data: any) => {
   data.period = new Date(data.period);
   return data;
@@ -192,6 +221,26 @@ export const getCharacterTelemetryResponseTransformer = async (
   data: any,
 ): Promise<GetCharacterTelemetryResponse> => {
   data = characterTelemetryResponseSchemaResponseTransformer(data);
+  return data;
+};
+
+const characterBaselineSchemaResponseTransformer = (data: any) => {
+  data.windowStart = new Date(data.windowStart);
+  if (data.oldestMatchAt) {
+    data.oldestMatchAt = new Date(data.oldestMatchAt);
+  }
+  if (data.newestMatchAt) {
+    data.newestMatchAt = new Date(data.newestMatchAt);
+  }
+  data.computedAt = new Date(data.computedAt);
+  data.refreshAvailableAt = new Date(data.refreshAvailableAt);
+  return data;
+};
+
+export const getCharacterBaselineResponseTransformer = async (
+  data: any,
+): Promise<GetCharacterBaselineResponse> => {
+  data = characterBaselineSchemaResponseTransformer(data);
   return data;
 };
 

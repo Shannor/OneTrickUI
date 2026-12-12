@@ -215,9 +215,7 @@ export interface OverviewHeaderProps {
   character?: Character;
   isOwner: boolean;
   activeSession?: Session;
-  hasSessions?: boolean;
   characterId?: string;
-  userId?: string;
 }
 
 export function OverviewHeader({
@@ -225,12 +223,9 @@ export function OverviewHeader({
   character,
   isOwner,
   activeSession,
-  hasSessions = true,
   characterId,
-  userId,
 }: OverviewHeaderProps) {
   const resolvedCharacterId = characterId ?? character?.id;
-  const resolvedUserId = userId ?? profile.id;
 
   return (
     <div className="flex flex-col justify-between gap-4 border-b pb-4 md:flex-row md:items-center">
@@ -249,9 +244,8 @@ export function OverviewHeader({
         <p className="text-xs text-muted-foreground sm:text-sm">
           {activeSession
             ? 'Crucible matches and loadout swaps are actively being tracked for this Guardian.'
-            : isOwner
-              ? 'Start a live tracking session before queueing into the Crucible, or inspect your recent performance.'
-              : `Inspecting ${profile.displayName}'s ${character?.class ?? 'Guardian'} Crucible sessions and top loadouts.`}
+            : !isOwner &&
+              `Inspecting ${profile.displayName}'s ${character?.class ?? 'Guardian'} Crucible sessions and top loadouts.`}
         </p>
       </div>
 
@@ -271,20 +265,12 @@ export function OverviewHeader({
               />
             </>
           ) : (
-            <>
-              {hasSessions && (
-                <DirectSessionStartForm
-                  characterId={resolvedCharacterId}
-                  userId={resolvedUserId}
-                />
-              )}
-              <Button asChild variant="outline" className="gap-2">
-                <Link to="fireteam">
-                  <UsersRoundIcon className="h-4 w-4 text-primary" />
-                  <span>Fireteam</span>
-                </Link>
-              </Button>
-            </>
+            <Button asChild variant="outline" className="gap-2">
+              <Link to="fireteam">
+                <UsersRoundIcon className="h-4 w-4 text-primary" />
+                <span>Fireteam</span>
+              </Link>
+            </Button>
           )}
         </div>
       )}

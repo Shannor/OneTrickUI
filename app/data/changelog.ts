@@ -15,6 +15,17 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
+    id: '2026-12-11',
+    date: 'December 11, 2026',
+    title: 'Start a Session from Home',
+    changes: [
+      {
+        type: 'feature',
+        text: 'See your equipped build on Home even when you’re offline. Capture your equipped loadout when you start a session, revisit a loadout you’ve tracked before, and see your match count, K/D, and win rate for up to 50 recent Crucible matches.',
+      },
+    ],
+  },
+  {
     id: '2026-12-09',
     date: 'December 9, 2026',
     title: 'Competitive Tracking for Active Fireteams',

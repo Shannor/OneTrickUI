@@ -262,6 +262,32 @@ export type AuthResponse = {
   timestamp: Date;
 };
 
+export type EquippedBuildItem = {
+  itemHash: bigint;
+  bucketHash: bigint;
+  name: string;
+  iconUrl?: string;
+  itemType?: string;
+  isExotic: boolean;
+};
+
+export type EquippedBuild = {
+  /**
+   * When One Trick checked the equipped gear.
+   */
+  checkedAt: Date;
+  subclass?: EquippedBuildItem;
+  /**
+   * Equipped weapons in kinetic, energy, and power slot order.
+   */
+  weapons: Array<EquippedBuildItem>;
+  exoticArmor: Array<EquippedBuildItem>;
+  /**
+   * The active tracked loadout to show when the equipped build matches a snapshot on this character.
+   */
+  matchedSnapshotId?: string;
+};
+
 export type GameMode =
   'allGameModes' | 'quickplay' | 'competitive' | 'trials' | 'ironBanner';
 
@@ -305,6 +331,30 @@ export type CharacterTelemetryResponse = {
   };
   totalCount: number;
   truncated: boolean;
+};
+
+export type BaselineMatchStats = {
+  matchesPlayed: number;
+  kd: number;
+  /**
+   * Wins divided by decided matches, as a fraction from 0 to 1.
+   */
+  winRate: number;
+};
+
+export type CharacterBaseline = {
+  windowStart: Date;
+  /**
+   * Oldest included match when the sample is nonempty.
+   */
+  oldestMatchAt?: Date;
+  /**
+   * Newest included match when the sample is nonempty.
+   */
+  newestMatchAt?: Date;
+  computedAt: Date;
+  refreshAvailableAt: Date;
+  overall: BaselineMatchStats;
 };
 
 export type BaseItemInfo = {
@@ -1236,7 +1286,7 @@ export type StartFireteamSessionsErrors = {
    */
   404: OneTrickError;
   /**
-   * Internal Server Error
+   * An internal error interrupted the request. Some sessions may already have started or had Competitive tracking enabled. On retry, targets with expectedSessionId still apply only to the specified session, and unmarked targets skip any sessions that are still active.
    */
   500: OneTrickError;
   /**
@@ -1478,6 +1528,56 @@ export type StartUserSessionResponses = {
 export type StartUserSessionResponse =
   StartUserSessionResponses[keyof StartUserSessionResponses];
 
+export type GetEquippedBuildData = {
+  body?: never;
+  path: {
+    userId: string;
+    characterId: string;
+  };
+  query?: never;
+  url: '/users/{userId}/characters/{characterId}/equipped-build';
+};
+
+export type GetEquippedBuildErrors = {
+  /**
+   * Invalid character ID
+   */
+  400: OneTrickError;
+  /**
+   * Missing, invalid, or expired Bungie credentials
+   */
+  401: OneTrickError;
+  /**
+   * Access to the equipped build is forbidden
+   */
+  403: OneTrickError;
+  /**
+   * User, character, or equipped build unavailable
+   */
+  404: OneTrickError;
+  /**
+   * Internal server error
+   */
+  500: OneTrickError;
+  /**
+   * Bungie is unavailable or throttling requests
+   */
+  503: OneTrickError;
+};
+
+export type GetEquippedBuildError =
+  GetEquippedBuildErrors[keyof GetEquippedBuildErrors];
+
+export type GetEquippedBuildResponses = {
+  /**
+   * Equipped build and optional tracked match
+   */
+  200: EquippedBuild;
+};
+
+export type GetEquippedBuildResponse =
+  GetEquippedBuildResponses[keyof GetEquippedBuildResponses];
+
 export type GetCharacterTelemetryData = {
   body?: never;
   path: {
@@ -1542,6 +1642,63 @@ export type GetCharacterTelemetryResponses = {
 
 export type GetCharacterTelemetryResponse =
   GetCharacterTelemetryResponses[keyof GetCharacterTelemetryResponses];
+
+export type GetCharacterBaselineData = {
+  body?: never;
+  path: {
+    /**
+     * Internal ID of the authenticated profile owner
+     */
+    userId: string;
+    /**
+     * Destiny 2 character ID
+     */
+    characterId: string;
+  };
+  query?: {
+    /**
+     * Recompute after the 24-hour cooldown. Requests during cooldown return the current report.
+     */
+    refresh?: boolean;
+  };
+  url: '/users/{userId}/characters/{characterId}/baseline';
+};
+
+export type GetCharacterBaselineErrors = {
+  /**
+   * Invalid character ID or request parameter
+   */
+  400: OneTrickError;
+  /**
+   * Authentication required
+   */
+  401: OneTrickError;
+  /**
+   * The caller does not own the profile or the Bungie profile is private
+   */
+  403: OneTrickError;
+  /**
+   * User or character not found
+   */
+  404: OneTrickError;
+  /**
+   * Unable to load the character baseline
+   */
+  500: OneTrickError;
+};
+
+export type GetCharacterBaselineError =
+  GetCharacterBaselineErrors[keyof GetCharacterBaselineErrors];
+
+export type GetCharacterBaselineResponses = {
+  /**
+   * Character Crucible baseline
+   */
+  200: CharacterBaseline;
+};
+
+export type GetCharacterBaselineResponse =
+  GetCharacterBaselineResponses[keyof GetCharacterBaselineResponses];
 
 export type GetSnapshotsData = {
   body?: never;

@@ -7,6 +7,7 @@ import {
 import { getRequestLogger, runWithForkedLogger } from '~/.server/logger';
 import { getBestPerformingLoadouts, getUserSessions } from '~/api';
 import { Empty } from '~/components/empty';
+import { EquippedHome } from '~/components/equipped-home';
 import {
   DirectSessionStartForm,
   OverviewHeader,
@@ -237,10 +238,24 @@ export function Home({ loaderData, params }: Route.ComponentProps) {
             character={character}
             isOwner={isOwner}
             activeSession={activeSession}
-            hasSessions={sessions.length > 0}
             characterId={characterId}
-            userId={userId}
           />
+
+          {isOwner && userId && characterId && (
+            <EquippedHome
+              key={`${userId}/${characterId}`}
+              characterId={characterId}
+              userId={userId}
+            >
+              {!activeSession && (
+                <DirectSessionStartForm
+                  characterId={characterId}
+                  userId={userId}
+                  label="Start a session"
+                />
+              )}
+            </EquippedHome>
+          )}
 
           <RecentFormPulse
             sessions={sessions}
@@ -253,7 +268,7 @@ export function Home({ loaderData, params }: Route.ComponentProps) {
             }
           />
 
-          {(activeSession || sessions.length === 0) && (
+          {(activeSession || (!isOwner && sessions.length === 0)) && (
             <section className="flex flex-col gap-4">
               <div className="flex items-center justify-between">
                 <h3 className="scroll-m-20 text-2xl font-bold tracking-wide">
@@ -293,24 +308,11 @@ export function Home({ loaderData, params }: Route.ComponentProps) {
                     <RadioIcon className="h-12 w-12 self-center text-muted-foreground/60" />
                   }
                   title="No Sessions Recorded"
-                  description={
-                    isOwner
-                      ? 'Start a live tracking session before queueing into the Crucible to automatically track matches and loadout snapshots.'
-                      : 'This Guardian has not recorded any Crucible sessions on this character yet.'
-                  }
+                  description="This Guardian has not recorded any Crucible sessions on this character yet."
                 >
-                  <div className="flex flex-wrap items-center justify-center gap-3">
-                    {isOwner && (
-                      <DirectSessionStartForm
-                        characterId={characterId}
-                        userId={userId}
-                        label="Start First Session"
-                      />
-                    )}
-                    <Button asChild variant={isOwner ? 'outline' : 'default'}>
-                      <Link to="/sessions">Browse Community Sessions</Link>
-                    </Button>
-                  </div>
+                  <Button asChild>
+                    <Link to="/sessions">Browse Community Sessions</Link>
+                  </Button>
                 </Empty>
               )}
             </section>
