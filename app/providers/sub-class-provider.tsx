@@ -29,7 +29,7 @@ interface ClassAbilities {
   fragments: Socket[];
 }
 
-function processSockets(sockets: Socket[]): ClassAbilities {
+export function getSubclassAbilities(sockets: Socket[]): ClassAbilities {
   return sockets.reduce<ClassAbilities>(
     (acc, socket) => {
       if (
@@ -108,7 +108,7 @@ export const SubClassProvider: React.FC<Props> = ({ snapshot, children }) => {
     itemSnapshot.details?.baseInfo?.name || itemSnapshot.name || 'Subclass';
   const icon = itemSnapshot.details?.baseInfo?.icon;
   const sockets = itemSnapshot.details?.sockets ?? [];
-  const abilities = processSockets(sockets);
+  const abilities = getSubclassAbilities(sockets);
   const hasSockets = hasResolvedAbilities(abilities);
 
   return (

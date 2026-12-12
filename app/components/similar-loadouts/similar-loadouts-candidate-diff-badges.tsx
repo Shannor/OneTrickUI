@@ -12,6 +12,7 @@ import {
 } from '~/components/ui/tooltip';
 import {
   POWER_BUCKET,
+  SUBCLASS_BUCKET,
   effectiveInstanceId,
   getExotic,
 } from '~/hooks/use-loadout';
@@ -19,11 +20,13 @@ import { cn } from '~/lib/utils';
 
 import { ArmorSetBonusDiffBadge } from './armor-set-bonus-diff-badge';
 import { extractClassStatMap } from './similar-loadouts-utils';
+import { SubclassDiffBadge } from './subclass-diff-badge';
 
 export interface SimilarLoadoutCandidateDiffBadgesProps {
   item: SimilarSnapshotItem;
   targetExoticArmor?: ItemSnapshot;
   targetPowerWeapon?: ItemSnapshot;
+  targetSubclass?: ItemSnapshot;
   targetClassStatMap: Record<string, number>;
   targetArmorSetBonuses?: ArmorSetBonus[];
 }
@@ -32,6 +35,7 @@ export function SimilarLoadoutCandidateDiffBadges({
   item,
   targetExoticArmor,
   targetPowerWeapon,
+  targetSubclass,
   targetClassStatMap,
   targetArmorSetBonuses,
 }: SimilarLoadoutCandidateDiffBadgesProps) {
@@ -201,6 +205,11 @@ export function SimilarLoadoutCandidateDiffBadges({
           </div>
         </TooltipContent>
       </Tooltip>
+
+      <SubclassDiffBadge
+        candidate={snapshot.loadout?.[SUBCLASS_BUCKET]}
+        target={targetSubclass}
+      />
 
       {statDiffEntries.length > 0 ? (
         statDiffEntries.map(([statName, delta]) => {

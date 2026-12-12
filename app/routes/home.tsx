@@ -5,15 +5,14 @@ import {
   optOutPublicCache,
 } from '~/.server/cache-control';
 import { getRequestLogger, runWithForkedLogger } from '~/.server/logger';
-import { loadPlayerGoals } from '~/.server/player-goals';
 import { getBestPerformingLoadouts, getUserSessions } from '~/api';
 import { Empty } from '~/components/empty';
+import { EquippedHome } from '~/components/equipped-home';
 import {
   DirectSessionStartForm,
   OverviewHeader,
   RecentFormPulse,
 } from '~/components/overview-pulse';
-import { PlayerGoals } from '~/components/player-goals';
 import { SessionCard } from '~/components/session-card';
 import {
   EMPTY_TOP_LOADOUTS,
@@ -30,7 +29,7 @@ import type { Route } from './+types/home';
 
 const HOME_SESSIONS_COUNT = clampSessionCount(5);
 
-export async function loader({ params, request, context }: Route.LoaderArgs) {
+export async function loader({ params, context }: Route.LoaderArgs) {
   const log = getRequestLogger(context);
   const { characterId, id } = params;
   log.set({ route: 'routes/home', home: { userId: id, characterId } });
@@ -125,7 +124,6 @@ export async function loader({ params, request, context }: Route.LoaderArgs) {
 
     return {
       sessions,
-      goals: loadPlayerGoals(request, id, characterId),
       loadouts: loadoutsPromise as
         TopLoadoutsResult | Promise<TopLoadoutsResult>,
       error: undefined,
@@ -152,7 +150,6 @@ export function Home({ loaderData, params }: Route.ComponentProps) {
   const data = useProfileData();
   const {
     sessions = [],
-    goals,
     loadouts = { data: EMPTY_TOP_LOADOUTS, error: undefined },
     error,
   } = loaderData ?? {};
@@ -241,19 +238,23 @@ export function Home({ loaderData, params }: Route.ComponentProps) {
             character={character}
             isOwner={isOwner}
             activeSession={activeSession}
-            hasSessions={sessions.length > 0}
             characterId={characterId}
-            userId={userId}
           />
 
-          {userId && characterId && (
-            <PlayerGoals
-              type={type}
-              goals={goals}
-              userId={userId}
+          {isOwner && userId && characterId && (
+            <EquippedHome
+              key={`${userId}/${characterId}`}
               characterId={characterId}
-              activeSessionId={activeSession?.id}
-            />
+              userId={userId}
+            >
+              {!activeSession && (
+                <DirectSessionStartForm
+                  characterId={characterId}
+                  userId={userId}
+                  label="Start a session"
+                />
+              )}
+            </EquippedHome>
           )}
 
           <RecentFormPulse
@@ -267,7 +268,7 @@ export function Home({ loaderData, params }: Route.ComponentProps) {
             }
           />
 
-          {(activeSession || sessions.length === 0) && (
+          {(activeSession || (!isOwner && sessions.length === 0)) && (
             <section className="flex flex-col gap-4">
               <div className="flex items-center justify-between">
                 <h3 className="scroll-m-20 text-2xl font-bold tracking-wide">
@@ -307,24 +308,11 @@ export function Home({ loaderData, params }: Route.ComponentProps) {
                     <RadioIcon className="h-12 w-12 self-center text-muted-foreground/60" />
                   }
                   title="No Sessions Recorded"
-                  description={
-                    isOwner
-                      ? 'Start a live tracking session before queueing into the Crucible to automatically track matches and loadout snapshots.'
-                      : 'This Guardian has not recorded any Crucible sessions on this character yet.'
-                  }
+                  description="This Guardian has not recorded any Crucible sessions on this character yet."
                 >
-                  <div className="flex flex-wrap items-center justify-center gap-3">
-                    {isOwner && (
-                      <DirectSessionStartForm
-                        characterId={characterId}
-                        userId={userId}
-                        label="Start First Session"
-                      />
-                    )}
-                    <Button asChild variant={isOwner ? 'outline' : 'default'}>
-                      <Link to="/sessions">Browse Community Sessions</Link>
-                    </Button>
-                  </div>
+                  <Button asChild>
+                    <Link to="/sessions">Browse Community Sessions</Link>
+                  </Button>
                 </Empty>
               )}
             </section>

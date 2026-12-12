@@ -48,6 +48,10 @@ export default [
       ]),
     ]),
   ]),
+  route(
+    'resources/home/:userId/:characterId/:section',
+    'routes/home-context.ts',
+  ),
   route('login', 'routes/login.tsx'),
   route('oauth', 'routes/oauth.tsx'),
   // SEO / Crawlers
@@ -93,7 +97,6 @@ export default [
   route('action/logout', 'actions/logout.ts'),
   route('action/set-fireteam', 'actions/set-fireteam.ts'),
   route('action/start-session', 'actions/start-session.ts'),
-  route('action/goals/:userId/:characterId', 'actions/create-player-goal.ts'),
   route('action/enable-comp-tracking', 'actions/enable-comp-tracking.ts'),
   route('action/start-fireteam-sessions', 'actions/start-fireteam-sessions.ts'),
   route('action/end-session', 'actions/end-session.ts'),

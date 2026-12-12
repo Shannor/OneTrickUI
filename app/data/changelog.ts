@@ -15,13 +15,13 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
-    id: '2026-12-12',
-    date: 'December 12, 2026',
-    title: 'Crucible Performance Goals',
+    id: '2026-12-11',
+    date: 'December 11, 2026',
+    title: 'Start a Session from Home',
     changes: [
       {
         type: 'feature',
-        text: 'Pick a rolling K/D or win-rate target, start tracking from your goals, and check your progress after a Crucible session.',
+        text: 'See your equipped build on Home even when you’re offline. Capture your equipped loadout when you start a session, revisit a loadout you’ve tracked before, and see your match count, K/D, and win rate for up to 50 recent Crucible matches.',
       },
     ],
   },

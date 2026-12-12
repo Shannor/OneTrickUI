@@ -3,7 +3,6 @@ import type { Client, Options as Options2, TDataShape } from './client';
 import { client } from './client.gen';
 import {
   completeSessionResponseTransformer,
-  createCharacterGoalResponseTransformer,
   createSnapshotResponseTransformer,
   enableSessionCompTrackingResponseTransformer,
   getActivitiesResponseTransformer,
@@ -22,7 +21,6 @@ import {
   getSnapshotsResponseTransformer,
   getUserResponseTransformer,
   getUserSessionsResponseTransformer,
-  listCharacterGoalsResponseTransformer,
   loginResponseTransformer,
   refreshTokenResponseTransformer,
   runSessionTickResponseTransformer,
@@ -49,15 +47,9 @@ import type {
   CompleteSessionData,
   CompleteSessionErrors,
   CompleteSessionResponses,
-  CreateCharacterGoalData,
-  CreateCharacterGoalErrors,
-  CreateCharacterGoalResponses,
   CreateSnapshotData,
   CreateSnapshotErrors,
   CreateSnapshotResponses,
-  DeleteCharacterGoalData,
-  DeleteCharacterGoalErrors,
-  DeleteCharacterGoalResponses,
   DeleteSessionData,
   DeleteSessionErrors,
   DeleteSessionResponses,
@@ -120,9 +112,6 @@ import type {
   GetUserSessionsData,
   GetUserSessionsErrors,
   GetUserSessionsResponses,
-  ListCharacterGoalsData,
-  ListCharacterGoalsErrors,
-  ListCharacterGoalsResponses,
   LoginData,
   LoginErrors,
   LoginResponses,
@@ -147,9 +136,6 @@ import type {
   StartUserSessionData,
   StartUserSessionErrors,
   StartUserSessionResponses,
-  UpdateCharacterGoalData,
-  UpdateCharacterGoalErrors,
-  UpdateCharacterGoalResponses,
   UpdateSessionData,
   UpdateSessionErrors,
   UpdateSessionResponses,
@@ -397,80 +383,6 @@ export const getCharacterBaseline = <ThrowOnError extends boolean = false>(
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/users/{userId}/characters/{characterId}/baseline',
     ...options,
-  });
-
-/**
- * List the authenticated owner's goals, rolling progress, and starter suggestions.
- */
-export const listCharacterGoals = <ThrowOnError extends boolean = false>(
-  options: Options<ListCharacterGoalsData, ThrowOnError>,
-) =>
-  (options.client ?? client).get<
-    ListCharacterGoalsResponses,
-    ListCharacterGoalsErrors,
-    ThrowOnError
-  >({
-    responseTransformer: listCharacterGoalsResponseTransformer,
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/users/{userId}/characters/{characterId}/goals',
-    ...options,
-  });
-
-/**
- * Create a rolling goal or adopt a system suggestion.
- */
-export const createCharacterGoal = <ThrowOnError extends boolean = false>(
-  options: Options<CreateCharacterGoalData, ThrowOnError>,
-) =>
-  (options.client ?? client).post<
-    CreateCharacterGoalResponses,
-    CreateCharacterGoalErrors,
-    ThrowOnError
-  >({
-    responseTransformer: createCharacterGoalResponseTransformer,
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/users/{userId}/characters/{characterId}/goals',
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...options.headers,
-    },
-  });
-
-/**
- * Permanently delete one goal.
- */
-export const deleteCharacterGoal = <ThrowOnError extends boolean = false>(
-  options: Options<DeleteCharacterGoalData, ThrowOnError>,
-) =>
-  (options.client ?? client).delete<
-    DeleteCharacterGoalResponses,
-    DeleteCharacterGoalErrors,
-    ThrowOnError
-  >({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/users/{userId}/characters/{characterId}/goals/{goalId}',
-    ...options,
-  });
-
-/**
- * Change the target of an active goal or abandon it.
- */
-export const updateCharacterGoal = <ThrowOnError extends boolean = false>(
-  options: Options<UpdateCharacterGoalData, ThrowOnError>,
-) =>
-  (options.client ?? client).patch<
-    UpdateCharacterGoalResponses,
-    UpdateCharacterGoalErrors,
-    ThrowOnError
-  >({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/users/{userId}/characters/{characterId}/goals/{goalId}',
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...options.headers,
-    },
   });
 
 /**

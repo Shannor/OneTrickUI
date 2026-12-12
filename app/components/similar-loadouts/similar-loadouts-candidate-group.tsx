@@ -19,6 +19,7 @@ export interface SimilarLoadoutCandidateGroupProps {
   countMap: Record<string, number>;
   targetExoticArmor?: ItemSnapshot;
   targetPowerWeapon?: ItemSnapshot;
+  targetSubclass?: ItemSnapshot;
   targetClassStatMap: Record<string, number>;
   targetArmorSetBonuses?: ArmorSetBonus[];
   actionButton?: React.ReactNode;
@@ -37,6 +38,7 @@ export function SimilarLoadoutCandidateGroup({
   countMap,
   targetExoticArmor,
   targetPowerWeapon,
+  targetSubclass,
   targetClassStatMap,
   targetArmorSetBonuses,
   actionButton,
@@ -69,6 +71,7 @@ export function SimilarLoadoutCandidateGroup({
             countMap={countMap}
             targetExoticArmor={targetExoticArmor}
             targetPowerWeapon={targetPowerWeapon}
+            targetSubclass={targetSubclass}
             targetClassStatMap={targetClassStatMap}
             targetArmorSetBonuses={targetArmorSetBonuses}
             loadoutHref={getLoadoutHref?.(item.snapshot.id)}

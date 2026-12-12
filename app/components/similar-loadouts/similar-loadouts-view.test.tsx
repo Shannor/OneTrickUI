@@ -1,5 +1,11 @@
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { useState } from 'react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,6 +15,7 @@ import type {
   GetSimilarSnapshotsResponse,
   PlayerStats,
   SimilarSnapshotItem,
+  Socket,
 } from '~/api';
 import {
   CHEST_BUCKET,
@@ -39,6 +46,7 @@ function buildTestSnapshot({
   healthStat = 170,
   superStat = 80,
   armorSetBonuses,
+  subclassSockets,
 }: {
   id: string;
   name: string;
@@ -50,6 +58,7 @@ function buildTestSnapshot({
   healthStat?: number;
   superStat?: number;
   armorSetBonuses?: ArmorSetBonus[];
+  subclassSockets?: Socket[];
 }): CharacterSnapshot {
   return {
     id,
@@ -89,6 +98,7 @@ function buildTestSnapshot({
           },
           perks: [],
           stats: {},
+          sockets: subclassSockets,
         },
       } as any,
       [KINETIC_BUCKET]: {
@@ -311,6 +321,132 @@ describe('SimilarLoadoutsView', () => {
     expect(
       screen.queryByText('Noisy Legendary Chest Piece A'),
     ).not.toBeInTheDocument();
+  });
+
+  it('compares equipped subclass aspects and fragments in both similarity groups', async () => {
+    const aspect: Socket = {
+      name: 'Widow’s Silk',
+      plugHash: 100,
+      description: '',
+      isEnabled: true,
+      isVisible: true,
+      itemTypeDisplayName: 'Strand Aspect',
+    };
+    const fragment: Socket = {
+      ...aspect,
+      name: 'Thread of Generation',
+      plugHash: 200,
+      itemTypeDisplayName: 'Strand Fragment',
+    };
+    const sharedFragment = {
+      ...fragment,
+      name: 'Thread of Warding',
+      plugHash: 201,
+    };
+    const replacementAspect = {
+      ...aspect,
+      name: 'Ensnaring Slam',
+      plugHash: 101,
+    };
+    const replacementFragment = {
+      ...fragment,
+      name: 'Thread of Ascent',
+      plugHash: 202,
+    };
+    const targetSockets = [aspect, fragment, sharedFragment];
+    const initialData: GetSimilarSnapshotsResponse = {
+      ...mockInitialData,
+      target: buildTestSnapshot({
+        id: 'target-sockets',
+        name: 'Primary',
+        subclassSockets: targetSockets,
+      }),
+      items: [
+        {
+          ...mockItems[0],
+          snapshot: buildTestSnapshot({
+            id: 'cand-match',
+            name: 'Matching Subclass',
+            subclassSockets: [
+              sharedFragment,
+              fragment,
+              aspect,
+              { ...replacementAspect, isEnabled: false },
+              { ...replacementFragment, isVisible: false },
+              { ...fragment, name: 'Empty Fragment Socket', plugHash: 203 },
+            ],
+          }),
+        },
+        {
+          ...mockItems[0],
+          snapshot: buildTestSnapshot({
+            id: 'cand-subclass-diff',
+            name: 'Different Subclass Choices',
+            subclassSockets: [
+              replacementAspect,
+              sharedFragment,
+              replacementFragment,
+            ],
+          }),
+        },
+        {
+          ...mockItems[1],
+          snapshot: buildTestSnapshot({
+            id: 'cand-fragment-removed',
+            name: 'Fewer Fragments',
+            subclassSockets: [aspect, sharedFragment],
+          }),
+        },
+        mockItems[1],
+      ],
+    };
+    const router = createMemoryRouter([
+      {
+        path: '/',
+        element: <SimilarLoadoutsView initialData={initialData} />,
+      },
+    ]);
+    render(<RouterProvider router={router} />);
+
+    expect(
+      screen.getByTestId('similar-candidate-cand-match'),
+    ).toHaveTextContent('Aspects & Fragments Match');
+    expect(screen.getByTestId('similar-candidate-cand-base')).toHaveTextContent(
+      'Subclass Details Unavailable',
+    );
+
+    const changes = screen.getByRole('button', {
+      name: 'Aspects & Fragments Differ',
+    });
+    fireEvent.click(changes);
+
+    const comparison = await screen.findByRole('tooltip');
+    const primary = within(comparison).getByRole('region', {
+      name: 'Primary Target',
+    });
+    const current = within(comparison).getByRole('region', {
+      name: 'This Loadout',
+    });
+
+    expect(primary).toHaveTextContent('AspectsWidow’s Silk');
+    expect(primary).toHaveTextContent('FragmentsThread of Generation');
+    expect(current).toHaveTextContent('AspectsEnsnaring Slam');
+    expect(current).toHaveTextContent('FragmentsThread of Ascent');
+    expect(comparison).not.toHaveTextContent('Thread of Warding');
+
+    fireEvent.click(changes);
+    await waitFor(() =>
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument(),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Fragments Differ' }));
+
+    const removal = await screen.findByRole('tooltip');
+    expect(
+      within(removal).getByRole('region', { name: 'Primary Target' }),
+    ).toHaveTextContent('FragmentsThread of Generation');
+    expect(
+      within(removal).getByRole('region', { name: 'This Loadout' }),
+    ).toHaveTextContent('FragmentsNone');
   });
 
   it('checking/unchecking multiple candidates updates the Live Combined Stats Preview', () => {
