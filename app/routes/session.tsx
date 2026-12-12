@@ -15,8 +15,10 @@ import {
 } from '~/.server/cache-control';
 import { getFireteamData } from '~/.server/fireteam';
 import { getRequestLogger } from '~/.server/logger';
+import { loadPlayerGoals } from '~/.server/player-goals';
 import { type Session as SessionData, getSessionDetail } from '~/api';
 import { Empty } from '~/components/empty';
+import { PlayerGoals } from '~/components/player-goals';
 import { SessionCompanionsBar } from '~/components/session-companions';
 import { SessionDate } from '~/components/session-date';
 import { SessionHeaderActions } from '~/components/session-header-actions';
@@ -101,7 +103,18 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     }
   }
 
-  return { ...detail, error: undefined, path, isFireteamMember };
+  return {
+    ...detail,
+    error: undefined,
+    path,
+    isFireteamMember,
+    goals:
+      session.status === 'complete' &&
+      session.userId === id &&
+      session.characterId === characterId
+        ? loadPlayerGoals(request, id, characterId)
+        : undefined,
+  };
 }
 
 export function shouldRevalidate({
@@ -426,6 +439,13 @@ export function Session({ loaderData, params }: Route.ComponentProps) {
         )}
 
         <SessionOverview session={session} matchSeries={matchSeries} />
+        <PlayerGoals
+          type={type}
+          goals={loaderData.goals}
+          userId={params.id}
+          characterId={characterId}
+          recap
+        />
 
         <Tabs value={currentTab} className="mt-6 sm:mt-8">
           <TabsList>

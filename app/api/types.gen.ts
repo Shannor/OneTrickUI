@@ -262,6 +262,32 @@ export type AuthResponse = {
   timestamp: Date;
 };
 
+export type EquippedBuildItem = {
+  itemHash: bigint;
+  bucketHash: bigint;
+  name: string;
+  iconUrl?: string;
+  itemType?: string;
+  isExotic: boolean;
+};
+
+export type EquippedBuild = {
+  /**
+   * When One Trick checked the equipped gear.
+   */
+  checkedAt: Date;
+  subclass?: EquippedBuildItem;
+  /**
+   * Equipped weapons in kinetic, energy, and power slot order.
+   */
+  weapons: Array<EquippedBuildItem>;
+  exoticArmor: Array<EquippedBuildItem>;
+  /**
+   * The active tracked loadout to show when the equipped build matches a snapshot on this character.
+   */
+  matchedSnapshotId?: string;
+};
+
 export type GameMode =
   'allGameModes' | 'quickplay' | 'competitive' | 'trials' | 'ironBanner';
 
@@ -305,6 +331,101 @@ export type CharacterTelemetryResponse = {
   };
   totalCount: number;
   truncated: boolean;
+};
+
+export type BaselineMatchStats = {
+  matchesPlayed: number;
+  kd: number;
+  /**
+   * Wins divided by decided matches, as a fraction from 0 to 1.
+   */
+  winRate: number;
+};
+
+export type CharacterBaseline = {
+  windowStart: Date;
+  /**
+   * Oldest included match when the sample is nonempty.
+   */
+  oldestMatchAt?: Date;
+  /**
+   * Newest included match when the sample is nonempty.
+   */
+  newestMatchAt?: Date;
+  computedAt: Date;
+  refreshAvailableAt: Date;
+  overall: BaselineMatchStats;
+};
+
+export type PlayerGoalType = 'rolling_kd' | 'rolling_win_rate';
+
+export type PlayerGoalSource = 'system' | 'user';
+
+export type PlayerGoal = {
+  id: string;
+  type: PlayerGoalType;
+  source: PlayerGoalSource;
+  status: 'active' | 'completed' | 'abandoned';
+  /**
+   * Number of tracked Crucible matches in the rolling window.
+   */
+  window: number;
+  /**
+   * Target K/D ratio or win rate between zero and one, exclusive of zero.
+   */
+  target: number;
+  /**
+   * Value from the cached recent Crucible baseline, or tracked matches when a baseline is unavailable.
+   */
+  baselineValue?: number;
+  createdAt: Date;
+  updatedAt: Date;
+  completedAt?: Date;
+  progress: {
+    matchesPlayed: number;
+    decidedMatches: number;
+    /**
+     * Current rolling value for an active goal or the value recorded at completion. Omitted when there is no eligible sample.
+     */
+    value?: number;
+  };
+};
+
+export type PlayerGoalSuggestion = {
+  type: PlayerGoalType;
+  target: number;
+  window: number;
+  baselineValue: number;
+};
+
+export type CharacterGoals = {
+  goals: Array<PlayerGoal>;
+  suggestions: Array<PlayerGoalSuggestion>;
+  /**
+   * True when no recent baseline or tracked matches can inform a starter goal.
+   */
+  needsTrackedMatches: boolean;
+};
+
+export type CreatePlayerGoal = {
+  type: PlayerGoalType;
+  source?: PlayerGoalSource;
+  /**
+   * Defaults to 20 matches. System suggestions use 20 matches.
+   */
+  window?: number;
+  /**
+   * Required for a user-defined goal. Omit it to adopt the current system suggestion for the selected type.
+   */
+  target?: number;
+};
+
+/**
+ * Provide exactly one of target or status.
+ */
+export type UpdatePlayerGoal = {
+  target?: number;
+  status?: 'abandoned';
 };
 
 export type BaseItemInfo = {
@@ -1236,7 +1357,7 @@ export type StartFireteamSessionsErrors = {
    */
   404: OneTrickError;
   /**
-   * Internal Server Error
+   * An internal error interrupted the request. Some sessions may already have started or had Competitive tracking enabled. On retry, targets with expectedSessionId still apply only to the specified session, and unmarked targets skip any sessions that are still active.
    */
   500: OneTrickError;
   /**
@@ -1478,6 +1599,56 @@ export type StartUserSessionResponses = {
 export type StartUserSessionResponse =
   StartUserSessionResponses[keyof StartUserSessionResponses];
 
+export type GetEquippedBuildData = {
+  body?: never;
+  path: {
+    userId: string;
+    characterId: string;
+  };
+  query?: never;
+  url: '/users/{userId}/characters/{characterId}/equipped-build';
+};
+
+export type GetEquippedBuildErrors = {
+  /**
+   * Invalid character ID
+   */
+  400: OneTrickError;
+  /**
+   * Missing, invalid, or expired Bungie credentials
+   */
+  401: OneTrickError;
+  /**
+   * Access to the equipped build is forbidden
+   */
+  403: OneTrickError;
+  /**
+   * User, character, or equipped build unavailable
+   */
+  404: OneTrickError;
+  /**
+   * Internal server error
+   */
+  500: OneTrickError;
+  /**
+   * Bungie is unavailable or throttling requests
+   */
+  503: OneTrickError;
+};
+
+export type GetEquippedBuildError =
+  GetEquippedBuildErrors[keyof GetEquippedBuildErrors];
+
+export type GetEquippedBuildResponses = {
+  /**
+   * Equipped build and optional tracked match
+   */
+  200: EquippedBuild;
+};
+
+export type GetEquippedBuildResponse =
+  GetEquippedBuildResponses[keyof GetEquippedBuildResponses];
+
 export type GetCharacterTelemetryData = {
   body?: never;
   path: {
@@ -1542,6 +1713,281 @@ export type GetCharacterTelemetryResponses = {
 
 export type GetCharacterTelemetryResponse =
   GetCharacterTelemetryResponses[keyof GetCharacterTelemetryResponses];
+
+export type GetCharacterBaselineData = {
+  body?: never;
+  path: {
+    /**
+     * Internal ID of the authenticated profile owner
+     */
+    userId: string;
+    /**
+     * Destiny 2 character ID
+     */
+    characterId: string;
+  };
+  query?: {
+    /**
+     * Recompute after the 24-hour cooldown. Requests during cooldown return the current report.
+     */
+    refresh?: boolean;
+  };
+  url: '/users/{userId}/characters/{characterId}/baseline';
+};
+
+export type GetCharacterBaselineErrors = {
+  /**
+   * Invalid character ID or request parameter
+   */
+  400: OneTrickError;
+  /**
+   * Authentication required
+   */
+  401: OneTrickError;
+  /**
+   * The caller does not own the profile or the Bungie profile is private
+   */
+  403: OneTrickError;
+  /**
+   * User or character not found
+   */
+  404: OneTrickError;
+  /**
+   * Unable to load the character baseline
+   */
+  500: OneTrickError;
+};
+
+export type GetCharacterBaselineError =
+  GetCharacterBaselineErrors[keyof GetCharacterBaselineErrors];
+
+export type GetCharacterBaselineResponses = {
+  /**
+   * Character Crucible baseline
+   */
+  200: CharacterBaseline;
+};
+
+export type GetCharacterBaselineResponse =
+  GetCharacterBaselineResponses[keyof GetCharacterBaselineResponses];
+
+export type ListCharacterGoalsData = {
+  body?: never;
+  path: {
+    /**
+     * Internal ID of the authenticated profile owner.
+     */
+    userId: string;
+    /**
+     * Destiny 2 character ID.
+     */
+    characterId: string;
+  };
+  query?: never;
+  url: '/users/{userId}/characters/{characterId}/goals';
+};
+
+export type ListCharacterGoalsErrors = {
+  /**
+   * Invalid path or goal input
+   */
+  400: OneTrickError;
+  /**
+   * Authentication required
+   */
+  401: OneTrickError;
+  /**
+   * Only the profile owner can manage goals
+   */
+  403: OneTrickError;
+  /**
+   * User, character, or goal not found
+   */
+  404: OneTrickError;
+  /**
+   * Unable to process the goal
+   */
+  500: OneTrickError;
+};
+
+export type ListCharacterGoalsError =
+  ListCharacterGoalsErrors[keyof ListCharacterGoalsErrors];
+
+export type ListCharacterGoalsResponses = {
+  /**
+   * Character goals
+   */
+  200: CharacterGoals;
+};
+
+export type ListCharacterGoalsResponse =
+  ListCharacterGoalsResponses[keyof ListCharacterGoalsResponses];
+
+export type CreateCharacterGoalData = {
+  body: CreatePlayerGoal;
+  path: {
+    /**
+     * Internal ID of the authenticated profile owner.
+     */
+    userId: string;
+    /**
+     * Destiny 2 character ID.
+     */
+    characterId: string;
+  };
+  query?: never;
+  url: '/users/{userId}/characters/{characterId}/goals';
+};
+
+export type CreateCharacterGoalErrors = {
+  /**
+   * Invalid path or goal input
+   */
+  400: OneTrickError;
+  /**
+   * Authentication required
+   */
+  401: OneTrickError;
+  /**
+   * Only the profile owner can manage goals
+   */
+  403: OneTrickError;
+  /**
+   * User, character, or goal not found
+   */
+  404: OneTrickError;
+  /**
+   * The character already has three active goals
+   */
+  409: OneTrickError;
+  /**
+   * Unable to process the goal
+   */
+  500: OneTrickError;
+};
+
+export type CreateCharacterGoalError =
+  CreateCharacterGoalErrors[keyof CreateCharacterGoalErrors];
+
+export type CreateCharacterGoalResponses = {
+  /**
+   * Goal created
+   */
+  201: PlayerGoal;
+};
+
+export type CreateCharacterGoalResponse =
+  CreateCharacterGoalResponses[keyof CreateCharacterGoalResponses];
+
+export type DeleteCharacterGoalData = {
+  body?: never;
+  path: {
+    /**
+     * Internal ID of the authenticated profile owner.
+     */
+    userId: string;
+    /**
+     * Destiny 2 character ID.
+     */
+    characterId: string;
+    goalId: string;
+  };
+  query?: never;
+  url: '/users/{userId}/characters/{characterId}/goals/{goalId}';
+};
+
+export type DeleteCharacterGoalErrors = {
+  /**
+   * Invalid path or goal input
+   */
+  400: OneTrickError;
+  /**
+   * Authentication required
+   */
+  401: OneTrickError;
+  /**
+   * Only the profile owner can manage goals
+   */
+  403: OneTrickError;
+  /**
+   * User, character, or goal not found
+   */
+  404: OneTrickError;
+  /**
+   * Unable to process the goal
+   */
+  500: OneTrickError;
+};
+
+export type DeleteCharacterGoalError =
+  DeleteCharacterGoalErrors[keyof DeleteCharacterGoalErrors];
+
+export type DeleteCharacterGoalResponses = {
+  /**
+   * Goal deleted
+   */
+  204: void;
+};
+
+export type DeleteCharacterGoalResponse =
+  DeleteCharacterGoalResponses[keyof DeleteCharacterGoalResponses];
+
+export type UpdateCharacterGoalData = {
+  body: UpdatePlayerGoal;
+  path: {
+    /**
+     * Internal ID of the authenticated profile owner.
+     */
+    userId: string;
+    /**
+     * Destiny 2 character ID.
+     */
+    characterId: string;
+    goalId: string;
+  };
+  query?: never;
+  url: '/users/{userId}/characters/{characterId}/goals/{goalId}';
+};
+
+export type UpdateCharacterGoalErrors = {
+  /**
+   * Invalid path or goal input
+   */
+  400: OneTrickError;
+  /**
+   * Authentication required
+   */
+  401: OneTrickError;
+  /**
+   * Only the profile owner can manage goals
+   */
+  403: OneTrickError;
+  /**
+   * User, character, or goal not found
+   */
+  404: OneTrickError;
+  /**
+   * The goal is already closed
+   */
+  409: OneTrickError;
+  /**
+   * Unable to process the goal
+   */
+  500: OneTrickError;
+};
+
+export type UpdateCharacterGoalError =
+  UpdateCharacterGoalErrors[keyof UpdateCharacterGoalErrors];
+
+export type UpdateCharacterGoalResponses = {
+  /**
+   * Goal updated
+   */
+  204: void;
+};
+
+export type UpdateCharacterGoalResponse =
+  UpdateCharacterGoalResponses[keyof UpdateCharacterGoalResponses];
 
 export type GetSnapshotsData = {
   body?: never;

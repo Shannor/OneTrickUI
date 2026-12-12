@@ -3,12 +3,15 @@ import type { Client, Options as Options2, TDataShape } from './client';
 import { client } from './client.gen';
 import {
   completeSessionResponseTransformer,
+  createCharacterGoalResponseTransformer,
   createSnapshotResponseTransformer,
   enableSessionCompTrackingResponseTransformer,
   getActivitiesResponseTransformer,
   getActivityResponseTransformer,
   getBestPerformingLoadoutsResponseTransformer,
+  getCharacterBaselineResponseTransformer,
   getCharacterTelemetryResponseTransformer,
+  getEquippedBuildResponseTransformer,
   getFeaturedLoadoutsResponseTransformer,
   getFireteamResponseTransformer,
   getSessionDetailResponseTransformer,
@@ -19,6 +22,7 @@ import {
   getSnapshotsResponseTransformer,
   getUserResponseTransformer,
   getUserSessionsResponseTransformer,
+  listCharacterGoalsResponseTransformer,
   loginResponseTransformer,
   refreshTokenResponseTransformer,
   runSessionTickResponseTransformer,
@@ -45,9 +49,15 @@ import type {
   CompleteSessionData,
   CompleteSessionErrors,
   CompleteSessionResponses,
+  CreateCharacterGoalData,
+  CreateCharacterGoalErrors,
+  CreateCharacterGoalResponses,
   CreateSnapshotData,
   CreateSnapshotErrors,
   CreateSnapshotResponses,
+  DeleteCharacterGoalData,
+  DeleteCharacterGoalErrors,
+  DeleteCharacterGoalResponses,
   DeleteSessionData,
   DeleteSessionErrors,
   DeleteSessionResponses,
@@ -69,9 +79,15 @@ import type {
   GetBestPerformingLoadoutsData,
   GetBestPerformingLoadoutsErrors,
   GetBestPerformingLoadoutsResponses,
+  GetCharacterBaselineData,
+  GetCharacterBaselineErrors,
+  GetCharacterBaselineResponses,
   GetCharacterTelemetryData,
   GetCharacterTelemetryErrors,
   GetCharacterTelemetryResponses,
+  GetEquippedBuildData,
+  GetEquippedBuildErrors,
+  GetEquippedBuildResponses,
   GetFeaturedLoadoutsData,
   GetFeaturedLoadoutsErrors,
   GetFeaturedLoadoutsResponses,
@@ -104,6 +120,9 @@ import type {
   GetUserSessionsData,
   GetUserSessionsErrors,
   GetUserSessionsResponses,
+  ListCharacterGoalsData,
+  ListCharacterGoalsErrors,
+  ListCharacterGoalsResponses,
   LoginData,
   LoginErrors,
   LoginResponses,
@@ -128,6 +147,9 @@ import type {
   StartUserSessionData,
   StartUserSessionErrors,
   StartUserSessionResponses,
+  UpdateCharacterGoalData,
+  UpdateCharacterGoalErrors,
+  UpdateCharacterGoalResponses,
   UpdateSessionData,
   UpdateSessionErrors,
   UpdateSessionResponses,
@@ -328,6 +350,23 @@ export const startUserSession = <ThrowOnError extends boolean = false>(
   });
 
 /**
+ * Read the owner's selected character's equipped build from Bungie's saved equipment, including while offline. This operation leaves snapshots and tracking history untouched.
+ */
+export const getEquippedBuild = <ThrowOnError extends boolean = false>(
+  options: Options<GetEquippedBuildData, ThrowOnError>,
+) =>
+  (options.client ?? client).get<
+    GetEquippedBuildResponses,
+    GetEquippedBuildErrors,
+    ThrowOnError
+  >({
+    responseTransformer: getEquippedBuildResponseTransformer,
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/users/{userId}/characters/{characterId}/equipped-build',
+    ...options,
+  });
+
+/**
  * Returns slim chronological match telemetry for a character alongside referenced snapshot summaries
  */
 export const getCharacterTelemetry = <ThrowOnError extends boolean = false>(
@@ -341,6 +380,97 @@ export const getCharacterTelemetry = <ThrowOnError extends boolean = false>(
     responseTransformer: getCharacterTelemetryResponseTransformer,
     url: '/users/{userId}/characters/{characterId}/telemetry',
     ...options,
+  });
+
+/**
+ * Returns the authenticated owner's cached summary of up to 50 recent Crucible matches within 180 days at computation time.
+ */
+export const getCharacterBaseline = <ThrowOnError extends boolean = false>(
+  options: Options<GetCharacterBaselineData, ThrowOnError>,
+) =>
+  (options.client ?? client).get<
+    GetCharacterBaselineResponses,
+    GetCharacterBaselineErrors,
+    ThrowOnError
+  >({
+    responseTransformer: getCharacterBaselineResponseTransformer,
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/users/{userId}/characters/{characterId}/baseline',
+    ...options,
+  });
+
+/**
+ * List the authenticated owner's goals, rolling progress, and starter suggestions.
+ */
+export const listCharacterGoals = <ThrowOnError extends boolean = false>(
+  options: Options<ListCharacterGoalsData, ThrowOnError>,
+) =>
+  (options.client ?? client).get<
+    ListCharacterGoalsResponses,
+    ListCharacterGoalsErrors,
+    ThrowOnError
+  >({
+    responseTransformer: listCharacterGoalsResponseTransformer,
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/users/{userId}/characters/{characterId}/goals',
+    ...options,
+  });
+
+/**
+ * Create a rolling goal or adopt a system suggestion.
+ */
+export const createCharacterGoal = <ThrowOnError extends boolean = false>(
+  options: Options<CreateCharacterGoalData, ThrowOnError>,
+) =>
+  (options.client ?? client).post<
+    CreateCharacterGoalResponses,
+    CreateCharacterGoalErrors,
+    ThrowOnError
+  >({
+    responseTransformer: createCharacterGoalResponseTransformer,
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/users/{userId}/characters/{characterId}/goals',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  });
+
+/**
+ * Permanently delete one goal.
+ */
+export const deleteCharacterGoal = <ThrowOnError extends boolean = false>(
+  options: Options<DeleteCharacterGoalData, ThrowOnError>,
+) =>
+  (options.client ?? client).delete<
+    DeleteCharacterGoalResponses,
+    DeleteCharacterGoalErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/users/{userId}/characters/{characterId}/goals/{goalId}',
+    ...options,
+  });
+
+/**
+ * Change the target of an active goal or abandon it.
+ */
+export const updateCharacterGoal = <ThrowOnError extends boolean = false>(
+  options: Options<UpdateCharacterGoalData, ThrowOnError>,
+) =>
+  (options.client ?? client).patch<
+    UpdateCharacterGoalResponses,
+    UpdateCharacterGoalErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/users/{userId}/characters/{characterId}/goals/{goalId}',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
   });
 
 /**
