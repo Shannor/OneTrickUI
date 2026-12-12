@@ -38,7 +38,7 @@ function renderHome(loader: LoaderFunction) {
         path: route,
         element: (
           <EquippedHome userId="player" characterId="hunter">
-            <button type="button">Track This Build</button>
+            <button type="button">Start a session</button>
           </EquippedHome>
         ),
       },
@@ -61,7 +61,7 @@ describe('EquippedHome', () => {
     );
 
     expect(
-      screen.getByRole('button', { name: 'Track This Build' }),
+      screen.getByRole('button', { name: 'Start a session' }),
     ).toBeEnabled();
     expect(await screen.findByText('Gunslinger')).toBeVisible();
     expect(screen.getByText('Rose')).toBeVisible();
@@ -108,7 +108,7 @@ describe('EquippedHome', () => {
       await screen.findByText(/equipped gear is unavailable/i),
     ).toBeVisible();
     expect(
-      screen.getByRole('button', { name: 'Track This Build' }),
+      screen.getByRole('button', { name: 'Start a session' }),
     ).toBeEnabled();
   });
 });

@@ -251,7 +251,7 @@ export function Home({ loaderData, params }: Route.ComponentProps) {
                 <DirectSessionStartForm
                   characterId={characterId}
                   userId={userId}
-                  label="Track This Build"
+                  label="Start a session"
                 />
               )}
             </EquippedHome>

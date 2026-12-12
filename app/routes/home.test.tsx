@@ -477,7 +477,7 @@ describe('Home Page Route Component', () => {
     expect(screen.queryByText('Unexpected Error')).not.toBeInTheDocument();
   });
 
-  it('renders RecentFormPulse with session pill, Track This Build CTA, and hides completed SessionCard when only completed sessions exist', () => {
+  it('renders RecentFormPulse with session pill, Start a session CTA, and hides completed SessionCard when only completed sessions exist', () => {
     const mockSession = {
       id: 'session-1',
       name: 'Trials Run 1',
@@ -523,7 +523,7 @@ describe('Home Page Route Component', () => {
     expect(screen.getByText('Get in the Crucible!')).toBeInTheDocument();
 
     expect(
-      screen.getByRole('button', { name: /track this build/i }),
+      screen.getByRole('button', { name: /start a session/i }),
     ).toBeInTheDocument();
   });
 
@@ -590,7 +590,7 @@ describe('Home Page Route Component', () => {
     ).toBeInTheDocument();
   });
 
-  it('gives an owner with no sessions a single Track This Build action', async () => {
+  it('gives an owner with no sessions a single Start a session action', async () => {
     const props = {
       loaderData: {
         sessions: [],
@@ -612,7 +612,7 @@ describe('Home Page Route Component', () => {
     expect(
       screen.getByRole('heading', { name: /equipped build/i }),
     ).toBeInTheDocument();
-    const track = screen.getByRole('button', { name: /track this build/i });
+    const track = screen.getByRole('button', { name: /start a session/i });
     expect(screen.queryByText('No Sessions Recorded')).not.toBeInTheDocument();
 
     await userEvent.click(track);
@@ -660,7 +660,7 @@ describe('Home Page Route Component', () => {
       screen.getByRole('link', { name: /open live session/i }),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole('button', { name: /track this build/i }),
+      screen.queryByRole('button', { name: /start a session/i }),
     ).not.toBeInTheDocument();
     expect(
       container.querySelector('form[action="/action/end-session"]'),

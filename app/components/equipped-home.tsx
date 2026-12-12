@@ -49,7 +49,7 @@ export function EquippedHome({
           <h2 className="text-2xl tracking-wide">Equipped Build</h2>
           {children && (
             <p className="text-sm text-muted-foreground">
-              Start tracking before you queue to see how this build performs.
+              See how your loadout performs in the session recap.
             </p>
           )}
         </div>

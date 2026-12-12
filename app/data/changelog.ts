@@ -17,11 +17,11 @@ export const CHANGELOG: ReleaseNote[] = [
   {
     id: '2026-12-11',
     date: 'December 11, 2026',
-    title: 'Track Your Equipped Build from Home',
+    title: 'Start a Session from Home',
     changes: [
       {
         type: 'feature',
-        text: 'See your equipped build on Home even when you’re offline. Start tracking in one place, revisit a build you’ve tracked before, and see how your recent Crucible matches went.',
+        text: 'See your equipped build on Home even when you’re offline. Start a session, revisit a loadout you’ve tracked before, and see how your recent Crucible matches went.',
       },
     ],
   },
