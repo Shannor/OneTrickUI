@@ -1,7 +1,9 @@
 import '@testing-library/jest-dom';
 import { act, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { type ComponentProps, startTransition, useState } from 'react';
 import {
+  type RouteObject,
   RouterContextProvider,
   RouterProvider,
   createMemoryRouter,
@@ -45,6 +47,22 @@ vi.mock('~/api', async (importOriginal) => {
     getBestPerformingLoadouts: vi.fn(),
   };
 });
+
+function createHomeRouter(
+  routes: RouteObject[],
+  options?: Parameters<typeof createMemoryRouter>[1],
+) {
+  return createMemoryRouter(
+    [
+      ...routes,
+      {
+        path: '/resources/home/:userId/:characterId/:section',
+        loader: () => ({ section: 'unavailable' }),
+      },
+    ],
+    options,
+  );
+}
 
 const emptyLoadoutsResult: TopLoadoutsResult = {
   data: EMPTY_TOP_LOADOUTS,
@@ -353,7 +371,7 @@ describe('Home Page Route Component', () => {
       params: { id: 'user-1', characterId: 'char-1' },
     } as unknown as ComponentProps<typeof Home>;
 
-    const router = createMemoryRouter([
+    const router = createHomeRouter([
       {
         path: '/',
         element: <Home {...props} />,
@@ -432,7 +450,7 @@ describe('Home Page Route Component', () => {
       params: { id: 'user-1', characterId: 'char-1' },
     } as unknown as ComponentProps<typeof Home>;
 
-    const router = createMemoryRouter([
+    const router = createHomeRouter([
       {
         path: '/',
         element: <Home {...props} />,
@@ -459,7 +477,7 @@ describe('Home Page Route Component', () => {
     expect(screen.queryByText('Unexpected Error')).not.toBeInTheDocument();
   });
 
-  it('renders RecentFormPulse with session pill, direct Start Session CTA, and hides completed SessionCard when only completed sessions exist', () => {
+  it('renders RecentFormPulse with session pill, Track This Build CTA, and hides completed SessionCard when only completed sessions exist', () => {
     const mockSession = {
       id: 'session-1',
       name: 'Trials Run 1',
@@ -486,7 +504,7 @@ describe('Home Page Route Component', () => {
       params: { id: 'user-1', characterId: 'char-1' },
     } as unknown as ComponentProps<typeof Home>;
 
-    const router = createMemoryRouter([
+    const router = createHomeRouter([
       {
         path: '/',
         element: <Home {...props} />,
@@ -505,7 +523,7 @@ describe('Home Page Route Component', () => {
     expect(screen.getByText('Get in the Crucible!')).toBeInTheDocument();
 
     expect(
-      screen.getByRole('button', { name: /^start session$/i }),
+      screen.getByRole('button', { name: /track this build/i }),
     ).toBeInTheDocument();
   });
 
@@ -554,7 +572,7 @@ describe('Home Page Route Component', () => {
       params: { id: 'user-1', characterId: 'char-1' },
     } as unknown as ComponentProps<typeof Home>;
 
-    const router = createMemoryRouter([
+    const router = createHomeRouter([
       {
         path: '/',
         element: <Home {...props} />,
@@ -572,7 +590,7 @@ describe('Home Page Route Component', () => {
     ).toBeInTheDocument();
   });
 
-  it('renders empty sessions state with a single primary Start First Session CTA in the empty card', () => {
+  it('gives an owner with no sessions a single Track This Build action', async () => {
     const props = {
       loaderData: {
         sessions: [],
@@ -582,7 +600,7 @@ describe('Home Page Route Component', () => {
       params: { id: 'user-1', characterId: 'char-1' },
     } as unknown as ComponentProps<typeof Home>;
 
-    const router = createMemoryRouter([
+    const router = createHomeRouter([
       {
         path: '/',
         element: <Home {...props} />,
@@ -592,20 +610,19 @@ describe('Home Page Route Component', () => {
     render(<RouterProvider router={router} />);
 
     expect(
-      screen.getByRole('heading', { name: 'Sessions' }),
+      screen.getByRole('heading', { name: /equipped build/i }),
     ).toBeInTheDocument();
-    expect(
-      screen.queryByRole('heading', { name: 'Active Session' }),
-    ).not.toBeInTheDocument();
-    expect(screen.getByText('No Sessions Recorded')).toBeInTheDocument();
-    expect(
-      screen.getByRole('link', { name: /browse community sessions/i }),
-    ).toBeInTheDocument();
-    expect(screen.getByText('Get in the Crucible!')).toBeInTheDocument();
+    const track = screen.getByRole('button', { name: /track this build/i });
+    expect(screen.queryByText('No Sessions Recorded')).not.toBeInTheDocument();
 
-    expect(
-      screen.getByRole('button', { name: /start first session/i }),
-    ).toBeInTheDocument();
+    await userEvent.click(track);
+    const checkbox = screen.getByRole('checkbox', {
+      name: /track competitive score/i,
+    });
+    expect(checkbox.closest('form')).toHaveAttribute(
+      'action',
+      '/action/start-session',
+    );
   });
 
   it('renders Stop Session CTA when owner has an active pending session', () => {
@@ -627,7 +644,7 @@ describe('Home Page Route Component', () => {
       params: { id: 'user-1', characterId: 'char-1' },
     } as unknown as ComponentProps<typeof Home>;
 
-    const router = createMemoryRouter([
+    const router = createHomeRouter([
       {
         path: '/',
         element: <Home {...props} />,
@@ -639,6 +656,12 @@ describe('Home Page Route Component', () => {
     expect(
       screen.getByRole('button', { name: /stop session/i }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: /open live session/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /track this build/i }),
+    ).not.toBeInTheDocument();
     expect(
       container.querySelector('form[action="/action/end-session"]'),
     ).toBeInTheDocument();
@@ -664,7 +687,7 @@ describe('Home Page Route Component', () => {
       params: { id: 'user-1', characterId: 'char-1' },
     } as unknown as ComponentProps<typeof Home>;
 
-    const router = createMemoryRouter([
+    const router = createHomeRouter([
       {
         path: '/',
         element: <Home {...props} />,
@@ -672,6 +695,10 @@ describe('Home Page Route Component', () => {
     ]);
 
     const { container } = render(<RouterProvider router={router} />);
+
+    expect(
+      screen.queryByRole('heading', { name: /equipped build/i }),
+    ).not.toBeInTheDocument();
 
     expect(screen.getByText(/viewing testguardian/i)).toBeInTheDocument();
     expect(
@@ -766,7 +793,7 @@ describe('Home Page Route Component', () => {
       return <Home {...props} />;
     }
 
-    const router = createMemoryRouter([
+    const router = createHomeRouter([
       {
         path: '/',
         element: <OverviewCharacterSwitchHarness />,

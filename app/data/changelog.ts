@@ -15,6 +15,17 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
+    id: '2026-12-11',
+    date: 'December 11, 2026',
+    title: 'Track Your Equipped Build from Home',
+    changes: [
+      {
+        type: 'feature',
+        text: 'See your equipped build on Home even when you’re offline. Start tracking in one place, revisit a build you’ve tracked before, and see how your recent Crucible matches went.',
+      },
+    ],
+  },
+  {
     id: '2026-12-09',
     date: 'December 9, 2026',
     title: 'Competitive Tracking for Active Fireteams',

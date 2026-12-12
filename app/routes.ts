@@ -48,6 +48,10 @@ export default [
       ]),
     ]),
   ]),
+  route(
+    'resources/home/:userId/:characterId/:section',
+    'routes/home-context.ts',
+  ),
   route('login', 'routes/login.tsx'),
   route('oauth', 'routes/oauth.tsx'),
   // SEO / Crawlers

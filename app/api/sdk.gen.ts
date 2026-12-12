@@ -8,7 +8,9 @@ import {
   getActivitiesResponseTransformer,
   getActivityResponseTransformer,
   getBestPerformingLoadoutsResponseTransformer,
+  getCharacterBaselineResponseTransformer,
   getCharacterTelemetryResponseTransformer,
+  getEquippedBuildResponseTransformer,
   getFeaturedLoadoutsResponseTransformer,
   getFireteamResponseTransformer,
   getSessionDetailResponseTransformer,
@@ -69,9 +71,15 @@ import type {
   GetBestPerformingLoadoutsData,
   GetBestPerformingLoadoutsErrors,
   GetBestPerformingLoadoutsResponses,
+  GetCharacterBaselineData,
+  GetCharacterBaselineErrors,
+  GetCharacterBaselineResponses,
   GetCharacterTelemetryData,
   GetCharacterTelemetryErrors,
   GetCharacterTelemetryResponses,
+  GetEquippedBuildData,
+  GetEquippedBuildErrors,
+  GetEquippedBuildResponses,
   GetFeaturedLoadoutsData,
   GetFeaturedLoadoutsErrors,
   GetFeaturedLoadoutsResponses,
@@ -325,6 +333,40 @@ export const startUserSession = <ThrowOnError extends boolean = false>(
       'Content-Type': 'application/json',
       ...options.headers,
     },
+  });
+
+/**
+ * Returns the authenticated owner's cached Crucible diagnostic for the most recent 50 Crucible matches within the last 180 days at computation time.
+ */
+export const getCharacterBaseline = <ThrowOnError extends boolean = false>(
+  options: Options<GetCharacterBaselineData, ThrowOnError>,
+) =>
+  (options.client ?? client).get<
+    GetCharacterBaselineResponses,
+    GetCharacterBaselineErrors,
+    ThrowOnError
+  >({
+    responseTransformer: getCharacterBaselineResponseTransformer,
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/users/{userId}/characters/{characterId}/baseline',
+    ...options,
+  });
+
+/**
+ * Read the owner's selected character's equipped build from Bungie's saved equipment, including while offline. This operation leaves snapshots and tracking history untouched.
+ */
+export const getEquippedBuild = <ThrowOnError extends boolean = false>(
+  options: Options<GetEquippedBuildData, ThrowOnError>,
+) =>
+  (options.client ?? client).get<
+    GetEquippedBuildResponses,
+    GetEquippedBuildErrors,
+    ThrowOnError
+  >({
+    responseTransformer: getEquippedBuildResponseTransformer,
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/users/{userId}/characters/{characterId}/equipped-build',
+    ...options,
   });
 
 /**
