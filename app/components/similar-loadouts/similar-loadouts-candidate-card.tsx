@@ -21,6 +21,7 @@ export interface SimilarLoadoutCandidateCardProps {
   countMap: Record<string, number>;
   targetExoticArmor?: ItemSnapshot;
   targetPowerWeapon?: ItemSnapshot;
+  targetSubclass?: ItemSnapshot;
   targetClassStatMap: Record<string, number>;
   targetArmorSetBonuses?: ArmorSetBonus[];
   loadoutHref?: string;
@@ -35,6 +36,7 @@ export function SimilarLoadoutCandidateCard({
   countMap,
   targetExoticArmor,
   targetPowerWeapon,
+  targetSubclass,
   targetClassStatMap,
   targetArmorSetBonuses,
   loadoutHref,
@@ -109,6 +111,7 @@ export function SimilarLoadoutCandidateCard({
         item={item}
         targetExoticArmor={targetExoticArmor}
         targetPowerWeapon={targetPowerWeapon}
+        targetSubclass={targetSubclass}
         targetClassStatMap={targetClassStatMap}
         targetArmorSetBonuses={targetArmorSetBonuses}
       />

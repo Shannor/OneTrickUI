@@ -228,7 +228,7 @@ function isPrismaticSubclass(subclassHash: number, sockets: Socket[]): boolean {
   });
 }
 
-function isActiveSubclassSocket(socket: Socket): boolean {
+export function isActiveSubclassSocket(socket: Socket): boolean {
   if (!socket.isVisible || !socket.isEnabled) return false;
   const plugHash = Number(socket.plugHash);
   if (!Number.isFinite(plugHash) || plugHash <= 0) return false;

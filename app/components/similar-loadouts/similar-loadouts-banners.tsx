@@ -52,7 +52,7 @@ export function SimilarLoadoutsLegend() {
     <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-md border border-border/60 bg-muted/20 px-3.5 py-2.5 text-xs text-muted-foreground sm:text-sm">
       <div className="flex items-center gap-1.5 font-semibold text-foreground">
         <InfoIcon className="h-4 w-4 shrink-0 text-primary" />
-        <span>Tap or hover any badge to inspect item rolls & stats:</span>
+        <span>Tap or hover a comparison badge for details:</span>
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <span className="inline-flex items-center gap-1.5">

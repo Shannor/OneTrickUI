@@ -12,7 +12,12 @@ import { LoadingButton } from '~/components/loading-button';
 import { Button } from '~/components/ui/button';
 import { toast } from '~/components/ui/sonner';
 import { TooltipProvider } from '~/components/ui/tooltip';
-import { POWER_BUCKET, getExotic, useClassStats } from '~/hooks/use-loadout';
+import {
+  POWER_BUCKET,
+  SUBCLASS_BUCKET,
+  getExotic,
+  useClassStats,
+} from '~/hooks/use-loadout';
 import { cn } from '~/lib/utils';
 
 import {
@@ -264,6 +269,7 @@ export function SimilarLoadoutsView({
                 countMap={countMap}
                 targetExoticArmor={targetExoticArmor}
                 targetPowerWeapon={targetPowerWeapon}
+                targetSubclass={target.loadout?.[SUBCLASS_BUCKET]}
                 targetClassStatMap={targetClassStatMap}
                 targetArmorSetBonuses={target.armorSetBonuses}
                 actionButton={
@@ -295,6 +301,7 @@ export function SimilarLoadoutsView({
                 countMap={countMap}
                 targetExoticArmor={targetExoticArmor}
                 targetPowerWeapon={targetPowerWeapon}
+                targetSubclass={target.loadout?.[SUBCLASS_BUCKET]}
                 targetClassStatMap={targetClassStatMap}
                 targetArmorSetBonuses={target.armorSetBonuses}
                 getLoadoutHref={getLoadoutHref}
