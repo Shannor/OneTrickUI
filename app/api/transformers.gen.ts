@@ -109,7 +109,9 @@ const sessionSchemaResponseTransformer = (data: any) => {
 };
 
 const fireteamSessionResultSchemaResponseTransformer = (data: any) => {
-  data.session = sessionSchemaResponseTransformer(data.session);
+  if (data.session) {
+    data.session = sessionSchemaResponseTransformer(data.session);
+  }
   return data;
 };
 

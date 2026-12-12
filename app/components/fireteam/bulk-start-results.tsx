@@ -1,10 +1,19 @@
 import { AlertCircleIcon, CheckCircle2, Clock, X } from 'lucide-react';
 import { Link } from 'react-router';
+import type { FireteamSessionOutcome } from '~/api';
 import { Button } from '~/components/ui/button';
 import { formatBulkStartSummary } from '~/lib/fireteam-sessions';
 import { cn } from '~/lib/utils';
 
 import { useFireteam } from './fireteam-context';
+
+const outcomeLabels: Record<FireteamSessionOutcome, string> = {
+  started: 'Started',
+  skipped_active: 'Skipped (Active)',
+  comp_tracking_enabled: 'Competitive tracking enabled',
+  comp_tracking_already_enabled: 'Already tracking Competitive',
+  stale_session: 'Session no longer active',
+};
 
 export function BulkStartErrorAlert() {
   const { errorMessage } = useFireteam();
@@ -56,14 +65,26 @@ export function BulkStartResultsSummary() {
       <div className="flex flex-wrap gap-2">
         {visibleResults.map((result) => {
           const displayName = memberNames[result.userId] || result.userId;
-          const targetUserId = result.session.userId || result.userId;
-          const targetCharId = result.session.characterId || result.characterId;
-          const sessionPath = `/profile/${targetUserId}/c/${targetCharId}/sessions/${result.session.id}`;
+          const key = `${result.userId}-${result.characterId}`;
+          const { session, outcome } = result;
+          if (!session) {
+            return (
+              <span
+                key={key}
+                className="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium"
+              >
+                {displayName} · {outcomeLabels[outcome]}
+              </span>
+            );
+          }
+          const targetUserId = session.userId || result.userId;
+          const targetCharId = session.characterId || result.characterId;
+          const sessionPath = `/profile/${targetUserId}/c/${targetCharId}/sessions/${session.id}`;
           const isStarted = result.outcome === 'started';
 
           return (
             <Link
-              key={`${result.userId}-${result.characterId}`}
+              key={key}
               to={sessionPath}
               className={cn(
                 'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors',
@@ -78,9 +99,7 @@ export function BulkStartResultsSummary() {
                 <Clock className="h-3.5 w-3.5 shrink-0" />
               )}
               <span>{displayName}</span>
-              <span className="opacity-75">
-                {isStarted ? 'Started' : 'Skipped (Active)'}
-              </span>
+              <span className="opacity-75">{outcomeLabels[outcome]}</span>
             </Link>
           );
         })}

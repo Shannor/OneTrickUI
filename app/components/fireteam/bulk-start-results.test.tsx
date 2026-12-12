@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import type { FireteamSessionResult } from '~/api';
@@ -17,6 +18,8 @@ function makeContextValue(
     memberViews: [],
     memberNames: {},
     selectedTargets: [],
+    compUpgradeCount: 0,
+    selectedCompUpgradeCount: 0,
     readyCount: 0,
     activeHeaderCount: 0,
     activeSelectedCount: 0,
@@ -61,7 +64,57 @@ describe('BulkStartErrorAlert', () => {
 });
 
 describe('BulkStartResultsSummary', () => {
-  it('renders per-member started and skipped_active results with session links and dismiss action', () => {
+  it('distinguishes an already-enabled session from a stale upgrade without a session link', () => {
+    const value = makeContextValue({
+      visibleResults: [
+        { userId: 'u1', characterId: 'c1', outcome: 'stale_session' },
+        {
+          userId: 'u2',
+          characterId: 'c2',
+          outcome: 'comp_tracking_already_enabled',
+          session: {
+            id: 'sess-2',
+            userId: 'u2',
+            characterId: 'c2',
+            status: 'pending',
+            startedAt: new Date('2026-11-25T00:05:00.000Z'),
+            aggregateIds: [],
+            compTracking: { enabled: true },
+          },
+        },
+      ],
+      memberNames: { u1: 'Alpha', u2: 'Bravo' },
+    });
+    const router = createMemoryRouter([
+      {
+        path: '/',
+        element: (
+          <FireteamContext.Provider value={value}>
+            <BulkStartResultsSummary />
+          </FireteamContext.Provider>
+        ),
+      },
+    ]);
+    render(<RouterProvider router={router} />);
+
+    expect(screen.getByRole('status')).toHaveTextContent(
+      '1 already tracking Competitive, 1 session is no longer active.',
+    );
+    expect(
+      screen.getByText('Alpha · Session no longer active'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('link', { name: /alpha/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('link', {
+        name: /bravo.*already tracking competitive/i,
+      }),
+    ).toHaveAttribute('href', '/profile/u2/c/c2/sessions/sess-2');
+  });
+
+  it('renders per-member started and skipped_active results with session links and dismiss action', async () => {
+    const user = userEvent.setup();
     const results: FireteamSessionResult[] = [
       {
         userId: 'u1',
@@ -125,7 +178,7 @@ describe('BulkStartResultsSummary', () => {
       name: /dismiss results/i,
     });
     expect(dismissButton).toHaveClass('h-11', 'w-11');
-    fireEvent.click(dismissButton);
+    await user.click(dismissButton);
     expect(value.dismissResults).toHaveBeenCalledTimes(1);
   });
 });

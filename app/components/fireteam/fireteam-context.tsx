@@ -27,6 +27,8 @@ export interface FireteamContextValue {
   memberNames: Record<string, string>;
   selectedTargets: FireteamSessionMemberTarget[];
   readyCount: number;
+  compUpgradeCount: number;
+  selectedCompUpgradeCount: number;
   activeHeaderCount: number;
   activeSelectedCount: number;
   trackComp: boolean;
@@ -95,6 +97,7 @@ export function FireteamProvider({
         excludedMemberIds,
         bulkResults,
         visibleResults,
+        trackComp,
       }),
     [
       members,
@@ -103,6 +106,7 @@ export function FireteamProvider({
       excludedMemberIds,
       bulkResults,
       visibleResults,
+      trackComp,
     ],
   );
 

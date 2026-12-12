@@ -104,8 +104,9 @@ export function toMemberSessionData(
 
 export function toBulkResultSessionData(
   result: FireteamSessionResult,
-): MemberSessionData {
+): MemberSessionData | undefined {
   const { session } = result;
+  if (!session) return undefined;
   return {
     id: session.id,
     userId: session.userId || result.userId,
@@ -138,8 +139,13 @@ export function getMemberActiveSessions(
     if (!matchesMember) continue;
 
     const mapped = toBulkResultSessionData(result);
-    if (mapped.characterId) {
+    if (mapped?.characterId) {
       const active = byCharacter.get(mapped.characterId);
+      const isUpgrade =
+        result.outcome === 'comp_tracking_enabled' ||
+        result.outcome === 'comp_tracking_already_enabled';
+      if (isUpgrade && active?.id !== mapped.id) continue;
+
       byCharacter.set(mapped.characterId, {
         ...mapped,
         trackComp:
@@ -165,11 +171,10 @@ export function findMemberBulkOutcome(
   );
   if (matching.length === 0) return undefined;
 
-  if (characterId) {
-    return matching.find((r) => r.characterId === characterId)?.outcome;
-  }
-
-  return matching[0]?.outcome;
+  const result = characterId
+    ? matching.find((r) => r.characterId === characterId)
+    : matching[0];
+  return result?.outcome === 'stale_session' ? undefined : result?.outcome;
 }
 
 function indexBulkResultsByUserId(
@@ -221,6 +226,7 @@ export interface FireteamMemberView {
   isReadyToStart: boolean;
   isSelectedForBulk: boolean;
   bulkOutcome?: FireteamSessionOutcome;
+  willEnableComp?: boolean;
 }
 
 export interface FireteamViewModel {
@@ -228,6 +234,8 @@ export interface FireteamViewModel {
   memberNames: Record<string, string>;
   selectedTargets: FireteamSessionMemberTarget[];
   readyCount: number;
+  compUpgradeCount: number;
+  selectedCompUpgradeCount: number;
   activeHeaderCount: number;
   activeSelectedCount: number;
 }
@@ -239,6 +247,7 @@ export interface BuildFireteamViewModelInput {
   excludedMemberIds: Record<string, boolean>;
   bulkResults?: FireteamSessionResult[];
   visibleResults?: FireteamSessionResult[];
+  trackComp?: boolean;
 }
 
 export function buildFireteamViewModel({
@@ -248,6 +257,7 @@ export function buildFireteamViewModel({
   excludedMemberIds,
   bulkResults,
   visibleResults,
+  trackComp = false,
 }: BuildFireteamViewModelInput): FireteamViewModel {
   const bulkResultsByUserId = indexBulkResultsByUserId(bulkResults);
   const visibleResultsByUserId =
@@ -257,7 +267,9 @@ export function buildFireteamViewModel({
 
   const memberViews: FireteamMemberView[] = [];
   const memberNames: Record<string, string> = {};
-  const selectedTargets: FireteamSessionMemberTarget[] = [];
+  const targetsByMember = new Map<string, FireteamSessionMemberTarget>();
+  let compUpgradeCount = 0;
+  let selectedCompUpgradeCount = 0;
   let readyCount = 0;
   let activeHeaderCount = 0;
   let activeSelectedCount = 0;
@@ -299,13 +311,30 @@ export function buildFireteamViewModel({
 
     const isSelectedCharActive = Boolean(selectedActiveSession);
     const hasAnyActive = isSelectedCharActive || Boolean(otherActiveSession);
-    const isReadyToStart = !isSelectedCharActive && Boolean(effectiveCharId);
-    const isSelectedForBulk = isReadyToStart && !excludedMemberIds[memberKey];
+    const isReadyToStart =
+      !(trackComp ? hasAnyActive : isSelectedCharActive) &&
+      Boolean(effectiveCharId);
+    const activeSession = selectedActiveSession ?? otherActiveSession;
+    const canEnableComp = Boolean(
+      activeSession &&
+      !activeSession.trackComp &&
+      !activeSession.compTracking?.enabled,
+    );
+    const willEnableComp = trackComp && canEnableComp;
+    const targetCharId = willEnableComp
+      ? activeSession?.characterId
+      : effectiveCharId;
+    const isSelectedForBulk =
+      (isReadyToStart || willEnableComp) && !excludedMemberIds[memberKey];
     const bulkOutcome = findMemberBulkOutcome(
       member,
       effectiveCharId,
       memberVisibleResults,
     );
+
+    if (canEnableComp) {
+      compUpgradeCount += 1;
+    }
 
     if (isReadyToStart) {
       readyCount += 1;
@@ -316,11 +345,20 @@ export function buildFireteamViewModel({
     if (isSelectedCharActive) {
       activeSelectedCount += 1;
     }
-    if (isSelectedForBulk && effectiveCharId) {
-      selectedTargets.push({
+    if (
+      isSelectedForBulk &&
+      targetCharId &&
+      memberKey &&
+      !targetsByMember.has(memberKey)
+    ) {
+      targetsByMember.set(memberKey, {
         userId: memberKey,
-        characterId: effectiveCharId,
+        characterId: targetCharId,
+        ...(willEnableComp && activeSession
+          ? { expectedSessionId: activeSession.id }
+          : {}),
       });
+      if (willEnableComp) selectedCompUpgradeCount += 1;
     }
 
     memberViews.push({
@@ -337,13 +375,16 @@ export function buildFireteamViewModel({
       isReadyToStart,
       isSelectedForBulk,
       bulkOutcome,
+      willEnableComp,
     });
   }
 
   return {
     memberViews,
     memberNames,
-    selectedTargets,
+    selectedTargets: Array.from(targetsByMember.values()),
+    compUpgradeCount,
+    selectedCompUpgradeCount,
     readyCount,
     activeHeaderCount,
     activeSelectedCount,
@@ -361,13 +402,47 @@ export function formatBulkStartSummary(
 ): BulkStartSummary {
   let startedCount = 0;
   let skippedCount = 0;
+  let upgradedCount = 0;
+  let alreadyEnabledCount = 0;
+  let staleCount = 0;
 
   for (const result of results) {
     if (result.outcome === 'started') {
       startedCount += 1;
+    } else if (result.outcome === 'comp_tracking_enabled') {
+      upgradedCount += 1;
+    } else if (result.outcome === 'comp_tracking_already_enabled') {
+      alreadyEnabledCount += 1;
+    } else if (result.outcome === 'stale_session') {
+      staleCount += 1;
     } else if (result.outcome === 'skipped_active') {
       skippedCount += 1;
     }
+  }
+
+  if (upgradedCount || alreadyEnabledCount || staleCount) {
+    const parts = [];
+    if (startedCount > 0) {
+      parts.push(
+        `Started ${startedCount} ${startedCount === 1 ? 'session' : 'sessions'}`,
+      );
+    }
+    if (upgradedCount > 0) {
+      const enabled = parts.length ? 'enabled' : 'Enabled';
+      parts.push(
+        `${enabled} Competitive tracking on ${upgradedCount} active ${upgradedCount === 1 ? 'session' : 'sessions'}`,
+      );
+    }
+    if (alreadyEnabledCount > 0) {
+      parts.push(`${alreadyEnabledCount} already tracking Competitive`);
+    }
+    if (staleCount > 0) {
+      parts.push(
+        `${staleCount} ${staleCount === 1 ? 'session is' : 'sessions are'} no longer active`,
+      );
+    }
+    if (skippedCount > 0) parts.push(`skipped ${skippedCount} already active`);
+    return { title: `${parts.join(', ')}.`, startedCount, skippedCount };
   }
 
   if (startedCount > 0 && skippedCount > 0) {

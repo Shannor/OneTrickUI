@@ -9,13 +9,27 @@ interface BulkStartStatusTextInput {
   readyCount: number;
   selectedCount: number;
   activeCount: number;
+  selectedCompUpgradeCount?: number;
+  canSelectCompUpgrade?: boolean;
 }
 
 export function getBulkStartStatusText({
   readyCount,
   selectedCount,
   activeCount,
+  selectedCompUpgradeCount = 0,
+  canSelectCompUpgrade = false,
 }: BulkStartStatusTextInput): string {
+  if (selectedCompUpgradeCount > 0) {
+    const toStart = selectedCount - selectedCompUpgradeCount;
+    const upgrades = `${selectedCompUpgradeCount} active ${selectedCompUpgradeCount === 1 ? 'session' : 'sessions'} to enable Competitive tracking`;
+    return toStart > 0
+      ? `${toStart} selected to start · ${upgrades}`
+      : upgrades;
+  }
+  if (selectedCount === 0 && canSelectCompUpgrade) {
+    return 'Select a teammate to start a session or enable Competitive tracking.';
+  }
   if (readyCount === 0) {
     return 'All teammates are actively tracking a session.';
   }
@@ -30,9 +44,16 @@ export function getBulkStartStatusText({
 }
 
 export function TrackCompToggle() {
-  const { trackComp, setTrackComp, isBulkSubmitting, readyCount } =
-    useFireteam();
-  const isDisabled = isBulkSubmitting || readyCount === 0;
+  const {
+    trackComp,
+    setTrackComp,
+    isBulkSubmitting,
+    readyCount,
+    compUpgradeCount,
+  } = useFireteam();
+  const isDisabled =
+    isBulkSubmitting ||
+    (!trackComp && readyCount === 0 && compUpgradeCount === 0);
 
   return (
     <label
@@ -87,11 +108,20 @@ export interface StartFireteamBarProps {
 }
 
 export function StartFireteamBar({ children }: StartFireteamBarProps) {
-  const { selectedTargets, readyCount, activeSelectedCount } = useFireteam();
+  const {
+    selectedTargets,
+    readyCount,
+    activeSelectedCount,
+    trackComp,
+    compUpgradeCount,
+    selectedCompUpgradeCount,
+  } = useFireteam();
   const statusText = getBulkStartStatusText({
     readyCount,
     selectedCount: selectedTargets.length,
     activeCount: activeSelectedCount,
+    selectedCompUpgradeCount,
+    canSelectCompUpgrade: trackComp && compUpgradeCount > 0,
   });
 
   return (

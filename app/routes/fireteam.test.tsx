@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -159,6 +160,7 @@ describe('Fireteam Route Component', () => {
   });
 
   it('renders mixed fireteam state (1 already active, 2 ready) and submits one bulk start request', async () => {
+    const user = userEvent.setup();
     const bulkActionSpy = vi.fn(async ({ request }: { request: Request }) => {
       const formData = await request.formData();
       const submittedMembers = JSON.parse(String(formData.get('members')));
@@ -250,14 +252,14 @@ describe('Fireteam Route Component', () => {
       '/profile/user-1/c/char-1-hunter/sessions/sess-existing-1',
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /swap guardian/i }));
-    fireEvent.click(screen.getByText('Glorious'));
+    await user.click(screen.getByRole('button', { name: /swap guardian/i }));
+    await user.click(screen.getByText('Glorious'));
 
-    fireEvent.click(
+    await user.click(
       screen.getByRole('checkbox', { name: /track competitive score/i }),
     );
 
-    fireEvent.click(
+    await user.click(
       screen.getByRole('button', { name: /start fireteam \(2\)/i }),
     );
 
@@ -287,7 +289,173 @@ describe('Fireteam Route Component', () => {
     ]);
   });
 
+  it.each([
+    {
+      allActive: false,
+      trackComp: true,
+      expected: [
+        {
+          userId: 'user-1',
+          characterId: 'char-1-hunter',
+          expectedSessionId: 'sess-existing-1',
+        },
+        { userId: 'user-3', characterId: 'char-3-warlock' },
+      ],
+    },
+    {
+      allActive: true,
+      trackComp: true,
+      expected: [
+        {
+          userId: 'user-1',
+          characterId: 'char-1-hunter',
+          expectedSessionId: 'sess-existing-1',
+        },
+      ],
+    },
+    {
+      allActive: false,
+      trackComp: false,
+      expected: [
+        { userId: 'user-1', characterId: 'char-1-titan' },
+        { userId: 'user-3', characterId: 'char-3-warlock' },
+      ],
+    },
+  ])(
+    'submits the expected targets with allActive=$allActive and trackComp=$trackComp',
+    async ({ allActive, trackComp, expected }) => {
+      const user = userEvent.setup();
+      const members = [
+        {
+          ...mixedMembers[0],
+          characters: [
+            ...mixedMembers[0].characters,
+            makeCharacter('char-1-titan', 'Titan'),
+          ],
+          activeSessions: [
+            { ...mixedMembers[0].activeSessions![0], trackComp: false },
+          ],
+        },
+        mixedMembers[1],
+        allActive
+          ? {
+              ...mixedMembers[2],
+              activeSessions: [
+                {
+                  sessionId: 'sess-existing-3',
+                  characterId: 'char-3-warlock',
+                  startedAt: new Date(),
+                  trackComp: true,
+                },
+              ],
+            }
+          : mixedMembers[2],
+      ];
+      const bulkAction = vi.fn(async ({ request }: { request: Request }) => {
+        const formData = await request.formData();
+        expect(JSON.parse(String(formData.get('members')))).toEqual(expected);
+        expect(formData.get('trackComp')).toBe(String(trackComp));
+
+        return {
+          ok: true,
+          results: expected.map(({ userId, characterId }) => {
+            const upgraded = trackComp && userId === 'user-1';
+            return {
+              userId,
+              characterId,
+              outcome: upgraded ? 'comp_tracking_enabled' : 'started',
+              session: {
+                id: upgraded ? 'sess-existing-1' : `sess-started-${userId}`,
+                userId,
+                characterId,
+                status: 'pending',
+                compTracking: { enabled: trackComp },
+              },
+            };
+          }),
+        };
+      });
+      const props = {
+        loaderData: {
+          members: allActive ? [members[0], members[2]] : members,
+          fireteamMemWithCharacters: {
+            'user-1': allActive ? 'char-1-hunter' : 'char-1-titan',
+            'user-2': 'char-2-titan',
+            'user-3': 'char-3-warlock',
+          },
+        },
+      } as unknown as ComponentProps<typeof Fireteam>;
+      const router = createMemoryRouter(
+        [
+          { path: '/fireteam', element: <Fireteam {...props} /> },
+          { path: '/action/start-fireteam-sessions', action: bulkAction },
+        ],
+        { initialEntries: ['/fireteam'] },
+      );
+      render(<RouterProvider router={router} />);
+
+      if (allActive) {
+        expect(
+          screen.getByRole('button', { name: 'Start Fireteam' }),
+        ).toBeDisabled();
+      } else {
+        await user.click(
+          screen.getByRole('checkbox', { name: /include readytitan/i }),
+        );
+      }
+      if (trackComp) {
+        await user.click(
+          screen.getByRole('checkbox', { name: /track competitive score/i }),
+        );
+        expect(
+          screen.getByText(/1 active session to enable competitive tracking/i),
+        ).toBeInTheDocument();
+        const include = screen.getByRole('checkbox', {
+          name: /include activehunter/i,
+        });
+        await user.click(include);
+        expect(
+          screen.getByRole('button', {
+            name: allActive ? 'Start Fireteam' : 'Start Fireteam (1)',
+          }),
+        ).toBeInTheDocument();
+        await user.click(include);
+      }
+      await user.click(
+        screen.getByRole('button', {
+          name: `Start Fireteam (${expected.length})`,
+        }),
+      );
+
+      if (trackComp) {
+        expect(
+          await screen.findByRole('link', {
+            name: /activehunter.*competitive tracking enabled/i,
+          }),
+        ).toHaveAttribute(
+          'href',
+          '/profile/user-1/c/char-1-hunter/sessions/sess-existing-1',
+        );
+        if (!allActive) {
+          expect(screen.getByText('Tracking Comp')).toBeInTheDocument();
+          expect(
+            screen.getByRole('link', { name: /readywarlock.*started/i }),
+          ).toBeInTheDocument();
+        }
+        expect(
+          screen.getByRole('button', { name: 'Start Fireteam' }),
+        ).toBeDisabled();
+      } else {
+        expect(
+          await screen.findByRole('link', { name: /activehunter.*started/i }),
+        ).toBeInTheDocument();
+      }
+      expect(bulkAction).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it('updates UI state and toast for both started and skipped_active members returned from bulk start', async () => {
+    const user = userEvent.setup();
     const bulkActionSpy = vi.fn(async () => ({
       ok: true,
       results: [
@@ -349,7 +517,7 @@ describe('Fireteam Route Component', () => {
 
     render(<RouterProvider router={router} />);
 
-    fireEvent.click(
+    await user.click(
       screen.getByRole('button', { name: /start fireteam \(2\)/i }),
     );
 

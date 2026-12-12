@@ -95,9 +95,12 @@ export function ActiveMemberSession({
                 : 'border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300',
             )}
           >
-            {bulkOutcome === 'started'
-              ? 'Started via Fireteam'
-              : 'Already Active (Skipped)'}
+            {bulkOutcome === 'started' && 'Started via Fireteam'}
+            {bulkOutcome === 'comp_tracking_enabled' &&
+              'Competitive tracking enabled'}
+            {bulkOutcome === 'comp_tracking_already_enabled' &&
+              'Already tracking Competitive'}
+            {bulkOutcome === 'skipped_active' && 'Already Active (Skipped)'}
           </Badge>
         </div>
       )}
@@ -180,6 +183,10 @@ export function InactiveMemberSession({
             </span>
           </span>
           <div className="flex flex-wrap items-center gap-2">
+            {(otherActiveSession.compTracking?.enabled ||
+              otherActiveSession.trackComp) && (
+              <span className="font-medium">Tracking Comp</span>
+            )}
             {otherActiveSession.status === 'pending' &&
               !otherActiveSession.compTracking?.enabled &&
               !otherActiveSession.trackComp && (

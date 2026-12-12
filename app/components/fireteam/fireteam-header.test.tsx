@@ -19,6 +19,8 @@ function renderHeader(memberCount: number, activeHeaderCount = 0) {
     memberViews,
     memberNames: {},
     selectedTargets: [],
+    compUpgradeCount: 0,
+    selectedCompUpgradeCount: 0,
     readyCount: memberCount - activeHeaderCount,
     activeHeaderCount,
     activeSelectedCount: activeHeaderCount,

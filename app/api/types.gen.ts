@@ -106,6 +106,10 @@ export type FireteamMember = {
 export type FireteamSessionMemberTarget = {
   userId: string;
   characterId: string;
+  /**
+   * Enable Competitive tracking only on this specific active session for the target user and character.
+   */
+  expectedSessionId?: string;
 };
 
 export type StartFireteamSessionsRequest = {
@@ -113,7 +117,12 @@ export type StartFireteamSessionsRequest = {
   trackComp?: boolean;
 };
 
-export type FireteamSessionOutcome = 'started' | 'skipped_active';
+export type FireteamSessionOutcome =
+  | 'started'
+  | 'skipped_active'
+  | 'comp_tracking_enabled'
+  | 'comp_tracking_already_enabled'
+  | 'stale_session';
 
 export type AuditField = {
   id: string;
@@ -202,7 +211,10 @@ export type FireteamSessionResult = {
   userId: string;
   characterId: string;
   outcome: FireteamSessionOutcome;
-  session: Session;
+  /**
+   * The resulting session. Omitted when the upgrade target is stale.
+   */
+  session?: Session;
 };
 
 export type StartFireteamSessionsResponse = {
@@ -922,7 +934,10 @@ export type FireteamSessionResultWritable = {
   userId: string;
   characterId: string;
   outcome: FireteamSessionOutcome;
-  session: SessionWritable;
+  /**
+   * The resulting session. Omitted when the upgrade target is stale.
+   */
+  session?: SessionWritable;
 };
 
 export type StartFireteamSessionsResponseWritable = {
@@ -1191,7 +1206,7 @@ export type GetFireteamResponse =
 
 export type StartFireteamSessionsData = {
   /**
-   * Fireteam members and characters to start sessions for
+   * Fireteam members and characters to start sessions or enable Competitive tracking for
    */
   body: StartFireteamSessionsRequest;
   headers: {

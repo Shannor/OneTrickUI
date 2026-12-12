@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -13,6 +14,8 @@ function makeContextValue(
     memberViews: [],
     memberNames: {},
     selectedTargets: [],
+    compUpgradeCount: 0,
+    selectedCompUpgradeCount: 0,
     readyCount: 0,
     activeHeaderCount: 0,
     activeSelectedCount: 0,
@@ -82,7 +85,8 @@ describe('getBulkStartStatusText', () => {
 });
 
 describe('StartFireteamBar', () => {
-  it('renders mixed fireteam counts, trackComp toggle, and invokes submitBulkStart on click', () => {
+  it('renders mixed fireteam counts, trackComp toggle, and invokes submitBulkStart on click', async () => {
+    const user = userEvent.setup();
     const ctx = renderBar({
       selectedTargets: [
         { userId: 'u2', characterId: 'c2' },
@@ -100,14 +104,14 @@ describe('StartFireteamBar', () => {
     const compToggle = screen.getByRole('checkbox', {
       name: /track competitive score/i,
     });
-    fireEvent.click(compToggle);
+    await user.click(compToggle);
     expect(ctx.setTrackComp).toHaveBeenCalledWith(true);
 
     const startButton = screen.getByRole('button', {
       name: /start fireteam \(2\)/i,
     });
     expect(startButton).not.toBeDisabled();
-    fireEvent.click(startButton);
+    await user.click(startButton);
     expect(ctx.submitBulkStart).toHaveBeenCalledTimes(1);
   });
 

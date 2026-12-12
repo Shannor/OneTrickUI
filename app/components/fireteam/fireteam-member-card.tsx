@@ -22,20 +22,25 @@ function getMemberCardBorderClass(
 }
 
 export function MemberBulkToggle() {
-  const { isSubmitting, toggleMemberBulkSelect } = useFireteam();
+  const { isSubmitting, trackComp, toggleMemberBulkSelect } = useFireteam();
   const {
     member,
     memberKey,
     effectiveCharId,
     isSelectedCharActive,
+    hasAnyActive,
     isSelectedForBulk,
+    willEnableComp,
   } = useFireteamMember();
 
-  if (isSelectedCharActive) {
+  if (
+    (isSelectedCharActive || (trackComp && hasAnyActive)) &&
+    !willEnableComp
+  ) {
     return null;
   }
 
-  const isDisabled = isSubmitting || !effectiveCharId;
+  const isDisabled = isSubmitting || (!effectiveCharId && !willEnableComp);
 
   return (
     <label
@@ -52,10 +57,10 @@ export function MemberBulkToggle() {
         checked={isSelectedForBulk}
         disabled={isDisabled}
         onChange={(e) => toggleMemberBulkSelect(memberKey, e.target.checked)}
-        aria-label={`Include ${member.displayName} in Fireteam start`}
+        aria-label={`Include ${member.displayName} ${willEnableComp ? 'for Competitive tracking' : 'in Fireteam start'}`}
         className="h-3.5 w-3.5 rounded border-border text-primary focus:ring-primary"
       />
-      <span>Include</span>
+      <span>{willEnableComp ? 'Include for Comp' : 'Include'}</span>
     </label>
   );
 }
