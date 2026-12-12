@@ -86,21 +86,26 @@ export function SubclassDiffBadge({
           {changes.map(({ label }) => label).join(' & ')} Differ
         </button>
       </TooltipTrigger>
-      <TooltipContent className="flex w-[calc(100vw-2rem)] flex-col gap-2 p-3 text-xs sm:max-w-sm sm:text-sm">
-        {changes.map(({ label, primaryOnly, candidateOnly }) => (
-          <div key={label} className="flex flex-col gap-1">
-            <span className="font-semibold">{label}</span>
-            <dl className="grid grid-cols-2 gap-3">
-              <div>
-                <dt className="text-muted-foreground">Primary only</dt>
-                <dd>{formatChoices(primaryOnly)}</dd>
-              </div>
-              <div>
-                <dt className="text-muted-foreground">Candidate only</dt>
-                <dd>{formatChoices(candidateOnly)}</dd>
-              </div>
+      <TooltipContent className="grid w-[calc(100vw-2rem)] grid-cols-2 gap-4 p-3 text-xs sm:max-w-sm sm:text-sm">
+        {(
+          [
+            ['Primary Target', 'primaryOnly'],
+            ['This Loadout', 'candidateOnly'],
+          ] as const
+        ).map(([heading, side]) => (
+          <section key={side} aria-label={heading} className="min-w-0">
+            <p className="mb-2 border-b border-border/60 pb-1.5 font-semibold">
+              {heading}
+            </p>
+            <dl className="flex flex-col gap-2">
+              {changes.map(({ label, [side]: sockets }) => (
+                <div key={label}>
+                  <dt className="text-muted-foreground">{label}</dt>
+                  <dd>{formatChoices(sockets)}</dd>
+                </div>
+              ))}
             </dl>
-          </div>
+          </section>
         ))}
       </TooltipContent>
     </Tooltip>

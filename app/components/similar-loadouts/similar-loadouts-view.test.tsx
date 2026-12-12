@@ -1,5 +1,11 @@
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { useState } from 'react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -415,10 +421,17 @@ describe('SimilarLoadoutsView', () => {
     fireEvent.click(changes);
 
     const comparison = await screen.findByRole('tooltip');
-    expect(comparison).toHaveTextContent('Primary onlyWidow’s Silk');
-    expect(comparison).toHaveTextContent('Candidate onlyEnsnaring Slam');
-    expect(comparison).toHaveTextContent('Primary onlyThread of Generation');
-    expect(comparison).toHaveTextContent('Candidate onlyThread of Ascent');
+    const primary = within(comparison).getByRole('region', {
+      name: 'Primary Target',
+    });
+    const current = within(comparison).getByRole('region', {
+      name: 'This Loadout',
+    });
+
+    expect(primary).toHaveTextContent('AspectsWidow’s Silk');
+    expect(primary).toHaveTextContent('FragmentsThread of Generation');
+    expect(current).toHaveTextContent('AspectsEnsnaring Slam');
+    expect(current).toHaveTextContent('FragmentsThread of Ascent');
     expect(comparison).not.toHaveTextContent('Thread of Warding');
 
     fireEvent.click(changes);
@@ -428,8 +441,12 @@ describe('SimilarLoadoutsView', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Fragments Differ' }));
 
     const removal = await screen.findByRole('tooltip');
-    expect(removal).toHaveTextContent('Primary onlyThread of Generation');
-    expect(removal).toHaveTextContent('Candidate onlyNone');
+    expect(
+      within(removal).getByRole('region', { name: 'Primary Target' }),
+    ).toHaveTextContent('FragmentsThread of Generation');
+    expect(
+      within(removal).getByRole('region', { name: 'This Loadout' }),
+    ).toHaveTextContent('FragmentsNone');
   });
 
   it('checking/unchecking multiple candidates updates the Live Combined Stats Preview', () => {

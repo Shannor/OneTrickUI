@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import {
   RouterContextProvider,
@@ -355,10 +355,17 @@ describe('loadout-similar route loader and component', () => {
     );
     const comparison = await screen.findByRole('tooltip');
 
-    expect(comparison).toHaveTextContent('Primary onlyShatterdive');
-    expect(comparison).toHaveTextContent('Primary onlyWhisper of Shards');
-    expect(comparison).toHaveTextContent('Candidate onlyGrim Harvest');
-    expect(comparison).toHaveTextContent('Candidate onlyWhisper of Fissures');
+    const primary = within(comparison).getByRole('region', {
+      name: 'Primary Target',
+    });
+    const current = within(comparison).getByRole('region', {
+      name: 'This Loadout',
+    });
+
+    expect(primary).toHaveTextContent('AspectsShatterdive');
+    expect(primary).toHaveTextContent('FragmentsWhisper of Shards');
+    expect(current).toHaveTextContent('AspectsGrim Harvest');
+    expect(current).toHaveTextContent('FragmentsWhisper of Fissures');
   });
 
   it('renders Owner Access Required empty state when user is not owner', () => {
