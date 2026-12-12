@@ -31,12 +31,12 @@ describe('home context loader', () => {
 
   it('blocks unauthenticated users and signed-in viewers', async () => {
     vi.mocked(getAuth).mockResolvedValueOnce(undefined);
-    expect((await loadContext('build')).init?.status).toBe(401);
+    expect((await loadContext('build')).status).toBe(401);
 
     vi.mocked(getAuth).mockResolvedValueOnce(
       createFixtureAuth('viewer', '123'),
     );
-    expect((await loadContext('baseline')).init?.status).toBe(403);
+    expect((await loadContext('baseline')).status).toBe(403);
     expect(getEquippedBuild).not.toHaveBeenCalled();
     expect(getCharacterBaseline).not.toHaveBeenCalled();
   });
@@ -45,16 +45,26 @@ describe('home context loader', () => {
     const auth = createFixtureAuth('player', '123');
     vi.mocked(getAuth).mockResolvedValue(auth);
     vi.mocked(getEquippedBuild).mockResolvedValue({
-      data: { checkedAt: new Date(), weapons: [], exoticArmor: [] },
+      data: {
+        checkedAt: new Date('2026-12-11T20:30:00Z'),
+        weapons: [
+          { itemHash: 2n, bucketHash: 2n, name: 'Rose', isExotic: false },
+        ],
+        exoticArmor: [],
+      },
       error: undefined,
       request: new Request('http://localhost'),
       response: new Response(),
     });
 
     const result = await loadContext('build');
-    expect(result.data.section).toBe('build');
-    expect(result.init?.headers).toEqual({
-      'Cache-Control': 'private, no-store',
+    expect(result.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(await result.json()).toMatchObject({
+      section: 'build',
+      build: {
+        checkedAt: '2026-12-11T20:30:00.000Z',
+        weapons: [{ bucketHash: '2', name: 'Rose', isExotic: false }],
+      },
     });
     expect(getEquippedBuild).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -69,7 +79,7 @@ describe('home context loader', () => {
     vi.mocked(getAuth).mockResolvedValue(createFixtureAuth('player', '123'));
     vi.mocked(getCharacterBaseline).mockRejectedValue(new Error('unavailable'));
 
-    expect((await loadContext('baseline')).data).toEqual({
+    expect(await (await loadContext('baseline')).json()).toEqual({
       section: 'unavailable',
     });
     expect(getEquippedBuild).not.toHaveBeenCalled();

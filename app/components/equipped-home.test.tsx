@@ -1,63 +1,81 @@
 import '@testing-library/jest-dom';
 import { render, screen } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  type LoaderFunction,
-  RouterProvider,
-  createMemoryRouter,
-} from 'react-router';
-import { describe, expect, it } from 'vitest';
-import type { EquippedBuild } from '~/api';
+  type HomeBuild,
+  type HomeContextResult,
+  fetchHomeContext,
+} from '~/lib/home-context';
 
 import { EquippedHome } from './equipped-home';
 
-const build: EquippedBuild = {
-  checkedAt: new Date('2026-12-11T20:30:00Z'),
+vi.mock('~/lib/home-context', () => ({
+  fetchHomeContext: vi.fn(),
+}));
+
+const emptyBaseline = {
+  matchesPlayed: 0,
+  wins: 0,
+  losses: 0,
+  kills: 0,
+  deaths: 0,
+  assists: 0,
+  secondsPlayed: 0,
+  kd: 0,
+  kda: 0,
+  winRate: 0,
+};
+
+const build: HomeBuild = {
+  checkedAt: '2026-12-11T20:30:00Z',
   matchedSnapshotId: 'tracked-snapshot',
   subclass: {
-    itemHash: 1n,
-    bucketHash: 1n,
+    bucketHash: '1',
     name: 'Gunslinger',
     isExotic: false,
   },
-  weapons: [{ itemHash: 2n, bucketHash: 2n, name: 'Rose', isExotic: false }],
+  weapons: [{ bucketHash: '2', name: 'Rose', isExotic: false }],
   exoticArmor: [
     {
-      itemHash: 3n,
-      bucketHash: 3n,
+      bucketHash: '3',
       name: "The Dragon's Shadow",
       isExotic: true,
     },
   ],
 };
 
-function renderHome(loader: LoaderFunction) {
-  const route = '/profile/player/c/hunter';
-  const router = createMemoryRouter(
-    [
-      {
-        path: route,
-        element: (
-          <EquippedHome userId="player" characterId="hunter">
-            <button type="button">Start a session</button>
-          </EquippedHome>
-        ),
-      },
-      { path: '/resources/home/:userId/:characterId/:section', loader },
-    ],
-    { initialEntries: [route] },
+function renderHome(
+  load: (section: string) => HomeContextResult | Promise<HomeContextResult>,
+) {
+  vi.mocked(fetchHomeContext).mockImplementation(async (path) => {
+    return load(path.split('/').at(-1) ?? '');
+  });
+  return render(
+    <MemoryRouter initialEntries={['/profile/player/c/hunter']}>
+      <Routes>
+        <Route
+          path="/profile/player/c/hunter"
+          element={
+            <EquippedHome userId="player" characterId="hunter">
+              <button type="button">Start a session</button>
+            </EquippedHome>
+          }
+        />
+      </Routes>
+    </MemoryRouter>,
   );
-
-  return render(<RouterProvider router={router} />);
 }
 
 describe('EquippedHome', () => {
+  afterEach(() => vi.resetAllMocks());
   it('keeps tracking available and shows the build and exact match while the baseline loads', async () => {
-    let resolveBaseline!: (value: unknown) => void;
-    const baseline = new Promise<unknown>((resolve) => {
+    let resolveBaseline!: (value: HomeContextResult) => void;
+    const baseline = new Promise<HomeContextResult>((resolve) => {
       resolveBaseline = resolve;
     });
-    renderHome(({ params }) =>
-      params.section === 'build' ? { section: 'build', build } : baseline,
+    renderHome((section) =>
+      section === 'build' ? { section: 'build', build } : baseline,
     );
 
     expect(
@@ -76,7 +94,12 @@ describe('EquippedHome', () => {
 
     resolveBaseline({
       section: 'baseline',
-      baseline: { matchesPlayed: 50, kd: 1.59, winRate: 0.68 },
+      baseline: {
+        ...emptyBaseline,
+        matchesPlayed: 50,
+        kd: 1.59,
+        winRate: 0.68,
+      },
     });
     expect(await screen.findByText('Recent Crucible')).toBeVisible();
     expect(screen.getByText('50')).toBeVisible();
@@ -85,13 +108,13 @@ describe('EquippedHome', () => {
   });
 
   it('shows an unmatched build with an empty baseline', async () => {
-    renderHome(({ params }) =>
-      params.section === 'build'
+    renderHome((section) =>
+      section === 'build'
         ? {
             section: 'build',
             build: { ...build, matchedSnapshotId: undefined },
           }
-        : { section: 'baseline', baseline: { matchesPlayed: 0 } },
+        : { section: 'baseline', baseline: emptyBaseline },
     );
 
     expect(await screen.findByText('No recent matches')).toBeVisible();

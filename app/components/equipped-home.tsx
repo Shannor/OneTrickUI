@@ -1,8 +1,12 @@
-import { type ReactNode, useEffect } from 'react';
-import { Link, useFetcher } from 'react-router';
-import type { BaselineMatchStats, EquippedBuildItem } from '~/api';
+import { type ReactNode, useEffect, useState } from 'react';
+import { Link } from 'react-router';
+import type { BaselineMatchStats } from '~/api';
+import {
+  type HomeBuildItem,
+  type HomeContextResult,
+  fetchHomeContext,
+} from '~/lib/home-context';
 import { cn } from '~/lib/utils';
-import type { loader } from '~/routes/home-context';
 
 const checkedAtFormat = new Intl.DateTimeFormat('en-US', {
   dateStyle: 'medium',
@@ -25,15 +29,8 @@ export function EquippedHome({
   characterId,
   children,
 }: EquippedHomeProps) {
-  const { data: buildResult, load: loadBuild } = useFetcher<typeof loader>();
-  const { data: baselineResult, load: loadBaseline } =
-    useFetcher<typeof loader>();
-
-  useEffect(() => {
-    const resource = `/resources/home/${encodeURIComponent(userId)}/${encodeURIComponent(characterId)}`;
-    void loadBuild(`${resource}/build`);
-    void loadBaseline(`${resource}/baseline`);
-  }, [userId, characterId, loadBuild, loadBaseline]);
+  const buildResult = useHomeContext(userId, characterId, 'build');
+  const baselineResult = useHomeContext(userId, characterId, 'baseline');
 
   const build = buildResult?.section === 'build' ? buildResult.build : null;
   const baseline =
@@ -79,8 +76,8 @@ export function EquippedHome({
           <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs text-muted-foreground">
             <p>
               Checked{' '}
-              <time dateTime={build.checkedAt.toISOString()}>
-                {checkedAtFormat.format(build.checkedAt)} UTC
+              <time dateTime={build.checkedAt}>
+                {checkedAtFormat.format(new Date(build.checkedAt))} UTC
               </time>
             </p>
             {build.matchedSnapshotId && (
@@ -99,7 +96,25 @@ export function EquippedHome({
   );
 }
 
-function BuildItem({ item }: { item: EquippedBuildItem }) {
+function useHomeContext(
+  userId: string,
+  characterId: string,
+  section: 'build' | 'baseline',
+) {
+  const [result, setResult] = useState<HomeContextResult>();
+  useEffect(() => {
+    // Session actions must be able to update Home while this request is pending.
+    const controller = new AbortController();
+    const path = `/resources/home/${encodeURIComponent(userId)}/${encodeURIComponent(characterId)}/${section}`;
+    void fetchHomeContext(path, controller.signal).then((data) => {
+      if (!controller.signal.aborted) setResult(data);
+    });
+    return () => controller.abort();
+  }, [userId, characterId, section]);
+  return result;
+}
+
+function BuildItem({ item }: { item: HomeBuildItem }) {
   return (
     <li className="flex min-w-0 items-center gap-3">
       {item.iconUrl && (
