@@ -21,7 +21,7 @@ export const CHANGELOG: ReleaseNote[] = [
     changes: [
       {
         type: 'feature',
-        text: 'See your equipped build on Home even when you’re offline. Capture your equipped loadout when you start a session, revisit a loadout you’ve tracked before, and see how your recent Crucible matches went.',
+        text: 'See your equipped build on Home even when you’re offline. Capture your equipped loadout when you start a session, revisit a loadout you’ve tracked before, and see your match count, K/D, and win rate for up to 50 recent Crucible matches.',
       },
     ],
   },

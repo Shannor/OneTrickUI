@@ -336,23 +336,6 @@ export const startUserSession = <ThrowOnError extends boolean = false>(
   });
 
 /**
- * Returns the authenticated owner's cached Crucible diagnostic for the most recent 50 Crucible matches within the last 180 days at computation time.
- */
-export const getCharacterBaseline = <ThrowOnError extends boolean = false>(
-  options: Options<GetCharacterBaselineData, ThrowOnError>,
-) =>
-  (options.client ?? client).get<
-    GetCharacterBaselineResponses,
-    GetCharacterBaselineErrors,
-    ThrowOnError
-  >({
-    responseTransformer: getCharacterBaselineResponseTransformer,
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/users/{userId}/characters/{characterId}/baseline',
-    ...options,
-  });
-
-/**
  * Read the owner's selected character's equipped build from Bungie's saved equipment, including while offline. This operation leaves snapshots and tracking history untouched.
  */
 export const getEquippedBuild = <ThrowOnError extends boolean = false>(
@@ -382,6 +365,23 @@ export const getCharacterTelemetry = <ThrowOnError extends boolean = false>(
   >({
     responseTransformer: getCharacterTelemetryResponseTransformer,
     url: '/users/{userId}/characters/{characterId}/telemetry',
+    ...options,
+  });
+
+/**
+ * Returns the authenticated owner's cached summary of up to 50 recent Crucible matches within 180 days at computation time.
+ */
+export const getCharacterBaseline = <ThrowOnError extends boolean = false>(
+  options: Options<GetCharacterBaselineData, ThrowOnError>,
+) =>
+  (options.client ?? client).get<
+    GetCharacterBaselineResponses,
+    GetCharacterBaselineErrors,
+    ThrowOnError
+  >({
+    responseTransformer: getCharacterBaselineResponseTransformer,
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/users/{userId}/characters/{characterId}/baseline',
     ...options,
   });
 

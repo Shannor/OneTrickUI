@@ -16,14 +16,7 @@ vi.mock('~/lib/home-context', () => ({
 
 const emptyBaseline = {
   matchesPlayed: 0,
-  wins: 0,
-  losses: 0,
-  kills: 0,
-  deaths: 0,
-  assists: 0,
-  secondsPlayed: 0,
   kd: 0,
-  kda: 0,
   winRate: 0,
 };
 
@@ -95,7 +88,6 @@ describe('EquippedHome', () => {
     resolveBaseline({
       section: 'baseline',
       baseline: {
-        ...emptyBaseline,
         matchesPlayed: 50,
         kd: 1.59,
         winRate: 0.68,

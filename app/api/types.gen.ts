@@ -333,6 +333,30 @@ export type CharacterTelemetryResponse = {
   truncated: boolean;
 };
 
+export type BaselineMatchStats = {
+  matchesPlayed: number;
+  kd: number;
+  /**
+   * Wins divided by decided matches, as a fraction from 0 to 1.
+   */
+  winRate: number;
+};
+
+export type CharacterBaseline = {
+  windowStart: Date;
+  /**
+   * Oldest included match when the sample is nonempty.
+   */
+  oldestMatchAt?: Date;
+  /**
+   * Newest included match when the sample is nonempty.
+   */
+  newestMatchAt?: Date;
+  computedAt: Date;
+  refreshAvailableAt: Date;
+  overall: BaselineMatchStats;
+};
+
 export type BaseItemInfo = {
   name: string;
   icon?: string;
@@ -935,89 +959,6 @@ export type FeaturedLoadout = {
   featuredReason?: string;
 };
 
-export type BaselineMatchStats = {
-  matchesPlayed: number;
-  wins: number;
-  losses: number;
-  kills: number;
-  deaths: number;
-  assists: number;
-  secondsPlayed: number;
-  kd: number;
-  kda: number;
-  /**
-   * Wins divided by decided matches, as a fraction from 0 to 1.
-   */
-  winRate: number;
-};
-
-export type BaselineMap = {
-  hash: bigint;
-  name: string;
-  stats: BaselineMatchStats;
-};
-
-export type BaselineWeaponType = {
-  name: string;
-  kills: number;
-  /**
-   * Fraction of the lifetime PvP kills Bungie attributes to the supported weapon families.
-   */
-  killShare: number;
-  /**
-   * Lifetime PvP precision kill rate reported by Bungie, when available.
-   */
-  precisionRate?: number;
-};
-
-export type BaselineStarterGoal = {
-  type: 'rolling_kd' | 'rolling_win_rate' | 'tracked_matches';
-  /**
-   * K/D ratio, win-rate fraction, or match count according to type.
-   */
-  target: number;
-  matchWindow?: number;
-  mapHash?: bigint;
-};
-
-export type CharacterBaseline = {
-  windowStart: Date;
-  /**
-   * Oldest included match when the sample is nonempty.
-   */
-  oldestMatchAt?: Date;
-  /**
-   * Newest included match when the sample is nonempty.
-   */
-  newestMatchAt?: Date;
-  computedAt: Date;
-  refreshAvailableAt: Date;
-  overall: BaselineMatchStats;
-  threeVsThree: BaselineMatchStats;
-  sixVsSix: BaselineMatchStats;
-  /**
-   * Matches in other formats or whose team size could not be determined.
-   */
-  otherMatches: number;
-  /**
-   * Maps with at least three decided matches and a win rate of at least 50%.
-   */
-  strongestMaps: Array<BaselineMap>;
-  /**
-   * Maps with at least three decided matches and a win rate below 50%.
-   */
-  problemMaps: Array<BaselineMap>;
-  /**
-   * Lifetime PvP weapon family totals from Bungie. They cover a different period than the 180-day match window.
-   */
-  weaponHistoryScope: 'bungieAllTimePvP';
-  /**
-   * Lifetime PvP weapon kills grouped by weapon family.
-   */
-  topWeaponTypes: Array<BaselineWeaponType>;
-  starterGoals: Array<BaselineStarterGoal>;
-};
-
 export type SessionWritable = {
   id: string;
   startedAt: Date;
@@ -1587,63 +1528,6 @@ export type StartUserSessionResponses = {
 export type StartUserSessionResponse =
   StartUserSessionResponses[keyof StartUserSessionResponses];
 
-export type GetCharacterBaselineData = {
-  body?: never;
-  path: {
-    /**
-     * Internal ID of the authenticated profile owner
-     */
-    userId: string;
-    /**
-     * Destiny 2 character ID
-     */
-    characterId: string;
-  };
-  query?: {
-    /**
-     * Recompute after the 24-hour cooldown. Requests during cooldown return the current report.
-     */
-    refresh?: boolean;
-  };
-  url: '/users/{userId}/characters/{characterId}/baseline';
-};
-
-export type GetCharacterBaselineErrors = {
-  /**
-   * Invalid character ID or request parameter
-   */
-  400: OneTrickError;
-  /**
-   * Authentication required
-   */
-  401: OneTrickError;
-  /**
-   * The caller does not own the profile or the Bungie profile is private
-   */
-  403: OneTrickError;
-  /**
-   * User or character not found
-   */
-  404: OneTrickError;
-  /**
-   * Unable to load the character baseline
-   */
-  500: OneTrickError;
-};
-
-export type GetCharacterBaselineError =
-  GetCharacterBaselineErrors[keyof GetCharacterBaselineErrors];
-
-export type GetCharacterBaselineResponses = {
-  /**
-   * Character Crucible baseline
-   */
-  200: CharacterBaseline;
-};
-
-export type GetCharacterBaselineResponse =
-  GetCharacterBaselineResponses[keyof GetCharacterBaselineResponses];
-
 export type GetEquippedBuildData = {
   body?: never;
   path: {
@@ -1758,6 +1642,63 @@ export type GetCharacterTelemetryResponses = {
 
 export type GetCharacterTelemetryResponse =
   GetCharacterTelemetryResponses[keyof GetCharacterTelemetryResponses];
+
+export type GetCharacterBaselineData = {
+  body?: never;
+  path: {
+    /**
+     * Internal ID of the authenticated profile owner
+     */
+    userId: string;
+    /**
+     * Destiny 2 character ID
+     */
+    characterId: string;
+  };
+  query?: {
+    /**
+     * Recompute after the 24-hour cooldown. Requests during cooldown return the current report.
+     */
+    refresh?: boolean;
+  };
+  url: '/users/{userId}/characters/{characterId}/baseline';
+};
+
+export type GetCharacterBaselineErrors = {
+  /**
+   * Invalid character ID or request parameter
+   */
+  400: OneTrickError;
+  /**
+   * Authentication required
+   */
+  401: OneTrickError;
+  /**
+   * The caller does not own the profile or the Bungie profile is private
+   */
+  403: OneTrickError;
+  /**
+   * User or character not found
+   */
+  404: OneTrickError;
+  /**
+   * Unable to load the character baseline
+   */
+  500: OneTrickError;
+};
+
+export type GetCharacterBaselineError =
+  GetCharacterBaselineErrors[keyof GetCharacterBaselineErrors];
+
+export type GetCharacterBaselineResponses = {
+  /**
+   * Character Crucible baseline
+   */
+  200: CharacterBaseline;
+};
+
+export type GetCharacterBaselineResponse =
+  GetCharacterBaselineResponses[keyof GetCharacterBaselineResponses];
 
 export type GetSnapshotsData = {
   body?: never;

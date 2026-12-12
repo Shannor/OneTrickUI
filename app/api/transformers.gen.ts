@@ -178,47 +178,6 @@ export const startUserSessionResponseTransformer = async (
   return data;
 };
 
-const baselineMapSchemaResponseTransformer = (data: any) => {
-  data.hash = BigInt(data.hash.toString());
-  return data;
-};
-
-const baselineStarterGoalSchemaResponseTransformer = (data: any) => {
-  if (data.mapHash) {
-    data.mapHash = BigInt(data.mapHash.toString());
-  }
-  return data;
-};
-
-const characterBaselineSchemaResponseTransformer = (data: any) => {
-  data.windowStart = new Date(data.windowStart);
-  if (data.oldestMatchAt) {
-    data.oldestMatchAt = new Date(data.oldestMatchAt);
-  }
-  if (data.newestMatchAt) {
-    data.newestMatchAt = new Date(data.newestMatchAt);
-  }
-  data.computedAt = new Date(data.computedAt);
-  data.refreshAvailableAt = new Date(data.refreshAvailableAt);
-  data.strongestMaps = data.strongestMaps.map((item: any) =>
-    baselineMapSchemaResponseTransformer(item),
-  );
-  data.problemMaps = data.problemMaps.map((item: any) =>
-    baselineMapSchemaResponseTransformer(item),
-  );
-  data.starterGoals = data.starterGoals.map((item: any) =>
-    baselineStarterGoalSchemaResponseTransformer(item),
-  );
-  return data;
-};
-
-export const getCharacterBaselineResponseTransformer = async (
-  data: any,
-): Promise<GetCharacterBaselineResponse> => {
-  data = characterBaselineSchemaResponseTransformer(data);
-  return data;
-};
-
 const equippedBuildItemSchemaResponseTransformer = (data: any) => {
   data.itemHash = BigInt(data.itemHash.toString());
   data.bucketHash = BigInt(data.bucketHash.toString());
@@ -262,6 +221,26 @@ export const getCharacterTelemetryResponseTransformer = async (
   data: any,
 ): Promise<GetCharacterTelemetryResponse> => {
   data = characterTelemetryResponseSchemaResponseTransformer(data);
+  return data;
+};
+
+const characterBaselineSchemaResponseTransformer = (data: any) => {
+  data.windowStart = new Date(data.windowStart);
+  if (data.oldestMatchAt) {
+    data.oldestMatchAt = new Date(data.oldestMatchAt);
+  }
+  if (data.newestMatchAt) {
+    data.newestMatchAt = new Date(data.newestMatchAt);
+  }
+  data.computedAt = new Date(data.computedAt);
+  data.refreshAvailableAt = new Date(data.refreshAvailableAt);
+  return data;
+};
+
+export const getCharacterBaselineResponseTransformer = async (
+  data: any,
+): Promise<GetCharacterBaselineResponse> => {
+  data = characterBaselineSchemaResponseTransformer(data);
   return data;
 };
 
