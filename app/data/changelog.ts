@@ -15,6 +15,17 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
+    id: '2026-12-13',
+    date: 'December 13, 2026',
+    title: 'Compare Your Loadouts',
+    changes: [
+      {
+        type: 'feature',
+        text: 'Select two or three builds in My Loadouts to see how their gear, match counts, win rates, and K/D compare across your tracked matches in the same playlist.',
+      },
+    ],
+  },
+  {
     id: '2026-12-12',
     date: 'December 12, 2026',
     title: 'Crucible Performance Goals',

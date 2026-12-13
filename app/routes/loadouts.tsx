@@ -1,5 +1,10 @@
 import { Loader2 } from 'lucide-react';
-import { useLocation, useNavigate } from 'react-router';
+import {
+  Link,
+  type ShouldRevalidateFunctionArgs,
+  useLocation,
+  useNavigate,
+} from 'react-router';
 import {
   markPublicCacheable,
   optOutPublicCache,
@@ -10,6 +15,7 @@ import { Empty } from '~/components/empty';
 import { GameModeSelector } from '~/components/game-mode-selector';
 import { LoadoutCard } from '~/components/loadout-card';
 import { PaginationStepper } from '~/components/pagination-stepper';
+import { Button } from '~/components/ui/button';
 import { FormLabel } from '~/components/ui/label';
 import {
   Select,
@@ -21,10 +27,13 @@ import {
 import { slimSnapshotForCard } from '~/hooks/use-loadout';
 import { useNavigationState, useProfileData } from '~/hooks/use-route-loaders';
 import {
+  LOADOUT_COMPARE_PARAM,
   LOADOUT_MINIMUM_GAMES_OPTIONS,
+  MAX_COMPARED_LOADOUTS,
   buildLoadoutsFilterUrl,
   buildLoadoutsPageUrl,
   parseGameMode,
+  parseLoadoutSelection,
   parseMinimumGames,
   parsePositivePage,
   parseSortBy,
@@ -116,6 +125,27 @@ export async function loader({ params, request, context }: Route.LoaderArgs) {
   };
 }
 
+export function shouldRevalidate({
+  currentUrl,
+  nextUrl,
+  formMethod,
+  defaultShouldRevalidate,
+}: ShouldRevalidateFunctionArgs) {
+  if (
+    !formMethod &&
+    currentUrl.pathname === nextUrl.pathname &&
+    currentUrl.searchParams.get(LOADOUT_COMPARE_PARAM) !==
+      nextUrl.searchParams.get(LOADOUT_COMPARE_PARAM)
+  ) {
+    const current = new URLSearchParams(currentUrl.search);
+    const next = new URLSearchParams(nextUrl.search);
+    current.delete(LOADOUT_COMPARE_PARAM);
+    next.delete(LOADOUT_COMPARE_PARAM);
+    if (current.toString() === next.toString()) return false;
+  }
+  return defaultShouldRevalidate;
+}
+
 export function Loadouts({ loaderData }: Route.ComponentProps) {
   const {
     loadouts,
@@ -129,6 +159,28 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
   const { profile, type } = useProfileData();
   const { isSameRoute: isUpdating } = useNavigationState();
   const isOwner = type === 'owner';
+  const searchParams = sanitizeSearchParams(location.search);
+  const compareParam = searchParams.get(LOADOUT_COMPARE_PARAM);
+  const isSelecting = isOwner && compareParam !== null;
+  const selected = isSelecting ? parseLoadoutSelection(compareParam) : [];
+
+  const setSelection = (ids: string[] | null) => {
+    const next = new URLSearchParams(searchParams);
+    if (ids === null) {
+      next.delete(LOADOUT_COMPARE_PARAM);
+    } else {
+      next.set(LOADOUT_COMPARE_PARAM, ids.join(','));
+    }
+    navigate(
+      { search: next.toString() },
+      { replace: true, preventScrollReset: true, flushSync: true },
+    );
+  };
+
+  const compareQuery = new URLSearchParams({
+    [LOADOUT_COMPARE_PARAM]: selected.join(','),
+    mode: gameMode,
+  });
 
   const rawItems = loadouts?.items ?? [];
   const displayLoadouts =
@@ -206,7 +258,44 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
             <span>Updating…</span>
           </span>
         )}
+        {isOwner && !isSelecting && (
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11"
+            onClick={() => setSelection([])}
+          >
+            Compare
+          </Button>
+        )}
       </div>
+      {isSelecting && (
+        <section
+          aria-label="Loadouts selected for comparison"
+          className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b pb-3"
+        >
+          <p className="text-sm text-muted-foreground" aria-live="polite">
+            {selected.length === 0
+              ? 'Select 2 or 3 loadouts.'
+              : `${selected.length} of ${MAX_COMPARED_LOADOUTS} selected`}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              className="min-h-11"
+              variant="ghost"
+              type="button"
+              onClick={() => setSelection(null)}
+            >
+              Cancel
+            </Button>
+            {selected.length >= 2 && (
+              <Button asChild className="min-h-11">
+                <Link to={`compare?${compareQuery}`}>Compare loadouts</Link>
+              </Button>
+            )}
+          </div>
+        </section>
+      )}
       <div className="flex flex-col gap-4">
         <GameModeSelector
           value={gameMode}
@@ -272,19 +361,45 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
           isUpdating && 'opacity-60',
         )}
       >
-        {displayLoadouts.map((snapshot) => (
-          <LoadoutCard
-            key={snapshot.id}
-            snapshot={snapshot}
-            stats={loadouts?.stats?.[snapshot.id]}
-            gamesCount={loadouts?.count?.[snapshot.id] ?? 0}
-            similarCount={
-              isOwner ? (loadouts?.similarCounts?.[snapshot.id] ?? 0) : 0
-            }
-            onSimilarClick={(snap) => navigate(`${snap.id}/similar`)}
-            onClick={() => navigate(`${snapshot.id}`)}
-          />
-        ))}
+        {displayLoadouts.map((snapshot) => {
+          const isSelected = selected.includes(snapshot.id);
+          return (
+            <div className="flex min-w-0 flex-col gap-2" key={snapshot.id}>
+              {isSelecting && (
+                <label className="flex min-h-11 w-fit cursor-pointer items-center gap-2 px-2 text-sm font-medium">
+                  <input
+                    type="checkbox"
+                    className="rounded border-input accent-primary"
+                    checked={isSelected}
+                    disabled={
+                      !isSelected && selected.length >= MAX_COMPARED_LOADOUTS
+                    }
+                    onChange={() =>
+                      setSelection(
+                        isSelected
+                          ? selected.filter((id) => id !== snapshot.id)
+                          : [...selected, snapshot.id],
+                      )
+                    }
+                  />
+                  Include{' '}
+                  <span className="sr-only">{snapshot.name || 'loadout'}</span>
+                </label>
+              )}
+              <LoadoutCard
+                snapshot={snapshot}
+                stats={loadouts?.stats?.[snapshot.id]}
+                gamesCount={loadouts?.count?.[snapshot.id] ?? 0}
+                similarCount={
+                  isOwner ? (loadouts?.similarCounts?.[snapshot.id] ?? 0) : 0
+                }
+                onSimilarClick={(snap) => navigate(`${snap.id}/similar`)}
+                onClick={() => navigate(`${snapshot.id}`)}
+                className={isSelected ? 'border-primary' : undefined}
+              />
+            </div>
+          );
+        })}
       </div>
 
       {(page > 1 || hasNextPage) && (

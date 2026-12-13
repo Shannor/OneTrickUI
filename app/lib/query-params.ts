@@ -9,6 +9,8 @@ export { sanitizeSearchParams };
 
 export const MAX_SESSION_PAGE_SIZE = 30;
 export const LOADOUT_MINIMUM_GAMES_OPTIONS = [0, 5, 10, 25, 50] as const;
+export const LOADOUT_COMPARE_PARAM = 'compare';
+export const MAX_COMPARED_LOADOUTS = 3;
 
 export type LoadoutMinimumGamesOption =
   (typeof LOADOUT_MINIMUM_GAMES_OPTIONS)[number];
@@ -124,6 +126,13 @@ export function parseGameMode(raw: string | null | undefined): GameMode {
   return 'allGameModes';
 }
 
+export function parseLoadoutSelection(value: string | null): string[] {
+  return [...new Set((value ?? '').split(',').filter(Boolean))].slice(
+    0,
+    MAX_COMPARED_LOADOUTS,
+  );
+}
+
 export function parseSortBy(
   raw: string | null | undefined,
 ): LoadoutSortByOption {
@@ -170,6 +179,14 @@ function pickAllowedLoadoutParams(
   const page = parsePositivePage(sanitized.get('page'));
   if (page > 1) {
     filtered.set('page', page.toString());
+  }
+
+  const comparison = sanitized.get(LOADOUT_COMPARE_PARAM);
+  if (comparison !== null) {
+    filtered.set(
+      LOADOUT_COMPARE_PARAM,
+      parseLoadoutSelection(comparison).join(','),
+    );
   }
 
   return filtered;

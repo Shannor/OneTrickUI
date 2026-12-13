@@ -1,11 +1,16 @@
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
-import { RouterProvider, createMemoryRouter } from 'react-router';
+import {
+  RouterProvider,
+  createMemoryRouter,
+  useLoaderData,
+} from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { type CharacterSnapshot, getSnapshots } from '~/api';
 
-import { Loadouts, loader } from './loadouts';
+import { Loadouts, loader, shouldRevalidate } from './loadouts';
 
 if (typeof window !== 'undefined' && !window.ResizeObserver) {
   class ResizeObserver {
@@ -147,6 +152,80 @@ describe('Loadouts Route Component', () => {
         name: "ViewedGuardian's Loadouts",
       }),
     ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Compare' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('preserves comparison selections across list pages and in the comparison URL', async () => {
+    const user = userEvent.setup();
+    const items = [
+      olderSnapshot,
+      newerSnapshot,
+      ...Array.from({ length: 8 }, (_, i) => ({
+        ...olderSnapshot,
+        id: `extra-${i}`,
+        name: `Extra loadout ${i}`,
+      })),
+    ];
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/loadouts',
+          loader: ({ request }) => ({
+            page: new URL(request.url).searchParams.has('page') ? 2 : 1,
+          }),
+          shouldRevalidate,
+          Component: function List() {
+            const { page } = useLoaderData<{ page: number }>();
+            return (
+              <Loadouts
+                {...({
+                  loaderData: {
+                    loadouts: {
+                      items:
+                        page === 1
+                          ? items
+                          : [
+                              {
+                                ...olderSnapshot,
+                                id: 'third',
+                                name: 'Third loadout',
+                              },
+                            ],
+                    },
+                    page,
+                    gameMode: 'trials',
+                  },
+                } as ComponentProps<typeof Loadouts>)}
+              />
+            );
+          },
+        },
+      ],
+      { initialEntries: ['/loadouts?mode=trials'] },
+    );
+    render(<RouterProvider router={router} />);
+    await user.click(await screen.findByRole('button', { name: /^Compare$/ }));
+    await user.click(
+      await screen.findByRole('checkbox', { name: /older loadout/i }),
+    );
+    await user.click(
+      await screen.findByRole('checkbox', { name: /newer loadout/i }),
+    );
+    const pagination = screen.getByRole('navigation', {
+      name: 'Loadouts pagination',
+    });
+    await user.click(within(pagination).getByRole('link', { name: 'Next' }));
+    await user.click(
+      await screen.findByRole('checkbox', { name: /third loadout/i }),
+    );
+    expect(screen.getByText('3 of 3 selected')).toBeInTheDocument();
+    const compare = screen.getByRole('link', { name: 'Compare loadouts' });
+    const url = new URL(compare.getAttribute('href')!, 'http://localhost');
+    expect(url.pathname).toBe('/loadouts/compare');
+    expect(url.searchParams.get('compare')).toBe('snap-1,snap-2,third');
+    expect(url.searchParams.get('mode')).toBe('trials');
   });
 
   it('renders minimum games note for viewing all loadouts', () => {
@@ -510,4 +589,3 @@ describe('Loadouts Route Component', () => {
     });
   });
 });
-
