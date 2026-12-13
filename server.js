@@ -53,7 +53,8 @@ const isDirectExecution =
   path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 
 if (isDirectExecution) {
-  const build = await import('./build/server/index.js');
+  const buildPath = './build/server/index.js';
+  const build = await import(/* @vite-ignore */ buildPath);
   const app = createServerApp(build);
 
   const port = Number(process.env.PORT) || 3000;
