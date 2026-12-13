@@ -1,6 +1,15 @@
 import { ChevronDown } from 'lucide-react';
 import { type ComponentProps, type ReactNode, useMemo, useState } from 'react';
 import type { ComparedLoadout, LoadoutComparisonSplit } from '~/api';
+import {
+  COMPARISON_METRICS,
+  type ComparisonMetric,
+  LoadoutBreakdownChart,
+  LoadoutSeriesSwatch,
+  formatComparisonMetric,
+  getComparisonMetric,
+  getComparisonScale,
+} from '~/charts/loadout-breakdown-chart';
 import { GAME_MODE_OPTIONS } from '~/components/game-mode-selector';
 import {
   EMPTY_MATCH_TOTALS,
@@ -12,11 +21,10 @@ import {
   summarizeLoadoutPerformance,
 } from '~/lib/loadout-performance';
 import { parseGameMode } from '~/lib/query-params';
+import { cn } from '~/lib/utils';
 
-const percent = new Intl.NumberFormat('en-US', {
-  style: 'percent',
-  maximumFractionDigits: 1,
-});
+const summaryMetrics = [...COMPARISON_METRICS].reverse();
+
 const breakdownLabels = {
   map: 'Map',
   mode: 'Mode',
@@ -57,8 +65,7 @@ function PerformanceRows({
   return (
     <ul className="divide-y text-sm">
       {items.map(({ snapshot }) => {
-        const { matchesPlayed, kills, deaths, wins } =
-          totals.get(snapshot.id) ?? EMPTY_MATCH_TOTALS;
+        const row = totals.get(snapshot.id) ?? EMPTY_MATCH_TOTALS;
         return (
           <li
             key={snapshot.id}
@@ -68,24 +75,17 @@ function PerformanceRows({
               {snapshot.name || 'Loadout'}
             </p>
             <dl className="grid grid-cols-3 gap-2 tabular-nums">
-              <div>
-                <dt className="text-xs text-muted-foreground">Matches</dt>
-                <dd className="text-base font-medium">{matchesPlayed}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-muted-foreground">Win rate</dt>
-                <dd className="text-base font-medium">
-                  {matchesPlayed ? percent.format(wins / matchesPlayed) : '—'}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs text-muted-foreground">K/D</dt>
-                <dd className="text-base font-medium">
-                  {matchesPlayed
-                    ? (deaths ? kills / deaths : kills).toFixed(2)
-                    : '—'}
-                </dd>
-              </div>
+              {summaryMetrics.map(({ value, label }) => (
+                <div key={value}>
+                  <dt className="text-xs text-muted-foreground">{label}</dt>
+                  <dd className="text-base font-medium">
+                    {formatComparisonMetric(
+                      value,
+                      getComparisonMetric(value, row),
+                    )}
+                  </dd>
+                </div>
+              ))}
             </dl>
           </li>
         );
@@ -140,36 +140,48 @@ export function LoadoutPerformanceComparison({
   onFilter: (filters: PerformanceFilters) => void;
 }) {
   const [dimension, setDimension] = useState<PerformanceBreakdown>('map');
+  const [chartMetric, setChartMetric] = useState<ComparisonMetric>('kd');
   const { maps, totals, groups, unknownMatches } = useMemo(
     () => summarizeLoadoutPerformance(splits, filters, dimension),
     [splits, filters, dimension],
   );
   const selectedMapIsAvailable =
     filters.map === null || maps.includes(filters.map);
+  const series = items.map(({ snapshot }, position) => ({
+    id: snapshot.id,
+    label: snapshot.name || 'Loadout',
+    position,
+  }));
+  const scale = getComparisonScale(chartMetric, groups);
 
   return (
     <>
-      <div className="grid gap-3 sm:grid-cols-3">
-        <ComparisonSelect
-          label="Map"
-          value={filters.map === null ? 'all' : `map:${filters.map}`}
-          onChange={(event) => {
-            const map = event.currentTarget.value;
-            onFilter({ ...filters, map: map === 'all' ? null : map.slice(4) });
-          }}
-        >
-          <option value="all">All maps</option>
-          {!selectedMapIsAvailable && (
-            <option value={`map:${filters.map}`}>
-              {filters.map || 'Unknown map'}
-            </option>
-          )}
-          {maps.map((map) => (
-            <option value={`map:${map}`} key={map}>
-              {map || 'Unknown map'}
-            </option>
-          ))}
-        </ComparisonSelect>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <div className="col-span-2 sm:col-span-1">
+          <ComparisonSelect
+            label="Map"
+            value={filters.map === null ? 'all' : `map:${filters.map}`}
+            onChange={(event) => {
+              const map = event.currentTarget.value;
+              onFilter({
+                ...filters,
+                map: map === 'all' ? null : map.slice(4),
+              });
+            }}
+          >
+            <option value="all">All maps</option>
+            {!selectedMapIsAvailable && (
+              <option value={`map:${filters.map}`}>
+                {filters.map || 'Unknown map'}
+              </option>
+            )}
+            {maps.map((map) => (
+              <option value={`map:${map}`} key={map}>
+                {map || 'Unknown map'}
+              </option>
+            ))}
+          </ComparisonSelect>
+        </div>
         <ComparisonSelect
           label="Mode"
           value={filters.gameMode}
@@ -238,27 +250,89 @@ export function LoadoutPerformanceComparison({
             ))}
           </ComparisonSelect>
         </div>
-        {groups.length === 0 && (
+        {groups.length === 0 ? (
           <p className="text-sm text-muted-foreground">
             No breakdown for these filters.
           </p>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t pt-3">
+              <div
+                role="group"
+                aria-label="Chart metric"
+                className="inline-flex w-full items-center gap-1 rounded-lg border bg-secondary/40 p-1 sm:w-fit"
+              >
+                {COMPARISON_METRICS.map(({ value, label }) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={chartMetric === value}
+                    onClick={() => setChartMetric(value)}
+                    className={cn(
+                      'min-h-10 flex-1 touch-manipulation rounded-md px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:flex-none',
+                      chartMetric === value
+                        ? 'bg-primary text-primary-foreground'
+                        : 'text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <p className="text-xs text-muted-foreground">{scale.label}</p>
+            </div>
+            <ol
+              aria-label="Chart legend"
+              className="flex flex-wrap gap-x-5 gap-y-1.5 py-1 text-sm"
+            >
+              {series.map(({ id, label, position }) => (
+                <li
+                  key={id}
+                  className="inline-flex min-w-0 items-center gap-1.5"
+                >
+                  <LoadoutSeriesSwatch position={position} />
+                  <span className="tabular-nums text-muted-foreground">
+                    {position + 1}
+                  </span>
+                  <span className="min-w-0 [overflow-wrap:anywhere]">
+                    {label}
+                  </span>
+                </li>
+              ))}
+            </ol>
+            <div className="border-b">
+              {groups.map((group) => {
+                const label = groupLabel(dimension, group.key);
+                return (
+                  <ComparisonDisclosure
+                    key={`${dimension}:${group.key}`}
+                    title={
+                      <span className="grid min-w-0 gap-2 py-1 md:grid-cols-[minmax(10rem,1fr)_minmax(0,3fr)] md:items-center md:gap-5">
+                        <span className="grid min-w-0 gap-0.5">
+                          <span>{label}</span>
+                          <span className="text-xs font-normal text-muted-foreground">
+                            {group.totals.size} of {items.length} builds ·{' '}
+                            {group.matches}{' '}
+                            {group.matches === 1 ? 'match' : 'matches'}
+                          </span>
+                        </span>
+                        <LoadoutBreakdownChart
+                          label={label}
+                          metric={chartMetric}
+                          scale={scale}
+                          series={series}
+                          totals={group.totals}
+                        />
+                      </span>
+                    }
+                  >
+                    <PerformanceRows items={items} totals={group.totals} />
+                  </ComparisonDisclosure>
+                );
+              })}
+            </div>
+          </>
         )}
-        {groups.map((group) => (
-          <ComparisonDisclosure
-            key={`${dimension}:${group.key}`}
-            title={
-              <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                <span>{groupLabel(dimension, group.key)}</span>
-                <span className="text-sm font-normal text-muted-foreground">
-                  {group.totals.size} of {items.length} builds · {group.matches}{' '}
-                  {group.matches === 1 ? 'match' : 'matches'}
-                </span>
-              </span>
-            }
-          >
-            <PerformanceRows items={items} totals={group.totals} />
-          </ComparisonDisclosure>
-        ))}
       </section>
     </>
   );

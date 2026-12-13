@@ -192,6 +192,17 @@ describe('Loadout comparison', () => {
     expect(
       breakdown.getByText('1 of 2 builds · 3 matches'),
     ).toBeInTheDocument();
+    expect(
+      breakdown.getByRole('img', {
+        name: /K\/D for Eventide Labs.*Pulse Rifle: 1.50 K\/D over 3 matches.*Hand Cannon: no matches/,
+      }),
+    ).toBeInTheDocument();
+    await user.click(breakdown.getByRole('button', { name: 'Win rate' }));
+    expect(
+      breakdown.getByRole('img', {
+        name: /Win rate for Eventide Labs.*Pulse Rifle: 66.7% win rate over 3 matches/,
+      }),
+    ).toBeInTheDocument();
     const replace = screen.getByRole('link', {
       name: 'Replace unavailable loadouts',
     });
@@ -220,6 +231,17 @@ describe('Loadout comparison', () => {
     expect(buildRow('Pulse Rifle').getByText('0')).toBeInTheDocument();
     expect(buildRow('Hand Cannon').getByText('1.10')).toBeInTheDocument();
     expect(buildRow('Hand Cannon').getByText('50%')).toBeInTheDocument();
+    expect(
+      breakdown.getByRole('img', {
+        name: /Win rate for Javelin-4.*Pulse Rifle: no matches.*Hand Cannon: 50% win rate over 2 matches/,
+      }),
+    ).toBeInTheDocument();
+    await user.click(breakdown.getByRole('button', { name: 'Matches' }));
+    expect(
+      breakdown.getByRole('img', {
+        name: /Matches for Javelin-4.*Pulse Rifle: 0 matches.*Hand Cannon: 2 matches/,
+      }),
+    ).toBeInTheDocument();
     expect(getLoadoutComparison).toHaveBeenCalledTimes(1);
     expect(getLoadoutComparison).toHaveBeenCalledWith(
       expect.objectContaining({

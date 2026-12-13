@@ -5,7 +5,7 @@ export type FireteamFilter = LoadoutComparisonSplit['fireteamContext'] | 'all';
 export type PerformanceBreakdown = 'map' | 'mode' | 'fireteam';
 
 export const FIRETEAM_OPTIONS = {
-  all: 'Any fireteam status',
+  all: 'Any status',
   solo: 'Solo',
   fireteam: 'With a fireteam',
   unknown: 'Unknown',
