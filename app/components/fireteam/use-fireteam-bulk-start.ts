@@ -41,12 +41,12 @@ export function useFireteamBulkStart(
   const [dismissedData, setDismissedData] = useState<
     StartFireteamSessionsActionData | undefined
   >(undefined);
-  const notifiedData = useRef(bulkFetcher.data);
+  const { data, state } = bulkFetcher;
+  const notifiedData = useRef(data);
 
   const isBulkSubmitting = bulkFetcher.state !== 'idle';
 
   useEffect(() => {
-    const { data, state } = bulkFetcher;
     if (state !== 'idle' || !data || data === notifiedData.current) return;
 
     notifiedData.current = data;
@@ -56,7 +56,7 @@ export function useFireteamBulkStart(
     } else {
       toast.error(data.error);
     }
-  }, [bulkFetcher.state, bulkFetcher.data]);
+  }, [data, state]);
 
   const bulkResults = bulkFetcher.data?.ok
     ? bulkFetcher.data.results
