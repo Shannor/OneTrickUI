@@ -9,6 +9,7 @@ export { sanitizeSearchParams };
 
 export const MAX_SESSION_PAGE_SIZE = 30;
 export const LOADOUT_MINIMUM_GAMES_OPTIONS = [0, 5, 10, 25, 50] as const;
+export const LOADOUT_COMPARE_MODE_PARAM = 'compareMode';
 export const LOADOUT_COMPARE_PARAM = 'compare';
 export const MAX_COMPARED_LOADOUTS = 3;
 
@@ -187,6 +188,10 @@ function pickAllowedLoadoutParams(
       LOADOUT_COMPARE_PARAM,
       parseLoadoutSelection(comparison).join(','),
     );
+    const comparisonMode = sanitized.get(LOADOUT_COMPARE_MODE_PARAM);
+    if (comparisonMode !== null) {
+      filtered.set(LOADOUT_COMPARE_MODE_PARAM, parseGameMode(comparisonMode));
+    }
   }
 
   return filtered;

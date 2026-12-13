@@ -27,6 +27,7 @@ import {
 import { slimSnapshotForCard } from '~/hooks/use-loadout';
 import { useNavigationState, useProfileData } from '~/hooks/use-route-loaders';
 import {
+  LOADOUT_COMPARE_MODE_PARAM,
   LOADOUT_COMPARE_PARAM,
   LOADOUT_MINIMUM_GAMES_OPTIONS,
   MAX_COMPARED_LOADOUTS,
@@ -141,6 +142,8 @@ export function shouldRevalidate({
     const next = new URLSearchParams(nextUrl.search);
     current.delete(LOADOUT_COMPARE_PARAM);
     next.delete(LOADOUT_COMPARE_PARAM);
+    current.delete(LOADOUT_COMPARE_MODE_PARAM);
+    next.delete(LOADOUT_COMPARE_MODE_PARAM);
     if (current.toString() === next.toString()) return false;
   }
   return defaultShouldRevalidate;
@@ -163,11 +166,13 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
   const compareParam = searchParams.get(LOADOUT_COMPARE_PARAM);
   const isSelecting = isOwner && compareParam !== null;
   const selected = isSelecting ? parseLoadoutSelection(compareParam) : [];
+  const savedCompareMode = searchParams.get(LOADOUT_COMPARE_MODE_PARAM);
 
   const setSelection = (ids: string[] | null) => {
     const next = new URLSearchParams(searchParams);
     if (ids === null) {
       next.delete(LOADOUT_COMPARE_PARAM);
+      next.delete(LOADOUT_COMPARE_MODE_PARAM);
     } else {
       next.set(LOADOUT_COMPARE_PARAM, ids.join(','));
     }
@@ -179,7 +184,8 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
 
   const compareQuery = new URLSearchParams({
     [LOADOUT_COMPARE_PARAM]: selected.join(','),
-    mode: gameMode,
+    mode:
+      savedCompareMode === null ? gameMode : parseGameMode(savedCompareMode),
   });
 
   const rawItems = loadouts?.items ?? [];

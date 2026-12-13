@@ -157,76 +157,96 @@ describe('Loadouts Route Component', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('preserves comparison selections across list pages and in the comparison URL', async () => {
-    const user = userEvent.setup();
-    const items = [
-      olderSnapshot,
-      newerSnapshot,
-      ...Array.from({ length: 8 }, (_, i) => ({
-        ...olderSnapshot,
-        id: `extra-${i}`,
-        name: `Extra loadout ${i}`,
-      })),
-    ];
-    const router = createMemoryRouter(
-      [
-        {
-          path: '/loadouts',
-          loader: ({ request }) => ({
-            page: new URL(request.url).searchParams.has('page') ? 2 : 1,
-          }),
-          shouldRevalidate,
-          Component: function List() {
-            const { page } = useLoaderData<{ page: number }>();
-            return (
-              <Loadouts
-                {...({
-                  loaderData: {
-                    loadouts: {
-                      items:
-                        page === 1
-                          ? items
-                          : [
-                              {
-                                ...olderSnapshot,
-                                id: 'third',
-                                name: 'Third loadout',
-                              },
-                            ],
+  it.each([
+    {
+      name: 'new selection',
+      search: '?mode=trials',
+      listMode: 'trials',
+      selectFirstPair: true,
+    },
+    {
+      name: 'replacement',
+      search: '?compare=snap-1,snap-2&compareMode=trials&minimum=0',
+      listMode: 'allGameModes',
+      selectFirstPair: false,
+    },
+  ] as const)(
+    'preserves the $name across pages and compares in Trials',
+    async ({ search, listMode, selectFirstPair }) => {
+      const user = userEvent.setup();
+      const items = [
+        olderSnapshot,
+        newerSnapshot,
+        ...Array.from({ length: 8 }, (_, i) => ({
+          ...olderSnapshot,
+          id: `extra-${i}`,
+          name: `Extra loadout ${i}`,
+        })),
+      ];
+      const router = createMemoryRouter(
+        [
+          {
+            path: '/loadouts',
+            loader: ({ request }) => ({
+              page: new URL(request.url).searchParams.has('page') ? 2 : 1,
+            }),
+            shouldRevalidate,
+            Component: function List() {
+              const { page } = useLoaderData<{ page: number }>();
+              return (
+                <Loadouts
+                  {...({
+                    loaderData: {
+                      loadouts: {
+                        items:
+                          page === 1
+                            ? items
+                            : [
+                                {
+                                  ...olderSnapshot,
+                                  id: 'third',
+                                  name: 'Third loadout',
+                                },
+                              ],
+                      },
+                      page,
+                      gameMode: listMode,
                     },
-                    page,
-                    gameMode: 'trials',
-                  },
-                } as ComponentProps<typeof Loadouts>)}
-              />
-            );
+                  } as ComponentProps<typeof Loadouts>)}
+                />
+              );
+            },
           },
-        },
-      ],
-      { initialEntries: ['/loadouts?mode=trials'] },
-    );
-    render(<RouterProvider router={router} />);
-    await user.click(await screen.findByRole('button', { name: /^Compare$/ }));
-    await user.click(
-      await screen.findByRole('checkbox', { name: /older loadout/i }),
-    );
-    await user.click(
-      await screen.findByRole('checkbox', { name: /newer loadout/i }),
-    );
-    const pagination = screen.getByRole('navigation', {
-      name: 'Loadouts pagination',
-    });
-    await user.click(within(pagination).getByRole('link', { name: 'Next' }));
-    await user.click(
-      await screen.findByRole('checkbox', { name: /third loadout/i }),
-    );
-    expect(screen.getByText('3 of 3 selected')).toBeInTheDocument();
-    const compare = screen.getByRole('link', { name: 'Compare loadouts' });
-    const url = new URL(compare.getAttribute('href')!, 'http://localhost');
-    expect(url.pathname).toBe('/loadouts/compare');
-    expect(url.searchParams.get('compare')).toBe('snap-1,snap-2,third');
-    expect(url.searchParams.get('mode')).toBe('trials');
-  });
+        ],
+        { initialEntries: [`/loadouts${search}`] },
+      );
+      render(<RouterProvider router={router} />);
+      if (selectFirstPair) {
+        await user.click(
+          await screen.findByRole('button', { name: /^Compare$/ }),
+        );
+        await user.click(
+          await screen.findByRole('checkbox', { name: /older loadout/i }),
+        );
+        await user.click(
+          await screen.findByRole('checkbox', { name: /newer loadout/i }),
+        );
+      }
+      const pagination = await screen.findByRole('navigation', {
+        name: 'Loadouts pagination',
+      });
+      await user.click(within(pagination).getByRole('link', { name: 'Next' }));
+      await user.click(
+        await screen.findByRole('checkbox', { name: /third loadout/i }),
+      );
+      expect(screen.getByText('3 of 3 selected')).toBeInTheDocument();
+      const compare = screen.getByRole('link', { name: 'Compare loadouts' });
+      const url = new URL(compare.getAttribute('href')!, 'http://localhost');
+      expect(url.pathname).toBe('/loadouts/compare');
+      expect(url.searchParams.get('compare')).toBe('snap-1,snap-2,third');
+      expect(url.searchParams.get('mode')).toBe('trials');
+    },
+  );
 
   it('renders minimum games note for viewing all loadouts', () => {
     const props = {

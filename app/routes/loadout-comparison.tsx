@@ -15,6 +15,7 @@ import { LoadoutComparisonTable } from '~/components/loadout-comparison-table';
 import { Button } from '~/components/ui/button';
 import { slimSnapshotForComparison } from '~/hooks/use-loadout';
 import {
+  LOADOUT_COMPARE_MODE_PARAM,
   LOADOUT_COMPARE_PARAM,
   parseGameMode,
   parseLoadoutSelection,
@@ -64,10 +65,10 @@ export async function loader({ params, request, context }: Route.LoaderArgs) {
     signal: request.signal,
   });
   if (!comparison) {
-    log.set({ comparison: { backendStatus: response.status } });
+    log.set({ comparison: { backendStatus: response?.status } });
     return respond(
       undefined,
-      'Unable to load this comparison. Check your selection and try again.',
+      'Unable to load this comparison. Try again in a moment.',
     );
   }
   return respond({
@@ -87,7 +88,7 @@ export function LoadoutComparison({ loaderData }: Route.ComponentProps) {
   const remaining = selection.filter((id) => !unavailable.has(id));
   const selectionQuery = new URLSearchParams({
     [LOADOUT_COMPARE_PARAM]: remaining.join(','),
-    mode: gameMode,
+    [LOADOUT_COMPARE_MODE_PARAM]: gameMode,
     minimum: '0',
   });
 

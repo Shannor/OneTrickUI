@@ -43,7 +43,7 @@ describe('buildCharacterSwitchHref', () => {
         'char-1',
         'char-2',
         '/profile/user-123/c/char-1/loadouts',
-        '?mode=trials',
+        '?mode=trials&compare=first,second&compareMode=competitive',
       ),
     ).toBe('/profile/user-123/c/char-2/loadouts?mode=trials');
 

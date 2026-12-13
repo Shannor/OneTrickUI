@@ -73,6 +73,24 @@ describe('Loadout comparison', () => {
     expect(getLoadoutComparison).not.toHaveBeenCalled();
   });
 
+  it('keeps the comparison selection and playlist when the connection fails', async () => {
+    const sdk = await vi.importActual<typeof import('~/api')>('~/api');
+    vi.mocked(getLoadoutComparison).mockImplementationOnce((options) =>
+      sdk.getLoadoutComparison({
+        ...options,
+        fetch: vi.fn().mockRejectedValue(new TypeError('fetch failed')),
+      }),
+    );
+
+    const result = await loader(requestArgs('?compare=one,two&mode=trials'));
+    expect(result.data).toMatchObject({
+      comparison: undefined,
+      selection: ['one', 'two'],
+      gameMode: 'trials',
+      message: 'Unable to load this comparison. Try again in a moment.',
+    });
+  });
+
   it('keeps a zero-match build visible and requests the new playlist for the entire selection', async () => {
     const user = userEvent.setup();
     vi.mocked(getLoadoutComparison).mockResolvedValue({
@@ -141,6 +159,9 @@ describe('Loadout comparison', () => {
     );
     expect(selection.pathname).toBe('/profile/owner/c/100/loadouts');
     expect(selection.searchParams.get('compare')).toBe('one,two');
+    expect(selection.searchParams.has('mode')).toBe(false);
+    expect(selection.searchParams.get('minimum')).toBe('0');
+    expect(selection.searchParams.get('compareMode')).toBe('trials');
 
     await user.click(screen.getByRole('button', { name: 'Competitive' }));
     expect(getLoadoutComparison).toHaveBeenLastCalledWith(
