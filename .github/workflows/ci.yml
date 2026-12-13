@@ -42,7 +42,7 @@ jobs:
       - run: npm test -- --reporter=default --reporter=junit --outputFile.junit=test-results/vitest.xml
       - name: Upload Vitest report
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: vitest-report
           path: test-results/vitest.xml
