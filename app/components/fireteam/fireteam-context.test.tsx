@@ -166,8 +166,10 @@ describe('FireteamContext', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('resultsCount')).toHaveTextContent('1');
+      expect(toast.success).toHaveBeenCalledExactlyOnceWith(
+        'Started 1 fireteam session.',
+      );
     });
-    expect(toast.success).toHaveBeenCalledWith('Started 1 fireteam session.');
 
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
     expect(screen.getByTestId('resultsCount')).toHaveTextContent('0');

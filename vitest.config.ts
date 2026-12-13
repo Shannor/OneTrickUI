@@ -5,6 +5,8 @@ export default defineConfig({
   plugins: [tsconfigPaths()],
   test: {
     environment: 'jsdom',
+    // Let jsdom supply Web Storage instead of inheriting Node's globals.
+    execArgv: ['--no-webstorage'],
     globals: true,
     setupFiles: ['./vitest.setup.ts'],
     exclude: [...configDefaults.exclude, '.worktrees/**'],
