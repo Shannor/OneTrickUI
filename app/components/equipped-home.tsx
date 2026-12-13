@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useEffectEvent, useState } from 'react';
 import { Link } from 'react-router';
 import type { BaselineMatchStats } from '~/api';
 import {
@@ -22,15 +22,22 @@ interface EquippedHomeProps {
   userId: string;
   characterId: string;
   children?: ReactNode;
+  onBaselineReady?: () => void;
 }
 
 export function EquippedHome({
   userId,
   characterId,
   children,
+  onBaselineReady,
 }: EquippedHomeProps) {
   const buildResult = useHomeContext(userId, characterId, 'build');
-  const baselineResult = useHomeContext(userId, characterId, 'baseline');
+  const baselineResult = useHomeContext(
+    userId,
+    characterId,
+    'baseline',
+    onBaselineReady,
+  );
 
   const build = buildResult?.section === 'build' ? buildResult.build : null;
   const baseline =
@@ -100,14 +107,24 @@ function useHomeContext(
   userId: string,
   characterId: string,
   section: 'build' | 'baseline',
+  onBaselineReady?: () => void,
 ) {
+  const notifyBaselineReady = useEffectEvent(() => onBaselineReady?.());
   const [result, setResult] = useState<HomeContextResult>();
   useEffect(() => {
     // Session actions must be able to update Home while this request is pending.
     const controller = new AbortController();
     const path = `/resources/home/${encodeURIComponent(userId)}/${encodeURIComponent(characterId)}/${section}`;
     void fetchHomeContext(path, controller.signal).then((data) => {
-      if (!controller.signal.aborted) setResult(data);
+      if (controller.signal.aborted) return;
+      setResult(data);
+      if (
+        data.section === 'baseline' &&
+        data.baseline &&
+        data.baseline.matchesPlayed > 0
+      ) {
+        notifyBaselineReady();
+      }
     });
     return () => controller.abort();
   }, [userId, characterId, section]);

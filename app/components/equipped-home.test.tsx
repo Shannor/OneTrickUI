@@ -40,6 +40,7 @@ const build: HomeBuild = {
 
 function renderHome(
   load: (section: string) => HomeContextResult | Promise<HomeContextResult>,
+  onBaselineReady?: () => void,
 ) {
   vi.mocked(fetchHomeContext).mockImplementation(async (path) => {
     return load(path.split('/').at(-1) ?? '');
@@ -50,7 +51,11 @@ function renderHome(
         <Route
           path="/profile/player/c/hunter"
           element={
-            <EquippedHome userId="player" characterId="hunter">
+            <EquippedHome
+              userId="player"
+              characterId="hunter"
+              onBaselineReady={onBaselineReady}
+            >
               <button type="button">Start a session</button>
             </EquippedHome>
           }
@@ -67,8 +72,11 @@ describe('EquippedHome', () => {
     const baseline = new Promise<HomeContextResult>((resolve) => {
       resolveBaseline = resolve;
     });
-    renderHome((section) =>
-      section === 'build' ? { section: 'build', build } : baseline,
+    const onBaselineReady = vi.fn();
+    renderHome(
+      (section) =>
+        section === 'build' ? { section: 'build', build } : baseline,
+      onBaselineReady,
     );
 
     expect(
@@ -85,6 +93,7 @@ describe('EquippedHome', () => {
     );
     expect(screen.queryByText('Recent Crucible')).not.toBeInTheDocument();
 
+    expect(onBaselineReady).not.toHaveBeenCalled();
     resolveBaseline({
       section: 'baseline',
       baseline: {
@@ -97,6 +106,7 @@ describe('EquippedHome', () => {
     expect(screen.getByText('50')).toBeVisible();
     expect(screen.getByText('1.59')).toBeVisible();
     expect(screen.getByText('68%')).toBeVisible();
+    expect(onBaselineReady).toHaveBeenCalledTimes(1);
   });
 
   it('shows an unmatched build with an empty baseline', async () => {

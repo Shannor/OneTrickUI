@@ -7,6 +7,7 @@ import {
   RouterContextProvider,
   RouterProvider,
   createMemoryRouter,
+  useLoaderData,
 } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { cacheControlContext } from '~/.server/cache-control';
@@ -20,6 +21,7 @@ import {
   EMPTY_TOP_LOADOUTS,
   type TopLoadoutsResult,
 } from '~/components/top-loadouts-section';
+import * as homeContext from '~/lib/home-context';
 
 import Home, { loader } from './home';
 
@@ -341,6 +343,86 @@ describe('Home Page Route Component', () => {
       },
       character: { id: 'char-1', class: 'Hunter' },
     });
+  });
+
+  it('refreshes cold starter goals after the baseline arrives without blocking Start Session', async () => {
+    const baseline = createDeferred<homeContext.HomeContextResult>();
+    const fetchContext = vi
+      .spyOn(homeContext, 'fetchHomeContext')
+      .mockImplementation((path) =>
+        path.endsWith('/baseline')
+          ? baseline.promise
+          : Promise.resolve({ section: 'unavailable' }),
+      );
+    const pageLoader = vi
+      .fn()
+      .mockReturnValueOnce({
+        sessions: [],
+        loadouts: emptyLoadoutsResult,
+        goals: Promise.resolve({
+          goals: [],
+          suggestions: [],
+          needsTrackedMatches: true,
+        }),
+      })
+      .mockReturnValue({
+        sessions: [],
+        loadouts: emptyLoadoutsResult,
+        goals: Promise.resolve({
+          goals: [],
+          suggestions: [
+            { type: 'rolling_kd', target: 1, window: 20, baselineValue: 0.88 },
+          ],
+          needsTrackedMatches: false,
+        }),
+      });
+
+    function HomeWithLoader() {
+      const loaderData = useLoaderData<typeof loader>();
+      const props = {
+        loaderData,
+        params: { id: 'user-1', characterId: 'char-1' },
+      } as ComponentProps<typeof Home>;
+      return <Home {...props} />;
+    }
+
+    try {
+      const router = createHomeRouter([
+        { path: '/', Component: HomeWithLoader, loader: pageLoader },
+      ]);
+      render(<RouterProvider router={router} />);
+
+      expect(
+        await screen.findByRole('button', {
+          name: 'Start a session',
+        }),
+      ).toBeEnabled();
+      expect(
+        await screen.findByText(
+          /Track Crucible matches to get starter targets/,
+        ),
+      ).toBeVisible();
+      expect(pageLoader).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        baseline.resolve({
+          section: 'baseline',
+          baseline: { matchesPlayed: 20, kd: 0.88, winRate: 0.5 },
+        });
+      });
+
+      expect(
+        await screen.findByRole('button', {
+          name: 'Adopt 1.00 rolling K/D goal',
+        }),
+      ).toBeEnabled();
+      expect(
+        screen.queryByText(/Track Crucible matches to get starter targets/),
+      ).not.toBeInTheDocument();
+      expect(pageLoader).toHaveBeenCalledTimes(2);
+    } finally {
+      fetchContext.mockRestore();
+    }
   });
 
   it('renders RecentFormPulse immediately with Top Loadouts skeleton while loadouts promise is pending, then streams cards on resolve', async () => {

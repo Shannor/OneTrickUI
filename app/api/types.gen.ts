@@ -959,6 +959,77 @@ export type FeaturedLoadout = {
   featuredReason?: string;
 };
 
+export type PlayerGoalType = 'rolling_kd' | 'rolling_win_rate';
+
+export type PlayerGoalSource = 'system' | 'user';
+
+export type PlayerGoal = {
+  id: string;
+  type: PlayerGoalType;
+  source: PlayerGoalSource;
+  status: 'active' | 'completed' | 'abandoned';
+  /**
+   * Number of tracked Crucible matches in the rolling window.
+   */
+  window: number;
+  /**
+   * Target K/D ratio or win rate between zero and one, exclusive of zero.
+   */
+  target: number;
+  /**
+   * Value from the cached recent Crucible baseline, or tracked matches when a baseline is unavailable.
+   */
+  baselineValue?: number;
+  createdAt: Date;
+  updatedAt: Date;
+  completedAt?: Date;
+  progress: {
+    matchesPlayed: number;
+    decidedMatches: number;
+    /**
+     * Current rolling value for an active goal or the value recorded at completion. Omitted when there is no eligible sample.
+     */
+    value?: number;
+  };
+};
+
+export type PlayerGoalSuggestion = {
+  type: PlayerGoalType;
+  target: number;
+  window: number;
+  baselineValue: number;
+};
+
+export type CharacterGoals = {
+  goals: Array<PlayerGoal>;
+  suggestions: Array<PlayerGoalSuggestion>;
+  /**
+   * True when no recent baseline or tracked matches can inform a starter goal.
+   */
+  needsTrackedMatches: boolean;
+};
+
+export type CreatePlayerGoal = {
+  type: PlayerGoalType;
+  source?: PlayerGoalSource;
+  /**
+   * Defaults to 20 matches. System suggestions use 20 matches.
+   */
+  window?: number;
+  /**
+   * Required for a user-defined goal. Omit it to adopt the current system suggestion for the selected type.
+   */
+  target?: number;
+};
+
+/**
+ * Provide exactly one of target or status.
+ */
+export type UpdatePlayerGoal = {
+  target?: number;
+  status?: 'abandoned';
+};
+
 export type SessionWritable = {
   id: string;
   startedAt: Date;
@@ -2715,3 +2786,221 @@ export type GetFeaturedLoadoutsResponses = {
 
 export type GetFeaturedLoadoutsResponse =
   GetFeaturedLoadoutsResponses[keyof GetFeaturedLoadoutsResponses];
+
+export type ListCharacterGoalsData = {
+  body?: never;
+  path: {
+    /**
+     * Internal ID of the authenticated profile owner.
+     */
+    userId: string;
+    /**
+     * Destiny 2 character ID.
+     */
+    characterId: string;
+  };
+  query?: never;
+  url: '/users/{userId}/characters/{characterId}/goals';
+};
+
+export type ListCharacterGoalsErrors = {
+  /**
+   * Invalid path or goal input
+   */
+  400: OneTrickError;
+  /**
+   * Authentication required
+   */
+  401: OneTrickError;
+  /**
+   * Only the profile owner can manage goals
+   */
+  403: OneTrickError;
+  /**
+   * User, character, or goal not found
+   */
+  404: OneTrickError;
+  /**
+   * Unable to process the goal
+   */
+  500: OneTrickError;
+};
+
+export type ListCharacterGoalsError =
+  ListCharacterGoalsErrors[keyof ListCharacterGoalsErrors];
+
+export type ListCharacterGoalsResponses = {
+  /**
+   * Character goals
+   */
+  200: CharacterGoals;
+};
+
+export type ListCharacterGoalsResponse =
+  ListCharacterGoalsResponses[keyof ListCharacterGoalsResponses];
+
+export type CreateCharacterGoalData = {
+  body: CreatePlayerGoal;
+  path: {
+    /**
+     * Internal ID of the authenticated profile owner.
+     */
+    userId: string;
+    /**
+     * Destiny 2 character ID.
+     */
+    characterId: string;
+  };
+  query?: never;
+  url: '/users/{userId}/characters/{characterId}/goals';
+};
+
+export type CreateCharacterGoalErrors = {
+  /**
+   * Invalid path or goal input
+   */
+  400: OneTrickError;
+  /**
+   * Authentication required
+   */
+  401: OneTrickError;
+  /**
+   * Only the profile owner can manage goals
+   */
+  403: OneTrickError;
+  /**
+   * User, character, or goal not found
+   */
+  404: OneTrickError;
+  /**
+   * The character already has three active goals
+   */
+  409: OneTrickError;
+  /**
+   * Unable to process the goal
+   */
+  500: OneTrickError;
+};
+
+export type CreateCharacterGoalError =
+  CreateCharacterGoalErrors[keyof CreateCharacterGoalErrors];
+
+export type CreateCharacterGoalResponses = {
+  /**
+   * Goal created
+   */
+  201: PlayerGoal;
+};
+
+export type CreateCharacterGoalResponse =
+  CreateCharacterGoalResponses[keyof CreateCharacterGoalResponses];
+
+export type DeleteCharacterGoalData = {
+  body?: never;
+  path: {
+    /**
+     * Internal ID of the authenticated profile owner.
+     */
+    userId: string;
+    /**
+     * Destiny 2 character ID.
+     */
+    characterId: string;
+    goalId: string;
+  };
+  query?: never;
+  url: '/users/{userId}/characters/{characterId}/goals/{goalId}';
+};
+
+export type DeleteCharacterGoalErrors = {
+  /**
+   * Invalid path or goal input
+   */
+  400: OneTrickError;
+  /**
+   * Authentication required
+   */
+  401: OneTrickError;
+  /**
+   * Only the profile owner can manage goals
+   */
+  403: OneTrickError;
+  /**
+   * User, character, or goal not found
+   */
+  404: OneTrickError;
+  /**
+   * Unable to process the goal
+   */
+  500: OneTrickError;
+};
+
+export type DeleteCharacterGoalError =
+  DeleteCharacterGoalErrors[keyof DeleteCharacterGoalErrors];
+
+export type DeleteCharacterGoalResponses = {
+  /**
+   * Goal deleted
+   */
+  204: void;
+};
+
+export type DeleteCharacterGoalResponse =
+  DeleteCharacterGoalResponses[keyof DeleteCharacterGoalResponses];
+
+export type UpdateCharacterGoalData = {
+  body: UpdatePlayerGoal;
+  path: {
+    /**
+     * Internal ID of the authenticated profile owner.
+     */
+    userId: string;
+    /**
+     * Destiny 2 character ID.
+     */
+    characterId: string;
+    goalId: string;
+  };
+  query?: never;
+  url: '/users/{userId}/characters/{characterId}/goals/{goalId}';
+};
+
+export type UpdateCharacterGoalErrors = {
+  /**
+   * Invalid path or goal input
+   */
+  400: OneTrickError;
+  /**
+   * Authentication required
+   */
+  401: OneTrickError;
+  /**
+   * Only the profile owner can manage goals
+   */
+  403: OneTrickError;
+  /**
+   * User, character, or goal not found
+   */
+  404: OneTrickError;
+  /**
+   * The goal is already closed
+   */
+  409: OneTrickError;
+  /**
+   * Unable to process the goal
+   */
+  500: OneTrickError;
+};
+
+export type UpdateCharacterGoalError =
+  UpdateCharacterGoalErrors[keyof UpdateCharacterGoalErrors];
+
+export type UpdateCharacterGoalResponses = {
+  /**
+   * Goal updated
+   */
+  204: void;
+};
+
+export type UpdateCharacterGoalResponse =
+  UpdateCharacterGoalResponses[keyof UpdateCharacterGoalResponses];
