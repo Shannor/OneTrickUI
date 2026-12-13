@@ -1049,6 +1049,27 @@ export type LoadoutComparison = {
    * Requested IDs that are missing, archived, or outside the player's selected character.
    */
   unavailableSnapshotIds: Array<string>;
+  /**
+   * Match totals for each observed combination of loadout, map, playlist, and fireteam status. Present when includeContext is true.
+   */
+  splits?: Array<LoadoutComparisonSplit>;
+};
+
+export type LoadoutComparisonSplit = {
+  snapshotId: string;
+  /**
+   * Map name, or empty when the map was unavailable.
+   */
+  map: string;
+  gameMode?: GameMode;
+  /**
+   * Unknown means the available match data did not establish how the player queued.
+   */
+  fireteamContext: 'solo' | 'fireteam' | 'unknown';
+  matchesPlayed: number;
+  wins: number;
+  kills: number;
+  deaths: number;
 };
 
 export type SessionWritable = {
@@ -3035,6 +3056,10 @@ export type GetLoadoutComparisonData = {
   query: {
     snapshotIds: Array<string>;
     gameMode?: GameMode;
+    /**
+     * Include additive match totals by map, playlist, and fireteam status.
+     */
+    includeContext?: boolean;
   };
   url: '/users/{userId}/characters/{characterId}/loadout-comparison';
 };

@@ -11,7 +11,11 @@ import { createFixtureAuth, getAuth } from '~/.server/auth';
 import { type CharacterSnapshot, getLoadoutComparison } from '~/api';
 
 import type { Route } from './+types/loadout-comparison';
-import { LoadoutComparison, loader } from './loadout-comparison';
+import {
+  LoadoutComparison,
+  loader,
+  shouldRevalidate,
+} from './loadout-comparison';
 
 vi.mock('~/.server/auth', async (importOriginal) => ({
   ...(await importOriginal<typeof import('~/.server/auth')>()),
@@ -86,12 +90,11 @@ describe('Loadout comparison', () => {
     expect(result.data).toMatchObject({
       comparison: undefined,
       selection: ['one', 'two'],
-      gameMode: 'trials',
       message: 'Unable to load this comparison. Try again in a moment.',
     });
   });
 
-  it('keeps a zero-match build visible and requests the new playlist for the entire selection', async () => {
+  it('filters every build by the same map, mode and fireteam status without requesting telemetry again', async () => {
     const user = userEvent.setup();
     vi.mocked(getLoadoutComparison).mockResolvedValue({
       data: {
@@ -109,6 +112,38 @@ describe('Loadout comparison', () => {
             kd: null,
           },
         ],
+        splits: [
+          {
+            snapshotId: 'one',
+            map: 'Eventide Labs',
+            gameMode: 'trials',
+            fireteamContext: 'unknown',
+            matchesPlayed: 3,
+            wins: 2,
+            kills: 9,
+            deaths: 6,
+          },
+          {
+            snapshotId: 'two',
+            map: 'Javelin-4',
+            gameMode: 'competitive',
+            fireteamContext: 'fireteam',
+            matchesPlayed: 2,
+            wins: 1,
+            kills: 22,
+            deaths: 20,
+          },
+          {
+            snapshotId: 'one',
+            map: 'Javelin-4',
+            gameMode: 'competitive',
+            fireteamContext: 'solo',
+            matchesPlayed: 1,
+            wins: 0,
+            kills: 10,
+            deaths: 12,
+          },
+        ],
         unavailableSnapshotIds: ['missing'],
       },
       response: new Response(),
@@ -122,6 +157,7 @@ describe('Loadout comparison', () => {
             {
               path: 'loadouts/compare',
               loader: (args) => loader(args as Route.LoaderArgs),
+              shouldRevalidate,
               Component: function Comparison() {
                 const loaderData = useLoaderData<typeof loader>();
                 return (
@@ -138,17 +174,23 @@ describe('Loadout comparison', () => {
     );
     render(<RouterProvider router={router} />);
 
+    const performance = within(
+      await screen.findByRole('region', { name: 'Performance' }),
+    );
+    const buildRow = (name: string) =>
+      within(performance.getByText(name).closest('li')!);
+    expect(buildRow('Hand Cannon').getByText('0')).toBeInTheDocument();
+    expect(buildRow('Hand Cannon').getAllByText('—')).toHaveLength(2);
+    expect(buildRow('Pulse Rifle').getByText('1.50')).toBeInTheDocument();
     expect(
-      await screen.findByRole('columnheader', { name: 'Hand Cannon' }),
+      performance.getByText(/fireteam status is unknown for 3 matches/i),
     ).toBeInTheDocument();
+    const breakdown = within(
+      screen.getByRole('region', { name: 'Performance breakdown' }),
+    );
+    expect(breakdown.getByText('Eventide Labs')).toBeInTheDocument();
     expect(
-      within(screen.getByRole('row', { name: /^Matches/ })).getByText('0'),
-    ).toBeInTheDocument();
-    expect(
-      within(screen.getByRole('row', { name: /^Win rate/ })).getByText('—'),
-    ).toBeInTheDocument();
-    expect(
-      within(screen.getByRole('row', { name: /^K\/D/ })).getByText('1.50'),
+      breakdown.getByText('1 of 2 builds · 3 matches'),
     ).toBeInTheDocument();
     const replace = screen.getByRole('link', {
       name: 'Replace unavailable loadouts',
@@ -163,19 +205,37 @@ describe('Loadout comparison', () => {
     expect(selection.searchParams.get('minimum')).toBe('0');
     expect(selection.searchParams.get('compareMode')).toBe('trials');
 
-    await user.click(screen.getByRole('button', { name: 'Competitive' }));
-    expect(getLoadoutComparison).toHaveBeenLastCalledWith(
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: 'Mode' }),
+      'competitive',
+    );
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: 'Map' }),
+      'map:Javelin-4',
+    );
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: 'Fireteam' }),
+      'fireteam',
+    );
+    expect(buildRow('Pulse Rifle').getByText('0')).toBeInTheDocument();
+    expect(buildRow('Hand Cannon').getByText('1.10')).toBeInTheDocument();
+    expect(buildRow('Hand Cannon').getByText('50%')).toBeInTheDocument();
+    expect(getLoadoutComparison).toHaveBeenCalledTimes(1);
+    expect(getLoadoutComparison).toHaveBeenCalledWith(
       expect.objectContaining({
         auth: auth.accessToken,
         path: { userId: 'owner', characterId: '100' },
-        query: {
-          snapshotIds: ['one', 'two', 'missing'],
-          gameMode: 'competitive',
-        },
+        query: { snapshotIds: ['one', 'two', 'missing'], includeContext: true },
       }),
     );
-    expect(new URLSearchParams(router.state.location.search).get('mode')).toBe(
-      'competitive',
+    const query = new URLSearchParams(router.state.location.search);
+    expect(query.get('mode')).toBe('competitive');
+    expect(query.get('map')).toBe('Javelin-4');
+    expect(query.get('fireteam')).toBe('fireteam');
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: 'Group by' }),
+      'fireteam',
     );
+    expect(breakdown.getByText('With a fireteam')).toBeInTheDocument();
   });
 });

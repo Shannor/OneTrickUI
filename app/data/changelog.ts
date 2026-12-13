@@ -21,7 +21,7 @@ export const CHANGELOG: ReleaseNote[] = [
     changes: [
       {
         type: 'feature',
-        text: 'Select two or three builds in My Loadouts to see how their gear, match counts, win rates, and K/D compare across your tracked matches in the same playlist.',
+        text: 'Compare up to three loadouts by map, mode, and fireteam status. See how many matches each result is based on, and open the gear details to check what changed between builds.',
       },
     ],
   },

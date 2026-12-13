@@ -1,4 +1,9 @@
-import { Link, data, useNavigation, useSearchParams } from 'react-router';
+import {
+  Link,
+  type ShouldRevalidateFunctionArgs,
+  data,
+  useSearchParams,
+} from 'react-router';
 import { getAuth } from '~/.server/auth';
 import {
   PRIVATE_NO_STORE_CACHE_CONTROL,
@@ -6,18 +11,24 @@ import {
 } from '~/.server/cache-control';
 import { getRequestLogger } from '~/.server/logger';
 import {
-  type GameMode,
   type LoadoutComparison as LoadoutComparisonResult,
   getLoadoutComparison,
 } from '~/api';
-import { GameModeSelector } from '~/components/game-mode-selector';
 import { LoadoutComparisonTable } from '~/components/loadout-comparison-table';
+import {
+  ComparisonDisclosure,
+  LoadoutPerformanceComparison,
+} from '~/components/loadout-performance-comparison';
+import { MobileLoadoutComparison } from '~/components/mobile-loadout-comparison';
 import { Button } from '~/components/ui/button';
 import { slimSnapshotForComparison } from '~/hooks/use-loadout';
 import {
+  type PerformanceFilters,
+  readPerformanceFilters,
+} from '~/lib/loadout-performance';
+import {
   LOADOUT_COMPARE_MODE_PARAM,
   LOADOUT_COMPARE_PARAM,
-  parseGameMode,
   parseLoadoutSelection,
 } from '~/lib/query-params';
 
@@ -39,15 +50,10 @@ export async function loader({ params, request, context }: Route.LoaderArgs) {
 
   const query = new URL(request.url).searchParams;
   const selection = parseLoadoutSelection(query.get(LOADOUT_COMPARE_PARAM));
-  const gameMode = parseGameMode(query.get('mode'));
   const respond = (
     comparison: LoadoutComparisonResult | undefined,
     message?: string,
-  ) =>
-    data(
-      { comparison, selection, gameMode, message },
-      { headers: privateHeaders },
-    );
+  ) => data({ comparison, selection, message }, { headers: privateHeaders });
 
   if (selection.length < 2) {
     return respond(undefined, 'Select two or three loadouts to compare.');
@@ -56,11 +62,11 @@ export async function loader({ params, request, context }: Route.LoaderArgs) {
   const log = getRequestLogger(context);
   log.set({
     route: 'routes/loadout-comparison',
-    comparison: { gameMode, selected: selection.length },
+    comparison: { selected: selection.length },
   });
   const { data: comparison, response } = await getLoadoutComparison({
     path: { userId: params.id, characterId: params.characterId },
-    query: { snapshotIds: selection, gameMode },
+    query: { snapshotIds: selection, includeContext: true },
     auth: auth.accessToken,
     signal: request.signal,
   });
@@ -80,23 +86,44 @@ export async function loader({ params, request, context }: Route.LoaderArgs) {
   });
 }
 
+export function shouldRevalidate({
+  currentUrl,
+  nextUrl,
+  formMethod,
+  defaultShouldRevalidate,
+}: ShouldRevalidateFunctionArgs) {
+  if (
+    !formMethod &&
+    currentUrl.pathname === nextUrl.pathname &&
+    currentUrl.search !== nextUrl.search &&
+    currentUrl.searchParams.get(LOADOUT_COMPARE_PARAM) ===
+      nextUrl.searchParams.get(LOADOUT_COMPARE_PARAM)
+  ) {
+    return false;
+  }
+  return defaultShouldRevalidate;
+}
+
 export function LoadoutComparison({ loaderData }: Route.ComponentProps) {
-  const { comparison, gameMode, selection, message } = loaderData;
-  const [, setSearchParams] = useSearchParams();
-  const { state } = useNavigation();
+  const { comparison, selection, message } = loaderData;
+  const [searchParams, setSearchParams] = useSearchParams();
+  const filters = readPerformanceFilters(searchParams);
   const unavailable = new Set(comparison?.unavailableSnapshotIds);
   const remaining = selection.filter((id) => !unavailable.has(id));
   const selectionQuery = new URLSearchParams({
     [LOADOUT_COMPARE_PARAM]: remaining.join(','),
-    [LOADOUT_COMPARE_MODE_PARAM]: gameMode,
+    [LOADOUT_COMPARE_MODE_PARAM]: filters.gameMode,
     minimum: '0',
   });
 
-  const changeMode = (mode: GameMode) => {
-    setSearchParams(
-      { [LOADOUT_COMPARE_PARAM]: selection.join(','), mode },
-      { replace: true, preventScrollReset: true },
-    );
+  const changeFilters = ({ gameMode, map, fireteam }: PerformanceFilters) => {
+    const next = new URLSearchParams({
+      [LOADOUT_COMPARE_PARAM]: selection.join(','),
+    });
+    if (gameMode !== 'allGameModes') next.set('mode', gameMode);
+    if (map !== null) next.set('map', map);
+    if (fireteam !== 'all') next.set('fireteam', fireteam);
+    setSearchParams(next, { preventScrollReset: true });
   };
 
   return (
@@ -104,7 +131,7 @@ export function LoadoutComparison({ loaderData }: Route.ComponentProps) {
       <title>Compare Loadouts | 1 Trick</title>
       <meta
         name="description"
-        content="Compare loadout gear and tracked Crucible performance."
+        content="Compare tracked Crucible performance by loadout, map, mode, and fireteam status."
       />
       <meta name="robots" content="noindex" />
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -133,10 +160,26 @@ export function LoadoutComparison({ loaderData }: Route.ComponentProps) {
       )}
       {comparison && comparison.items.length > 0 && (
         <>
-          <GameModeSelector value={gameMode} onValueChange={changeMode} />
-          <div aria-busy={state !== 'idle'}>
-            <LoadoutComparisonTable items={comparison.items} />
-          </div>
+          {comparison.splits ? (
+            <LoadoutPerformanceComparison
+              items={comparison.items}
+              splits={comparison.splits}
+              filters={filters}
+              onFilter={changeFilters}
+            />
+          ) : (
+            <p role="status" className="text-sm text-muted-foreground">
+              Match breakdowns are temporarily unavailable.
+            </p>
+          )}
+          <ComparisonDisclosure title="Gear and class stats">
+            <div className="lg:hidden">
+              <MobileLoadoutComparison items={comparison.items} />
+            </div>
+            <div className="hidden lg:block">
+              <LoadoutComparisonTable items={comparison.items} />
+            </div>
+          </ComparisonDisclosure>
         </>
       )}
     </div>
