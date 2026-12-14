@@ -325,7 +325,7 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
           </p>
           <div className="ml-auto flex shrink-0 items-center gap-1 md:gap-2">
             <Button
-              className="min-h-11 px-2 md:px-4"
+              size="sm"
               variant="ghost"
               type="button"
               onClick={() => setSelection(null)}
