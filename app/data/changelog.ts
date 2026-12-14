@@ -15,6 +15,17 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
+    id: '2026-12-14',
+    date: 'December 14, 2026',
+    title: 'Manage Crucible Goals from Home',
+    changes: [
+      {
+        type: 'feature',
+        text: 'Edit the target of an active rolling K/D or win-rate goal, or abandon it, right from Home.',
+      },
+    ],
+  },
+  {
     id: '2026-12-13',
     date: 'December 13, 2026',
     title: 'Session Weapon Kill Breakdown',
