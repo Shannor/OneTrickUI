@@ -14,7 +14,6 @@ import {
   getComparisonMetric,
   getComparisonScale,
 } from '~/charts/loadout-breakdown-chart';
-import { LoadoutMatchBlocks } from '~/charts/loadout-match-blocks';
 import { LoadoutOverallResults } from '~/charts/loadout-overall-results';
 import { GAME_MODE_OPTIONS } from '~/components/game-mode-selector';
 import { filterLoadoutMatchHistories } from '~/lib/loadout-match-history';
@@ -337,11 +336,6 @@ export function LoadoutPerformanceComparison({
           </>
         )}
       </section>
-      {histories.size > 0 && (
-        <ComparisonDisclosure title="Five-match blocks">
-          <LoadoutMatchBlocks histories={histories} series={series} />
-        </ComparisonDisclosure>
-      )}
     </>
   );
 }

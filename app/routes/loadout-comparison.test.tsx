@@ -253,31 +253,9 @@ describe('Loadout comparison', () => {
         .map((option) => option.textContent),
     ).toEqual(['Any status', 'Solo', 'With a fireteam']);
 
-    const disclosure = screen.getByText('Five-match blocks').closest('details');
-    expect(disclosure).not.toHaveAttribute('open');
-    const breakdownRegion = screen.getByRole('region', {
-      name: 'Performance breakdown',
-    });
-    expect(
-      breakdownRegion.compareDocumentPosition(disclosure!) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    await user.click(screen.getByText('Five-match blocks'));
-    expect(disclosure).toHaveAttribute('open');
-    const blocks = within(
-      screen.getByRole('region', { name: 'Five-match block comparison' }),
+    const breakdown = within(
+      screen.getByRole('region', { name: 'Performance breakdown' }),
     );
-    expect(
-      blocks.getByRole('img', {
-        name: /Win rate for Match #1.*Pulse Rifle: 100% win rate over 1 match.*Hand Cannon: no matches/,
-      }),
-    ).toBeVisible();
-    await user.click(blocks.getByRole('button', { name: 'K/D' }));
-    expect(blocks.getByRole('button', { name: 'K/D' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    const breakdown = within(breakdownRegion);
     expect(breakdown.getByText('Eventide Labs')).toBeInTheDocument();
     expect(
       breakdown.getByText('1 of 2 builds · 3 matches'),
@@ -351,10 +329,10 @@ describe('Loadout comparison', () => {
       }),
     );
     expect(
-      blocks.getByRole('img', {
-        name: /K\/D for Match #1.*Pulse Rifle: no matches.*Hand Cannon: 1.50 K\/D over 1 match/,
-      }),
-    ).toBeVisible();
+      row(kd, 'Hand Cannon')
+        .getAllByRole('definition')
+        .map((item) => item.textContent),
+    ).toEqual(['0', '0', '1']);
     const query = new URLSearchParams(router.state.location.search);
     expect(query.get('mode')).toBe('competitive');
     expect(query.get('map')).toBe('Javelin-4');
@@ -371,10 +349,10 @@ describe('Loadout comparison', () => {
     ).toBeVisible();
     expect(row(winRates, 'Hand Cannon').getByText('No matches')).toBeVisible();
     expect(
-      blocks.getByRole('img', {
-        name: /K\/D for Matches #1–2.*Pulse Rifle: 1.20 K\/D over 2 matches.*Hand Cannon: no matches/,
-      }),
-    ).toBeVisible();
+      row(kd, 'Pulse Rifle')
+        .getAllByRole('definition')
+        .map((item) => item.textContent),
+    ).toEqual(['1', '0', '1']);
     expect(
       breakdown.getByRole('img', {
         name: /Matches for Solo.*Pulse Rifle: 2 matches.*Hand Cannon: 0 matches/,

@@ -1,14 +1,10 @@
 import type { LoadoutComparisonMatch } from '~/api';
 import { calculateRatio } from '~/calculations/precision';
 import {
-  EMPTY_MATCH_TOTALS,
-  type MatchTotals,
   type PerformanceFilters,
   matchesPerformanceFilters,
 } from '~/lib/loadout-performance';
 import { EVEN_KD_TARGET } from '~/lib/metrics';
-
-export const LOADOUT_MATCH_BLOCK_SIZE = 5;
 
 const HIGH_KD = 1.5;
 
@@ -16,12 +12,6 @@ export type LoadoutMatchHistories = ReadonlyMap<
   string,
   readonly LoadoutComparisonMatch[]
 >;
-
-export type LoadoutMatchBlock = {
-  firstMatch: number;
-  lastMatch: number;
-  totals: Map<string, MatchTotals>;
-};
 
 export function filterLoadoutMatchHistories(
   matches: readonly LoadoutComparisonMatch[],
@@ -50,35 +40,4 @@ export function summarizeLoadoutKD(history: readonly LoadoutComparisonMatch[]) {
     }
   }
   return bands;
-}
-
-export function buildLoadoutMatchBlocks(histories: LoadoutMatchHistories) {
-  const blocks: LoadoutMatchBlock[] = [];
-  for (const [snapshotId, history] of histories) {
-    for (
-      let start = 0;
-      start < history.length;
-      start += LOADOUT_MATCH_BLOCK_SIZE
-    ) {
-      const index = start / LOADOUT_MATCH_BLOCK_SIZE;
-      const matches = history.slice(start, start + LOADOUT_MATCH_BLOCK_SIZE);
-      const block = (blocks[index] ??= {
-        firstMatch: start + 1,
-        lastMatch: start + matches.length,
-        totals: new Map(),
-      });
-      block.lastMatch = Math.max(block.lastMatch, start + matches.length);
-      const totals = matches.reduce<MatchTotals>(
-        (total, match) => ({
-          matchesPlayed: total.matchesPlayed + 1,
-          wins: total.wins + Number(match.won),
-          kills: total.kills + match.kills,
-          deaths: total.deaths + match.deaths,
-        }),
-        EMPTY_MATCH_TOTALS,
-      );
-      block.totals.set(snapshotId, totals);
-    }
-  }
-  return blocks;
 }
