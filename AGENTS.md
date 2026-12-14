@@ -24,7 +24,7 @@ To set up and build the project, run the following commands in the terminal:
 ## General Instructions
 
 - Prirotize Mobile design with useful breakpoints all the way up to 4k displays as well.
-- All new custom UI Components, hooks and functions **must** include matching tests.
+- Follow `.agents/skills/testing-ui/SKILL.md`: prioritize behavioral regression tests for auth, route loaders/actions, layouts, hooks, domain logic, and stateful UI flows over thin render-only smoke tests.
 - Prioritize code readability, maintainability and composibiltiy of components.
 - **Only** used named exports instead of default exports for all components and functions.
 - The brand is "1 Trick", never "One Trick".
