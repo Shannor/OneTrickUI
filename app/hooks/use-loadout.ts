@@ -724,6 +724,12 @@ export function slimSnapshotForCard(
   return slimSnapshot(snapshot, 'subclass');
 }
 
+export function slimSnapshotForComparison(
+  snapshot: CharacterSnapshot,
+): CharacterSnapshot {
+  return slimSnapshot(snapshot, 'subclass-comparison');
+}
+
 function slimSnapshot(
   snapshot: CharacterSnapshot,
   subclassKind: SlimSubclassKind,
@@ -779,10 +785,10 @@ export function slimSimilarSnapshotPage(
 ): GetSimilarSnapshotsResponse {
   return {
     ...page,
-    target: slimSnapshot(page.target, 'subclass-comparison'),
+    target: slimSnapshotForComparison(page.target),
     items: page.items.map((item) => ({
       ...item,
-      snapshot: slimSnapshot(item.snapshot, 'subclass-comparison'),
+      snapshot: slimSnapshotForComparison(item.snapshot),
     })),
   };
 }

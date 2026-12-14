@@ -14,6 +14,8 @@ import {
   isEnhancedWeapon,
 } from '~/lib/weapon-enhancement';
 
+const exoticTextClass = 'text-yellow-700 dark:text-yellow-400';
+
 export function getGearItemName(item?: ItemSnapshot): string {
   return item?.details?.baseInfo?.name || item?.name || 'None';
 }
@@ -69,7 +71,7 @@ export function GearItemDetailsSummary({
         <span
           className={cn(
             'text-sm font-semibold',
-            isExotic ? 'text-amber-500 dark:text-amber-400' : 'text-foreground',
+            isExotic ? exoticTextClass : 'text-foreground',
           )}
         >
           {name}
@@ -144,9 +146,7 @@ function GearItemPillIcon({
           ? 'h-9 w-9 text-sm sm:h-8 sm:w-8 sm:text-xs'
           : 'h-8 w-8 text-xs sm:h-7 sm:w-7 sm:text-[10px]',
         borderClass,
-        isExotic
-          ? 'text-amber-500 dark:text-amber-400'
-          : 'text-muted-foreground',
+        isExotic ? exoticTextClass : 'text-muted-foreground',
       )}
     >
       {name.charAt(0)}
@@ -220,9 +220,7 @@ export function GearItemPill({
                 <span
                   className={cn(
                     'truncate text-sm font-semibold leading-tight',
-                    isExotic
-                      ? 'text-amber-500 dark:text-amber-400'
-                      : 'text-foreground',
+                    isExotic ? exoticTextClass : 'text-foreground',
                   )}
                 >
                   {name}
@@ -233,9 +231,7 @@ export function GearItemPill({
                 <span
                   className={cn(
                     'truncate text-sm font-semibold leading-tight',
-                    isExotic
-                      ? 'text-amber-500 dark:text-amber-400'
-                      : 'text-foreground',
+                    isExotic ? exoticTextClass : 'text-foreground',
                   )}
                 >
                   {name}

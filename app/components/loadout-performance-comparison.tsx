@@ -1,0 +1,292 @@
+import { ChevronDown } from 'lucide-react';
+import { type ComponentProps, useMemo, useState } from 'react';
+import type {
+  ComparedLoadout,
+  LoadoutComparisonMatch,
+  LoadoutComparisonSplit,
+} from '~/api';
+import {
+  COMPARISON_METRICS,
+  type ComparisonMetric,
+  LoadoutSeriesSwatch,
+} from '~/charts/loadout-breakdown-chart';
+import {
+  type BreakdownLayout,
+  LoadoutBreakdownRows,
+} from '~/charts/loadout-breakdown-rows';
+import { LoadoutOverallResults } from '~/charts/loadout-overall-results';
+import { GAME_MODE_OPTIONS } from '~/components/game-mode-selector';
+import { useIsMobile } from '~/hooks/use-mobile';
+import { filterLoadoutMatchHistories } from '~/lib/loadout-match-history';
+import {
+  FIRETEAM_OPTIONS,
+  type FireteamFilter,
+  type PerformanceBreakdown,
+  type PerformanceFilters,
+  summarizeLoadoutPerformance,
+} from '~/lib/loadout-performance';
+import { parseGameMode } from '~/lib/query-params';
+import { cn } from '~/lib/utils';
+
+const layouts = [
+  { value: 'columns', label: 'Columns' },
+  { value: 'bars', label: 'Stacked bars' },
+] as const;
+
+const breakdownButtonClass =
+  'min-h-9 touch-manipulation whitespace-nowrap rounded-md px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-8';
+
+const breakdownDimensions = [
+  { value: 'map', label: 'Map' },
+  { value: 'mode', label: 'Mode' },
+  { value: 'fireteam', label: 'Fireteam status' },
+] as const;
+
+function ComparisonSelect({
+  label,
+  children,
+  ...props
+}: ComponentProps<'select'> & { label: string }) {
+  return (
+    <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium">
+      {label}
+      <span className="relative">
+        <select
+          {...props}
+          className="h-11 w-full appearance-none truncate rounded-md border border-input bg-background pl-3 pr-8 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {children}
+        </select>
+        <ChevronDown
+          aria-hidden
+          className="pointer-events-none absolute right-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+        />
+      </span>
+    </label>
+  );
+}
+
+function ComparisonSegments<Value extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: readonly { value: Value; label: string }[];
+  value: Value;
+  onChange: (value: Value) => void;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className="inline-flex gap-1 rounded-lg bg-secondary/40 p-1 ring-1 ring-inset ring-border"
+    >
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          aria-pressed={value === option.value}
+          onClick={() => onChange(option.value)}
+          className={cn(
+            breakdownButtonClass,
+            value === option.value
+              ? 'bg-foreground text-background'
+              : 'text-muted-foreground hover:text-foreground',
+          )}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function groupLabel(dimension: PerformanceBreakdown, key: string) {
+  if (dimension === 'mode') {
+    return (
+      GAME_MODE_OPTIONS.find(({ value }) => value === key)?.mobileLabel ??
+      'Unknown mode'
+    );
+  }
+  if (dimension === 'fireteam') {
+    return FIRETEAM_OPTIONS[key as FireteamFilter];
+  }
+  return key || 'Unknown map';
+}
+
+export function LoadoutPerformanceComparison({
+  items,
+  splits,
+  trendMatches,
+  filters,
+  onFilter,
+}: {
+  items: ComparedLoadout[];
+  splits: LoadoutComparisonSplit[];
+  trendMatches?: LoadoutComparisonMatch[];
+  filters: PerformanceFilters;
+  onFilter: (filters: PerformanceFilters) => void;
+}) {
+  const [dimension, setDimension] = useState<PerformanceBreakdown>('map');
+  const [chartMetric, setChartMetric] = useState<ComparisonMetric>('winRate');
+  const [layoutOverride, setLayoutOverride] = useState<BreakdownLayout>();
+  const isMobile = useIsMobile();
+  const layout = layoutOverride ?? (isMobile ? 'bars' : 'columns');
+  const { maps, totals, groups } = useMemo(
+    () => summarizeLoadoutPerformance(splits, filters, dimension),
+    [splits, filters, dimension],
+  );
+  const histories = useMemo(
+    () => filterLoadoutMatchHistories(trendMatches ?? [], filters),
+    [trendMatches, filters],
+  );
+  const selectedMapIsAvailable =
+    filters.map === null || maps.includes(filters.map);
+  const series = items.map(({ snapshot }, position) => ({
+    id: snapshot.id,
+    label: snapshot.name || 'Loadout',
+    position,
+  }));
+
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <div className="col-span-2 sm:col-span-1">
+          <ComparisonSelect
+            label="Map"
+            value={filters.map === null ? 'all' : `map:${filters.map}`}
+            onChange={(event) => {
+              const map = event.currentTarget.value;
+              onFilter({
+                ...filters,
+                map: map === 'all' ? null : map.slice(4),
+              });
+            }}
+          >
+            <option value="all">All maps</option>
+            {!selectedMapIsAvailable && (
+              <option value={`map:${filters.map}`}>
+                {filters.map || 'Unknown map'}
+              </option>
+            )}
+            {maps.map((map) => (
+              <option value={`map:${map}`} key={map}>
+                {map || 'Unknown map'}
+              </option>
+            ))}
+          </ComparisonSelect>
+        </div>
+        <ComparisonSelect
+          label="Mode"
+          value={filters.gameMode}
+          onChange={(event) =>
+            onFilter({
+              ...filters,
+              gameMode: parseGameMode(event.currentTarget.value),
+            })
+          }
+        >
+          {GAME_MODE_OPTIONS.map(({ value, mobileLabel }) => (
+            <option key={value} value={value}>
+              {mobileLabel}
+            </option>
+          ))}
+        </ComparisonSelect>
+        <ComparisonSelect
+          label="Fireteam"
+          value={filters.fireteam}
+          onChange={(event) =>
+            onFilter({
+              ...filters,
+              fireteam: event.currentTarget.value as FireteamFilter,
+            })
+          }
+        >
+          {Object.entries(FIRETEAM_OPTIONS).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </ComparisonSelect>
+      </div>
+      <LoadoutOverallResults
+        series={series}
+        totals={totals}
+        histories={histories}
+      />
+      <section
+        aria-label="Performance breakdown"
+        className="flex flex-col gap-2"
+      >
+        <div className="flex flex-wrap items-end justify-between gap-2 pb-1">
+          <h2 className="font-sans text-lg font-semibold tracking-normal">
+            Performance breakdown
+          </h2>
+          <div className="flex flex-col gap-1.5">
+            <span aria-hidden className="text-sm font-medium">
+              Group by
+            </span>
+            <ComparisonSegments
+              label="Group by"
+              options={breakdownDimensions}
+              value={dimension}
+              onChange={setDimension}
+            />
+          </div>
+        </div>
+        {groups.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            No breakdown for these filters.
+          </p>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+              <ComparisonSegments
+                label="Breakdown metric"
+                options={COMPARISON_METRICS}
+                value={chartMetric}
+                onChange={setChartMetric}
+              />
+              <ComparisonSegments
+                label="Breakdown layout"
+                options={layouts}
+                value={layout}
+                onChange={setLayoutOverride}
+              />
+            </div>
+            <ol
+              aria-label="Breakdown legend"
+              className="flex flex-wrap gap-x-5 gap-y-1.5 py-1 text-sm"
+            >
+              {series.map(({ id, label, position }) => (
+                <li
+                  key={id}
+                  className="inline-flex min-w-0 items-center gap-1.5"
+                >
+                  <LoadoutSeriesSwatch position={position} />
+                  <span className="tabular-nums text-muted-foreground">
+                    {position + 1}
+                  </span>
+                  <span className="min-w-0 [overflow-wrap:anywhere]">
+                    {label}
+                  </span>
+                </li>
+              ))}
+            </ol>
+            <LoadoutBreakdownRows
+              groups={groups}
+              series={series}
+              layout={layout}
+              metric={chartMetric}
+              dimension={dimension}
+              isMobile={isMobile}
+              labelFor={(key) => groupLabel(dimension, key)}
+            />
+          </>
+        )}
+      </section>
+    </>
+  );
+}
