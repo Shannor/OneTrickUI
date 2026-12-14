@@ -47,7 +47,7 @@ export function SimilarLoadoutsPrimaryHeader({
             >
               Primary Target
             </Badge>
-            <h3 className="w-full break-words text-2xl font-bold tracking-wide text-foreground sm:w-auto">
+            <h3 className="w-full break-words text-lg font-bold tracking-tight text-foreground sm:w-auto sm:text-xl lg:text-2xl">
               {target.name || 'Loadout'}
             </h3>
           </div>

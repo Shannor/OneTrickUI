@@ -23,6 +23,10 @@ export const CHANGELOG: ReleaseNote[] = [
         type: 'feature',
         text: 'Edit the target of an active rolling K/D or win-rate goal, or abandon it, right from Home.',
       },
+      {
+        type: 'improvement',
+        text: 'Match loadout card titles with session cards for cleaner, more consistent browsing across your builds and sessions.',
+      },
     ],
   },
   {

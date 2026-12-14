@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { CharacterSnapshot } from '~/api';
 import { slimSnapshotForCard } from '~/hooks/use-loadout';
@@ -91,8 +92,20 @@ describe('LoadoutCard', () => {
       />,
     );
 
-    expect(screen.getByText('PvP Meta Loadout')).toBeInTheDocument();
-    expect(screen.getByText('Hand Cannon & Shotgun')).toBeInTheDocument();
+    const heading = screen.getByRole('heading', { name: 'PvP Meta Loadout' });
+    expect(heading).toBeInTheDocument();
+    expect(heading).toHaveClass(
+      'text-lg',
+      'font-bold',
+      'tracking-tight',
+      'sm:text-xl',
+      'lg:text-2xl',
+    );
+    expect(heading).not.toHaveClass('text-2xl', 'lg:text-3xl', 'tracking-wide');
+
+    const description = screen.getByText('Hand Cannon & Shotgun');
+    expect(description).toBeInTheDocument();
+    expect(description).toHaveClass('text-xs', 'sm:text-sm', 'lg:text-base');
     expect(screen.getByText('Solar Hunter')).toBeInTheDocument();
 
     expect(screen.getByText('Matches')).toBeInTheDocument();
@@ -107,6 +120,29 @@ describe('LoadoutCard', () => {
 
     expect(screen.getByText('Efficiency')).toBeInTheDocument();
     expect(screen.getByText('2.35')).toBeInTheDocument();
+  });
+
+  it('caps compact LoadoutCard header typography at sm:text-xl without lg:text-2xl', () => {
+    render(
+      <LoadoutCard
+        snapshot={mockSnapshot}
+        stats={mockStats}
+        gamesCount={20}
+        compact
+      />,
+    );
+
+    const heading = screen.getByRole('heading', { name: 'PvP Meta Loadout' });
+    expect(heading).toHaveClass(
+      'text-lg',
+      'font-bold',
+      'tracking-tight',
+      'sm:text-xl',
+    );
+    expect(heading).not.toHaveClass('lg:text-2xl', 'lg:text-3xl');
+    expect(screen.getByText('Hand Cannon & Shotgun')).not.toHaveClass(
+      'lg:text-base',
+    );
   });
 
   it('renders gear items with weapon names and exotic status', () => {
@@ -128,7 +164,8 @@ describe('LoadoutCard', () => {
     );
   });
 
-  it('triggers onClick handler when card is clicked', () => {
+  it('triggers onClick handler when card is clicked', async () => {
+    const user = userEvent.setup();
     const handleClick = vi.fn();
     render(
       <LoadoutCard
@@ -140,11 +177,12 @@ describe('LoadoutCard', () => {
     );
 
     const cardTitle = screen.getByText('PvP Meta Loadout');
-    fireEvent.click(cardTitle);
+    await user.click(cardTitle);
     expect(handleClick).toHaveBeenCalledTimes(1);
   });
 
-  it('opens weapon tooltip when tapping a gear pill without triggering card navigation', () => {
+  it('opens weapon tooltip when tapping a gear pill without triggering card navigation', async () => {
+    const user = userEvent.setup();
     const handleClick = vi.fn();
     const snapshotWithWeaponStats = {
       ...mockSnapshot,
@@ -172,8 +210,7 @@ describe('LoadoutCard', () => {
     );
 
     const rosePill = screen.getByRole('button', { name: /rose/i });
-    fireEvent.pointerDown(rosePill);
-    fireEvent.click(rosePill);
+    await user.click(rosePill);
 
     expect(handleClick).not.toHaveBeenCalled();
     expect(screen.getAllByText('Range').length).toBeGreaterThan(0);
@@ -190,7 +227,8 @@ describe('LoadoutCard', () => {
     expect(screen.queryByText('Set Bonuses')).not.toBeInTheDocument();
   });
 
-  it('renders compact set bonus pills with perk detail tooltips and stops card click propagation', () => {
+  it('renders compact set bonus pills with perk detail tooltips and stops card click propagation', async () => {
+    const user = userEvent.setup();
     const handleClick = vi.fn();
     const snapshotWithBonuses = {
       ...mockSnapshot,
@@ -254,21 +292,20 @@ describe('LoadoutCard', () => {
     expect(audaciaPill).toHaveTextContent('Per Audacia');
     expect(audaciaPill).toHaveTextContent('(4pc)');
 
-    fireEvent.pointerDown(audaciaPill);
-    fireEvent.click(audaciaPill);
+    await user.click(audaciaPill);
     expect(handleClick).not.toHaveBeenCalled();
 
     const primaryChainMatches = screen.getAllByText('Primary Chain');
     expect(primaryChainMatches.length).toBeGreaterThan(0);
     expect(screen.getAllByText('Sublime Transit').length).toBeGreaterThan(0);
 
-    fireEvent.click(primaryChainMatches[0]);
-    expect(handleClick).not.toHaveBeenCalled();
-
-    fireEvent.pointerDown(audaciaPill);
-    fireEvent.click(audaciaPill);
+    await user.click(audaciaPill);
     expect(handleClick).not.toHaveBeenCalled();
     expect(screen.queryByText('Primary Chain')).not.toBeInTheDocument();
+
+    await user.click(audaciaPill);
+    await user.click(screen.getAllByText('Primary Chain')[0]);
+    expect(handleClick).not.toHaveBeenCalled();
   });
 
   it('displays enhanced weapon status on LoadoutCard after slimSnapshotForCard', () => {

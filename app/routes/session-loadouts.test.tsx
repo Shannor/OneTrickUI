@@ -540,9 +540,15 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
 
     render(<RouterProvider router={router} />);
 
-    expect(
-      screen.getByRole('heading', { name: 'Owner Loadout' }),
-    ).toBeInTheDocument();
+    const ownerHeading = screen.getByRole('heading', { name: 'Owner Loadout' });
+    expect(ownerHeading).toBeInTheDocument();
+    expect(ownerHeading).toHaveClass(
+      'text-lg',
+      'font-bold',
+      'tracking-tight',
+      'sm:text-xl',
+    );
+    expect(ownerHeading).not.toHaveClass('text-2xl', 'tracking-wide');
     expect(
       screen.queryByRole('heading', { name: 'Companion Titan Loadout' }),
     ).not.toBeInTheDocument();
