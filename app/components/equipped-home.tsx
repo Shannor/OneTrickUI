@@ -61,7 +61,7 @@ export function EquippedHome({
             id={headingId}
             className="font-sans text-2xl font-semibold tracking-normal"
           >
-            Equipped loadout
+            Equipped Loadout
           </h2>
           {children && (
             <p className="text-sm text-muted-foreground">
