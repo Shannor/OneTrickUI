@@ -43,7 +43,7 @@ export function readPerformanceFilters(
 }
 
 export function matchesPerformanceFilters(
-  split: LoadoutComparisonSplit,
+  split: Pick<LoadoutComparisonSplit, 'gameMode' | 'map' | 'fireteamContext'>,
   filters: PerformanceFilters,
 ) {
   return (

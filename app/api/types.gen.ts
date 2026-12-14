@@ -1054,9 +1054,9 @@ export type LoadoutComparison = {
    */
   splits?: Array<LoadoutComparisonSplit>;
   /**
-   * Match totals by UTC day, loadout, map, playlist, and fireteam status. Present when includeTrend is true.
+   * Individual matches ordered oldest first for the selected loadouts. Matches with unknown chronology are omitted. Present when includeTrend is true.
    */
-  dailySplits?: Array<LoadoutComparisonDay>;
+  trendMatches?: Array<LoadoutComparisonMatch>;
 };
 
 export type LoadoutComparisonSplit = {
@@ -1076,12 +1076,20 @@ export type LoadoutComparisonSplit = {
   deaths: number;
 };
 
-export type LoadoutComparisonDay = {
+export type LoadoutComparisonMatch = {
+  snapshotId: string;
   /**
-   * Start of the UTC day containing these matches.
+   * Map name, or empty when the map was unavailable.
    */
-  day: Date;
-  split: LoadoutComparisonSplit;
+  map: string;
+  gameMode?: GameMode;
+  /**
+   * Unknown means the available match data did not establish how the player queued.
+   */
+  fireteamContext: 'solo' | 'fireteam' | 'unknown';
+  kills: number;
+  deaths: number;
+  won: boolean;
 };
 
 export type SessionWritable = {
@@ -3073,7 +3081,7 @@ export type GetLoadoutComparisonData = {
      */
     includeContext?: boolean;
     /**
-     * Include context splits and dated match totals for performance trends.
+     * Include context splits and ordered match results for performance trends.
      */
     includeTrend?: boolean;
   };

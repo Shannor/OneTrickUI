@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { LoadoutComparisonDay, LoadoutComparisonSplit } from '~/api';
+import type { LoadoutComparisonMatch } from '~/api';
 import type { PerformanceFilters } from '~/lib/loadout-performance';
 
 import { buildLoadoutTrend } from './loadout-trend';
@@ -10,85 +10,84 @@ const filters: PerformanceFilters = {
   fireteam: 'solo',
 };
 
-function day(
-  date: string,
+function match(
   snapshotId: string,
-  split: Partial<LoadoutComparisonSplit> = {},
-): LoadoutComparisonDay {
+  overrides: Partial<LoadoutComparisonMatch> = {},
+): LoadoutComparisonMatch {
   return {
-    day: new Date(`${date}T00:00:00Z`),
-    split: {
-      snapshotId,
-      map: 'Midtown',
-      gameMode: 'competitive',
-      fireteamContext: 'solo',
-      matchesPlayed: 1,
-      kills: 2,
-      deaths: 1,
-      wins: 1,
-      ...split,
-    },
+    snapshotId,
+    map: 'Midtown',
+    gameMode: 'competitive',
+    fireteamContext: 'solo',
+    kills: 2,
+    deaths: 1,
+    won: true,
+    ...overrides,
   };
 }
 
 describe('buildLoadoutTrend', () => {
-  it('combines matches within the same seven-day window and applies all shared filters', () => {
-    const points = buildLoadoutTrend(
+  it('aligns separate histories after applying every shared filter', () => {
+    const { points, matchCounts } = buildLoadoutTrend(
       [
-        day('2026-11-07', 'first', {
-          matchesPlayed: 2,
-          kills: 18,
-          deaths: 10,
-          wins: 1,
-        }),
-        day('2026-11-07', 'second', { kills: 12, deaths: 5 }),
-        day('2026-11-01', 'first', { kills: 12, deaths: 5 }),
-        day('2026-11-03', 'first', { map: 'Wormhaven' }),
-        day('2026-11-04', 'first', { gameMode: 'quickplay' }),
-        day('2026-11-05', 'first', { fireteamContext: 'unknown' }),
+        match('earlier', { kills: 12, deaths: 5 }),
+        match('earlier', { map: 'Wormhaven' }),
+        match('earlier', { gameMode: 'quickplay' }),
+        match('earlier', { fireteamContext: 'unknown' }),
+        match('earlier', { kills: 18, deaths: 10, won: false }),
+        match('later', { kills: 4, deaths: 10 }),
       ],
       filters,
     );
 
-    expect(
-      points.map(({ time }) => new Date(time).toISOString().slice(0, 10)),
-    ).toEqual(['2026-11-01', '2026-11-07']);
-    expect(points[0].totals.has('second')).toBe(false);
-    expect(points[1].totals.get('first')).toEqual({
-      matchesPlayed: 3,
-      kills: 30,
-      deaths: 15,
-      wins: 2,
-    });
-    expect(points[1].totals.get('second')).toEqual({
+    expect(points.map(({ matchNumber }) => matchNumber)).toEqual([1, 2]);
+    expect([...matchCounts]).toEqual([
+      ['earlier', 2],
+      ['later', 1],
+    ]);
+    expect(points[0].totals.get('earlier')).toEqual({
       matchesPlayed: 1,
       kills: 12,
       deaths: 5,
       wins: 1,
     });
+    expect(points[0].totals.get('later')).toEqual({
+      matchesPlayed: 1,
+      kills: 4,
+      deaths: 10,
+      wins: 1,
+    });
+    expect(points[1].totals.get('earlier')).toEqual({
+      matchesPlayed: 2,
+      kills: 30,
+      deaths: 15,
+      wins: 1,
+    });
+    expect(points[1].totals.has('later')).toBe(false);
   });
 
-  it('expires old matches and inserts a gap when neither build has recent matches', () => {
-    const points = buildLoadoutTrend(
-      [day('2026-11-01', 'first'), day('2026-11-16', 'second')],
-      filters,
-    );
+  it('uses the latest five matching games and returns no points for an empty selection', () => {
+    const matches = [
+      match('one', { kills: 20, deaths: 11, won: false }),
+      ...Array.from({ length: 4 }, () => match('one')),
+      match('one', { kills: 7, deaths: 4 }),
+    ];
+    const { points } = buildLoadoutTrend(matches, filters);
 
+    expect(points[4].totals.get('one')).toEqual({
+      matchesPlayed: 5,
+      kills: 28,
+      deaths: 15,
+      wins: 4,
+    });
+    expect(points[5].totals.get('one')).toEqual({
+      matchesPlayed: 5,
+      kills: 15,
+      deaths: 8,
+      wins: 5,
+    });
     expect(
-      points.map(({ time, totals }) => [
-        new Date(time).toISOString().slice(0, 10),
-        [...totals.keys()],
-      ]),
-    ).toEqual([
-      ['2026-11-01', ['first']],
-      ['2026-11-08', []],
-      ['2026-11-16', ['second']],
-    ]);
-    expect(
-      buildLoadoutTrend([day('2026-11-01', 'first')], {
-        ...filters,
-        fireteam: 'fireteam',
-      }),
+      buildLoadoutTrend(matches, { ...filters, fireteam: 'fireteam' }).points,
     ).toEqual([]);
   });
 });

@@ -7,7 +7,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import type { LoadoutComparisonDay } from '~/api';
+import type { LoadoutComparisonMatch } from '~/api';
 import {
   type ComparisonSeries,
   LOADOUT_SERIES_COLORS,
@@ -23,29 +23,14 @@ import {
 } from '~/components/ui/chart';
 import { useIsMobile } from '~/hooks/use-mobile';
 import type { PerformanceFilters } from '~/lib/loadout-performance';
+import { type LoadoutTrendPoint, buildLoadoutTrend } from '~/lib/loadout-trend';
 import {
-  type LoadoutTrendPoint,
-  TREND_WINDOW_DAYS,
-  UTC_DAY_MS,
-  buildLoadoutTrend,
-} from '~/lib/loadout-trend';
-import {
+  DEFAULT_ROLLING_WINDOW,
   EVEN_KD_TARGET,
   EVEN_WIN_RATE_PCT,
   MAX_WIN_RATE_PCT,
 } from '~/lib/metrics';
 
-const axisDates = new Intl.DateTimeFormat('en-US', {
-  month: 'short',
-  day: 'numeric',
-  timeZone: 'UTC',
-});
-const tooltipDates = new Intl.DateTimeFormat('en-US', {
-  month: 'short',
-  day: 'numeric',
-  year: 'numeric',
-  timeZone: 'UTC',
-});
 const trendMetrics = [
   { key: 'kd', label: 'K/D' },
   { key: 'winRate', label: 'Win rate' },
@@ -63,7 +48,7 @@ function ComparisonTrendTooltip({
 }) {
   return (
     <div className="grid w-max max-w-[min(16rem,calc(100vw-4rem))] gap-2 rounded-lg border bg-background p-2.5 text-xs shadow-sm">
-      <strong>{tooltipDates.format(point.time)}</strong>
+      <strong>Match #{point.matchNumber}</strong>
       {series.map((build) => {
         const totals = point.totals.get(build.id);
         if (!totals) return null;
@@ -92,19 +77,19 @@ function ComparisonTrendTooltip({
 }
 
 export function LoadoutTrendChart({
-  dailySplits,
+  trendMatches,
   filters,
   series,
 }: {
-  dailySplits: readonly LoadoutComparisonDay[];
+  trendMatches: readonly LoadoutComparisonMatch[];
   filters: PerformanceFilters;
   series: ComparisonSeries[];
 }) {
   const [metric, setMetric] = useState<TrendMetric>('kd');
   const isMobile = useIsMobile();
-  const points = useMemo(
-    () => buildLoadoutTrend(dailySplits, filters),
-    [dailySplits, filters],
+  const { points, matchCounts } = useMemo(
+    () => buildLoadoutTrend(trendMatches, filters),
+    [trendMatches, filters],
   );
   const config = Object.fromEntries(
     series.map((build) => [
@@ -112,24 +97,19 @@ export function LoadoutTrendChart({
       { label: build.label, color: LOADOUT_SERIES_COLORS[build.position] },
     ]),
   ) satisfies ChartConfig;
-  const paddedDomain =
-    points.length === 1
-      ? [points[0].time - UTC_DAY_MS, points[0].time + UTC_DAY_MS]
-      : ['dataMin', 'dataMax'];
-
   return (
     <section
-      aria-label="Performance over time"
+      aria-label="Performance by match"
       className="flex min-w-0 flex-col gap-4 rounded-xl border bg-card p-3.5 sm:p-5"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="font-sans text-base font-semibold">
-            Performance over time
+            Performance by match
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Each point uses the {TREND_WINDOW_DAYS} days of matching games
-            ending on that date.
+            Builds start at match #1. Each point uses up to{' '}
+            {DEFAULT_ROLLING_WINDOW} matching games, ending at that match.
           </p>
         </div>
         {points.length > 0 && (
@@ -156,7 +136,7 @@ export function LoadoutTrendChart({
 
       {points.length === 0 ? (
         <p className="py-3 text-sm text-muted-foreground">
-          No dated matches for these filters.
+          No matches to chart for these filters.
         </p>
       ) : (
         <>
@@ -170,18 +150,18 @@ export function LoadoutTrendChart({
                 <span className="min-w-0 [overflow-wrap:anywhere]">
                   {label}
                 </span>
-                {!points.some(({ totals }) => totals.has(id)) && (
-                  <span className="shrink-0 text-xs text-muted-foreground">
-                    No matches
-                  </span>
-                )}
+                <span className="shrink-0 text-xs text-muted-foreground">
+                  {matchCounts.has(id)
+                    ? `(${matchCounts.get(id)})`
+                    : 'No matches'}
+                </span>
               </li>
             ))}
           </ul>
 
           <ChartContainer
             config={config}
-            className="aspect-auto h-52 w-full min-w-0 sm:h-64 lg:h-72"
+            className="aspect-auto h-52 w-full min-w-0 touch-manipulation sm:h-64 lg:h-72 [&_.recharts-dot]:pointer-events-none"
           >
             <LineChart
               accessibilityLayer
@@ -190,10 +170,10 @@ export function LoadoutTrendChart({
             >
               <CartesianGrid vertical={false} />
               <XAxis
-                dataKey="time"
-                type="number"
-                domain={paddedDomain}
-                tickFormatter={(time: number) => axisDates.format(time)}
+                dataKey="matchNumber"
+                padding={{ left: 5, right: 5 }}
+                tickFormatter={(matchNumber: number) => `#${matchNumber}`}
+                interval="preserveStartEnd"
                 minTickGap={26}
                 tickLine={false}
                 axisLine={false}
@@ -243,12 +223,16 @@ export function LoadoutTrendChart({
                   }}
                   stroke={`var(--color-build-${build.position})`}
                   strokeWidth={2.25}
-                  dot={{
-                    r: 3,
-                    fill: `var(--color-build-${build.position})`,
-                    stroke: 'hsl(var(--card))',
-                    strokeWidth: 1,
-                  }}
+                  dot={
+                    points.length <= 30 || matchCounts.get(build.id) === 1
+                      ? {
+                          r: 3,
+                          fill: `var(--color-build-${build.position})`,
+                          stroke: 'hsl(var(--card))',
+                          strokeWidth: 1,
+                        }
+                      : false
+                  }
                   isAnimationActive={false}
                   connectNulls={false}
                 />

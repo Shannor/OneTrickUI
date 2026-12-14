@@ -243,7 +243,7 @@ export type {
   ListCharacterGoalsResponses,
   Loadout,
   LoadoutComparison,
-  LoadoutComparisonDay,
+  LoadoutComparisonMatch,
   LoadoutComparisonSplit,
   LoginData,
   LoginError,

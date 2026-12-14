@@ -21,7 +21,7 @@ export const CHANGELOG: ReleaseNote[] = [
     changes: [
       {
         type: 'feature',
-        text: 'Compare up to three loadouts by map, mode, and fireteam status. See K/D and win rate trends on one timeline, then inspect match counts and gear changes for each build.',
+        text: 'Compare up to three loadouts by map, mode, and fireteam status. Compare rolling K/D and win rate at the same match number, then inspect match counts and gear changes for each build.',
       },
     ],
   },

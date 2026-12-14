@@ -152,32 +152,24 @@ describe('Loadout comparison', () => {
             deaths: 12,
           },
         ],
-        dailySplits: [
+        trendMatches: [
           {
-            day: new Date('2026-12-01T00:00:00Z'),
-            split: {
-              snapshotId: 'one',
-              map: 'Eventide Labs',
-              gameMode: 'trials',
-              fireteamContext: 'unknown',
-              matchesPlayed: 3,
-              wins: 2,
-              kills: 9,
-              deaths: 6,
-            },
+            snapshotId: 'one',
+            map: 'Eventide Labs',
+            gameMode: 'trials',
+            fireteamContext: 'unknown',
+            kills: 5,
+            deaths: 3,
+            won: true,
           },
           {
-            day: new Date('2026-12-03T00:00:00Z'),
-            split: {
-              snapshotId: 'two',
-              map: 'Javelin-4',
-              gameMode: 'competitive',
-              fireteamContext: 'fireteam',
-              matchesPlayed: 2,
-              wins: 1,
-              kills: 22,
-              deaths: 20,
-            },
+            snapshotId: 'two',
+            map: 'Javelin-4',
+            gameMode: 'competitive',
+            fireteamContext: 'fireteam',
+            kills: 12,
+            deaths: 8,
+            won: false,
           },
         ],
         unavailableSnapshotIds: ['missing'],
@@ -222,7 +214,7 @@ describe('Loadout comparison', () => {
       performance.getByText(/fireteam status is unknown for 3 matches/i),
     ).toBeInTheDocument();
     const trend = within(
-      screen.getByRole('region', { name: 'Performance over time' }),
+      screen.getByRole('region', { name: 'Performance by match' }),
     );
     expect(trend.getByText('No matches')).toBeVisible();
     const trendMetric = within(

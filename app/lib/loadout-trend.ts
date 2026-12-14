@@ -1,80 +1,53 @@
-import type { LoadoutComparisonDay } from '~/api';
+import type { LoadoutComparisonMatch } from '~/api';
 import {
   EMPTY_MATCH_TOTALS,
   type MatchTotals,
   type PerformanceFilters,
   matchesPerformanceFilters,
 } from '~/lib/loadout-performance';
-
-export const TREND_WINDOW_DAYS = 7;
-export const UTC_DAY_MS = 24 * 60 * 60 * 1000;
+import { DEFAULT_ROLLING_WINDOW } from '~/lib/metrics';
 
 export type LoadoutTrendPoint = {
-  time: number;
-  totals: ReadonlyMap<string, MatchTotals>;
+  matchNumber: number;
+  totals: Map<string, MatchTotals>;
 };
 
-function accumulateTotals(
-  totals: Map<string, MatchTotals>,
-  id: string,
-  value: MatchTotals,
-  direction: 1 | -1 = 1,
-) {
-  const previous = totals.get(id) ?? EMPTY_MATCH_TOTALS;
-  const matchesPlayed =
-    previous.matchesPlayed + direction * value.matchesPlayed;
-
-  if (matchesPlayed === 0) {
-    totals.delete(id);
-    return;
-  }
-  totals.set(id, {
-    matchesPlayed,
-    wins: previous.wins + direction * value.wins,
-    kills: previous.kills + direction * value.kills,
-    deaths: previous.deaths + direction * value.deaths,
-  });
-}
-
 export function buildLoadoutTrend(
-  dailySplits: readonly LoadoutComparisonDay[],
+  matches: readonly LoadoutComparisonMatch[],
   filters: PerformanceFilters,
-): LoadoutTrendPoint[] {
-  const totalsByDay = new Map<number, Map<string, MatchTotals>>();
-
-  for (const { day, split } of dailySplits) {
-    const time = day.getTime();
-    if (!Number.isFinite(time) || !matchesPerformanceFilters(split, filters))
-      continue;
-    const dayTotals = totalsByDay.get(time) ?? new Map<string, MatchTotals>();
-    accumulateTotals(dayTotals, split.snapshotId, split);
-    totalsByDay.set(time, dayTotals);
+) {
+  const matchesByBuild = new Map<string, LoadoutComparisonMatch[]>();
+  for (const match of matches) {
+    if (!matchesPerformanceFilters(match, filters)) continue;
+    const history = matchesByBuild.get(match.snapshotId) ?? [];
+    history.push(match);
+    matchesByBuild.set(match.snapshotId, history);
   }
 
-  const days = [...totalsByDay.keys()].sort((a, b) => a - b);
-  if (!days.length) return [];
-
-  const windowMs = TREND_WINDOW_DAYS * UTC_DAY_MS;
-  const latest = days[days.length - 1];
-  const timeline = new Set(days);
-  for (const day of days) {
-    if (day + windowMs < latest) timeline.add(day + windowMs);
-  }
-
-  const rolling = new Map<string, MatchTotals>();
-  let oldest = 0;
-  return [...timeline]
-    .sort((a, b) => a - b)
-    .map((time) => {
-      while (oldest < days.length && days[oldest] <= time - windowMs) {
-        totalsByDay
-          .get(days[oldest])
-          ?.forEach((value, id) => accumulateTotals(rolling, id, value, -1));
-        oldest += 1;
-      }
-      totalsByDay
-        .get(time)
-        ?.forEach((value, id) => accumulateTotals(rolling, id, value));
-      return { time, totals: new Map(rolling) };
+  const points: LoadoutTrendPoint[] = [];
+  const matchCounts = new Map<string, number>();
+  for (const [snapshotId, history] of matchesByBuild) {
+    matchCounts.set(snapshotId, history.length);
+    history.forEach((_, index) => {
+      const window = history.slice(
+        Math.max(0, index + 1 - DEFAULT_ROLLING_WINDOW),
+        index + 1,
+      );
+      const totals = window.reduce<MatchTotals>(
+        (total, match) => ({
+          matchesPlayed: total.matchesPlayed + 1,
+          kills: total.kills + match.kills,
+          deaths: total.deaths + match.deaths,
+          wins: total.wins + Number(match.won),
+        }),
+        EMPTY_MATCH_TOTALS,
+      );
+      const point = (points[index] ??= {
+        matchNumber: index + 1,
+        totals: new Map(),
+      });
+      point.totals.set(snapshotId, totals);
     });
+  }
+  return { points, matchCounts };
 }

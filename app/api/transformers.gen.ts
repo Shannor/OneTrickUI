@@ -493,20 +493,10 @@ const comparedLoadoutSchemaResponseTransformer = (data: any) => {
   return data;
 };
 
-const loadoutComparisonDaySchemaResponseTransformer = (data: any) => {
-  data.day = new Date(data.day);
-  return data;
-};
-
 const loadoutComparisonSchemaResponseTransformer = (data: any) => {
   data.items = data.items.map((item: any) =>
     comparedLoadoutSchemaResponseTransformer(item),
   );
-  if (data.dailySplits) {
-    data.dailySplits = data.dailySplits.map((item: any) =>
-      loadoutComparisonDaySchemaResponseTransformer(item),
-    );
-  }
   return data;
 };
 

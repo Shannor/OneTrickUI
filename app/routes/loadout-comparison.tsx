@@ -164,7 +164,7 @@ export function LoadoutComparison({ loaderData }: Route.ComponentProps) {
             <LoadoutPerformanceComparison
               items={comparison.items}
               splits={comparison.splits}
-              dailySplits={comparison.dailySplits}
+              trendMatches={comparison.trendMatches}
               filters={filters}
               onFilter={changeFilters}
             />

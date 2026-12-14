@@ -2,7 +2,7 @@ import { ChevronDown } from 'lucide-react';
 import { type ComponentProps, type ReactNode, useMemo, useState } from 'react';
 import type {
   ComparedLoadout,
-  LoadoutComparisonDay,
+  LoadoutComparisonMatch,
   LoadoutComparisonSplit,
 } from '~/api';
 import {
@@ -136,13 +136,13 @@ export function ComparisonDisclosure({
 export function LoadoutPerformanceComparison({
   items,
   splits,
-  dailySplits,
+  trendMatches,
   filters,
   onFilter,
 }: {
   items: ComparedLoadout[];
   splits: LoadoutComparisonSplit[];
-  dailySplits?: LoadoutComparisonDay[];
+  trendMatches?: LoadoutComparisonMatch[];
   filters: PerformanceFilters;
   onFilter: (filters: PerformanceFilters) => void;
 }) {
@@ -237,9 +237,9 @@ export function LoadoutPerformanceComparison({
           </p>
         )}
       </section>
-      {dailySplits && (
+      {trendMatches && (
         <LoadoutTrendChart
-          dailySplits={dailySplits}
+          trendMatches={trendMatches}
           filters={filters}
           series={series}
         />
