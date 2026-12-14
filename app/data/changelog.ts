@@ -17,11 +17,11 @@ export const CHANGELOG: ReleaseNote[] = [
   {
     id: '2026-12-14',
     date: 'December 14, 2026',
-    title: 'Compare Your Loadouts',
+    title: 'Manage Crucible Goals from Home',
     changes: [
       {
         type: 'feature',
-        text: 'Compare up to three loadouts by map, mode, and fireteam status. See overall win rates and per-match K/D, switch between stacked bars and compact columns, and open gear details when you need them.',
+        text: 'Edit the target of an active rolling K/D or win-rate goal, or abandon it, right from Home.',
       },
     ],
   },
