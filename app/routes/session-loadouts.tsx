@@ -8,16 +8,12 @@ import { MergeLoadoutDialog } from '~/components/merge-loadout-dialog';
 import { Button } from '~/components/ui/button';
 import { useProfileData, useSessionData } from '~/hooks/use-route-loaders';
 import { buildSessionOgImageUrl } from '~/lib/og-url';
-import { buildSessionLoadoutSearch } from '~/lib/query-params';
 import { getSessionLoadoutCompatibilityKey } from '~/lib/session-loadout';
 
 import type { Route } from './+types/session-loadouts';
 
 export function SessionLoadouts({ params }: Route.ComponentProps) {
   const { loadouts, matches, session, path } = useSessionData();
-  const sessionSearch = buildSessionLoadoutSearch(
-    session?.id ?? params.sessionId,
-  );
   const { profile, type } = useProfileData();
   const isOwner = type === 'owner';
 
@@ -114,7 +110,7 @@ export function SessionLoadouts({ params }: Route.ComponentProps) {
             >
               <div className="flex flex-col gap-2.5 border-b border-border/50 pb-3">
                 <Link
-                  to={`/profile/${params?.id}/c/${params.characterId}/loadouts/${loadout.id}${sessionSearch}`}
+                  to={`/profile/${params?.id}/c/${params.characterId}/loadouts/${loadout.id}`}
                   className="group flex min-h-11 touch-manipulation items-center justify-between gap-2 rounded-lg px-1 py-1 transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >
                   <h3 className="truncate text-2xl font-bold tracking-wide group-hover:underline">

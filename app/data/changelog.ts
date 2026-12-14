@@ -25,7 +25,7 @@ export const CHANGELOG: ReleaseNote[] = [
       },
       {
         type: 'feature',
-        text: 'Hover or tap a weapon in By Loadout to see its kills, share of that loadout’s kills, and crit percentage. Open the loadout’s Metrics from a session to see that session’s breakdown there as well.',
+        text: 'Hover or tap a weapon under By Loadout in Session Metrics to see its kill count, share, and crit percentage for the selected session matches.',
       },
     ],
   },

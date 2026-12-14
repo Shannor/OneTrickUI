@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router';
 import {
   markPublicCacheable,
   optOutPublicCache,
@@ -7,22 +6,13 @@ import {
 import { getRequestLogger } from '~/.server/logger';
 import {
   type GameMode,
-  type SessionDetailResponse,
-  type SessionLoadoutWeapon,
-  type SessionMatch,
   type TelemetryMatch,
   getCharacterTelemetry,
-  getSessionDetail,
 } from '~/api';
 import { MapTelemetryPanel } from '~/charts/map-telemetry';
 import { MetricsTrendPanel } from '~/charts/metrics-trend';
 import { Empty } from '~/components/empty';
 import { MetricsFilterBar } from '~/components/metrics-filter-bar';
-import {
-  SessionKillShare,
-  SessionLoadoutWeapons,
-} from '~/components/session-kill-share';
-import { hasMatchLoadoutConfidence } from '~/components/session-match-card';
 import { TelemetryTruncationNotice } from '~/components/telemetry-truncation-notice';
 import {
   useLoadoutData,
@@ -31,70 +21,40 @@ import {
 import {
   type CustomTimeWindow,
   type TimeWindow,
-  filterMatchesByTimeAndMode,
   generateMapTelemetry,
   generateMatchSeries,
   timeWindowToCustom,
 } from '~/lib/metrics';
-import { SESSION_ID_PARAM } from '~/lib/query-params';
-import {
-  type SessionKillBreakdown,
-  getSessionMatchKillBreakdown,
-} from '~/lib/session-kill-share';
 
 import type { Route } from './+types/loadout-metrics';
 
-interface LoadoutMetricsData {
-  matches: TelemetryMatch[];
-  totalCount: number;
-  truncated: boolean;
-  error?: string;
-  sessionLoadout?: {
-    id: string;
-    name?: string;
-    weapons: SessionLoadoutWeapon[];
-    weaponMetadata: SessionDetailResponse['weaponMetadata'];
-    matches: Pick<
-      SessionMatch,
-      | 'period'
-      | 'estimatedGameMode'
-      | 'hasPerformance'
-      | 'kills'
-      | 'weaponKills'
-      | 'precisionKills'
-      | 'unattributedWeaponKills'
-    >[];
-  };
-}
-
-export async function loader({
-  request,
-  params,
-  context,
-}: Route.LoaderArgs): Promise<LoadoutMetricsData> {
+export async function loader({ params, context }: Route.LoaderArgs) {
   const log = getRequestLogger(context);
   const { id: userId, characterId, snapshotId } = params;
-  const sessionId = new URL(request.url).searchParams.get(SESSION_ID_PARAM);
   log.set({
     route: 'routes/loadout-metrics',
     snapshot: { id: snapshotId, userId, characterId },
   });
 
   try {
-    const [telemetry, detail] = await Promise.allSettled([
-      getCharacterTelemetry({
-        path: { userId, characterId },
-        query: { snapshotId },
-      }),
-      sessionId ? getSessionDetail({ path: { sessionId } }) : undefined,
-    ]);
-    const { data, error } =
-      telemetry.status === 'fulfilled'
-        ? telemetry.value
-        : { data: undefined, error: telemetry.reason };
-    const historyFailed = telemetry.status === 'rejected' || Boolean(error);
-    const sessionDetail =
-      detail.status === 'fulfilled' ? detail.value?.data : undefined;
+    const { data, error } = await getCharacterTelemetry({
+      path: { userId, characterId },
+      query: { snapshotId },
+    });
+
+    if (error) {
+      optOutPublicCache(context);
+      log.error('Failed to fetch loadout telemetry', {
+        snapshot: { id: snapshotId, userId, characterId, error },
+      });
+      return {
+        matches: [] as TelemetryMatch[],
+        totalCount: 0,
+        truncated: false,
+        error: 'Failed to load loadout metrics',
+      };
+    }
+
     const matches = data?.matches ?? [];
     const totalCount = data?.totalCount ?? matches.length;
     const truncated = Boolean(data?.truncated);
@@ -110,67 +70,13 @@ export async function loader({
       },
     });
 
-    const loadout =
-      sessionDetail?.session.userId === userId &&
-      sessionDetail.session.characterId === characterId
-        ? sessionDetail.loadouts[snapshotId]
-        : undefined;
-    const sessionLoadout =
-      loadout && sessionDetail
-        ? {
-            id: sessionDetail.session.id,
-            name: sessionDetail.session.name,
-            weapons: loadout.weapons,
-            weaponMetadata: sessionDetail.weaponMetadata,
-            matches: sessionDetail.matches
-              .filter(
-                (match) =>
-                  match.snapshotId === snapshotId &&
-                  hasMatchLoadoutConfidence(match.confidenceLevel),
-              )
-              .map(
-                ({
-                  period,
-                  estimatedGameMode,
-                  hasPerformance,
-                  kills,
-                  weaponKills,
-                  precisionKills,
-                  unattributedWeaponKills,
-                }) => ({
-                  period,
-                  estimatedGameMode,
-                  hasPerformance,
-                  kills,
-                  weaponKills,
-                  precisionKills,
-                  unattributedWeaponKills,
-                }),
-              ),
-          }
-        : undefined;
-
-    if (historyFailed) {
-      log.error('Failed to fetch loadout telemetry', {
-        snapshot: { id: snapshotId, userId, characterId, error },
-      });
-    }
-    if (
-      historyFailed ||
-      (sessionId &&
-        (!sessionLoadout || sessionDetail?.session.status === 'pending'))
-    ) {
-      optOutPublicCache(context);
-    } else {
-      markPublicCacheable(context);
-    }
+    markPublicCacheable(context);
 
     return {
       matches,
       totalCount,
       truncated,
-      sessionLoadout,
-      error: historyFailed ? 'Failed to load loadout metrics' : undefined,
+      error: undefined,
     };
   } catch (err) {
     optOutPublicCache(context);
@@ -179,7 +85,7 @@ export async function loader({
       { snapshot: { id: snapshotId, userId, characterId } },
     );
     return {
-      matches: [],
+      matches: [] as TelemetryMatch[],
       totalCount: 0,
       truncated: false,
       error: 'Failed to load loadout metrics',
@@ -187,8 +93,8 @@ export async function loader({
   }
 }
 
-export function LoadoutMetrics({ loaderData, params }: Route.ComponentProps) {
-  const { matches, totalCount, truncated, error, sessionLoadout } = loaderData;
+export function LoadoutMetrics({ loaderData }: Route.ComponentProps) {
+  const { matches, totalCount, truncated, error } = loaderData;
   const { snapshot, path } = useLoadoutData();
   const { profile } = useOptionalProfileData() ?? {};
 
@@ -237,26 +143,22 @@ export function LoadoutMetrics({ loaderData, params }: Route.ComponentProps) {
     return generateMatchSeries(matches, customTime, gameMode);
   }, [matches, customTime, gameMode]);
 
-  const sessionKillBreakdown = useMemo(() => {
-    if (!sessionLoadout) return undefined;
-
-    const sessionTime = timeWindowToCustom(time, sessionLoadout.matches);
-    return getSessionMatchKillBreakdown(
-      filterMatchesByTimeAndMode(sessionTime, sessionLoadout.matches, gameMode),
-      sessionLoadout.weaponMetadata,
-    );
-  }, [gameMode, sessionLoadout, time]);
-
   const mapData = useMemo(() => {
     return generateMapTelemetry(matches, customTime, gameMode);
   }, [matches, customTime, gameMode]);
 
-  const historyUnavailable = Boolean(error) || matches.length === 0;
-  if (historyUnavailable && !sessionLoadout) {
+  if (error || matches.length === 0) {
     return (
       <>
         {metaTags}
-        <LoadoutHistoryEmpty error={error} />
+        <Empty
+          title={error ? 'Unable to Load Metrics' : 'No Metrics Recorded Yet'}
+          description={
+            error
+              ? 'We encountered an error loading performance metrics for this loadout.'
+              : 'Play matches with this loadout to see performance metrics and charts!'
+          }
+        />
       </>
     );
   }
@@ -277,16 +179,7 @@ export function LoadoutMetrics({ loaderData, params }: Route.ComponentProps) {
         onGameModeChange={setGameMode}
       />
 
-      {sessionLoadout && sessionKillBreakdown && (
-        <SessionWeaponKills
-          loadout={sessionLoadout}
-          breakdown={sessionKillBreakdown}
-          sessionPath={`/profile/${params.id}/c/${params.characterId}/sessions/${sessionLoadout.id}/metrics`}
-        />
-      )}
-      {historyUnavailable ? (
-        <LoadoutHistoryEmpty error={error} />
-      ) : matchSeries.points.length === 0 ? (
+      {matchSeries.points.length === 0 ? (
         <Empty
           title="No Matches in Selected Filter"
           description="Try expanding the date range or switching back to All Modes to view telemetry for this loadout."
@@ -302,57 +195,6 @@ export function LoadoutMetrics({ loaderData, params }: Route.ComponentProps) {
         </div>
       )}
     </div>
-  );
-}
-
-function LoadoutHistoryEmpty({ error }: { error?: string }) {
-  return (
-    <Empty
-      title={error ? 'Unable to Load Metrics' : 'No Metrics Recorded Yet'}
-      description={
-        error
-          ? 'We encountered an error loading performance metrics for this loadout.'
-          : 'Play matches with this loadout to see performance metrics and charts!'
-      }
-    />
-  );
-}
-
-function SessionWeaponKills({
-  loadout,
-  breakdown,
-  sessionPath,
-}: {
-  loadout: NonNullable<LoadoutMetricsData['sessionLoadout']>;
-  breakdown: SessionKillBreakdown;
-  sessionPath: string;
-}) {
-  return (
-    <section className="flex flex-col gap-4 rounded-lg border bg-card p-4 sm:p-5">
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-        <div>
-          <h2 className="font-sans text-base font-semibold tracking-tight text-foreground sm:text-lg">
-            Session weapon kills
-          </h2>
-          <Link
-            to={sessionPath}
-            className="text-sm text-muted-foreground underline-offset-2 hover:underline"
-          >
-            {loadout.name || 'View session'}
-          </Link>
-        </div>
-        <span className="font-semibold tabular-nums">
-          <SessionKillShare breakdown={breakdown}>
-            {breakdown.totalKills} kills
-          </SessionKillShare>
-        </span>
-      </div>
-      <SessionLoadoutWeapons
-        weapons={loadout.weapons}
-        breakdown={breakdown}
-        showHint={loadout.weapons.some(({ icon }) => Boolean(icon))}
-      />
-    </section>
   );
 }
 

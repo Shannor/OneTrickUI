@@ -5,7 +5,6 @@ import {
   buildCleanSearchString,
   buildLoadoutsFilterUrl,
   buildLoadoutsPageUrl,
-  buildSessionLoadoutSearch,
   clampSessionCount,
   parseGameMode,
   parseMinimumGames,
@@ -39,15 +38,6 @@ describe('buildCleanSearchString', () => {
     expect(buildCleanSearchString('?minimum=1&amp;page=2')).toBe(
       '?minimum=1&page=2',
     );
-  });
-});
-
-describe('buildSessionLoadoutSearch', () => {
-  it('encodes the session ID and leaves unscoped loadout links clean', () => {
-    expect(buildSessionLoadoutSearch('session+1')).toBe(
-      '?sessionId=session%2B1',
-    );
-    expect(buildSessionLoadoutSearch()).toBe('');
   });
 });
 

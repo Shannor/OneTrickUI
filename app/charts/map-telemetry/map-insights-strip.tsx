@@ -63,7 +63,7 @@ export function MapInsightsCallout({
           <Tooltip>
             <TooltipTrigger
               aria-label={`About ${title}`}
-              className="-my-2.5 inline-flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:my-0 sm:h-6 sm:w-6"
+              className="inline-flex h-11 w-11 -my-2.5 shrink-0 touch-manipulation items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:my-0 sm:h-6 sm:w-6"
             >
               <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
             </TooltipTrigger>
@@ -88,14 +88,12 @@ export interface MapInsightItemProps {
   map: MapTelemetryResult;
   tone: MapCalloutTone;
   loadoutBasePath?: string;
-  loadoutSearch?: string;
 }
 
 export function MapInsightItem({
   map,
   tone,
   loadoutBasePath,
-  loadoutSearch = '',
 }: MapInsightItemProps) {
   const kdClassName =
     tone === 'strong'
@@ -121,7 +119,7 @@ export function MapInsightItem({
       <WinLossRecord wins={map.wins} losses={map.loses} />
       {showSwapLink && map.bestLoadout && loadoutBasePath && (
         <Link
-          to={`${loadoutBasePath}/${map.bestLoadout.snapshotId}${loadoutSearch}`}
+          to={`${loadoutBasePath}/${map.bestLoadout.snapshotId}`}
           className="inline-flex items-center gap-0.5 text-primary hover:underline"
         >
           <ArrowRight className="h-3 w-3 shrink-0" />
@@ -136,14 +134,12 @@ export interface MapInsightsStripProps {
   strongMaps: MapTelemetryResult[];
   swapMaps: MapTelemetryResult[];
   loadoutBasePath?: string;
-  loadoutSearch?: string;
 }
 
 export function MapInsightsStrip({
   strongMaps,
   swapMaps,
   loadoutBasePath,
-  loadoutSearch = '',
 }: MapInsightsStripProps) {
   if (strongMaps.length === 0 && swapMaps.length === 0) {
     return null;
@@ -178,7 +174,6 @@ export function MapInsightsStrip({
               map={map}
               tone="swap"
               loadoutBasePath={loadoutBasePath}
-              loadoutSearch={loadoutSearch}
             />
           ))}
         </MapInsightsCallout>

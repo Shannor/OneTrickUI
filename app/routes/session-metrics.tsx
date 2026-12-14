@@ -23,7 +23,6 @@ import {
   timeWindowToCustom,
 } from '~/lib/metrics';
 import { buildSessionOgImageUrl } from '~/lib/og-url';
-import { buildSessionLoadoutSearch } from '~/lib/query-params';
 import { formatCompanionFilterPhrase } from '~/lib/session-companions';
 import {
   type SessionKillBreakdown,
@@ -209,9 +208,6 @@ export function SessionMetrics({ params }: Route.ComponentProps) {
 
   const { stats, matchStats, rawStats, mapData: overallMapData } = overallItem;
   const loadoutBasePath = `/profile/${id}/c/${characterId}/loadouts`;
-  const sessionSearch = buildSessionLoadoutSearch(
-    session?.id ?? params.sessionId,
-  );
   const firstLoadoutWithWeaponStats = data.find(
     ({ snapshotId, killBreakdown }) =>
       killBreakdown && loadouts?.[snapshotId]?.weapons.some(({ icon }) => icon),
@@ -247,7 +243,6 @@ export function SessionMetrics({ params }: Route.ComponentProps) {
           description="Overall map performance across this session, including your top build per map."
           showBestLoadout
           loadoutBasePath={loadoutBasePath}
-          loadoutSearch={sessionSearch}
         />
       </div>
 
@@ -274,7 +269,7 @@ export function SessionMetrics({ params }: Route.ComponentProps) {
                 return (
                   <div className="flex flex-col gap-5" key={snapshotId}>
                     <Link
-                      to={`${loadoutBasePath}/${snapshotId}${sessionSearch}`}
+                      to={`${loadoutBasePath}/${snapshotId}`}
                       className="group inline-flex min-h-11 w-full touch-manipulation items-center justify-between gap-2 rounded-lg border border-border/60 bg-muted/30 px-3.5 py-2 text-base font-semibold text-foreground transition-colors hover:border-primary/50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:min-h-0 sm:w-fit sm:justify-start sm:rounded-md sm:px-2.5 sm:py-1 sm:text-sm"
                     >
                       <span className="truncate group-hover:underline">

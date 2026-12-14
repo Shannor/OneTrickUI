@@ -16,7 +16,6 @@ import {
 } from '~/hooks/use-route-loaders';
 import { useSessionOutletCompanionFilter } from '~/hooks/use-session-companion-filter';
 import { buildSessionOgImageUrl } from '~/lib/og-url';
-import { buildSessionLoadoutSearch } from '~/lib/query-params';
 import { getVerifiedMatchCompanions } from '~/lib/session-companions';
 
 import type { Route } from './+types/session-games';
@@ -28,7 +27,6 @@ export function SessionGames({ params }: Route.ComponentProps) {
   const { characterId, id, sessionId } = params;
   const activeSessionId = sessionId ?? session?.id;
   const navigate = useNavigate();
-  const sessionSearch = buildSessionLoadoutSearch(activeSessionId);
 
   const {
     selectedCompanions,
@@ -148,7 +146,7 @@ export function SessionGames({ params }: Route.ComponentProps) {
                 {loadout && showLoadout && (
                   <SessionMatchLoadoutHeader
                     loadout={loadout}
-                    loadoutPath={`/profile/${id}/c/${characterId}/loadouts/${loadout.id}${sessionSearch}`}
+                    loadoutPath={`/profile/${id}/c/${characterId}/loadouts/${loadout.id}`}
                     showWeapons={hasLoadout}
                   />
                 )}

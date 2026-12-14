@@ -27,7 +27,6 @@ export interface MapTelemetryPanelProps {
   description?: string;
   showBestLoadout?: boolean;
   loadoutBasePath?: string;
-  loadoutSearch?: string;
   className?: string;
 }
 
@@ -37,7 +36,6 @@ export function MapTelemetryPanel({
   description = 'Pinpoints strong maps to keep equipped vs. problem maps where swapping is recommended.',
   showBestLoadout = false,
   loadoutBasePath,
-  loadoutSearch = '',
   className,
 }: MapTelemetryPanelProps) {
   const [filter, setFilter] = useState<MapFilterTab>('all');
@@ -128,7 +126,6 @@ export function MapTelemetryPanel({
         strongMaps={strongMaps}
         swapMaps={swapMaps}
         loadoutBasePath={loadoutBasePath}
-        loadoutSearch={loadoutSearch}
       />
 
       <MapMobileFilterTabs
@@ -145,13 +142,11 @@ export function MapTelemetryPanel({
             onSortChange={handleSortChange}
             showBestLoadout={showBestLoadout}
             loadoutBasePath={loadoutBasePath}
-            loadoutSearch={loadoutSearch}
           />
           <MapMobileList
             rows={pagedRows}
             showBestLoadout={showBestLoadout}
             loadoutBasePath={loadoutBasePath}
-            loadoutSearch={loadoutSearch}
           />
         </>
       ) : (

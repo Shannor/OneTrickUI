@@ -122,7 +122,7 @@ describe('SessionMetrics route component', () => {
     })) {
       expect(link).toHaveAttribute(
         'href',
-        '/profile/user-1/c/char-1/loadouts/snap-1?sessionId=sess-1',
+        '/profile/user-1/c/char-1/loadouts/snap-1',
       );
     }
   });

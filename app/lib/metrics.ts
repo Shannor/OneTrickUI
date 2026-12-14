@@ -164,7 +164,7 @@ export function sessionMatchesToTelemetry(
 
 export function timeWindowToCustom(
   time: TimeWindow | CustomTimeWindow,
-  matches: readonly Pick<TelemetryMatch, 'period'>[],
+  matches: readonly TelemetryMatch[],
 ): CustomTimeWindow {
   if (typeof time !== 'string') {
     return time;
@@ -420,7 +420,7 @@ export function generateMapTelemetry(
   filterBy?: GameMode,
   snapshots?: Record<string, TelemetrySnapshotSummary>,
 ): MapTelemetryResult[] {
-  const filteredMatches = filterMatchesByTimeAndMode(time, matches, filterBy);
+  const filteredMatches = filterMatches(time, matches, filterBy);
   const mapTotals: Record<string, KDA> = {};
   const perMapSnapshotTotals: Record<string, Record<string, KDA>> = {};
 
@@ -531,19 +531,18 @@ export function generateMapTelemetry(
   });
 }
 
-function matchesGameMode(
-  match: Pick<TelemetryMatch, 'estimatedGameMode'>,
-  filterBy?: GameMode,
-): boolean {
+function matchesGameMode(match: TelemetryMatch, filterBy?: GameMode): boolean {
   if (filterBy === undefined || filterBy === 'allGameModes') {
     return true;
   }
   return match.estimatedGameMode === filterBy;
 }
 
-export function filterMatchesByTimeAndMode<
-  T extends Pick<TelemetryMatch, 'period' | 'estimatedGameMode'>,
->(time: CustomTimeWindow, matches: readonly T[], filterBy?: GameMode): T[] {
+function filterMatches(
+  time: CustomTimeWindow,
+  matches: readonly TelemetryMatch[],
+  filterBy?: GameMode,
+): TelemetryMatch[] {
   const startMs = new Date(time.start).getTime();
   const endMs = new Date(time.end).getTime();
 
