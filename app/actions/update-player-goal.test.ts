@@ -105,6 +105,38 @@ describe('update player goal action', () => {
     );
   });
 
+  it.each([
+    ['missing', 404, []],
+    ['closed', 409, [{ ...goal, status: 'completed' }]],
+  ] satisfies [string, number, PlayerGoal[]][])(
+    'asks Home to refresh when the goal is already %s',
+    async (_, status, goals) => {
+      vi.mocked(loadPlayerGoals).mockResolvedValue({
+        goals,
+        suggestions: [],
+        needsTrackedMatches: false,
+      });
+      expect(await submit({ intent: 'edit', target: '70' })).toMatchObject({
+        init: { status },
+        data: { refreshGoals: true },
+      });
+      expect(updateCharacterGoal).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([404, 409])(
+    'asks Home to refresh if an update races with a status change (%s)',
+    async (status) => {
+      vi.mocked(updateCharacterGoal).mockResolvedValueOnce({
+        response: new Response(null, { status }),
+      } as Awaited<ReturnType<typeof updateCharacterGoal>>);
+      expect(await submit({ intent: 'edit', target: '70' })).toMatchObject({
+        init: { status },
+        data: { refreshGoals: true },
+      });
+    },
+  );
+
   it('reports an unconfirmed update as an error', async () => {
     vi.mocked(updateCharacterGoal).mockRejectedValueOnce(new Error('offline'));
     expect(await submit({ intent: 'abandon' })).toMatchObject({

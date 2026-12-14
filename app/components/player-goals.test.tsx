@@ -62,7 +62,9 @@ function renderGoals(type: string, recap = false, manageGoals = false) {
         goals: [{ ...goal, status: 'abandoned' }, ...goals.goals.slice(1)],
       };
     }
-    return data<{ updated?: boolean; error?: string }>({ updated: true });
+    return data<{ updated?: boolean; error?: string; refreshGoals?: boolean }>({
+      updated: true,
+    });
   });
   const router = createMemoryRouter([
     {
@@ -95,7 +97,13 @@ function renderGoals(type: string, recap = false, manageGoals = false) {
     },
   ]);
   render(<RouterProvider router={router} />);
-  return { received, update };
+  return {
+    received,
+    update,
+    setGoals: (updated: CharacterGoals) => {
+      goals = updated;
+    },
+  };
 }
 
 describe('PlayerGoals', () => {
@@ -203,6 +211,41 @@ describe('PlayerGoals', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
     );
   });
+
+  it.each([404, 409])(
+    'refreshes a stale active goal after a %s response',
+    async (status) => {
+      const { update, setGoals } = renderGoals('owner', false, true);
+      const user = userEvent.setup();
+      await user.click(
+        await screen.findByRole('button', {
+          name: 'Manage rolling win rate goal at 60%',
+        }),
+      );
+      setGoals({ ...goalData, goals: goalData.goals.slice(1) });
+      update.mockResolvedValueOnce(
+        data(
+          {
+            error: 'This goal is no longer available to update.',
+            refreshGoals: true,
+          },
+          status,
+        ),
+      );
+      await user.click(screen.getByRole('button', { name: 'Save target' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'This goal is no longer available to update.',
+      );
+      expect(
+        screen.queryByRole('button', { name: 'Save target' }),
+      ).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Refresh goals' }));
+      await waitFor(() =>
+        expect(screen.queryByRole('progressbar')).not.toBeInTheDocument(),
+      );
+      expect(update).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it('keeps an active goal on a failed edit and abandons it only after confirmation', async () => {
     const { update } = renderGoals('owner', false, true);

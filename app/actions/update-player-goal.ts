@@ -5,6 +5,16 @@ import { type UpdatePlayerGoal, updateCharacterGoal } from '~/api';
 
 import type { Route } from './+types/update-player-goal';
 
+function unavailableGoal(status: 404 | 409) {
+  return data(
+    {
+      error: 'This goal is no longer available to update.',
+      refreshGoals: true,
+    },
+    status,
+  );
+}
+
 export async function action({ request, params }: Route.ActionArgs) {
   const { userId, characterId, goalId } = params;
   const auth = await getAuth(request);
@@ -23,12 +33,12 @@ export async function action({ request, params }: Route.ActionArgs) {
     return data({ error: 'Could not load your goals. Try again.' }, 502);
   }
   const goal = overview.goals.find((item) => item.id === goalId);
-  if (!goal) return data({ error: 'This goal could not be found.' }, 404);
+  if (!goal) return unavailableGoal(404);
   if (intent === 'abandon' && goal.status === 'abandoned') {
     return { updated: true };
   }
   if (goal.status !== 'active') {
-    return data({ error: 'This goal is no longer active.' }, 409);
+    return unavailableGoal(409);
   }
 
   let body: UpdatePlayerGoal = { status: 'abandoned' };
@@ -62,10 +72,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   const status = result?.response?.status;
   if (status === 204) return { updated: true };
   if (status === 404 || status === 409) {
-    return data(
-      { error: 'This goal is no longer available to update.' },
-      status,
-    );
+    return unavailableGoal(status);
   }
   return data({ error: 'Could not confirm the goal update. Try again.' }, 502);
 }
