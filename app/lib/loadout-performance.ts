@@ -1,12 +1,14 @@
 import type { GameMode, LoadoutComparisonSplit } from '~/api';
 import { parseGameMode } from '~/lib/query-params';
 
-export type FireteamFilter = LoadoutComparisonSplit['fireteamContext'] | 'all';
+export type FireteamFilter =
+  LoadoutComparisonSplit['fireteamContext'] | 'all' | 'solo-or-unknown';
 export type PerformanceBreakdown = 'map' | 'mode' | 'fireteam';
 
 export const FIRETEAM_OPTIONS = {
   all: 'Any status',
-  solo: 'Solo',
+  'solo-or-unknown': 'Solo or unknown',
+  solo: 'Confirmed solo',
   fireteam: 'With a fireteam',
   unknown: 'Unknown',
 } satisfies Record<FireteamFilter, string>;
@@ -36,8 +38,8 @@ export function readPerformanceFilters(
     gameMode: parseGameMode(query.get('mode')),
     map: query.get('map'),
     fireteam:
-      fireteam === 'solo' || fireteam === 'fireteam' || fireteam === 'unknown'
-        ? fireteam
+      fireteam !== null && Object.hasOwn(FIRETEAM_OPTIONS, fireteam)
+        ? (fireteam as FireteamFilter)
         : 'all',
   };
 }
@@ -50,7 +52,11 @@ export function matchesPerformanceFilters(
     (filters.gameMode === 'allGameModes' ||
       split.gameMode === filters.gameMode) &&
     (filters.map === null || split.map === filters.map) &&
-    (filters.fireteam === 'all' || split.fireteamContext === filters.fireteam)
+    (filters.fireteam === 'all' ||
+      split.fireteamContext === filters.fireteam ||
+      (filters.fireteam === 'solo-or-unknown' &&
+        (split.fireteamContext === 'solo' ||
+          split.fireteamContext === 'unknown')))
   );
 }
 

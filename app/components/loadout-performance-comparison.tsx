@@ -231,9 +231,9 @@ export function LoadoutPerformanceComparison({
         <PerformanceRows items={items} totals={totals} />
         {unknownMatches > 0 && (
           <p className="pb-3 text-sm text-muted-foreground">
-            Fireteam status is unknown for {unknownMatches}{' '}
-            {unknownMatches === 1 ? 'match' : 'matches'} in this map and mode
-            selection.
+            {filters.fireteam === 'solo-or-unknown'
+              ? `Includes ${unknownMatches} ${unknownMatches === 1 ? 'match' : 'matches'} with unknown fireteam status.`
+              : `Fireteam status is unknown for ${unknownMatches} ${unknownMatches === 1 ? 'match' : 'matches'} in this map and mode selection.`}
           </p>
         )}
       </section>

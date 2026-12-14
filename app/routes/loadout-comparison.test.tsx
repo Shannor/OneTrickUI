@@ -151,6 +151,16 @@ describe('Loadout comparison', () => {
             kills: 10,
             deaths: 12,
           },
+          {
+            snapshotId: 'one',
+            map: 'Javelin-4',
+            gameMode: 'competitive',
+            fireteamContext: 'unknown',
+            matchesPlayed: 1,
+            wins: 1,
+            kills: 14,
+            deaths: 8,
+          },
         ],
         trendMatches: [
           {
@@ -170,6 +180,24 @@ describe('Loadout comparison', () => {
             kills: 12,
             deaths: 8,
             won: false,
+          },
+          {
+            snapshotId: 'one',
+            map: 'Javelin-4',
+            gameMode: 'competitive',
+            fireteamContext: 'solo',
+            kills: 10,
+            deaths: 12,
+            won: false,
+          },
+          {
+            snapshotId: 'one',
+            map: 'Javelin-4',
+            gameMode: 'competitive',
+            fireteamContext: 'unknown',
+            kills: 14,
+            deaths: 8,
+            won: true,
           },
         ],
         unavailableSnapshotIds: ['missing'],
@@ -311,5 +339,26 @@ describe('Loadout comparison', () => {
       'fireteam',
     );
     expect(breakdown.getByText('With a fireteam')).toBeInTheDocument();
+
+    const fireteam = screen.getByRole('combobox', { name: 'Fireteam' });
+    await user.selectOptions(fireteam, 'solo-or-unknown');
+    expect(buildRow('Pulse Rifle').getByText('2')).toBeInTheDocument();
+    expect(buildRow('Hand Cannon').getByText('0')).toBeInTheDocument();
+    expect(
+      performance.getByText('Includes 1 match with unknown fireteam status.'),
+    ).toBeInTheDocument();
+    expect(trendLegend.getByText('(2)')).toBeInTheDocument();
+    expect(breakdown.getByText('Confirmed solo')).toBeInTheDocument();
+    expect(breakdown.getByText('Unknown')).toBeInTheDocument();
+    expect(breakdown.queryByText('With a fireteam')).toBeNull();
+    expect(
+      new URLSearchParams(router.state.location.search).get('fireteam'),
+    ).toBe('solo-or-unknown');
+
+    await user.selectOptions(fireteam, 'solo');
+    expect(buildRow('Pulse Rifle').getByText('1')).toBeInTheDocument();
+    expect(trendLegend.getByText('(1)')).toBeInTheDocument();
+    expect(breakdown.queryByText('Unknown')).toBeNull();
+    expect(getLoadoutComparison).toHaveBeenCalledTimes(1);
   });
 });
