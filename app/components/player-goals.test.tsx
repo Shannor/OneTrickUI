@@ -1,6 +1,11 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { RouterProvider, createMemoryRouter } from 'react-router';
+import {
+  RouterProvider,
+  createMemoryRouter,
+  data,
+  useLoaderData,
+} from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import type { CharacterGoals } from '~/api';
 
@@ -38,20 +43,48 @@ const goalData: CharacterGoals = {
   ],
 };
 
-function renderGoals(type: string, recap = false) {
+function renderGoals(type: string, recap = false, manageGoals = false) {
   const received = vi.fn();
+  let goals = goalData;
+  const update = vi.fn(async (form: FormData) => {
+    const goal = goals.goals[0];
+    if (form.get('intent') === 'edit') {
+      goals = {
+        ...goals,
+        goals: [
+          { ...goal, target: Number(form.get('target')) / 100 },
+          ...goals.goals.slice(1),
+        ],
+      };
+    } else {
+      goals = {
+        ...goals,
+        goals: [{ ...goal, status: 'abandoned' }, ...goals.goals.slice(1)],
+      };
+    }
+    return data<{ updated?: boolean; error?: string }>({ updated: true });
+  });
   const router = createMemoryRouter([
     {
       path: '/',
-      element: (
-        <PlayerGoals
-          type={type}
-          recap={recap}
-          userId="owner"
-          characterId="hunter"
-          goals={Promise.resolve(goalData)}
-        />
-      ),
+      loader: () => ({ goals: Promise.resolve(goals) }),
+      Component: function GoalsPage() {
+        const { goals } = useLoaderData() as { goals: Promise<CharacterGoals> };
+        return (
+          <PlayerGoals
+            type={type}
+            recap={recap}
+            manageGoals={manageGoals}
+            userId="owner"
+            characterId="hunter"
+            goals={goals}
+          />
+        );
+      },
+    },
+    {
+      path: '/action/goals/owner/hunter/active',
+      action: async ({ request }) => update(await request.formData()),
     },
     {
       path: '/action/goals/owner/hunter',
@@ -62,7 +95,7 @@ function renderGoals(type: string, recap = false) {
     },
   ]);
   render(<RouterProvider router={router} />);
-  return received;
+  return { received, update };
 }
 
 describe('PlayerGoals', () => {
@@ -101,17 +134,20 @@ describe('PlayerGoals', () => {
   });
 
   it('keeps the panel off viewer profiles', () => {
-    renderGoals('viewer');
+    renderGoals('viewer', false, true);
     expect(
       screen.queryByRole('region', { name: 'Player Goals' }),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Create a goal' }),
     ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Manage/ }),
+    ).not.toBeInTheDocument();
   });
 
   it('adopts a starter goal with a single click', async () => {
-    const received = renderGoals('owner');
+    const { received } = renderGoals('owner');
     await userEvent.click(
       await screen.findByRole('button', {
         name: 'Adopt 1.00 rolling K/D goal',
@@ -124,7 +160,7 @@ describe('PlayerGoals', () => {
   });
 
   it('offers a custom win-rate target in percent', async () => {
-    const received = renderGoals('owner');
+    const { received } = renderGoals('owner');
     await userEvent.click(
       await screen.findByRole('button', { name: 'Create a goal' }),
     );
@@ -140,5 +176,60 @@ describe('PlayerGoals', () => {
       target: '60',
       window: '20',
     });
+  });
+
+  it('edits an active goal from Home and shows saved progress', async () => {
+    renderGoals('owner', false, true);
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole('button', {
+        name: 'Manage rolling win rate goal at 60%',
+      }),
+    );
+    const target = screen.getByRole('spinbutton', {
+      name: 'Target win rate (%)',
+    });
+    expect(target).toHaveValue(60);
+    await user.clear(target);
+    await user.type(target, '75');
+    await user.click(screen.getByRole('button', { name: 'Save target' }));
+    const manage = await screen.findByRole('button', {
+      name: 'Manage rolling win rate goal at 75%',
+    });
+    expect(
+      within(manage.closest('li')!).getByText('11 / 20 tracked matches'),
+    ).toBeVisible();
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    );
+  });
+
+  it('keeps an active goal on a failed edit and abandons it only after confirmation', async () => {
+    const { update } = renderGoals('owner', false, true);
+    update.mockResolvedValueOnce(data({ error: 'Could not save.' }, 502));
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole('button', {
+        name: 'Manage rolling win rate goal at 60%',
+      }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Save target' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not save.',
+    );
+    expect(screen.getByRole('spinbutton')).toHaveValue(60);
+    await user.click(screen.getByRole('button', { name: 'Abandon goal' }));
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(
+      screen.getByRole('heading', { name: 'Abandon goal?' }),
+    ).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.getByRole('spinbutton')).toHaveValue(60);
+    await user.click(screen.getByRole('button', { name: 'Abandon goal' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm abandon' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('progressbar')).not.toBeInTheDocument(),
+    );
+    expect(update).toHaveBeenCalledTimes(2);
   });
 });

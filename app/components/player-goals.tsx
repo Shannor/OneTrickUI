@@ -5,9 +5,10 @@ import {
   Plus,
   Trophy,
 } from 'lucide-react';
-import { Suspense, useId, useState } from 'react';
+import { type ReactNode, Suspense, useId, useState } from 'react';
 import { Await, Link, useFetcher } from 'react-router';
 import type { CharacterGoals, PlayerGoal, PlayerGoalType } from '~/api';
+import { ManageGoalDialog } from '~/components/manage-goal-dialog';
 import { DirectSessionStartForm } from '~/components/overview-pulse';
 import { Button } from '~/components/ui/button';
 import {
@@ -29,7 +30,13 @@ const METRICS = {
   },
 };
 
-export function ActiveGoal({ goal }: { goal: PlayerGoal }) {
+export function ActiveGoal({
+  goal,
+  actions,
+}: {
+  goal: PlayerGoal;
+  actions?: ReactNode;
+}) {
   const { title, icon: Icon } = METRICS[goal.type];
   const { matchesPlayed, value } = goal.progress;
 
@@ -75,6 +82,7 @@ export function ActiveGoal({ goal }: { goal: PlayerGoal }) {
           value={matchesPlayed}
         />
       </div>
+      {actions && <div className="col-span-full">{actions}</div>}
     </li>
   );
 }
@@ -192,6 +200,7 @@ interface PlayerGoalsProps {
   activeSessionId?: string;
   goals?: Promise<CharacterGoals | null | undefined>;
   recap?: boolean;
+  manageGoals?: boolean;
 }
 
 export function PlayerGoals({ type, goals, ...props }: PlayerGoalsProps) {
@@ -214,6 +223,7 @@ export function PlayerGoalList({
   characterId,
   activeSessionId,
   recap,
+  manageGoals,
 }: Omit<PlayerGoalsProps, 'type' | 'goals'> & { data: CharacterGoals }) {
   const headingId = useId();
   const fetcher = useFetcher<{ created?: boolean; error?: string }>();
@@ -270,7 +280,20 @@ export function PlayerGoalList({
       {active.length > 0 && (
         <ul className="divide-y divide-border border-t border-border">
           {active.map((goal) => (
-            <ActiveGoal key={goal.id} goal={goal} />
+            <ActiveGoal
+              key={goal.id}
+              goal={goal}
+              actions={
+                manageGoals && (
+                  <ManageGoalDialog
+                    action={`${action}/${encodeURIComponent(goal.id)}`}
+                    goal={goal}
+                    metric={METRICS[goal.type].label}
+                    formattedTarget={formatMetric(goal.type, goal.target)}
+                  />
+                )
+              }
+            />
           ))}
         </ul>
       )}
