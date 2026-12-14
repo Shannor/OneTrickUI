@@ -1,12 +1,15 @@
 import { ExternalLink } from 'lucide-react';
 import { useMemo } from 'react';
 import { Link } from 'react-router';
-import type { SessionLoadout, TelemetryMatch } from '~/api';
+import type { SessionLoadout, SessionMatch, TelemetryMatch } from '~/api';
 import { MapTelemetryPanel } from '~/charts/map-telemetry';
 import { Empty } from '~/components/empty';
 import { EmptyFilteredMatches } from '~/components/session-companions';
+import {
+  SessionKillShare,
+  SessionLoadoutWeapons,
+} from '~/components/session-kill-share';
 import { hasMatchLoadoutConfidence } from '~/components/session-match-card';
-import { WeaponHeader } from '~/components/weapon-header';
 import {
   useOptionalProfileData,
   useSessionData,
@@ -20,13 +23,19 @@ import {
   timeWindowToCustom,
 } from '~/lib/metrics';
 import { buildSessionOgImageUrl } from '~/lib/og-url';
+import { buildSessionLoadoutSearch } from '~/lib/query-params';
 import { formatCompanionFilterPhrase } from '~/lib/session-companions';
+import {
+  type SessionKillBreakdown,
+  getSessionMatchKillBreakdown,
+} from '~/lib/session-kill-share';
 import { Performance } from '~/organisims/performance';
 
 import type { Route } from './+types/session-metrics';
 
 export function SessionMetrics({ params }: Route.ComponentProps) {
-  const { matches, loadouts, participants, session, path } = useSessionData();
+  const { matches, loadouts, participants, session, path, weaponMetadata } =
+    useSessionData();
   const { profile } = useOptionalProfileData() ?? {};
   const { characterId, id } = params;
 
@@ -34,6 +43,7 @@ export function SessionMetrics({ params }: Route.ComponentProps) {
     selectedCompanions,
     excludedCompanions,
     hasActiveFilter: hasTeammateFilter,
+    hasModeOrLoadoutFilter,
     filteredMatches,
     sessionSummary,
     clearFilters,
@@ -43,38 +53,67 @@ export function SessionMetrics({ params }: Route.ComponentProps) {
     participants,
   });
 
+  const isFiltered = hasTeammateFilter || hasModeOrLoadoutFilter;
   const { data, overallItem } = useMemo(() => {
     if (filteredMatches.length === 0) {
       return { data: [], overallItem: undefined };
     }
     const telemetry = sessionMatchesToTelemetry(filteredMatches);
-    const grouped = new Map<string, TelemetryMatch[]>();
-    for (const match of telemetry) {
-      const { snapshotId, snapshotConfidence } = match;
+    const grouped = new Map<string, SessionMatch[]>();
+    for (const match of filteredMatches) {
+      const { snapshotId, confidenceLevel } = match;
       if (
         !snapshotId ||
         !loadouts?.[snapshotId] ||
-        !hasMatchLoadoutConfidence(snapshotConfidence)
+        !hasMatchLoadoutConfidence(confidenceLevel)
       )
         continue;
       const group = grouped.get(snapshotId);
       if (group) group.push(match);
       else grouped.set(snapshotId, [match]);
     }
-    const data = Array.from(grouped.entries())
-      .sort(([, a], [, b]) => b.length - a.length)
-      .map(([snapshotId, group]) => ({ snapshotId, ...getLoadoutData(group) }));
+    const data = [...grouped.entries()]
+      .map(([snapshotId, group]) => ({
+        snapshotId,
+        group,
+        samples: sessionMatchesToTelemetry(group),
+      }))
+      .filter(({ samples }) => samples.length > 0)
+      .sort((first, second) => second.samples.length - first.samples.length)
+      .map(({ snapshotId, group, samples }) => ({
+        snapshotId,
+        ...getLoadoutData(
+          samples,
+          getSessionMatchKillBreakdown(group, weaponMetadata),
+        ),
+      }));
+
+    const summary =
+      (isFiltered ? undefined : sessionSummary) ??
+      summarizeMatchSamples(telemetry);
     return {
       data,
       overallItem: telemetry.length
         ? getLoadoutData(
             telemetry,
+            getSessionMatchKillBreakdown(
+              filteredMatches,
+              weaponMetadata,
+              isFiltered ? undefined : session?.summary,
+            ),
             loadouts,
-            hasTeammateFilter ? undefined : sessionSummary,
+            summary,
           )
         : undefined,
     };
-  }, [filteredMatches, hasTeammateFilter, loadouts, sessionSummary]);
+  }, [
+    filteredMatches,
+    isFiltered,
+    loadouts,
+    session?.summary,
+    sessionSummary,
+    weaponMetadata,
+  ]);
 
   const sessionName = session?.name || 'Session';
   const displayName = profile?.displayName;
@@ -129,6 +168,18 @@ export function SessionMetrics({ params }: Route.ComponentProps) {
     excludedCompanions,
   );
 
+  if (hasModeOrLoadoutFilter && filteredMatches.length === 0) {
+    return (
+      <>
+        {metaTags}
+        <Empty
+          title="No matches found"
+          description="Try changing your filters."
+        />
+      </>
+    );
+  }
+
   if (hasTeammateFilter && (!overallItem || filteredMatches.length === 0)) {
     return (
       <div className="mt-4">
@@ -157,9 +208,19 @@ export function SessionMetrics({ params }: Route.ComponentProps) {
 
   const { stats, matchStats, rawStats, mapData: overallMapData } = overallItem;
   const loadoutBasePath = `/profile/${id}/c/${characterId}/loadouts`;
-  const overallCaption = hasTeammateFilter
-    ? `Stats for ${filteredMatches.length} ${filteredMatches.length === 1 ? 'match' : 'matches'} ${filterPhrase}, including games where no snapshot was found.`
-    : 'Stats for all games including ones where no snapshot was found.';
+  const sessionSearch = buildSessionLoadoutSearch(
+    session?.id ?? params.sessionId,
+  );
+  const firstLoadoutWithWeaponStats = data.find(
+    ({ snapshotId, killBreakdown }) =>
+      killBreakdown && loadouts?.[snapshotId]?.weapons.some(({ icon }) => icon),
+  )?.snapshotId;
+  const matchCount = `${filteredMatches.length} ${filteredMatches.length === 1 ? 'match' : 'matches'}`;
+  const overallCaption = hasModeOrLoadoutFilter
+    ? `Stats for ${matchCount} matching your filters.`
+    : hasTeammateFilter
+      ? `Stats for ${matchCount} ${filterPhrase}, including games where no snapshot was found.`
+      : 'Stats for all games including ones where no snapshot was found.';
 
   return (
     <div className="mt-4 flex flex-col gap-14">
@@ -195,7 +256,14 @@ export function SessionMetrics({ params }: Route.ComponentProps) {
           </h3>
           <div className="flex flex-col gap-16">
             {data.map(
-              ({ snapshotId, stats, mapData, matchStats, rawStats }) => {
+              ({
+                snapshotId,
+                stats,
+                mapData,
+                matchStats,
+                rawStats,
+                killBreakdown,
+              }) => {
                 const loadout = loadouts?.[snapshotId];
                 if (!loadout) {
                   return null;
@@ -204,7 +272,7 @@ export function SessionMetrics({ params }: Route.ComponentProps) {
                 return (
                   <div className="flex flex-col gap-5" key={snapshotId}>
                     <Link
-                      to={`${loadoutBasePath}/${snapshotId}`}
+                      to={`${loadoutBasePath}/${snapshotId}${sessionSearch}`}
                       className="group inline-flex min-h-11 w-full touch-manipulation items-center justify-between gap-2 rounded-lg border border-border/60 bg-muted/30 px-3.5 py-2 text-base font-semibold text-foreground transition-colors hover:border-primary/50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:min-h-0 sm:w-fit sm:justify-start sm:rounded-md sm:px-2.5 sm:py-1 sm:text-sm"
                     >
                       <span className="truncate group-hover:underline">
@@ -212,15 +280,11 @@ export function SessionMetrics({ params }: Route.ComponentProps) {
                       </span>
                       <ExternalLink className="h-4 w-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary sm:h-3.5 sm:w-3.5" />
                     </Link>
-                    <div className="flex flex-row gap-4">
-                      {loadout.weapons.map((weapon) => (
-                        <WeaponHeader
-                          key={String(weapon.bucketHash)}
-                          sessionWeapon={weapon}
-                          onlyIcon
-                        />
-                      ))}
-                    </div>
+                    <SessionLoadoutWeapons
+                      weapons={loadout.weapons}
+                      breakdown={killBreakdown}
+                      showHint={snapshotId === firstLoadoutWithWeaponStats}
+                    />
                     <div className="flex flex-col gap-4 md:flex-row md:gap-0 md:divide-x md:divide-border/60">
                       <Performance
                         stats={stats}
@@ -258,13 +322,20 @@ export default SessionMetrics;
 
 function getLoadoutData(
   matches: TelemetryMatch[],
+  killBreakdown?: SessionKillBreakdown,
   loadouts?: Record<string, SessionLoadout>,
   summary: TelemetrySummary = summarizeMatchSamples(matches),
 ) {
   const { games, kills, deaths, assists, kd, kda, winPct } = summary;
   return {
+    killBreakdown,
     rawStats: [
-      { label: 'Kills', value: kills.toString() },
+      {
+        label: 'Kills',
+        value: (
+          <SessionKillShare breakdown={killBreakdown}>{kills}</SessionKillShare>
+        ),
+      },
       { label: 'Deaths', value: deaths.toString() },
       { label: 'Assists', value: assists.toString() },
     ],

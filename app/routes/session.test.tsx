@@ -52,6 +52,7 @@ describe('session loader', () => {
         matches: [makeSessionMatch()],
         loadouts: {},
         companionLoadouts: {},
+        weaponMetadata: {},
         participants: {},
       };
       vi.mocked(getSessionDetail)

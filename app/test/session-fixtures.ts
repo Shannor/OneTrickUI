@@ -14,6 +14,8 @@ export function makeSessionMatch(
     isPrivate: false,
     hasPerformance: true,
     kills: 12,
+    weaponKills: {},
+    precisionKills: {},
     deaths: 6,
     assists: 4,
     won: true,

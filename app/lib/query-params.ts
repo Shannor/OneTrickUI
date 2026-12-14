@@ -23,6 +23,10 @@ const STRICT_INTEGER_RE = /^-?\d+$/;
 
 const VALID_MINIMUM_GAMES = new Set<number>(LOADOUT_MINIMUM_GAMES_OPTIONS);
 
+export const SESSION_ID_PARAM = 'sessionId';
+export const SESSION_MODE_PARAM = 'mode';
+export const SESSION_LOADOUT_PARAM = 'loadout';
+
 const VALID_GAME_MODES = new Set<GameMode>([
   'allGameModes',
   'quickplay',
@@ -43,6 +47,12 @@ const VALID_SESSION_STATUS_FILTERS = new Set<SessionStatusFilter>([
   'pending',
   'complete',
 ]);
+
+export function buildSessionLoadoutSearch(sessionId?: string | null): string {
+  return sessionId
+    ? `?${new URLSearchParams({ [SESSION_ID_PARAM]: sessionId })}`
+    : '';
+}
 
 export function buildCleanSearchString(
   search: string,

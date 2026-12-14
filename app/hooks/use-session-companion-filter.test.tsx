@@ -128,7 +128,7 @@ describe('useSessionCompanionFilter', () => {
     expect(result.current.companions).toHaveLength(2);
     expect(result.current.selectedUserIds).toEqual([]);
     expect(result.current.filteredMatches).toHaveLength(4);
-    expect(result.current.teammateSearch).toBe('');
+    expect(result.current.filterSearch).toBe('');
 
     act(() => {
       result.current.toggleCompanion('user-a');
@@ -138,21 +138,21 @@ describe('useSessionCompanionFilter', () => {
       'm1',
       'm2',
     ]);
-    expect(result.current.teammateSearch).toBe('?teammate=user-a');
+    expect(result.current.filterSearch).toBe('?teammate=user-a');
 
     act(() => {
       result.current.toggleCompanion('user-b');
     });
     expect(result.current.selectedUserIds).toEqual(['user-a', 'user-b']);
     expect(result.current.filteredMatches.map((a) => a.id)).toEqual(['m2']);
-    expect(result.current.teammateSearch).toBe('?teammate=user-a%2Cuser-b');
+    expect(result.current.filterSearch).toBe('?teammate=user-a%2Cuser-b');
 
     act(() => {
       result.current.clearFilters();
     });
     expect(result.current.selectedUserIds).toEqual([]);
     expect(result.current.filteredMatches).toHaveLength(4);
-    expect(result.current.teammateSearch).toBe('');
+    expect(result.current.filterSearch).toBe('');
   });
 
   it('ignores unknown teammate IDs from URL search params', () => {
@@ -185,8 +185,9 @@ describe('useSessionCompanionFilter', () => {
       selectedCompanions: [mockSession.summary!.companions![0]],
       excludedCompanions: [],
       hasActiveFilter: true,
+      hasModeOrLoadoutFilter: false,
       filteredMatches: [mockMatches[0]],
-      teammateSearch: '?teammate=user-a',
+      filterSearch: '?teammate=user-a',
       toggleCompanion: vi.fn(),
       clearFilters: vi.fn(),
     };
@@ -238,7 +239,7 @@ describe('useSessionCompanionFilter', () => {
       'm1',
       'm2',
     ]);
-    expect(result.current.teammateSearch).toBe('?teammate=user-a');
+    expect(result.current.filterSearch).toBe('?teammate=user-a');
 
     // Click Bravo twice -> Exclude Bravo while Alpha is included (with A, without B)
     act(() => {
@@ -250,7 +251,7 @@ describe('useSessionCompanionFilter', () => {
     expect(result.current.selectedUserIds).toEqual(['user-a']);
     expect(result.current.excludedUserIds).toEqual(['user-b']);
     expect(result.current.filteredMatches.map((a) => a.id)).toEqual(['m1']);
-    expect(result.current.teammateSearch).toBe(
+    expect(result.current.filterSearch).toBe(
       '?teammate=user-a&excludeTeammate=user-b',
     );
 
@@ -266,7 +267,7 @@ describe('useSessionCompanionFilter', () => {
     expect(result.current.filteredMatches.map((a) => a.id)).toEqual([
       'm4-solo',
     ]);
-    expect(result.current.teammateSearch).toBe(
+    expect(result.current.filterSearch).toBe(
       '?excludeTeammate=user-a%2Cuser-b',
     );
 
@@ -289,7 +290,7 @@ describe('useSessionCompanionFilter', () => {
     expect(result.current.excludedUserIds).toEqual([]);
     expect(result.current.hasActiveFilter).toBe(false);
     expect(result.current.filteredMatches).toHaveLength(4);
-    expect(result.current.teammateSearch).toBe('');
+    expect(result.current.filterSearch).toBe('');
   });
 
   it('enforces mutual exclusivity and ignores unknown excluded IDs from URL params', () => {

@@ -133,6 +133,10 @@ export type SessionWeaponSummary = {
   name?: string;
   icon?: string;
   kills?: number;
+  /**
+   * Weapon precision final blows. Older summaries may omit this field until backfilled.
+   */
+  precisionKills?: number;
   tierType?: number;
   tierTypeName?: string;
 };
@@ -160,6 +164,11 @@ export type SessionSummary = {
   losses?: number;
   winRate?: number;
   kills?: number;
+  /**
+   * Owner weapon final blows across all weapons, including those outside topWeapons. Older summaries may omit this field until backfilled. Calculate non-weapon kills as max(0, kills - weaponKills).
+   *
+   */
+  weaponKills?: number;
   deaths?: number;
   assists?: number;
   kdRatio?: number;
@@ -840,6 +849,18 @@ export type SessionMatch = {
   isPrivate: boolean;
   hasPerformance: boolean;
   kills: number;
+  /**
+   * Owner weapon final blows keyed by the decimal weapon item hash.
+   */
+  weaponKills: {
+    [key: string]: number;
+  };
+  /**
+   * Owner weapon precision final blows keyed by the decimal weapon item hash. Missing keys have zero precision kills.
+   */
+  precisionKills: {
+    [key: string]: number;
+  };
   deaths: number;
   assists: number;
   won: boolean;
@@ -911,6 +932,16 @@ export type SessionParticipant = {
   emblemUrl?: string;
 };
 
+export type SessionWeaponMetadata = {
+  name: string;
+  icon?: string;
+  itemTypeDisplayName?: string;
+  /**
+   * Item rarity tier. Zero indicates unknown rarity.
+   */
+  tierType: number;
+};
+
 export type SessionDetailResponse = {
   session: Session;
   matches: Array<SessionMatch>;
@@ -922,6 +953,12 @@ export type SessionDetailResponse = {
   };
   participants: {
     [key: string]: SessionParticipant;
+  };
+  /**
+   * Metadata for weapons in matches, keyed by the decimal weapon item hash.
+   */
+  weaponMetadata: {
+    [key: string]: SessionWeaponMetadata;
   };
 };
 
@@ -1076,6 +1113,12 @@ export type SessionDetailResponseWritable = {
   };
   participants: {
     [key: string]: SessionParticipant;
+  };
+  /**
+   * Metadata for weapons in matches, keyed by the decimal weapon item hash.
+   */
+  weaponMetadata: {
+    [key: string]: SessionWeaponMetadata;
   };
 };
 

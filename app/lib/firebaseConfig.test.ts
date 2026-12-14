@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockInitializeApp = vi.fn((_options: unknown, _name?: string) => ({
   name: 'mock-app',
@@ -11,12 +11,14 @@ const mockDoc = vi.fn((_db: unknown, collection: string, id: string) => ({
   id,
 }));
 const mockOnSnapshot = vi.fn();
+const mockConnectFirestoreEmulator = vi.fn();
 
 vi.mock('firebase/app', () => ({
   initializeApp: mockInitializeApp,
 }));
 
 vi.mock('firebase/firestore', () => ({
+  connectFirestoreEmulator: mockConnectFirestoreEmulator,
   getFirestore: mockGetFirestore,
   doc: mockDoc,
   onSnapshot: mockOnSnapshot,
@@ -27,6 +29,8 @@ describe('getFirestoreDb', () => {
     vi.resetModules();
     vi.clearAllMocks();
   });
+
+  afterEach(() => vi.unstubAllEnvs());
 
   it('does not initialize Firebase on module import and caches the Firestore instance on first call', async () => {
     const { getFirestoreDb } = await import('./firebaseConfig');
@@ -43,6 +47,32 @@ describe('getFirestoreDb', () => {
       { name: 'mock-app' },
       '(default)',
     );
+    expect(mockConnectFirestoreEmulator).not.toHaveBeenCalled();
+  });
+
+  it('connects once to the configured emulator in development', async () => {
+    vi.stubEnv('DEV', true);
+    vi.stubEnv('VITE_FIRESTORE_EMULATOR_HOST', '127.0.0.1:18655');
+    const { getFirestoreDb } = await import('./firebaseConfig');
+
+    const db = await getFirestoreDb();
+    await getFirestoreDb();
+
+    expect(mockConnectFirestoreEmulator).toHaveBeenCalledExactlyOnceWith(
+      db,
+      '127.0.0.1',
+      18655,
+    );
+  });
+
+  it('ignores the emulator address for production builds', async () => {
+    vi.stubEnv('DEV', false);
+    vi.stubEnv('VITE_FIRESTORE_EMULATOR_HOST', '127.0.0.1:18655');
+    const { getFirestoreDb } = await import('./firebaseConfig');
+
+    await getFirestoreDb();
+
+    expect(mockConnectFirestoreEmulator).not.toHaveBeenCalled();
   });
 });
 

@@ -164,7 +164,7 @@ describe('SessionGames Route Component', () => {
     const loadoutLink = screen.getByRole('link', { name: /solar ace build/i });
     expect(loadoutLink).toHaveAttribute(
       'href',
-      '/profile/user-1/c/char-1/loadouts/snap-1',
+      '/profile/user-1/c/char-1/loadouts/snap-1?sessionId=session-1',
     );
     expect(loadoutLink).toHaveClass('min-h-11');
     expect(loadoutLink.querySelector('svg')).toBeInTheDocument();

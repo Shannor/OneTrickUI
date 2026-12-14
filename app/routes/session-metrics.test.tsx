@@ -1,9 +1,10 @@
 import '@testing-library/jest-dom';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SessionLoadout } from '~/api';
+import { TooltipProvider } from '~/components/ui/tooltip';
 import {
   makeSessionCompanion,
   makeSessionMatch,
@@ -109,10 +110,172 @@ describe('SessionMetrics route component', () => {
     expect(screen.getByText('Session Metrics')).toBeInTheDocument();
     expect(screen.getByText('Session Map Telemetry')).toBeInTheDocument();
     expect(screen.getByText('Loadout Map Telemetry')).toBeInTheDocument();
+    expect(
+      screen.queryByText(/hover or tap a weapon icon/i),
+    ).not.toBeInTheDocument();
     expect(screen.getAllByText('Endless Vale').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Trials Solar Hunter').length).toBeGreaterThan(
       0,
     );
+  });
+
+  it('calculates Overall and By Loadout kill share from matches that pass both filters', async () => {
+    mockUseSessionData.mockReturnValue({
+      session: { id: 'sess-1' },
+      loadouts: { 'snap-1': mockLoadout },
+      weaponMetadata: { '125': { name: 'Rose', tierType: 5 } },
+      matches: [
+        makeSessionMatch({
+          mode: 'Control',
+          kills: 20,
+          snapshotId: 'snap-1',
+          confidenceLevel: 'high',
+          weaponKills: { '125': 10 },
+          precisionKills: { '125': 6 },
+        }),
+        makeSessionMatch({
+          mode: 'Control',
+          kills: 7,
+          snapshotId: 'snap-2',
+          confidenceLevel: 'high',
+        }),
+        makeSessionMatch({
+          mode: 'Clash',
+          kills: 15,
+          snapshotId: 'snap-1',
+          confidenceLevel: 'high',
+        }),
+      ],
+    });
+    render(
+      <MemoryRouter
+        initialEntries={['/session/metrics?mode=Control&loadout=snap-1']}
+      >
+        <SessionMetrics
+          params={{ id: 'user-1', characterId: 'char-1', sessionId: 'sess-1' }}
+          loaderData={undefined}
+          matches={[] as any}
+        />
+      </MemoryRouter>,
+    );
+
+    const triggers = screen.getAllByRole('button', {
+      name: /20.*weapon kill breakdown/i,
+    });
+    expect(triggers).toHaveLength(2);
+    const user = userEvent.setup();
+    for (const trigger of triggers) {
+      await user.click(trigger);
+      const dialog = within(screen.getByRole('dialog'));
+      expect(dialog.getByText('Rose')).toBeInTheDocument();
+      expect(dialog.getByText('60% crit')).toBeInTheDocument();
+      expect(dialog.getAllByText('10 of 20 kills (50%)')).toHaveLength(2);
+      await user.keyboard('{Escape}');
+    }
+  });
+
+  it('shows the equipped item’s filtered kill share and crit rate in its icon tooltip', async () => {
+    const weaponDefaults = {
+      tierType: 5,
+      isEnhanced: false,
+      catalystState: 'none' as const,
+      sockets: [],
+    };
+    const loadout: SessionLoadout = {
+      ...mockLoadout,
+      weapons: [
+        {
+          ...weaponDefaults,
+          itemHash: 125n,
+          bucketHash: 1n,
+          instanceId: 'rose',
+          name: 'Rose',
+          icon: '/rose.jpg',
+        },
+        {
+          ...weaponDefaults,
+          itemHash: 127n,
+          bucketHash: 2n,
+          instanceId: 'beloved',
+          name: 'Beloved',
+          icon: '/beloved.jpg',
+        },
+        {
+          ...weaponDefaults,
+          itemHash: 128n,
+          bucketHash: 3n,
+          instanceId: 'edge',
+          name: 'Edge Transit',
+          icon: '/edge.jpg',
+        },
+      ],
+    };
+    mockUseSessionData.mockReturnValue({
+      session: { id: 'sess-1' },
+      loadouts: { 'snap-1': loadout },
+      weaponMetadata: {
+        '125': { name: 'Rose', tierType: 5 },
+        '126': { name: 'Rose', tierType: 5 },
+        '127': { name: 'Beloved', tierType: 5 },
+      },
+      matches: [
+        makeSessionMatch({
+          mode: 'Control',
+          kills: 20,
+          snapshotId: 'snap-1',
+          confidenceLevel: 'high',
+          weaponKills: { '125': 6, '126': 10, '127': 2 },
+          precisionKills: { '125': 3 },
+        }),
+        makeSessionMatch({
+          mode: 'Clash',
+          kills: 15,
+          snapshotId: 'snap-1',
+          confidenceLevel: 'high',
+          weaponKills: { '125': 12 },
+        }),
+      ],
+    });
+    render(
+      <TooltipProvider>
+        <MemoryRouter initialEntries={['/session/metrics?mode=Control']}>
+          <SessionMetrics
+            params={{
+              id: 'user-1',
+              characterId: 'char-1',
+              sessionId: 'sess-1',
+            }}
+            loaderData={undefined}
+            matches={[] as any}
+          />
+        </MemoryRouter>
+      </TooltipProvider>,
+    );
+
+    expect(
+      screen.getByText('Hover or tap a weapon icon for kill stats.'),
+    ).toBeVisible();
+    const user = userEvent.setup();
+    for (const [name, share, crit] of [
+      ['Rose', '6 of 20 kills (30%)', '50% crit'],
+      ['Beloved', '2 of 20 kills (10%)', '0% crit'],
+      ['Edge Transit', '0 of 20 kills (0%)'],
+    ]) {
+      const icon = screen.getByRole('button', { name: `${name} kill stats` });
+      expect(icon.querySelector('svg.lucide-info')).toHaveAttribute(
+        'aria-hidden',
+        'true',
+      );
+      await user.click(icon);
+      const tooltip = within(screen.getByRole('tooltip'));
+      expect(tooltip.getByText(share)).toBeInTheDocument();
+      if (crit) {
+        expect(tooltip.getByText(crit)).toBeInTheDocument();
+      } else {
+        expect(tooltip.queryByText(/% crit/)).not.toBeInTheDocument();
+      }
+      await user.keyboard('{Escape}');
+    }
   });
 
   it('counts matches with performance and a valid time even when no loadout was found', () => {

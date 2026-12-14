@@ -6,7 +6,9 @@ import type {
   SessionMatch,
   SessionParticipant,
 } from '~/api';
+import { hasMatchLoadoutConfidence } from '~/components/session-match-card';
 import type { TelemetrySummary } from '~/lib/metrics';
+import { SESSION_LOADOUT_PARAM, SESSION_MODE_PARAM } from '~/lib/query-params';
 import {
   type CompanionFilterMode,
   EXCLUDE_TEAMMATE_QUERY_PARAM,
@@ -40,8 +42,9 @@ export interface SessionCompanionFilterState {
   selectedCompanions: SessionCompanion[];
   excludedCompanions: SessionCompanion[];
   hasActiveFilter: boolean;
+  hasModeOrLoadoutFilter: boolean;
   filteredMatches: SessionMatch[];
-  teammateSearch: string;
+  filterSearch: string;
   toggleCompanion: (userId: string) => void;
   clearFilters: () => void;
 }
@@ -87,6 +90,11 @@ export function useSessionCompanionFilter({
     [enabled, searchParams, companions],
   );
 
+  const selectedMode = enabled ? searchParams.get(SESSION_MODE_PARAM) : null;
+  const selectedLoadout = enabled
+    ? searchParams.get(SESSION_LOADOUT_PARAM)
+    : null;
+  const hasModeOrLoadoutFilter = Boolean(selectedMode || selectedLoadout);
   const hasActiveFilter =
     selectedCompanions.length > 0 || excludedCompanions.length > 0;
 
@@ -94,13 +102,29 @@ export function useSessionCompanionFilter({
     if (!enabled || !matches || matches.length === 0) {
       return [];
     }
-    return filterSessionMatches(
+    const companionMatches = filterSessionMatches(
       matches,
       selectedCompanions,
       excludedCompanions,
       participants,
     );
-  }, [enabled, matches, selectedCompanions, participants, excludedCompanions]);
+    if (!selectedMode && !selectedLoadout) return companionMatches;
+    return companionMatches.filter(
+      (match) =>
+        (!selectedMode || (match.mode || match.activity) === selectedMode) &&
+        (!selectedLoadout ||
+          (match.snapshotId === selectedLoadout &&
+            hasMatchLoadoutConfidence(match.confidenceLevel))),
+    );
+  }, [
+    enabled,
+    matches,
+    selectedCompanions,
+    participants,
+    excludedCompanions,
+    selectedMode,
+    selectedLoadout,
+  ]);
 
   const toggleCompanion = useCallback(
     (userId: string) => {
@@ -175,13 +199,7 @@ export function useSessionCompanionFilter({
     );
   }, [setSearchParams]);
 
-  const teammateSearch = useMemo(() => {
-    if (
-      !enabled ||
-      (selectedUserIds.length === 0 && excludedUserIds.length === 0)
-    ) {
-      return '';
-    }
+  const filterSearch = useMemo(() => {
     const params = new URLSearchParams();
     if (selectedUserIds.length > 0) {
       params.set(TEAMMATE_QUERY_PARAM, selectedUserIds.join(','));
@@ -189,8 +207,10 @@ export function useSessionCompanionFilter({
     if (excludedUserIds.length > 0) {
       params.set(EXCLUDE_TEAMMATE_QUERY_PARAM, excludedUserIds.join(','));
     }
-    return `?${params.toString()}`;
-  }, [enabled, selectedUserIds, excludedUserIds]);
+    if (selectedMode) params.set(SESSION_MODE_PARAM, selectedMode);
+    if (selectedLoadout) params.set(SESSION_LOADOUT_PARAM, selectedLoadout);
+    return params.size > 0 ? `?${params.toString()}` : '';
+  }, [selectedUserIds, excludedUserIds, selectedMode, selectedLoadout]);
 
   return useMemo(
     () => ({
@@ -200,8 +220,9 @@ export function useSessionCompanionFilter({
       selectedCompanions,
       excludedCompanions,
       hasActiveFilter,
+      hasModeOrLoadoutFilter,
       filteredMatches,
-      teammateSearch,
+      filterSearch,
       toggleCompanion,
       clearFilters,
     }),
@@ -212,8 +233,9 @@ export function useSessionCompanionFilter({
       selectedCompanions,
       excludedCompanions,
       hasActiveFilter,
+      hasModeOrLoadoutFilter,
       filteredMatches,
-      teammateSearch,
+      filterSearch,
       toggleCompanion,
       clearFilters,
     ],

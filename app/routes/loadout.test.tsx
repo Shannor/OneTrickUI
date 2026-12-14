@@ -86,7 +86,7 @@ describe('loadout route loader and component', () => {
     } as any);
 
     const request = new Request(
-      'http://localhost/profile/user-1/c/char-1/loadouts/snap-archived',
+      'http://localhost/profile/user-1/c/char-1/loadouts/snap-archived?sessionId=session-1',
     );
     const response = (await loader({
       request,
@@ -101,7 +101,7 @@ describe('loadout route loader and component', () => {
     expect(response).toBeInstanceOf(Response);
     expect(response.status).toBe(302);
     expect(response.headers.get('Location')).toBe(
-      '/profile/user-1/c/char-1/loadouts/snap-target-999',
+      '/profile/user-1/c/char-1/loadouts/snap-target-999?sessionId=session-1',
     );
     expect(getSimilarSnapshots).not.toHaveBeenCalled();
   });

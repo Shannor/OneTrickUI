@@ -1,10 +1,10 @@
-import React from 'react';
+import type { ReactNode } from 'react';
 import { Stat, type StatSize } from '~/components/stat';
 import { cn } from '~/lib/utils';
 
 export interface StatItem {
   label: string;
-  value: string;
+  value: ReactNode;
   valueClassName?: string;
 }
 

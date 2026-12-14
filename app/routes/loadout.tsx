@@ -30,6 +30,10 @@ import { Button } from '~/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '~/components/ui/tabs';
 import { buildDimLoadoutUrl } from '~/hooks/use-loadout';
 import { useNavigationState, useProfileData } from '~/hooks/use-route-loaders';
+import {
+  SESSION_ID_PARAM,
+  buildSessionLoadoutSearch,
+} from '~/lib/query-params';
 import { cn } from '~/lib/utils';
 
 import type { Route } from './+types/loadout';
@@ -83,8 +87,11 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   }
 
   if (snapshot.mergedIntoId) {
+    const sessionId = request
+      ? new URL(request.url).searchParams.get(SESSION_ID_PARAM)
+      : null;
     return redirect(
-      `/profile/${id}/c/${characterId}/loadouts/${snapshot.mergedIntoId}`,
+      `/profile/${id}/c/${characterId}/loadouts/${snapshot.mergedIntoId}${buildSessionLoadoutSearch(sessionId)}`,
     );
   }
 
@@ -209,6 +216,9 @@ export function Loadout({ loaderData }: Route.ComponentProps) {
   const { id, characterId } = useParams();
   const isOwner = type === 'owner';
   const location = useLocation();
+  const sessionSearch = buildSessionLoadoutSearch(
+    new URLSearchParams(location.search).get(SESSION_ID_PARAM),
+  );
   const { isSubTab: isSwitchingTab, nextLocation } = useNavigationState();
 
   const currentTab = React.useMemo(
@@ -294,7 +304,7 @@ export function Loadout({ loaderData }: Route.ComponentProps) {
         <TabsList>
           <TabsTrigger value="loadout" asChild>
             <NavLink
-              to="."
+              to={`.${sessionSearch}`}
               end
               prefetch="intent"
               className="flex items-center gap-1.5"
@@ -307,7 +317,7 @@ export function Loadout({ loaderData }: Route.ComponentProps) {
           </TabsTrigger>
           <TabsTrigger value="metrics" asChild>
             <NavLink
-              to="metrics"
+              to={`metrics${sessionSearch}`}
               prefetch="intent"
               className="flex items-center gap-1.5"
             >
@@ -320,7 +330,7 @@ export function Loadout({ loaderData }: Route.ComponentProps) {
           {isOwner && (
             <TabsTrigger value="similar" asChild>
               <NavLink
-                to="similar"
+                to={`similar${sessionSearch}`}
                 prefetch="intent"
                 className="flex items-center gap-1.5"
               >

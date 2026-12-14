@@ -22,6 +22,7 @@ import { PlayerGoals } from '~/components/player-goals';
 import { SessionCompanionsBar } from '~/components/session-companions';
 import { SessionDate } from '~/components/session-date';
 import { SessionHeaderActions } from '~/components/session-header-actions';
+import { SessionMatchFilters } from '~/components/session-match-filters';
 import { SessionOverview } from '~/components/session-overview';
 import { SessionUpdateForm } from '~/components/session-update-form';
 import { Alert, AlertDescription, AlertTitle } from '~/components/ui/alert';
@@ -37,8 +38,10 @@ import { subscribeToDocument } from '~/lib/firebaseConfig';
 import {
   generateMatchSeries,
   sessionMatchesToTelemetry,
+  summarizeMatchSamples,
   timeWindowToCustom,
 } from '~/lib/metrics';
+import { getSessionMatchKillBreakdown } from '~/lib/session-kill-share';
 import { cn } from '~/lib/utils';
 
 import type { Route } from './+types/session';
@@ -60,6 +63,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
       session: undefined,
       matches: undefined,
       participants: undefined,
+      weaponMetadata: undefined,
       loadouts: undefined,
       companionLoadouts: undefined,
       path: undefined,
@@ -192,10 +196,33 @@ export function Session({ loaderData, params }: Route.ComponentProps) {
     selectedUserIds,
     excludedUserIds,
     filteredMatches,
-    teammateSearch,
+    hasActiveFilter,
+    hasModeOrLoadoutFilter,
+    filterSearch,
     toggleCompanion: handleToggleCompanion,
     clearFilters: handleClearFilters,
   } = companionFilter;
+
+  const isFiltered = hasActiveFilter || hasModeOrLoadoutFilter;
+  const killsAndBreakdown = useMemo(() => {
+    const kills = isFiltered
+      ? summarizeMatchSamples(sessionMatchesToTelemetry(filteredMatches)).kills
+      : sessionSummary?.kills;
+    return {
+      kills,
+      killBreakdown: getSessionMatchKillBreakdown(
+        filteredMatches,
+        loaderData.weaponMetadata,
+        isFiltered ? undefined : session?.summary,
+      ),
+    };
+  }, [
+    filteredMatches,
+    isFiltered,
+    loaderData.weaponMetadata,
+    session?.summary,
+    sessionSummary?.kills,
+  ]);
 
   const sessionRef = useRef(session);
   useEffect(() => {
@@ -438,7 +465,12 @@ export function Session({ loaderData, params }: Route.ComponentProps) {
           </div>
         )}
 
-        <SessionOverview session={session} matchSeries={matchSeries} />
+        <SessionOverview
+          session={session}
+          matchSeries={matchSeries}
+          killsFiltered={isFiltered}
+          {...killsAndBreakdown}
+        />
         <PlayerGoals
           type={type}
           goals={loaderData.goals}
@@ -447,32 +479,33 @@ export function Session({ loaderData, params }: Route.ComponentProps) {
           recap
         />
 
-        <Tabs value={currentTab} className="mt-6 sm:mt-8">
-          <TabsList>
-            <TabsTrigger value="games" asChild>
-              <NavLink
-                to={teammateSearch ? `.${teammateSearch}` : '.'}
-                end
-                prefetch="intent"
-              >
-                Games
-              </NavLink>
-            </TabsTrigger>
-            <TabsTrigger value="metrics" asChild>
-              <NavLink
-                to={teammateSearch ? `metrics${teammateSearch}` : 'metrics'}
-                prefetch="intent"
-              >
-                Metrics
-              </NavLink>
-            </TabsTrigger>
-            <TabsTrigger value="loadouts" asChild>
-              <NavLink to="loadouts" prefetch="intent">
-                Loadouts
-              </NavLink>
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-2 sm:mt-8">
+          <Tabs value={currentTab}>
+            <TabsList>
+              <TabsTrigger value="games" asChild>
+                <NavLink to={`.${filterSearch}`} end prefetch="intent">
+                  Games
+                </NavLink>
+              </TabsTrigger>
+              <TabsTrigger value="metrics" asChild>
+                <NavLink to={`metrics${filterSearch}`} prefetch="intent">
+                  Metrics
+                </NavLink>
+              </TabsTrigger>
+              <TabsTrigger value="loadouts" asChild>
+                <NavLink to="loadouts" prefetch="intent">
+                  Loadouts
+                </NavLink>
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+          {showCompanionsBar && matches && matches.length > 0 && (
+            <SessionMatchFilters
+              matches={matches}
+              loadouts={loaderData.loadouts}
+            />
+          )}
+        </div>
 
         {showCompanionsBar && (
           <SessionCompanionsBar

@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import type { Profile, Session } from '~/api';
@@ -43,6 +44,51 @@ describe('ActiveSessionCard', () => {
     expect(linkElement).toHaveAttribute(
       'href',
       '/profile/user-456/c/char-789/sessions/sess-123',
+    );
+  });
+
+  it('opens an ability-only breakdown from a button outside the session link', async () => {
+    render(
+      <MemoryRouter>
+        <ActiveSessionCard
+          session={{ ...mockSession, summary: { kills: 18, weaponKills: 0 } }}
+        />
+      </MemoryRouter>,
+    );
+    const trigger = screen.getByRole('button', {
+      name: /weapon kill breakdown/i,
+    });
+    expect(trigger.closest('a')).toBeNull();
+    await userEvent.setup().click(trigger);
+    expect(screen.getByRole('dialog')).toHaveTextContent(
+      '18 of 18 kills (100%)',
+    );
+    expect(screen.getByText('Abilities / Other')).toBeInTheDocument();
+  });
+
+  it('uses the existing weapon strip to open the breakdown', async () => {
+    render(
+      <MemoryRouter>
+        <ActiveSessionCard
+          session={{
+            ...mockSession,
+            summary: {
+              kills: 20,
+              weaponKills: 12,
+              topWeapons: [{ name: 'Rose', kills: 12 }],
+            },
+          }}
+        />
+      </MemoryRouter>,
+    );
+
+    const trigger = screen.getByRole('button', {
+      name: /rose.*weapon kill breakdown/i,
+    });
+    expect(trigger.closest('a')).toBeNull();
+    await userEvent.setup().click(trigger);
+    expect(screen.getByRole('dialog')).toHaveTextContent(
+      '12 of 20 kills (60%)',
     );
   });
 
