@@ -189,6 +189,7 @@ export function Session({ loaderData, params }: Route.ComponentProps) {
   const companionFilter = useSessionCompanionFilter({
     session,
     matches,
+    loadouts: loaderData.loadouts,
     participants,
   });
   const {

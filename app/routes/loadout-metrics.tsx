@@ -31,12 +31,16 @@ import {
 import {
   type CustomTimeWindow,
   type TimeWindow,
+  filterMatchesByTimeAndMode,
   generateMapTelemetry,
   generateMatchSeries,
   timeWindowToCustom,
 } from '~/lib/metrics';
 import { SESSION_ID_PARAM } from '~/lib/query-params';
-import { getSessionMatchKillBreakdown } from '~/lib/session-kill-share';
+import {
+  type SessionKillBreakdown,
+  getSessionMatchKillBreakdown,
+} from '~/lib/session-kill-share';
 
 import type { Route } from './+types/loadout-metrics';
 
@@ -52,12 +56,13 @@ interface LoadoutMetricsData {
     weaponMetadata: SessionDetailResponse['weaponMetadata'];
     matches: Pick<
       SessionMatch,
-      | 'activityId'
       | 'period'
+      | 'estimatedGameMode'
       | 'hasPerformance'
       | 'kills'
       | 'weaponKills'
       | 'precisionKills'
+      | 'unattributedWeaponKills'
     >[];
   };
 }
@@ -76,32 +81,20 @@ export async function loader({
   });
 
   try {
-    const [{ data, error }, sessionDetail] = await Promise.all([
+    const [telemetry, detail] = await Promise.allSettled([
       getCharacterTelemetry({
         path: { userId, characterId },
         query: { snapshotId },
       }),
-      sessionId
-        ? getSessionDetail({ path: { sessionId } }).then(
-            ({ data }) => data,
-            () => undefined,
-          )
-        : undefined,
+      sessionId ? getSessionDetail({ path: { sessionId } }) : undefined,
     ]);
-
-    if (error) {
-      optOutPublicCache(context);
-      log.error('Failed to fetch loadout telemetry', {
-        snapshot: { id: snapshotId, userId, characterId, error },
-      });
-      return {
-        matches: [],
-        totalCount: 0,
-        truncated: false,
-        error: 'Failed to load loadout metrics',
-      };
-    }
-
+    const { data, error } =
+      telemetry.status === 'fulfilled'
+        ? telemetry.value
+        : { data: undefined, error: telemetry.reason };
+    const historyFailed = telemetry.status === 'rejected' || Boolean(error);
+    const sessionDetail =
+      detail.status === 'fulfilled' ? detail.value?.data : undefined;
     const matches = data?.matches ?? [];
     const totalCount = data?.totalCount ?? matches.length;
     const truncated = Boolean(data?.truncated);
@@ -137,34 +130,48 @@ export async function loader({
               )
               .map(
                 ({
-                  activityId,
                   period,
+                  estimatedGameMode,
                   hasPerformance,
                   kills,
                   weaponKills,
                   precisionKills,
+                  unattributedWeaponKills,
                 }) => ({
-                  activityId,
                   period,
+                  estimatedGameMode,
                   hasPerformance,
                   kills,
                   weaponKills,
                   precisionKills,
+                  unattributedWeaponKills,
                 }),
               ),
           }
         : undefined;
 
+    if (historyFailed) {
+      log.error('Failed to fetch loadout telemetry', {
+        snapshot: { id: snapshotId, userId, characterId, error },
+      });
+    }
     if (
-      sessionId &&
-      (!sessionLoadout || sessionDetail?.session.status === 'pending')
+      historyFailed ||
+      (sessionId &&
+        (!sessionLoadout || sessionDetail?.session.status === 'pending'))
     ) {
       optOutPublicCache(context);
     } else {
       markPublicCacheable(context);
     }
 
-    return { matches, totalCount, truncated, sessionLoadout };
+    return {
+      matches,
+      totalCount,
+      truncated,
+      sessionLoadout,
+      error: historyFailed ? 'Failed to load loadout metrics' : undefined,
+    };
   } catch (err) {
     optOutPublicCache(context);
     log.error(
@@ -233,33 +240,23 @@ export function LoadoutMetrics({ loaderData, params }: Route.ComponentProps) {
   const sessionKillBreakdown = useMemo(() => {
     if (!sessionLoadout) return undefined;
 
-    const visibleActivities = new Set(
-      matchSeries.points.map(({ activityId }) => activityId),
-    );
+    const sessionTime = timeWindowToCustom(time, sessionLoadout.matches);
     return getSessionMatchKillBreakdown(
-      sessionLoadout.matches.filter(({ activityId }) =>
-        visibleActivities.has(activityId),
-      ),
+      filterMatchesByTimeAndMode(sessionTime, sessionLoadout.matches, gameMode),
       sessionLoadout.weaponMetadata,
     );
-  }, [matchSeries.points, sessionLoadout]);
+  }, [gameMode, sessionLoadout, time]);
 
   const mapData = useMemo(() => {
     return generateMapTelemetry(matches, customTime, gameMode);
   }, [matches, customTime, gameMode]);
 
-  if (error || matches.length === 0) {
+  const historyUnavailable = Boolean(error) || matches.length === 0;
+  if (historyUnavailable && !sessionLoadout) {
     return (
       <>
         {metaTags}
-        <Empty
-          title={error ? 'Unable to Load Metrics' : 'No Metrics Recorded Yet'}
-          description={
-            error
-              ? 'We encountered an error loading performance metrics for this loadout.'
-              : 'Play matches with this loadout to see performance metrics and charts!'
-          }
-        />
+        <LoadoutHistoryEmpty error={error} />
       </>
     );
   }
@@ -280,42 +277,22 @@ export function LoadoutMetrics({ loaderData, params }: Route.ComponentProps) {
         onGameModeChange={setGameMode}
       />
 
-      {matchSeries.points.length === 0 ? (
+      {sessionLoadout && sessionKillBreakdown && (
+        <SessionWeaponKills
+          loadout={sessionLoadout}
+          breakdown={sessionKillBreakdown}
+          sessionPath={`/profile/${params.id}/c/${params.characterId}/sessions/${sessionLoadout.id}/metrics`}
+        />
+      )}
+      {historyUnavailable ? (
+        <LoadoutHistoryEmpty error={error} />
+      ) : matchSeries.points.length === 0 ? (
         <Empty
           title="No Matches in Selected Filter"
           description="Try expanding the date range or switching back to All Modes to view telemetry for this loadout."
         />
       ) : (
         <div className="flex flex-col gap-6">
-          {sessionLoadout && sessionKillBreakdown && (
-            <section className="flex flex-col gap-4 rounded-lg border bg-card p-4 sm:p-5">
-              <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-                <div>
-                  <h2 className="font-sans text-base font-semibold tracking-tight text-foreground sm:text-lg">
-                    Session weapon kills
-                  </h2>
-                  <Link
-                    to={`/profile/${params.id}/c/${params.characterId}/sessions/${sessionLoadout.id}/metrics`}
-                    className="text-sm text-muted-foreground underline-offset-2 hover:underline"
-                  >
-                    {sessionLoadout.name || 'View session'}
-                  </Link>
-                </div>
-                <span className="font-semibold tabular-nums">
-                  <SessionKillShare breakdown={sessionKillBreakdown}>
-                    {sessionKillBreakdown.totalKills} kills
-                  </SessionKillShare>
-                </span>
-              </div>
-              <SessionLoadoutWeapons
-                weapons={sessionLoadout.weapons}
-                breakdown={sessionKillBreakdown}
-                showHint={sessionLoadout.weapons.some(({ icon }) =>
-                  Boolean(icon),
-                )}
-              />
-            </section>
-          )}
           <MetricsTrendPanel
             points={matchSeries.points}
             summary={matchSeries.summary}
@@ -325,6 +302,57 @@ export function LoadoutMetrics({ loaderData, params }: Route.ComponentProps) {
         </div>
       )}
     </div>
+  );
+}
+
+function LoadoutHistoryEmpty({ error }: { error?: string }) {
+  return (
+    <Empty
+      title={error ? 'Unable to Load Metrics' : 'No Metrics Recorded Yet'}
+      description={
+        error
+          ? 'We encountered an error loading performance metrics for this loadout.'
+          : 'Play matches with this loadout to see performance metrics and charts!'
+      }
+    />
+  );
+}
+
+function SessionWeaponKills({
+  loadout,
+  breakdown,
+  sessionPath,
+}: {
+  loadout: NonNullable<LoadoutMetricsData['sessionLoadout']>;
+  breakdown: SessionKillBreakdown;
+  sessionPath: string;
+}) {
+  return (
+    <section className="flex flex-col gap-4 rounded-lg border bg-card p-4 sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <div>
+          <h2 className="font-sans text-base font-semibold tracking-tight text-foreground sm:text-lg">
+            Session weapon kills
+          </h2>
+          <Link
+            to={sessionPath}
+            className="text-sm text-muted-foreground underline-offset-2 hover:underline"
+          >
+            {loadout.name || 'View session'}
+          </Link>
+        </div>
+        <span className="font-semibold tabular-nums">
+          <SessionKillShare breakdown={breakdown}>
+            {breakdown.totalKills} kills
+          </SessionKillShare>
+        </span>
+      </div>
+      <SessionLoadoutWeapons
+        weapons={loadout.weapons}
+        breakdown={breakdown}
+        showHint={loadout.weapons.some(({ icon }) => Boolean(icon))}
+      />
+    </section>
   );
 }
 

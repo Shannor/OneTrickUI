@@ -40,6 +40,7 @@ export function SessionGames({ params }: Route.ComponentProps) {
   } = useSessionOutletCompanionFilter({
     session,
     matches,
+    loadouts,
     participants,
   });
 

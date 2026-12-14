@@ -2,7 +2,6 @@ import { SlidersHorizontal } from 'lucide-react';
 import { useId } from 'react';
 import { useSearchParams } from 'react-router';
 import type { SessionLoadout, SessionMatch } from '~/api';
-import { hasMatchLoadoutConfidence } from '~/components/session-match-card';
 import { Button } from '~/components/ui/button';
 import {
   Popover,
@@ -10,6 +9,7 @@ import {
   PopoverTrigger,
 } from '~/components/ui/popover';
 import { SESSION_LOADOUT_PARAM, SESSION_MODE_PARAM } from '~/lib/query-params';
+import { getSessionMatchFilterOptions } from '~/lib/session-match-filters';
 
 export function SessionMatchFilters({
   matches,
@@ -22,21 +22,7 @@ export function SessionMatchFilters({
   const titleId = useId();
   const modeId = useId();
   const loadoutId = useId();
-  const modes = [
-    ...new Set(
-      matches.map((match) => match.mode || match.activity).filter(Boolean),
-    ),
-  ].sort();
-  const loadoutIds = new Set<string>();
-  for (const { snapshotId, confidenceLevel } of matches) {
-    if (
-      snapshotId &&
-      loadouts?.[snapshotId] &&
-      hasMatchLoadoutConfidence(confidenceLevel)
-    ) {
-      loadoutIds.add(snapshotId);
-    }
-  }
+  const { modes, loadoutIds } = getSessionMatchFilterOptions(matches, loadouts);
 
   function setFilter(param: string, value: string) {
     setSearchParams(
@@ -53,10 +39,12 @@ export function SessionMatchFilters({
   const selectClass =
     'min-h-10 max-w-full rounded-md border border-input bg-background px-2.5 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
-  const selectedMode = searchParams.get(SESSION_MODE_PARAM) ?? '';
-  const selectedLoadout = searchParams.get(SESSION_LOADOUT_PARAM) ?? '';
+  const mode = searchParams.get(SESSION_MODE_PARAM) ?? '';
+  const loadout = searchParams.get(SESSION_LOADOUT_PARAM) ?? '';
+  const selectedMode = modes.has(mode) ? mode : '';
+  const selectedLoadout = loadoutIds.has(loadout) ? loadout : '';
 
-  if (modes.length === 0 && loadoutIds.size === 0) return null;
+  if (modes.size === 0 && loadoutIds.size === 0) return null;
 
   return (
     <Popover>
@@ -80,7 +68,7 @@ export function SessionMatchFilters({
         <h3 id={titleId} className="text-sm font-semibold">
           Match filters
         </h3>
-        {modes.length > 0 && (
+        {modes.size > 0 && (
           <div className="flex min-w-0 flex-col gap-1 text-xs font-medium text-muted-foreground">
             <label htmlFor={modeId}>Game mode</label>
             <select
@@ -92,7 +80,7 @@ export function SessionMatchFilters({
               }
             >
               <option value="">All modes</option>
-              {modes.map((mode) => (
+              {[...modes].sort().map((mode) => (
                 <option key={mode} value={mode}>
                   {mode}
                 </option>

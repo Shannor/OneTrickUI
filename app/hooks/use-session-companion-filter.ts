@@ -3,6 +3,7 @@ import { useOutletContext, useSearchParams } from 'react-router';
 import type {
   Session,
   SessionCompanion,
+  SessionLoadout,
   SessionMatch,
   SessionParticipant,
 } from '~/api';
@@ -19,6 +20,7 @@ import {
   parseCompanionFilters,
   resolveDetailCompanions,
 } from '~/lib/session-companions';
+import { getSessionMatchFilterOptions } from '~/lib/session-match-filters';
 
 const EMPTY_COMPANION_FILTERS: ParsedCompanionFilters = {
   selectedUserIds: [],
@@ -30,6 +32,7 @@ const EMPTY_COMPANION_FILTERS: ParsedCompanionFilters = {
 export interface UseSessionCompanionFilterOptions {
   session?: Session;
   matches?: SessionMatch[];
+  loadouts?: Record<string, SessionLoadout>;
   participants?: Record<string, SessionParticipant>;
   enabled?: boolean;
 }
@@ -66,6 +69,7 @@ function getCompanionMode(
 export function useSessionCompanionFilter({
   session,
   matches,
+  loadouts,
   participants,
   enabled = true,
 }: UseSessionCompanionFilterOptions): SessionCompanionFilterState {
@@ -90,10 +94,14 @@ export function useSessionCompanionFilter({
     [enabled, searchParams, companions],
   );
 
-  const selectedMode = enabled ? searchParams.get(SESSION_MODE_PARAM) : null;
-  const selectedLoadout = enabled
-    ? searchParams.get(SESSION_LOADOUT_PARAM)
-    : null;
+  const { modes, loadoutIds } = useMemo(
+    () => getSessionMatchFilterOptions(enabled ? matches : undefined, loadouts),
+    [enabled, matches, loadouts],
+  );
+  const mode = searchParams.get(SESSION_MODE_PARAM) ?? '';
+  const loadout = searchParams.get(SESSION_LOADOUT_PARAM) ?? '';
+  const selectedMode = modes.has(mode) ? mode : null;
+  const selectedLoadout = loadoutIds.has(loadout) ? loadout : null;
   const hasModeOrLoadoutFilter = Boolean(selectedMode || selectedLoadout);
   const hasActiveFilter =
     selectedCompanions.length > 0 || excludedCompanions.length > 0;

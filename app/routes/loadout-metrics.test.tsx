@@ -113,10 +113,10 @@ describe('loadout-metrics route loader and component', () => {
     expect(cacheState).toEqual({ publicEligible: true, optOut: false });
   });
 
-  it('loads only the selected snapshot’s confident matches from the linked session', async () => {
-    vi.mocked(getCharacterTelemetry).mockResolvedValueOnce({
-      data: { matches: [], totalCount: 0 },
-    } as any);
+  it('loads the selected snapshot’s confident session matches even when history fails', async () => {
+    vi.mocked(getCharacterTelemetry).mockRejectedValueOnce(
+      new Error('history unavailable'),
+    );
     vi.mocked(getSessionDetail).mockResolvedValueOnce({
       data: {
         session: {
@@ -129,7 +129,8 @@ describe('loadout-metrics route loader and component', () => {
         loadouts: { 'snap-1': { weapons: [] } },
         matches: [
           makeSessionMatch({
-            activityId: 'matched',
+            kills: 20,
+            estimatedGameMode: 'trials',
             snapshotId: 'snap-1',
             confidenceLevel: 'high',
           }),
@@ -161,9 +162,10 @@ describe('loadout-metrics route loader and component', () => {
       path: { sessionId: 'session-1' },
     });
     expect(result.sessionLoadout?.id).toBe('session-1');
-    expect(
-      result.sessionLoadout?.matches.map(({ activityId }) => activityId),
-    ).toEqual(['matched']);
+    expect(result.error).toBe('Failed to load loadout metrics');
+    expect(result.sessionLoadout?.matches).toEqual([
+      expect.objectContaining({ kills: 20, estimatedGameMode: 'trials' }),
+    ]);
   });
 
   it('keeps history metrics available when the session belongs to another character', async () => {
@@ -278,73 +280,121 @@ describe('loadout-metrics route loader and component', () => {
     expect(screen.getAllByText('Meltdown').length).toBeGreaterThan(0);
   });
 
-  it('shows a session-scoped breakdown and icon stats alongside the loadout’s historical metrics', async () => {
-    const match = makeTelemetryMatch('1', 'Javelin-4', 20, 10, true);
-    const historyMatch = makeTelemetryMatch('2', 'Endless Vale', 30, 10, true);
-    const weapon: SessionLoadoutWeapon = {
-      itemHash: 125n,
-      bucketHash: 1n,
-      instanceId: 'rose',
-      name: 'Rose',
-      icon: '/rose.jpg',
-      tierType: 5,
-      isEnhanced: false,
-      catalystState: 'none',
-      sockets: [],
-    };
+  it.each(['truncated', 'empty', 'unavailable'] as const)(
+    'shows all linked session kills with %s character history and applies the date and mode filters to them',
+    async (history) => {
+      const match = makeTelemetryMatch('1', 'Javelin-4', 20, 10, true);
+      const historyMatch = makeTelemetryMatch(
+        '2',
+        'Endless Vale',
+        30,
+        10,
+        true,
+      );
+      const historyMatches =
+        history === 'truncated' ? [match, historyMatch] : [];
+      const recentPeriod = new Date(Date.now() - 10 * 60 * 1000);
+      const weapon: SessionLoadoutWeapon = {
+        itemHash: 125n,
+        bucketHash: 1n,
+        instanceId: 'rose',
+        name: 'Rose',
+        icon: '/rose.jpg',
+        tierType: 5,
+        isEnhanced: false,
+        catalystState: 'none',
+        sockets: [],
+      };
 
-    render(
-      <TooltipProvider>
-        <MemoryRouter>
-          <LoadoutMetrics
-            loaderData={{
-              matches: [match, historyMatch],
-              totalCount: 2,
-              truncated: false,
-              sessionLoadout: {
-                id: 'session-1',
-                name: 'Trials Night',
-                weapons: [weapon],
-                weaponMetadata: { '125': { name: 'Rose', tierType: 5 } },
-                matches: [
-                  makeSessionMatch({
-                    activityId: match.activityId,
-                    kills: 20,
-                    weaponKills: { '125': 10 },
-                    precisionKills: { '125': 6 },
-                  }),
-                ],
-              },
-            }}
-            params={{
-              id: 'user-1',
-              characterId: 'char-1',
-              snapshotId: 'snap-1',
-            }}
-            matches={[] as any}
-          />
-        </MemoryRouter>
-      </TooltipProvider>,
-    );
+      render(
+        <TooltipProvider>
+          <MemoryRouter>
+            <LoadoutMetrics
+              loaderData={{
+                matches: historyMatches,
+                totalCount: historyMatches.length,
+                truncated: history === 'truncated',
+                error:
+                  history === 'unavailable'
+                    ? 'Failed to load loadout metrics'
+                    : undefined,
+                sessionLoadout: {
+                  id: 'session-1',
+                  name: 'Trials Night',
+                  weapons: [weapon],
+                  weaponMetadata: { '125': { name: 'Rose', tierType: 5 } },
+                  matches: [
+                    makeSessionMatch({
+                      activityId: match.activityId,
+                      period: match.period,
+                      estimatedGameMode: 'quickplay',
+                      kills: 20,
+                      weaponKills: { '125': 10 },
+                      precisionKills: { '125': 6 },
+                    }),
+                    makeSessionMatch({
+                      activityId: 'not-in-history',
+                      period: recentPeriod,
+                      estimatedGameMode: 'trials',
+                      kills: 15,
+                      weaponKills: { '125': 4 },
+                      precisionKills: { '125': 2 },
+                    }),
+                  ],
+                },
+              }}
+              params={{
+                id: 'user-1',
+                characterId: 'char-1',
+                snapshotId: 'snap-1',
+              }}
+              matches={[] as any}
+            />
+          </MemoryRouter>
+        </TooltipProvider>,
+      );
 
-    expect(
-      screen.getByRole('heading', { name: 'Session weapon kills' }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Trials Night' })).toHaveAttribute(
-      'href',
-      '/profile/user-1/c/char-1/sessions/session-1/metrics',
-    );
-    await userEvent
-      .setup()
-      .click(screen.getByRole('button', { name: 'Rose kill stats' }));
-    expect(
-      within(screen.getByRole('tooltip')).getByText('10 of 20 kills (50%)'),
-    ).toBeInTheDocument();
-    expect(
-      within(screen.getByRole('tooltip')).getByText('60% crit'),
-    ).toBeInTheDocument();
-    expect(screen.getAllByText('Endless Vale').length).toBeGreaterThan(0);
-  });
+      expect(
+        screen.getByRole('heading', { name: 'Session weapon kills' }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('link', { name: 'Trials Night' }),
+      ).toHaveAttribute(
+        'href',
+        '/profile/user-1/c/char-1/sessions/session-1/metrics',
+      );
+      const user = userEvent.setup();
+      await user.click(screen.getByRole('button', { name: 'Rose kill stats' }));
+      expect(
+        within(screen.getByRole('tooltip')).getByText('14 of 35 kills (40%)'),
+      ).toBeInTheDocument();
+      expect(
+        within(screen.getByRole('tooltip')).getByText('57% crit'),
+      ).toBeInTheDocument();
+      await user.keyboard('{Escape}');
+      if (history === 'truncated') {
+        expect(screen.getAllByText('Endless Vale').length).toBeGreaterThan(0);
+      }
+
+      const modeButtons = within(
+        screen.getByRole('group', { name: 'Filter by game mode' }),
+      );
+      await user.click(modeButtons.getByRole('button', { name: 'Trials' }));
+      expect(
+        screen.getByRole('button', {
+          name: /15 kills.*weapon kill breakdown/i,
+        }),
+      ).toBeInTheDocument();
+      await user.click(modeButtons.getByRole('button', { name: 'All' }));
+      await user.click(screen.getByRole('button', { name: 'All Time' }));
+      await user.click(screen.getByRole('button', { name: 'Last Hour' }));
+      expect(
+        screen.getByRole('button', {
+          name: /15 kills.*weapon kill breakdown/i,
+        }),
+      ).toBeInTheDocument();
+    },
+  );
 
   it('renders Empty state when matches are empty', () => {
     render(

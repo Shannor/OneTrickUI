@@ -313,6 +313,27 @@ describe('useSessionCompanionFilter', () => {
     expect(result.current.filteredMatches.map((a) => a.id)).toEqual(['m1']);
   });
 
+  it('ignores a bookmarked loadout or mode that is no longer available', () => {
+    const { result } = renderHook(
+      () =>
+        useSessionCompanionFilter({
+          session: mockSession,
+          matches: mockMatches,
+          participants: mockParticipants,
+          loadouts: {},
+        }),
+      {
+        wrapper: createWrapper([
+          '/sessions/sess-1?loadout=merged-away&mode=removed',
+        ]),
+      },
+    );
+
+    expect(result.current.filteredMatches).toEqual(mockMatches);
+    expect(result.current.hasModeOrLoadoutFilter).toBe(false);
+    expect(result.current.filterSearch).toBe('');
+  });
+
   it('keeps companion arrays in canonical order even when URL params are reversed', () => {
     const { result } = renderHook(
       () =>

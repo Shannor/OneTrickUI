@@ -50,6 +50,7 @@ export function SessionMetrics({ params }: Route.ComponentProps) {
   } = useSessionOutletCompanionFilter({
     session,
     matches,
+    loadouts,
     participants,
   });
 
@@ -246,6 +247,7 @@ export function SessionMetrics({ params }: Route.ComponentProps) {
           description="Overall map performance across this session, including your top build per map."
           showBestLoadout
           loadoutBasePath={loadoutBasePath}
+          loadoutSearch={sessionSearch}
         />
       </div>
 

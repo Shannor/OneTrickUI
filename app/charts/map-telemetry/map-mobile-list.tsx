@@ -14,12 +14,14 @@ export interface MapMobileRowProps {
   map: MapTelemetryResult;
   showBestLoadout: boolean;
   loadoutBasePath?: string;
+  loadoutSearch?: string;
 }
 
 export function MapMobileRow({
   map,
   showBestLoadout,
   loadoutBasePath,
+  loadoutSearch = '',
 }: MapMobileRowProps) {
   return (
     <div className="flex flex-col gap-2.5 py-3.5">
@@ -92,6 +94,7 @@ export function MapMobileRow({
         map={map}
         showBestLoadout={showBestLoadout}
         loadoutBasePath={loadoutBasePath}
+        loadoutSearch={loadoutSearch}
       />
     </div>
   );
@@ -101,6 +104,7 @@ function MapMobileRowFooter({
   map,
   showBestLoadout,
   loadoutBasePath,
+  loadoutSearch = '',
 }: MapMobileRowProps) {
   if (!showBestLoadout) {
     return (
@@ -137,7 +141,7 @@ function MapMobileRowFooter({
       <span className="shrink-0 text-muted-foreground">Top Loadout</span>
       {loadoutBasePath ? (
         <Link
-          to={`${loadoutBasePath}/${map.bestLoadout.snapshotId}`}
+          to={`${loadoutBasePath}/${map.bestLoadout.snapshotId}${loadoutSearch}`}
           className="inline-flex min-w-0 items-center gap-1 font-medium text-foreground hover:text-primary hover:underline"
         >
           {loadoutLabel}
@@ -156,12 +160,14 @@ export interface MapMobileListProps {
   rows: MapTelemetryResult[];
   showBestLoadout: boolean;
   loadoutBasePath?: string;
+  loadoutSearch?: string;
 }
 
 export function MapMobileList({
   rows,
   showBestLoadout,
   loadoutBasePath,
+  loadoutSearch = '',
 }: MapMobileListProps) {
   return (
     <div className="flex flex-col divide-y divide-border/60 px-4 xl:hidden">
@@ -171,6 +177,7 @@ export function MapMobileList({
           map={map}
           showBestLoadout={showBestLoadout}
           loadoutBasePath={loadoutBasePath}
+          loadoutSearch={loadoutSearch}
         />
       ))}
     </div>

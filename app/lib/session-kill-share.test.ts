@@ -51,6 +51,32 @@ describe('getSessionSummaryKillBreakdown', () => {
 });
 
 describe('getSessionMatchKillBreakdown', () => {
+  it('keeps weapon kills without an item hash out of the ability total', () => {
+    expect(
+      getSessionMatchKillBreakdown([
+        makeSessionMatch({
+          kills: 10,
+          weaponKills: {},
+          unattributedWeaponKills: 8,
+        }),
+      ]),
+    ).toEqual({
+      totalKills: 10,
+      weapons: [],
+      otherWeaponKills: 8,
+      abilityKills: 2,
+    });
+  });
+
+  it('does not present exact ability totals while a match is missing weapon data', () => {
+    const first = makeSessionMatch({ kills: 10, weaponKills: { '1': 8 } });
+    const pending = makeSessionMatch({ kills: 5, weaponKills: undefined });
+    expect(getSessionMatchKillBreakdown([first, pending])).toBeUndefined();
+    expect(
+      getSessionMatchKillBreakdown([first, { ...pending, weaponKills: {} }]),
+    ).toMatchObject({ totalKills: 15, abilityKills: 7 });
+  });
+
   it('combines the same item hash, orders weapons by kills, and skips unprocessed matches', () => {
     const matches = [
       makeSessionMatch({

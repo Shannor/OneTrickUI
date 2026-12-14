@@ -117,6 +117,14 @@ describe('SessionMetrics route component', () => {
     expect(screen.getAllByText('Trials Solar Hunter').length).toBeGreaterThan(
       0,
     );
+    for (const link of screen.getAllByRole('link', {
+      name: /Trials Solar Hunter/,
+    })) {
+      expect(link).toHaveAttribute(
+        'href',
+        '/profile/user-1/c/char-1/loadouts/snap-1?sessionId=sess-1',
+      );
+    }
   });
 
   it('calculates Overall and By Loadout kill share from matches that pass both filters', async () => {

@@ -165,7 +165,7 @@ export type SessionSummary = {
   winRate?: number;
   kills?: number;
   /**
-   * Owner weapon final blows across all weapons, including those outside topWeapons. Older summaries may omit this field until backfilled. Calculate non-weapon kills as max(0, kills - weaponKills).
+   * Owner weapon final blows across all weapons, including those outside topWeapons. Omitted when weapon tallies are unavailable or the summary needs backfill. Calculate non-weapon kills as max(0, kills - weaponKills).
    *
    */
   weaponKills?: number;
@@ -850,17 +850,21 @@ export type SessionMatch = {
   hasPerformance: boolean;
   kills: number;
   /**
-   * Owner weapon final blows keyed by the decimal weapon item hash.
+   * Owner weapon final blows keyed by the decimal weapon item hash. Omitted when weapon tallies are unavailable. An empty map means there are no tallies for identified weapons.
    */
-  weaponKills: {
+  weaponKills?: {
     [key: string]: number;
   };
   /**
-   * Owner weapon precision final blows keyed by the decimal weapon item hash. Missing keys have zero precision kills.
+   * Owner weapon precision final blows keyed by the decimal weapon item hash. Omitted when weapon tallies are unavailable.
    */
-  precisionKills: {
+  precisionKills?: {
     [key: string]: number;
   };
+  /**
+   * Owner weapon final blows recorded without a resolvable item hash. Included when nonzero and weapon tallies are available.
+   */
+  unattributedWeaponKills?: number;
   deaths: number;
   assists: number;
   won: boolean;

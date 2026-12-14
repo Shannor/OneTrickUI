@@ -73,6 +73,7 @@ describe('MapTelemetryPanel', () => {
           data={sampleMaps}
           showBestLoadout
           loadoutBasePath="/profile/u1/c/c1/loadouts"
+          loadoutSearch="?sessionId=session-1"
         />
       </MemoryRouter>,
     );
@@ -90,6 +91,13 @@ describe('MapTelemetryPanel', () => {
       screen.getByRole('button', { name: 'About Swap Candidates' }),
     ).toBeInTheDocument();
     expect(screen.getByText('Try SMG Swap Build')).toBeInTheDocument();
+    for (const link of screen.getAllByRole('link', {
+      name: /Pulse Build|SMG Swap Build/,
+    })) {
+      expect(link.getAttribute('href')).toMatch(
+        /\/loadouts\/snap-[12]\?sessionId=session-1$/,
+      );
+    }
 
     expect(screen.getByText('1 / 2')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Next map page' }));

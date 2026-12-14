@@ -47,12 +47,14 @@ export interface MapTrailingCellProps {
   map: MapTelemetryResult;
   showBestLoadout: boolean;
   loadoutBasePath?: string;
+  loadoutSearch?: string;
 }
 
 export function MapTrailingCell({
   map,
   showBestLoadout,
   loadoutBasePath,
+  loadoutSearch = '',
 }: MapTrailingCellProps) {
   if (!showBestLoadout) {
     return (
@@ -77,7 +79,7 @@ export function MapTrailingCell({
 
   return (
     <Link
-      to={`${loadoutBasePath}/${map.bestLoadout.snapshotId}`}
+      to={`${loadoutBasePath}/${map.bestLoadout.snapshotId}${loadoutSearch}`}
       className="inline-flex items-center gap-1.5 font-medium text-foreground hover:text-primary hover:underline"
     >
       <span className="max-w-44 truncate">{map.bestLoadout.name}</span>
@@ -101,6 +103,7 @@ export interface MapDesktopTableProps {
   onSortChange: (key: MapSortKey) => void;
   showBestLoadout: boolean;
   loadoutBasePath?: string;
+  loadoutSearch?: string;
 }
 
 export function MapDesktopTable({
@@ -109,6 +112,7 @@ export function MapDesktopTable({
   onSortChange,
   showBestLoadout,
   loadoutBasePath,
+  loadoutSearch = '',
 }: MapDesktopTableProps) {
   return (
     <div className="hidden overflow-x-auto xl:block">
@@ -217,6 +221,7 @@ export function MapDesktopTable({
                   map={map}
                   showBestLoadout={showBestLoadout}
                   loadoutBasePath={loadoutBasePath}
+                  loadoutSearch={loadoutSearch}
                 />
               </td>
             </tr>

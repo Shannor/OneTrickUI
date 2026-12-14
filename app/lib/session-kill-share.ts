@@ -9,7 +9,10 @@ type SessionMatchWithOptionalWeaponKills = Pick<
   SessionMatch,
   'hasPerformance' | 'period' | 'kills'
 > &
-  Partial<Pick<SessionMatch, 'weaponKills' | 'precisionKills'>>;
+  Pick<
+    SessionMatch,
+    'weaponKills' | 'precisionKills' | 'unattributedWeaponKills'
+  >;
 
 export interface SessionKillBreakdown {
   totalKills: number;
@@ -52,6 +55,7 @@ export function getSessionMatchKillBreakdown(
   const weapons = new Map<string, { kills: number; precisionKills: number }>();
   let totalKills = 0;
   let weaponKills = 0;
+  let otherWeaponKills = 0;
   let hasTallies = false;
   let missingTallies = false;
 
@@ -61,6 +65,7 @@ export function getSessionMatchKillBreakdown(
     if (match.weaponKills) hasTallies = true;
     else if (match.kills > 0) missingTallies = true;
     totalKills += match.kills;
+    otherWeaponKills += match.unattributedWeaponKills ?? 0;
 
     for (const [hash, kills] of Object.entries(match.weaponKills ?? {})) {
       if (kills <= 0) continue;
@@ -92,7 +97,7 @@ export function getSessionMatchKillBreakdown(
         itemHash: hash,
         ...tally,
       })),
-    otherWeaponKills: 0,
-    abilityKills: Math.max(0, totalKills - weaponKills),
+    otherWeaponKills,
+    abilityKills: Math.max(0, totalKills - weaponKills - otherWeaponKills),
   };
 }
