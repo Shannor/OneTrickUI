@@ -17,7 +17,7 @@ import {
 } from '~/lib/loadout-performance';
 import { cn } from '~/lib/utils';
 
-const winRateScale = getComparisonScale('winRate', []);
+const winRateScale = getComparisonScale('winRate');
 const kdBands = [
   {
     key: 'belowEven',

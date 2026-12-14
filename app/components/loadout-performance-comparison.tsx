@@ -8,20 +8,19 @@ import type {
 import {
   COMPARISON_METRICS,
   type ComparisonMetric,
-  LoadoutBreakdownChart,
   LoadoutSeriesSwatch,
-  formatComparisonMetric,
-  getComparisonMetric,
-  getComparisonScale,
 } from '~/charts/loadout-breakdown-chart';
+import {
+  type BreakdownLayout,
+  LoadoutBreakdownRows,
+} from '~/charts/loadout-breakdown-rows';
 import { LoadoutOverallResults } from '~/charts/loadout-overall-results';
 import { GAME_MODE_OPTIONS } from '~/components/game-mode-selector';
+import { useIsMobile } from '~/hooks/use-mobile';
 import { filterLoadoutMatchHistories } from '~/lib/loadout-match-history';
 import {
-  EMPTY_MATCH_TOTALS,
   FIRETEAM_OPTIONS,
   type FireteamFilter,
-  type MatchTotals,
   type PerformanceBreakdown,
   type PerformanceFilters,
   summarizeLoadoutPerformance,
@@ -29,7 +28,13 @@ import {
 import { parseGameMode } from '~/lib/query-params';
 import { cn } from '~/lib/utils';
 
-const summaryMetrics = [...COMPARISON_METRICS].reverse();
+const layouts = [
+  { value: 'columns', label: 'Columns' },
+  { value: 'bars', label: 'Stacked bars' },
+] as const;
+
+const breakdownButtonClass =
+  'min-h-10 whitespace-nowrap rounded-md px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
 const breakdownLabels = {
   map: 'Map',
@@ -58,45 +63,6 @@ function ComparisonSelect({
         />
       </span>
     </label>
-  );
-}
-
-function PerformanceRows({
-  items,
-  totals,
-}: {
-  items: ComparedLoadout[];
-  totals: ReadonlyMap<string, MatchTotals>;
-}) {
-  return (
-    <ul className="divide-y text-sm">
-      {items.map(({ snapshot }) => {
-        const row = totals.get(snapshot.id) ?? EMPTY_MATCH_TOTALS;
-        return (
-          <li
-            key={snapshot.id}
-            className="grid min-w-0 gap-2 py-3 sm:grid-cols-[minmax(0,1.25fr)_minmax(0,2fr)] sm:items-center sm:gap-6"
-          >
-            <p className="min-w-0 font-semibold [overflow-wrap:anywhere]">
-              {snapshot.name || 'Loadout'}
-            </p>
-            <dl className="grid grid-cols-3 gap-2 tabular-nums">
-              {summaryMetrics.map(({ value, label }) => (
-                <div key={value}>
-                  <dt className="text-xs text-muted-foreground">{label}</dt>
-                  <dd className="text-base font-medium">
-                    {formatComparisonMetric(
-                      value,
-                      getComparisonMetric(value, row),
-                    )}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </li>
-        );
-      })}
-    </ul>
   );
 }
 
@@ -149,6 +115,9 @@ export function LoadoutPerformanceComparison({
 }) {
   const [dimension, setDimension] = useState<PerformanceBreakdown>('map');
   const [chartMetric, setChartMetric] = useState<ComparisonMetric>('winRate');
+  const [layoutOverride, setLayoutOverride] = useState<BreakdownLayout>();
+  const isMobile = useIsMobile();
+  const layout = layoutOverride ?? (isMobile ? 'bars' : 'columns');
   const { maps, totals, groups } = useMemo(
     () => summarizeLoadoutPerformance(splits, filters, dimension),
     [splits, filters, dimension],
@@ -164,7 +133,6 @@ export function LoadoutPerformanceComparison({
     label: snapshot.name || 'Loadout',
     position,
   }));
-  const scale = getComparisonScale(chartMetric, groups);
 
   return (
     <>
@@ -258,11 +226,11 @@ export function LoadoutPerformanceComparison({
           </p>
         ) : (
           <>
-            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t pt-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
               <div
                 role="group"
-                aria-label="Chart metric"
-                className="inline-flex w-full items-center gap-1 rounded-lg border bg-secondary/40 p-1 sm:w-fit"
+                aria-label="Breakdown metric"
+                className="inline-flex gap-1 rounded-lg border bg-secondary/40 p-1"
               >
                 {COMPARISON_METRICS.map(({ value, label }) => (
                   <button
@@ -271,9 +239,9 @@ export function LoadoutPerformanceComparison({
                     aria-pressed={chartMetric === value}
                     onClick={() => setChartMetric(value)}
                     className={cn(
-                      'min-h-10 flex-1 touch-manipulation rounded-md px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:flex-none',
+                      breakdownButtonClass,
                       chartMetric === value
-                        ? 'bg-primary text-primary-foreground'
+                        ? 'bg-foreground text-background'
                         : 'text-muted-foreground hover:text-foreground',
                     )}
                   >
@@ -281,10 +249,31 @@ export function LoadoutPerformanceComparison({
                   </button>
                 ))}
               </div>
-              <p className="text-xs text-muted-foreground">{scale.label}</p>
+              <div
+                role="group"
+                aria-label="Breakdown layout"
+                className="inline-flex gap-1 rounded-lg border bg-secondary/40 p-1"
+              >
+                {layouts.map(({ value, label }) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={layout === value}
+                    onClick={() => setLayoutOverride(value)}
+                    className={cn(
+                      breakdownButtonClass,
+                      layout === value
+                        ? 'bg-foreground text-background'
+                        : 'text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
             <ol
-              aria-label="Chart legend"
+              aria-label="Breakdown legend"
               className="flex flex-wrap gap-x-5 gap-y-1.5 py-1 text-sm"
             >
               {series.map(({ id, label, position }) => (
@@ -302,37 +291,15 @@ export function LoadoutPerformanceComparison({
                 </li>
               ))}
             </ol>
-            <div className="border-b">
-              {groups.map((group) => {
-                const label = groupLabel(dimension, group.key);
-                return (
-                  <ComparisonDisclosure
-                    key={`${dimension}:${group.key}`}
-                    title={
-                      <span className="grid min-w-0 gap-2 py-1 md:grid-cols-[minmax(10rem,1fr)_minmax(0,3fr)] md:items-center md:gap-5">
-                        <span className="grid min-w-0 gap-0.5">
-                          <span>{label}</span>
-                          <span className="text-xs font-normal text-muted-foreground">
-                            {group.totals.size} of {items.length} builds ·{' '}
-                            {group.matches}{' '}
-                            {group.matches === 1 ? 'match' : 'matches'}
-                          </span>
-                        </span>
-                        <LoadoutBreakdownChart
-                          label={label}
-                          metric={chartMetric}
-                          scale={scale}
-                          series={series}
-                          totals={group.totals}
-                        />
-                      </span>
-                    }
-                  >
-                    <PerformanceRows items={items} totals={group.totals} />
-                  </ComparisonDisclosure>
-                );
-              })}
-            </div>
+            <LoadoutBreakdownRows
+              groups={groups}
+              series={series}
+              layout={layout}
+              metric={chartMetric}
+              dimension={dimension}
+              isMobile={isMobile}
+              labelFor={(key) => groupLabel(dimension, key)}
+            />
           </>
         )}
       </section>

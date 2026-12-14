@@ -20,6 +20,12 @@ export type MatchTotals = Pick<
   LoadoutComparisonSplit,
   'matchesPlayed' | 'wins' | 'kills' | 'deaths'
 >;
+
+export type LoadoutBreakdownGroup = {
+  key: string;
+  matches: number;
+  totals: Map<string, MatchTotals>;
+};
 export const EMPTY_MATCH_TOTALS: MatchTotals = {
   matchesPlayed: 0,
   wins: 0,
@@ -97,14 +103,12 @@ export function summarizeLoadoutPerformance(
   dimension: PerformanceBreakdown,
 ) {
   const totals = new Map<string, MatchTotals>();
-  const groups = new Map<
-    string,
-    { key: string; matches: number; totals: Map<string, MatchTotals> }
-  >();
+  const groups = new Map<string, LoadoutBreakdownGroup>();
   const maps = new Set<string>();
   for (const split of splits) {
     maps.add(split.map);
-    if (!matchesPerformanceFilters(split, filters)) continue;
+    if (split.matchesPlayed <= 0 || !matchesPerformanceFilters(split, filters))
+      continue;
 
     addTotals(totals, split);
     const key = breakdownKey(split, dimension);
@@ -121,11 +125,22 @@ export function summarizeLoadoutPerformance(
   return {
     totals,
     maps: [...maps].sort((a, b) => a.localeCompare(b)),
-    groups: [...groups.values()].sort(
-      (a, b) =>
-        b.totals.size - a.totals.size ||
-        b.matches - a.matches ||
-        a.key.localeCompare(b.key),
-    ),
+    groups: [...groups.values()]
+      .map((group) => ({
+        ...group,
+        smallestSample: Math.min(
+          ...Array.from(
+            group.totals.values(),
+            ({ matchesPlayed }) => matchesPlayed,
+          ),
+        ),
+      }))
+      .sort(
+        (a, b) =>
+          b.totals.size - a.totals.size ||
+          b.smallestSample - a.smallestSample ||
+          b.matches - a.matches ||
+          a.key.localeCompare(b.key),
+      ),
   };
 }

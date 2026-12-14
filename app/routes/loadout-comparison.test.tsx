@@ -256,26 +256,35 @@ describe('Loadout comparison', () => {
     const breakdown = within(
       screen.getByRole('region', { name: 'Performance breakdown' }),
     );
-    expect(breakdown.getByText('Eventide Labs')).toBeInTheDocument();
+    const breakdownRow = (label: string) =>
+      breakdown.getByText(label, { exact: true }).closest('summary')!;
     expect(
-      breakdown.getByText('1 of 2 builds · 3 matches'),
-    ).toBeInTheDocument();
+      breakdown.getByRole('region', { name: '1 build played' }),
+    ).toBeVisible();
     expect(breakdown.getByRole('button', { name: 'Win rate' })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
+    expect(breakdown.getByRole('button', { name: 'Columns' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(breakdown.queryByRole('button', { name: 'Matches' })).toBeNull();
+    await user.click(breakdown.getByRole('button', { name: 'Stacked bars' }));
     await user.click(breakdown.getByRole('button', { name: 'K/D' }));
-    expect(
-      breakdown.getByRole('img', {
-        name: /K\/D for Eventide Labs.*Pulse Rifle: 1.50 K\/D over 3 matches.*Hand Cannon: no matches/,
-      }),
-    ).toBeInTheDocument();
+    expect(breakdownRow('Eventide Labs')).toHaveAccessibleName(
+      /K\/D for Eventide Labs.*Pulse Rifle: 1.50 K\/D over 3 matches.*Hand Cannon: no matches/,
+    );
     await user.click(breakdown.getByRole('button', { name: 'Win rate' }));
+    expect(breakdownRow('Eventide Labs')).toHaveAccessibleName(
+      /Win rate for Eventide Labs.*Pulse Rifle: 66.7% win rate over 3 matches/i,
+    );
+    await user.click(breakdownRow('Eventide Labs'));
     expect(
-      breakdown.getByRole('img', {
-        name: /Win rate for Eventide Labs.*Pulse Rifle: 66.7% win rate over 3 matches/,
-      }),
-    ).toBeInTheDocument();
+      within(breakdownRow('Eventide Labs').closest('details')!).getByText(
+        '2 of 3',
+      ),
+    ).toBeVisible();
     const replace = screen.getByRole('link', {
       name: 'Replace unavailable loadouts',
     });
@@ -305,17 +314,9 @@ describe('Loadout comparison', () => {
     expect(row(winRates, 'Pulse Rifle').getByText('No matches')).toBeVisible();
     expect(row(kd, 'Hand Cannon').getByText('1.10')).toBeVisible();
     expect(row(winRates, 'Hand Cannon').getByText('50%')).toBeVisible();
-    expect(
-      breakdown.getByRole('img', {
-        name: /Win rate for Javelin-4.*Pulse Rifle: no matches.*Hand Cannon: 50% win rate over 2 matches/,
-      }),
-    ).toBeInTheDocument();
-    await user.click(breakdown.getByRole('button', { name: 'Matches' }));
-    expect(
-      breakdown.getByRole('img', {
-        name: /Matches for Javelin-4.*Pulse Rifle: 0 matches.*Hand Cannon: 2 matches/,
-      }),
-    ).toBeInTheDocument();
+    expect(breakdownRow('Javelin-4')).toHaveAccessibleName(
+      /Win rate for Javelin-4.*Pulse Rifle: no matches.*Hand Cannon: 50% win rate over 2 matches/i,
+    );
     expect(getLoadoutComparison).toHaveBeenCalledTimes(1);
     expect(getLoadoutComparison).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -353,11 +354,9 @@ describe('Loadout comparison', () => {
         .getAllByRole('definition')
         .map((item) => item.textContent),
     ).toEqual(['1', '0', '1']);
-    expect(
-      breakdown.getByRole('img', {
-        name: /Matches for Solo.*Pulse Rifle: 2 matches.*Hand Cannon: 0 matches/,
-      }),
-    ).toBeInTheDocument();
+    expect(breakdownRow('Solo')).toHaveAccessibleName(
+      /Win rate for Solo.*Pulse Rifle: 50% win rate over 2 matches.*Hand Cannon: no matches/i,
+    );
     expect(breakdown.queryByText('Unknown')).toBeNull();
     expect(breakdown.queryByText('With a fireteam')).toBeNull();
     expect(
