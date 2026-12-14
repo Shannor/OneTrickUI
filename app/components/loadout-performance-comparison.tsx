@@ -36,11 +36,11 @@ const layouts = [
 const breakdownButtonClass =
   'min-h-10 whitespace-nowrap rounded-md px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
-const breakdownLabels = {
-  map: 'Map',
-  mode: 'Mode',
-  fireteam: 'Fireteam status',
-} satisfies Record<PerformanceBreakdown, string>;
+const breakdownDimensions = [
+  { value: 'map', label: 'Map' },
+  { value: 'mode', label: 'Mode' },
+  { value: 'fireteam', label: 'Fireteam status' },
+] as const;
 
 function ComparisonSelect({
   label,
@@ -63,6 +63,43 @@ function ComparisonSelect({
         />
       </span>
     </label>
+  );
+}
+
+function ComparisonSegments<Value extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: readonly { value: Value; label: string }[];
+  value: Value;
+  onChange: (value: Value) => void;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className="inline-flex gap-1 rounded-lg border bg-secondary/40 p-1"
+    >
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          aria-pressed={value === option.value}
+          onClick={() => onChange(option.value)}
+          className={cn(
+            breakdownButtonClass,
+            value === option.value
+              ? 'bg-foreground text-background'
+              : 'text-muted-foreground hover:text-foreground',
+          )}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -187,19 +224,17 @@ export function LoadoutPerformanceComparison({
           <h2 className="font-sans text-lg font-semibold tracking-normal">
             Performance breakdown
           </h2>
-          <ComparisonSelect
-            label="Group by"
-            value={dimension}
-            onChange={(event) =>
-              setDimension(event.currentTarget.value as PerformanceBreakdown)
-            }
-          >
-            {Object.entries(breakdownLabels).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </ComparisonSelect>
+          <div className="flex flex-col gap-1.5">
+            <span aria-hidden className="text-sm font-medium">
+              Group by
+            </span>
+            <ComparisonSegments
+              label="Group by"
+              options={breakdownDimensions}
+              value={dimension}
+              onChange={setDimension}
+            />
+          </div>
         </div>
         {groups.length === 0 ? (
           <p className="text-sm text-muted-foreground">
@@ -208,50 +243,18 @@ export function LoadoutPerformanceComparison({
         ) : (
           <>
             <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
-              <div
-                role="group"
-                aria-label="Breakdown metric"
-                className="inline-flex gap-1 rounded-lg border bg-secondary/40 p-1"
-              >
-                {COMPARISON_METRICS.map(({ value, label }) => (
-                  <button
-                    key={value}
-                    type="button"
-                    aria-pressed={chartMetric === value}
-                    onClick={() => setChartMetric(value)}
-                    className={cn(
-                      breakdownButtonClass,
-                      chartMetric === value
-                        ? 'bg-foreground text-background'
-                        : 'text-muted-foreground hover:text-foreground',
-                    )}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-              <div
-                role="group"
-                aria-label="Breakdown layout"
-                className="inline-flex gap-1 rounded-lg border bg-secondary/40 p-1"
-              >
-                {layouts.map(({ value, label }) => (
-                  <button
-                    key={value}
-                    type="button"
-                    aria-pressed={layout === value}
-                    onClick={() => setLayoutOverride(value)}
-                    className={cn(
-                      breakdownButtonClass,
-                      layout === value
-                        ? 'bg-foreground text-background'
-                        : 'text-muted-foreground hover:text-foreground',
-                    )}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <ComparisonSegments
+                label="Breakdown metric"
+                options={COMPARISON_METRICS}
+                value={chartMetric}
+                onChange={setChartMetric}
+              />
+              <ComparisonSegments
+                label="Breakdown layout"
+                options={layouts}
+                value={layout}
+                onChange={setLayoutOverride}
+              />
             </div>
             <ol
               aria-label="Breakdown legend"

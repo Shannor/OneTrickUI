@@ -338,10 +338,17 @@ describe('Loadout comparison', () => {
     expect(query.get('mode')).toBe('competitive');
     expect(query.get('map')).toBe('Javelin-4');
     expect(query.get('fireteam')).toBe('fireteam');
-    await user.selectOptions(
-      screen.getByRole('combobox', { name: 'Group by' }),
-      'fireteam',
+    const groupBy = within(breakdown.getByRole('group', { name: 'Group by' }));
+    expect(groupBy.getByRole('button', { name: 'Map' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
     );
+    await user.click(groupBy.getByRole('button', { name: 'Mode' }));
+    expect(breakdown.getByText('Competitive')).toBeInTheDocument();
+    await user.click(groupBy.getByRole('button', { name: 'Fireteam status' }));
+    expect(
+      groupBy.getByRole('button', { name: 'Fireteam status' }),
+    ).toHaveAttribute('aria-pressed', 'true');
     expect(breakdown.getByText('With a fireteam')).toBeInTheDocument();
 
     await user.selectOptions(fireteam, 'solo');
