@@ -259,7 +259,14 @@ export function PlayerGoalList({
       className="overflow-hidden rounded-lg border border-border bg-card text-card-foreground"
     >
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
-        <h2 id={headingId} className="text-2xl">
+        <h2
+          id={headingId}
+          className={
+            recap
+              ? 'text-2xl'
+              : 'font-sans text-2xl font-semibold tracking-normal'
+          }
+        >
           {recap ? 'Current character goals' : 'Player Goals'}
         </h2>
         {recap ? (

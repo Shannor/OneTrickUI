@@ -692,7 +692,7 @@ describe('Home Page Route Component', () => {
     render(<RouterProvider router={router} />);
 
     expect(
-      screen.getByRole('heading', { name: /equipped build/i }),
+      screen.getByRole('heading', { name: 'Equipped loadout' }),
     ).toBeInTheDocument();
     const track = screen.getByRole('button', { name: /start a session/i });
     expect(screen.queryByText('No Sessions Recorded')).not.toBeInTheDocument();
@@ -779,7 +779,7 @@ describe('Home Page Route Component', () => {
     const { container } = render(<RouterProvider router={router} />);
 
     expect(
-      screen.queryByRole('heading', { name: /equipped build/i }),
+      screen.queryByRole('heading', { name: 'Equipped loadout' }),
     ).not.toBeInTheDocument();
 
     expect(screen.getByText(/viewing testguardian/i)).toBeInTheDocument();
