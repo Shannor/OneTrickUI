@@ -14,8 +14,10 @@ import {
   getComparisonMetric,
   getComparisonScale,
 } from '~/charts/loadout-breakdown-chart';
-import { LoadoutTrendChart } from '~/charts/loadout-trend-chart';
+import { LoadoutMatchBlocks } from '~/charts/loadout-match-blocks';
+import { LoadoutOverallResults } from '~/charts/loadout-overall-results';
 import { GAME_MODE_OPTIONS } from '~/components/game-mode-selector';
+import { filterLoadoutMatchHistories } from '~/lib/loadout-match-history';
 import {
   EMPTY_MATCH_TOTALS,
   FIRETEAM_OPTIONS,
@@ -152,6 +154,10 @@ export function LoadoutPerformanceComparison({
     () => summarizeLoadoutPerformance(splits, filters, dimension),
     [splits, filters, dimension],
   );
+  const histories = useMemo(
+    () => filterLoadoutMatchHistories(trendMatches ?? [], filters),
+    [trendMatches, filters],
+  );
   const selectedMapIsAvailable =
     filters.map === null || maps.includes(filters.map);
   const series = items.map(({ snapshot }, position) => ({
@@ -222,20 +228,15 @@ export function LoadoutPerformanceComparison({
           ))}
         </ComparisonSelect>
       </div>
-      <section aria-label="Performance" className="border-y" aria-live="polite">
-        {totals.size === 0 && (
-          <p className="pt-3 text-sm text-muted-foreground">
-            No tracked matches for these filters.
-          </p>
-        )}
-        <PerformanceRows items={items} totals={totals} />
-      </section>
-      {trendMatches && (
-        <LoadoutTrendChart
-          trendMatches={trendMatches}
-          filters={filters}
-          series={series}
-        />
+      <LoadoutOverallResults
+        series={series}
+        totals={totals}
+        histories={histories}
+      />
+      {histories.size > 0 && (
+        <ComparisonDisclosure title="Five-match blocks">
+          <LoadoutMatchBlocks histories={histories} series={series} />
+        </ComparisonDisclosure>
       )}
       <section
         aria-label="Performance breakdown"

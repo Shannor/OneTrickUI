@@ -96,6 +96,41 @@ export function LoadoutSeriesSwatch({ position }: { position: number }) {
   );
 }
 
+export function LoadoutPerformanceBar({
+  position,
+  value,
+  scale,
+  className,
+}: {
+  position: number;
+  value: number | null;
+  scale: Pick<ReturnType<typeof getComparisonScale>, 'maximum' | 'reference'>;
+  className?: string;
+}) {
+  return (
+    <span
+      aria-hidden
+      className={cn('relative block h-2 rounded-full bg-secondary', className)}
+    >
+      {value !== null && value > 0 && (
+        <span
+          className="block h-full rounded-full"
+          style={{
+            backgroundColor: LOADOUT_SERIES_COLORS[position],
+            width: `${Math.min(value / scale.maximum, 1) * 100}%`,
+          }}
+        />
+      )}
+      {scale.reference !== null && (
+        <span
+          className="absolute -inset-y-0.5 border-l border-dashed border-foreground/70"
+          style={{ left: `${(scale.reference / scale.maximum) * 100}%` }}
+        />
+      )}
+    </span>
+  );
+}
+
 export function LoadoutBreakdownChart({
   label,
   metric,
@@ -151,23 +186,11 @@ export function LoadoutBreakdownChart({
             <LoadoutSeriesSwatch position={position} />
             {position + 1}
           </span>
-          <span className="relative block h-2 rounded-full bg-secondary">
-            {value !== null && value > 0 && (
-              <span
-                className="block h-full rounded-full"
-                style={{
-                  backgroundColor: LOADOUT_SERIES_COLORS[position],
-                  width: `${Math.min(value / scale.maximum, 1) * 100}%`,
-                }}
-              />
-            )}
-            {scale.reference !== null && (
-              <span
-                className="absolute -inset-y-0.5 border-l border-dashed border-foreground/70"
-                style={{ left: `${(scale.reference / scale.maximum) * 100}%` }}
-              />
-            )}
-          </span>
+          <LoadoutPerformanceBar
+            position={position}
+            value={value}
+            scale={scale}
+          />
           <span className="text-right font-semibold text-foreground">
             {formatted}
           </span>

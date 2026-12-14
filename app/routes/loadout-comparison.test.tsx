@@ -234,14 +234,17 @@ describe('Loadout comparison', () => {
     );
     render(<RouterProvider router={router} />);
 
-    const performance = within(
-      await screen.findByRole('region', { name: 'Performance' }),
+    const results = within(
+      await screen.findByRole('region', { name: 'Overall results' }),
     );
-    const buildRow = (name: string) =>
-      within(performance.getByText(name).closest('li')!);
-    expect(buildRow('Hand Cannon').getByText('0')).toBeInTheDocument();
-    expect(buildRow('Hand Cannon').getAllByText('—')).toHaveLength(2);
-    expect(buildRow('Pulse Rifle').getByText('1.50')).toBeInTheDocument();
+    const winRates = within(results.getByRole('region', { name: 'Win rate' }));
+    const kd = within(results.getByRole('region', { name: 'K/D by match' }));
+    const row = (section: ReturnType<typeof within>, name: string) =>
+      within(section.getByText(name).closest('li')!);
+    expect(row(winRates, 'Hand Cannon').getByText('No matches')).toBeVisible();
+    expect(row(kd, 'Hand Cannon').getByText('—')).toBeVisible();
+    expect(row(kd, 'Pulse Rifle').getByText('1.50')).toBeVisible();
+    expect(winRates.getByText('2 wins in 3 matches')).toBeVisible();
     const fireteam = screen.getByRole('combobox', { name: 'Fireteam' });
     expect(fireteam).toHaveValue('solo');
     expect(
@@ -249,17 +252,24 @@ describe('Loadout comparison', () => {
         .getAllByRole('option')
         .map((option) => option.textContent),
     ).toEqual(['Any status', 'Solo', 'With a fireteam']);
-    const trend = within(
-      screen.getByRole('region', { name: 'Performance by match' }),
+
+    const disclosure = screen.getByText('Five-match blocks').closest('details');
+    expect(disclosure).not.toHaveAttribute('open');
+    await user.click(screen.getByText('Five-match blocks'));
+    expect(disclosure).toHaveAttribute('open');
+    const blocks = within(
+      screen.getByRole('region', { name: 'Five-match block comparison' }),
     );
-    expect(trend.getByText('No matches')).toBeVisible();
-    const trendMetric = within(
-      trend.getByRole('group', { name: 'Trend metric' }),
-    );
-    await user.click(trendMetric.getByRole('button', { name: 'Win rate' }));
     expect(
-      trendMetric.getByRole('button', { name: 'Win rate' }),
-    ).toHaveAttribute('aria-pressed', 'true');
+      blocks.getByRole('img', {
+        name: /Win rate for Match #1.*Pulse Rifle: 100% win rate over 1 match.*Hand Cannon: no matches/,
+      }),
+    ).toBeVisible();
+    await user.click(blocks.getByRole('button', { name: 'K/D' }));
+    expect(blocks.getByRole('button', { name: 'K/D' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     const breakdown = within(
       screen.getByRole('region', { name: 'Performance breakdown' }),
     );
@@ -303,9 +313,9 @@ describe('Loadout comparison', () => {
       screen.getByRole('combobox', { name: 'Fireteam' }),
       'fireteam',
     );
-    expect(buildRow('Pulse Rifle').getByText('0')).toBeInTheDocument();
-    expect(buildRow('Hand Cannon').getByText('1.10')).toBeInTheDocument();
-    expect(buildRow('Hand Cannon').getByText('50%')).toBeInTheDocument();
+    expect(row(winRates, 'Pulse Rifle').getByText('No matches')).toBeVisible();
+    expect(row(kd, 'Hand Cannon').getByText('1.10')).toBeVisible();
+    expect(row(winRates, 'Hand Cannon').getByText('50%')).toBeVisible();
     expect(
       breakdown.getByRole('img', {
         name: /Win rate for Javelin-4.*Pulse Rifle: no matches.*Hand Cannon: 50% win rate over 2 matches/,
@@ -329,15 +339,11 @@ describe('Loadout comparison', () => {
         },
       }),
     );
-    const trendLegend = within(
-      trend.getByRole('list', { name: 'Trend legend' }),
-    );
     expect(
-      trendLegend.getByText('Pulse Rifle').closest('li'),
-    ).toHaveTextContent('No matches');
-    expect(
-      trendLegend.getByText('Hand Cannon').closest('li'),
-    ).not.toHaveTextContent('No matches');
+      blocks.getByRole('img', {
+        name: /K\/D for Match #1.*Pulse Rifle: no matches.*Hand Cannon: 1.50 K\/D over 1 match/,
+      }),
+    ).toBeVisible();
     const query = new URLSearchParams(router.state.location.search);
     expect(query.get('mode')).toBe('competitive');
     expect(query.get('map')).toBe('Javelin-4');
@@ -349,9 +355,15 @@ describe('Loadout comparison', () => {
     expect(breakdown.getByText('With a fireteam')).toBeInTheDocument();
 
     await user.selectOptions(fireteam, 'solo');
-    expect(buildRow('Pulse Rifle').getByText('2')).toBeInTheDocument();
-    expect(buildRow('Hand Cannon').getByText('0')).toBeInTheDocument();
-    expect(trendLegend.getByText('(2)')).toBeInTheDocument();
+    expect(
+      row(winRates, 'Pulse Rifle').getByText('1 win in 2 matches'),
+    ).toBeVisible();
+    expect(row(winRates, 'Hand Cannon').getByText('No matches')).toBeVisible();
+    expect(
+      blocks.getByRole('img', {
+        name: /K\/D for Matches #1–2.*Pulse Rifle: 1.20 K\/D over 2 matches.*Hand Cannon: no matches/,
+      }),
+    ).toBeVisible();
     expect(
       breakdown.getByRole('img', {
         name: /Matches for Solo.*Pulse Rifle: 2 matches.*Hand Cannon: 0 matches/,
