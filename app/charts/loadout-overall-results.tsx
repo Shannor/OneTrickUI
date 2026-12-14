@@ -121,7 +121,7 @@ export function LoadoutOverallResults({
       aria-live="polite"
       className="min-w-0 rounded-xl border bg-card"
     >
-      <h2 className="px-4 pt-4 text-lg font-semibold sm:px-5 sm:pt-5">
+      <h2 className="px-4 pt-4 font-sans text-lg font-semibold tracking-normal sm:px-5 sm:pt-5">
         Overall results
       </h2>
       {totals.size === 0 ? (
