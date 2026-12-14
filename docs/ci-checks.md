@@ -6,7 +6,7 @@ GitHub Actions runs automated verification for `OneTrickUI` in `.github/workflow
 
 The `CI` workflow runs on:
 
-- `pull_request` targeting `main` (`opened`, `synchronize`, and `reopened`), so every new pull request commit is verified before merge.
+- `pull_request` targeting `main` (`opened`, `synchronize`, and `reopened`), so every new pull request commit is verified before merge. Retargeting an existing pull request's base branch to `main` emits `edited` rather than `synchronize` (`edited` is omitted so title or description edits do not re-run or skip required check runs); push a commit (or rebase onto `main`) or close and reopen the pull request to trigger `CI` on that head commit.
 - `push` to `main`, so every merge or update to `main` is verified on the default branch.
 
 Each job checks out the candidate commit with `persist-credentials: false`, sets up Node.js `26.13.1` with npm cache enabled, installs locked dependencies with `npm ci`, and reports as an independent GitHub Actions check run:
@@ -33,7 +33,7 @@ Each job checks out the candidate commit with `persist-credentials: false`, sets
 
 ### Cross-repository CI convention
 
-`Shannor/OneTrickUI` and `Shannor/OneTrick` share the same workflow and ruleset structure so reviewers and automation see consistent status checks across frontend and backend pull requests:
+`Shannor/OneTrickUI` and `Shannor/OneTrick` follow a shared workflow and ruleset convention so reviewers and automation see consistent status checks across frontend and backend pull requests (`Shannor/OneTrickUI` enforces both the `CI` workflow and the `CI` ruleset today; `Shannor/OneTrick` adopts the matching `CI` ruleset once all backend `CI` jobs land on `main`):
 
 1. Workflow file `.github/workflows/ci.yml` named `CI` triggering on `pull_request` (`branches: [main]`) and `push` (`branches: [main]`).
 2. Read-only default `permissions` (`contents: read`) and `actions/checkout@v5` with `persist-credentials: false`.
@@ -44,6 +44,8 @@ Each job checks out the candidate commit with `persist-credentials: false`, sets
 
 The branch preview workflows (`Preview PR deploy request`, `UI preview`, `Preview PR cleanup request`, and `Request preview cleanup`) operate independently of `CI`:
 
-- Pull request preview workflows emit the `Request preview` check run (`skipped` on unlabeled pull requests and `success` when the `preview` label is present).
-- Because `Request preview` is excluded from the `CI` ruleset's `required_status_checks`, unlabeled pull requests merge cleanly when `Request preview` is skipped.
+- Both pull request request workflows emit the `Request preview` check run and require a same-repository pull request targeting `main` (`head.repo.full_name == github.repository`), concluding `skipped` for fork pull requests or non-matching events:
+  - **`Preview PR deploy request`** (`labeled`, `synchronize`, `reopened`) — Succeeds when the `preview` label is added or when a pull request already carrying `preview` is updated or reopened; concludes `skipped` on unlabeled pull requests or when a different label is added.
+  - **`Preview PR cleanup request`** (`closed`, `unlabeled`) — Succeeds when a pull request carrying `preview` is closed or when the `preview` label is removed (so `unlabeled` runs succeed after the label is gone); concludes `skipped` when closing an unlabeled pull request or removing a different label.
+- Because `Request preview` is excluded from the `CI` ruleset's `required_status_checks`, pull requests where `Request preview` concludes `skipped` merge cleanly once the four `CI` checks succeed.
 - Because `UI preview` and `Request preview cleanup` execute via `workflow_run` on `main` without pushing commits or modifying branch refs on `main`, neither `Basic` nor `CI` blocks preview deployments or backend-coordinated preview cleanup dispatches.
