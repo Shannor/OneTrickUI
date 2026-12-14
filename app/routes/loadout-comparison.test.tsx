@@ -255,6 +255,13 @@ describe('Loadout comparison', () => {
 
     const disclosure = screen.getByText('Five-match blocks').closest('details');
     expect(disclosure).not.toHaveAttribute('open');
+    const breakdownRegion = screen.getByRole('region', {
+      name: 'Performance breakdown',
+    });
+    expect(
+      breakdownRegion.compareDocumentPosition(disclosure!) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     await user.click(screen.getByText('Five-match blocks'));
     expect(disclosure).toHaveAttribute('open');
     const blocks = within(
@@ -270,13 +277,16 @@ describe('Loadout comparison', () => {
       'aria-pressed',
       'true',
     );
-    const breakdown = within(
-      screen.getByRole('region', { name: 'Performance breakdown' }),
-    );
+    const breakdown = within(breakdownRegion);
     expect(breakdown.getByText('Eventide Labs')).toBeInTheDocument();
     expect(
       breakdown.getByText('1 of 2 builds · 3 matches'),
     ).toBeInTheDocument();
+    expect(breakdown.getByRole('button', { name: 'Win rate' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await user.click(breakdown.getByRole('button', { name: 'K/D' }));
     expect(
       breakdown.getByRole('img', {
         name: /K\/D for Eventide Labs.*Pulse Rifle: 1.50 K\/D over 3 matches.*Hand Cannon: no matches/,

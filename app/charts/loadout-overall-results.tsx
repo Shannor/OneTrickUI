@@ -22,17 +22,17 @@ const kdBands = [
   {
     key: 'belowEven',
     label: 'Below 1.0',
-    color: 'bg-rose-600 dark:bg-rose-400',
+    color: 'bg-neutral-500',
   },
   {
     key: 'evenToHigh',
     label: '1.0 to under 1.5',
-    color: 'bg-amber-500 dark:bg-amber-400',
+    color: 'bg-neutral-700 dark:bg-neutral-400',
   },
   {
     key: 'high',
     label: '1.5 or higher',
-    color: 'bg-emerald-700 dark:bg-emerald-500',
+    color: 'bg-neutral-950 dark:bg-neutral-200',
   },
 ] as const;
 

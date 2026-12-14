@@ -149,7 +149,7 @@ export function LoadoutPerformanceComparison({
   onFilter: (filters: PerformanceFilters) => void;
 }) {
   const [dimension, setDimension] = useState<PerformanceBreakdown>('map');
-  const [chartMetric, setChartMetric] = useState<ComparisonMetric>('kd');
+  const [chartMetric, setChartMetric] = useState<ComparisonMetric>('winRate');
   const { maps, totals, groups } = useMemo(
     () => summarizeLoadoutPerformance(splits, filters, dimension),
     [splits, filters, dimension],
@@ -233,11 +233,6 @@ export function LoadoutPerformanceComparison({
         totals={totals}
         histories={histories}
       />
-      {histories.size > 0 && (
-        <ComparisonDisclosure title="Five-match blocks">
-          <LoadoutMatchBlocks histories={histories} series={series} />
-        </ComparisonDisclosure>
-      )}
       <section
         aria-label="Performance breakdown"
         className="flex flex-col gap-2"
@@ -342,6 +337,11 @@ export function LoadoutPerformanceComparison({
           </>
         )}
       </section>
+      {histories.size > 0 && (
+        <ComparisonDisclosure title="Five-match blocks">
+          <LoadoutMatchBlocks histories={histories} series={series} />
+        </ComparisonDisclosure>
+      )}
     </>
   );
 }
