@@ -286,6 +286,7 @@ export type {
   SessionSubclassPreview,
   SessionSummary,
   SessionTickResponse,
+  SessionWeaponMetadata,
   SessionWeaponPreview,
   SessionWeaponSummary,
   SessionWritable,

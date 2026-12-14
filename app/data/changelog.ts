@@ -15,6 +15,21 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
+    id: '2026-12-13',
+    date: 'December 13, 2026',
+    title: 'Session Weapon Kill Breakdown',
+    changes: [
+      {
+        type: 'feature',
+        text: 'See how much each weapon contributed to your session kills, including precision kills and kills from abilities. Filter a session by teammate, mode, or loadout to see how the breakdown changes.',
+      },
+      {
+        type: 'feature',
+        text: 'Hover or tap a weapon under By Loadout in Session Metrics to see its kill count, share, and crit percentage for the selected session matches.',
+      },
+    ],
+  },
+  {
     id: '2026-12-12',
     date: 'December 12, 2026',
     title: 'Crucible Performance Goals',

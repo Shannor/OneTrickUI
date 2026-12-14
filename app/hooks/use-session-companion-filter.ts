@@ -3,10 +3,13 @@ import { useOutletContext, useSearchParams } from 'react-router';
 import type {
   Session,
   SessionCompanion,
+  SessionLoadout,
   SessionMatch,
   SessionParticipant,
 } from '~/api';
+import { hasMatchLoadoutConfidence } from '~/components/session-match-card';
 import type { TelemetrySummary } from '~/lib/metrics';
+import { SESSION_LOADOUT_PARAM, SESSION_MODE_PARAM } from '~/lib/query-params';
 import {
   type CompanionFilterMode,
   EXCLUDE_TEAMMATE_QUERY_PARAM,
@@ -17,6 +20,7 @@ import {
   parseCompanionFilters,
   resolveDetailCompanions,
 } from '~/lib/session-companions';
+import { getSessionMatchFilterOptions } from '~/lib/session-match-filters';
 
 const EMPTY_COMPANION_FILTERS: ParsedCompanionFilters = {
   selectedUserIds: [],
@@ -28,6 +32,7 @@ const EMPTY_COMPANION_FILTERS: ParsedCompanionFilters = {
 export interface UseSessionCompanionFilterOptions {
   session?: Session;
   matches?: SessionMatch[];
+  loadouts?: Record<string, SessionLoadout>;
   participants?: Record<string, SessionParticipant>;
   enabled?: boolean;
 }
@@ -40,8 +45,15 @@ export interface SessionCompanionFilterState {
   selectedCompanions: SessionCompanion[];
   excludedCompanions: SessionCompanion[];
   hasActiveFilter: boolean;
+  hasModeOrLoadoutFilter: boolean;
   filteredMatches: SessionMatch[];
-  teammateSearch: string;
+  filterSearch: string;
+  matchFilters: {
+    modes: ReadonlySet<string>;
+    loadoutIds: ReadonlySet<string>;
+    selectedMode: string;
+    selectedLoadout: string;
+  };
   toggleCompanion: (userId: string) => void;
   clearFilters: () => void;
 }
@@ -63,6 +75,7 @@ function getCompanionMode(
 export function useSessionCompanionFilter({
   session,
   matches,
+  loadouts,
   participants,
   enabled = true,
 }: UseSessionCompanionFilterOptions): SessionCompanionFilterState {
@@ -87,6 +100,15 @@ export function useSessionCompanionFilter({
     [enabled, searchParams, companions],
   );
 
+  const { modes, loadoutIds } = useMemo(
+    () => getSessionMatchFilterOptions(enabled ? matches : undefined, loadouts),
+    [enabled, matches, loadouts],
+  );
+  const mode = searchParams.get(SESSION_MODE_PARAM) ?? '';
+  const loadout = searchParams.get(SESSION_LOADOUT_PARAM) ?? '';
+  const selectedMode = modes.has(mode) ? mode : '';
+  const selectedLoadout = loadoutIds.has(loadout) ? loadout : '';
+  const hasModeOrLoadoutFilter = Boolean(selectedMode || selectedLoadout);
   const hasActiveFilter =
     selectedCompanions.length > 0 || excludedCompanions.length > 0;
 
@@ -94,13 +116,29 @@ export function useSessionCompanionFilter({
     if (!enabled || !matches || matches.length === 0) {
       return [];
     }
-    return filterSessionMatches(
+    const companionMatches = filterSessionMatches(
       matches,
       selectedCompanions,
       excludedCompanions,
       participants,
     );
-  }, [enabled, matches, selectedCompanions, participants, excludedCompanions]);
+    if (!selectedMode && !selectedLoadout) return companionMatches;
+    return companionMatches.filter(
+      (match) =>
+        (!selectedMode || (match.mode || match.activity) === selectedMode) &&
+        (!selectedLoadout ||
+          (match.snapshotId === selectedLoadout &&
+            hasMatchLoadoutConfidence(match.confidenceLevel))),
+    );
+  }, [
+    enabled,
+    matches,
+    selectedCompanions,
+    participants,
+    excludedCompanions,
+    selectedMode,
+    selectedLoadout,
+  ]);
 
   const toggleCompanion = useCallback(
     (userId: string) => {
@@ -175,13 +213,7 @@ export function useSessionCompanionFilter({
     );
   }, [setSearchParams]);
 
-  const teammateSearch = useMemo(() => {
-    if (
-      !enabled ||
-      (selectedUserIds.length === 0 && excludedUserIds.length === 0)
-    ) {
-      return '';
-    }
+  const filterSearch = useMemo(() => {
     const params = new URLSearchParams();
     if (selectedUserIds.length > 0) {
       params.set(TEAMMATE_QUERY_PARAM, selectedUserIds.join(','));
@@ -189,8 +221,10 @@ export function useSessionCompanionFilter({
     if (excludedUserIds.length > 0) {
       params.set(EXCLUDE_TEAMMATE_QUERY_PARAM, excludedUserIds.join(','));
     }
-    return `?${params.toString()}`;
-  }, [enabled, selectedUserIds, excludedUserIds]);
+    if (selectedMode) params.set(SESSION_MODE_PARAM, selectedMode);
+    if (selectedLoadout) params.set(SESSION_LOADOUT_PARAM, selectedLoadout);
+    return params.size > 0 ? `?${params.toString()}` : '';
+  }, [selectedUserIds, excludedUserIds, selectedMode, selectedLoadout]);
 
   return useMemo(
     () => ({
@@ -200,8 +234,10 @@ export function useSessionCompanionFilter({
       selectedCompanions,
       excludedCompanions,
       hasActiveFilter,
+      hasModeOrLoadoutFilter,
       filteredMatches,
-      teammateSearch,
+      filterSearch,
+      matchFilters: { modes, loadoutIds, selectedMode, selectedLoadout },
       toggleCompanion,
       clearFilters,
     }),
@@ -212,8 +248,13 @@ export function useSessionCompanionFilter({
       selectedCompanions,
       excludedCompanions,
       hasActiveFilter,
+      hasModeOrLoadoutFilter,
       filteredMatches,
-      teammateSearch,
+      filterSearch,
+      modes,
+      loadoutIds,
+      selectedMode,
+      selectedLoadout,
       toggleCompanion,
       clearFilters,
     ],

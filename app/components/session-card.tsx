@@ -11,6 +11,7 @@ import type { Session, SessionSummary, SessionWeaponSummary } from '~/api';
 import { SessionCompTrackingBanner } from '~/components/comp-tracking';
 import { SessionCardCompanions } from '~/components/session-companions';
 import { SessionDate } from '~/components/session-date';
+import { SessionKillShare } from '~/components/session-kill-share';
 import { Badge } from '~/components/ui/badge';
 import { Card, CardContent } from '~/components/ui/card';
 import {
@@ -20,6 +21,10 @@ import {
   TooltipTrigger,
 } from '~/components/ui/tooltip';
 import { WinLossRecord } from '~/components/win-loss-record';
+import {
+  type SessionKillBreakdown,
+  getSessionSummaryKillBreakdown,
+} from '~/lib/session-kill-share';
 import { cn, setBungieUrl } from '~/lib/utils';
 import { getWeaponRarityClass } from '~/lib/weapon-rarity';
 
@@ -109,6 +114,7 @@ export function SessionCardHeader({
 }
 
 export function SessionCardSummary({ summary }: { summary: SessionSummary }) {
+  const killBreakdown = getSessionSummaryKillBreakdown(summary);
   const totalMatches = summary.totalMatches ?? 0;
   const wins = summary.wins ?? 0;
   const losses =
@@ -194,7 +200,10 @@ export function SessionCardSummary({ summary }: { summary: SessionSummary }) {
           {hasModes && <SessionCardModes modes={summary.modesPlayed!} />}
 
           {hasWeapons ? (
-            <SessionCardTopWeapons weapons={summary.topWeapons!} />
+            <SessionCardTopWeapons
+              weapons={summary.topWeapons!}
+              killBreakdown={killBreakdown}
+            />
           ) : summary.kills == null ? null : (
             <div className="flex min-w-0 flex-col gap-1.5">
               <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground lg:text-sm">
@@ -202,10 +211,12 @@ export function SessionCardSummary({ summary }: { summary: SessionSummary }) {
               </span>
               <div className="flex items-center gap-1.5 text-xs text-muted-foreground lg:text-sm">
                 <SwordsIcon className="h-3.5 w-3.5 shrink-0 text-primary lg:h-4 lg:w-4" />
-                <span className="truncate">
-                  {summary.kills ?? 0} K / {summary.deaths ?? 0} D /{' '}
-                  {summary.assists ?? 0} A
-                </span>
+                <SessionKillShare breakdown={killBreakdown}>
+                  <span className="truncate">
+                    {summary.kills} K / {summary.deaths ?? 0} D /{' '}
+                    {summary.assists ?? 0} A
+                  </span>
+                </SessionKillShare>
               </div>
             </div>
           )}
@@ -243,14 +254,18 @@ export function SessionCardModes({ modes }: { modes: string[] }) {
 
 export function SessionCardTopWeapons({
   weapons,
+  killBreakdown,
 }: {
   weapons: SessionWeaponSummary[];
+  killBreakdown?: SessionKillBreakdown;
 }) {
   return (
     <TooltipProvider>
       <div className="flex w-full min-w-0 flex-col gap-1.5 md:gap-2">
         <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground lg:text-sm">
-          Top Guns
+          <SessionKillShare breakdown={killBreakdown}>
+            <span>Top Guns</span>
+          </SessionKillShare>
         </span>
         <div className="flex flex-wrap items-center gap-2 md:gap-3 lg:gap-4">
           {weapons.slice(0, 3).map((weapon, idx) => {

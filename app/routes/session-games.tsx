@@ -32,11 +32,13 @@ export function SessionGames({ params }: Route.ComponentProps) {
     selectedCompanions,
     excludedCompanions,
     hasActiveFilter: hasTeammateFilter,
+    hasModeOrLoadoutFilter,
     filteredMatches,
     clearFilters,
   } = useSessionOutletCompanionFilter({
     session,
     matches,
+    loadouts,
     participants,
   });
 
@@ -104,7 +106,12 @@ export function SessionGames({ params }: Route.ComponentProps) {
       <div className="flex flex-col gap-4">
         {metaTags}
 
-        {hasTeammateFilter && filteredMatches.length === 0 ? (
+        {hasModeOrLoadoutFilter && filteredMatches.length === 0 ? (
+          <Empty
+            title="No matches found"
+            description="Try changing your filters."
+          />
+        ) : hasTeammateFilter && filteredMatches.length === 0 ? (
           <EmptyFilteredMatches
             selectedCompanions={selectedCompanions}
             excludedCompanions={excludedCompanions}

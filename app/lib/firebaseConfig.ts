@@ -48,16 +48,24 @@ function loadFirestoreClient(
     import('firebase/app'),
     import('firebase/firestore'),
   ])
-    .then(([{ initializeApp }, { getFirestore, doc, onSnapshot }]) => {
-      const app = previewConfig
-        ? initializeApp(previewConfig, appName)
-        : initializeApp(firebaseConfig);
-      return {
-        db: getFirestore(app, databaseId),
-        doc,
-        onSnapshot,
-      };
-    })
+    .then(
+      ([
+        { initializeApp },
+        { connectFirestoreEmulator, getFirestore, doc, onSnapshot },
+      ]) => {
+        const app = previewConfig
+          ? initializeApp(previewConfig, appName)
+          : initializeApp(firebaseConfig);
+        const db = getFirestore(app, databaseId);
+        const emulator =
+          import.meta.env.DEV && import.meta.env.VITE_FIRESTORE_EMULATOR_HOST;
+        if (emulator) {
+          const { hostname, port } = new URL(`http://${emulator}`);
+          connectFirestoreEmulator(db, hostname, Number(port || 8081));
+        }
+        return { db, doc, onSnapshot };
+      },
+    )
     .catch((error) => {
       firestoreClients.delete(cacheKey);
       throw error;

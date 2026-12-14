@@ -23,6 +23,9 @@ const STRICT_INTEGER_RE = /^-?\d+$/;
 
 const VALID_MINIMUM_GAMES = new Set<number>(LOADOUT_MINIMUM_GAMES_OPTIONS);
 
+export const SESSION_MODE_PARAM = 'mode';
+export const SESSION_LOADOUT_PARAM = 'loadout';
+
 const VALID_GAME_MODES = new Set<GameMode>([
   'allGameModes',
   'quickplay',

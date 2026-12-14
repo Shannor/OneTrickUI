@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { Session } from '~/api';
 import {
@@ -66,6 +67,30 @@ describe('SessionOverview', () => {
 
     expect(screen.getByText('Efficiency')).toBeInTheDocument();
     expect(screen.getByText('2.50')).toBeInTheDocument();
+  });
+
+  it('shows the filtered kills alongside the existing K/D statistic', async () => {
+    render(
+      <SessionOverview
+        session={mockSession}
+        matchSeries={makeSeries()}
+        kills={8}
+        killsFiltered
+        killBreakdown={{
+          totalKills: 8,
+          weapons: [{ name: 'Rose', kills: 6 }],
+          otherWeaponKills: 0,
+          abilityKills: 2,
+        }}
+      />,
+    );
+
+    expect(screen.getByText('2.00')).toBeInTheDocument();
+    const trigger = screen.getByRole('button', {
+      name: /8 filtered kills.*weapon kill breakdown/i,
+    });
+    await userEvent.setup().click(trigger);
+    expect(screen.getByRole('dialog')).toHaveTextContent('6 of 8 kills (75%)');
   });
 
   it('renders performance graph wrapper without class or armor loadout details', () => {
