@@ -1,8 +1,8 @@
 import { redirect } from 'react-router';
+import { saveFireteamMemberPreferences } from '~/.server/fireteam-preferences';
 import { getRequestLogger } from '~/.server/logger';
-import { getPreferences, setPreferences } from '~/.server/preferences';
 
-import type { Route } from '../../.react-router/types/app/+types/root.ts';
+import type { Route } from './+types/set-fireteam';
 
 export async function action({ request, context }: Route.ActionArgs) {
   const log = getRequestLogger(context);
@@ -22,13 +22,9 @@ export async function action({ request, context }: Route.ActionArgs) {
     fireteam: { userId: userIdStr, characterId: charIdStr },
   });
 
-  const { fireteam } = await getPreferences(request);
-  const headers = await setPreferences(request, {
-    fireteam: {
-      ...fireteam,
-      [userIdStr]: charIdStr,
-    },
-  });
+  const headers = await saveFireteamMemberPreferences(request, [
+    { userId: userIdStr, characterId: charIdStr },
+  ]);
 
   let targetRedirect = redirectLocation?.toString() ?? '/';
   const profilePrefix = `/profile/${userIdStr}/c/`;

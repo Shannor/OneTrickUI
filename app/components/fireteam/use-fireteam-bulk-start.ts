@@ -6,6 +6,7 @@ import {
   type DevFireteamMockScenario,
   type StartFireteamSessionsActionData,
   formatBulkStartSummary,
+  mergeFireteamSessionResults,
 } from '~/lib/fireteam-sessions';
 
 export function buildBulkStartFormData(
@@ -31,6 +32,7 @@ export interface UseFireteamBulkStartResult {
     targets: FireteamSessionMemberTarget[],
     trackComp: boolean,
   ) => void;
+  recordSessionResults: (results: FireteamSessionResult[]) => void;
   dismissResults: () => void;
 }
 
@@ -41,8 +43,23 @@ export function useFireteamBulkStart(
   const [dismissedData, setDismissedData] = useState<
     StartFireteamSessionsActionData | undefined
   >(undefined);
+  const [appliedBulkData, setAppliedBulkData] = useState<
+    StartFireteamSessionsActionData | undefined
+  >(undefined);
+  const [sessionResults, setSessionResults] = useState<
+    FireteamSessionResult[] | undefined
+  >(undefined);
   const { data, state } = bulkFetcher;
   const notifiedData = useRef(data);
+
+  if (data !== appliedBulkData) {
+    setAppliedBulkData(data);
+    if (data?.ok) {
+      setSessionResults((prev) =>
+        mergeFireteamSessionResults(prev, data.results),
+      );
+    }
+  }
 
   const isBulkSubmitting = bulkFetcher.state !== 'idle';
 
@@ -58,11 +75,13 @@ export function useFireteamBulkStart(
     }
   }, [data, state]);
 
-  const bulkResults = bulkFetcher.data?.ok
+  const latestBulkResults = bulkFetcher.data?.ok
     ? bulkFetcher.data.results
     : undefined;
   const visibleResults =
-    bulkResults && dismissedData !== bulkFetcher.data ? bulkResults : undefined;
+    latestBulkResults && dismissedData !== bulkFetcher.data
+      ? latestBulkResults
+      : undefined;
   const errorMessage =
     bulkFetcher.state === 'idle' && bulkFetcher.data?.ok === false
       ? bulkFetcher.data.error
@@ -86,16 +105,24 @@ export function useFireteamBulkStart(
     [devMockScenario, isBulkSubmitting, submit],
   );
 
+  const recordSessionResults = useCallback(
+    (results: FireteamSessionResult[]) => {
+      setSessionResults((prev) => mergeFireteamSessionResults(prev, results));
+    },
+    [],
+  );
+
   const dismissResults = useCallback(() => {
     setDismissedData(bulkFetcher.data);
   }, [bulkFetcher.data]);
 
   return {
     isBulkSubmitting,
-    bulkResults,
+    bulkResults: sessionResults,
     visibleResults,
     errorMessage,
     submitBulkStart,
+    recordSessionResults,
     dismissResults,
   };
 }

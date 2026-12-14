@@ -88,6 +88,74 @@ export function buildFireteamCharacterMap(
   return withCharacters;
 }
 
+export function mergeFireteamCharacterPreferences(
+  existing: Record<string, string> | undefined,
+  updates: Record<string, string>,
+): Record<string, string> {
+  return {
+    ...existing,
+    ...updates,
+  };
+}
+
+export function isFireteamRedirectPath(redirectTo?: string | null): boolean {
+  if (!redirectTo) return false;
+  const pathname = redirectTo.split(/[?#]/, 1)[0] ?? '';
+  return pathname === '/fireteam' || pathname.endsWith('/fireteam');
+}
+
+function unwrapActionPayload(actionResult: unknown): unknown {
+  if (
+    actionResult &&
+    typeof actionResult === 'object' &&
+    'data' in actionResult &&
+    'init' in actionResult
+  ) {
+    return (actionResult as { data: unknown }).data;
+  }
+  return actionResult;
+}
+
+export function isFailedFireteamActionResult(
+  actionResult: unknown,
+  actionStatus?: number,
+): boolean {
+  if (typeof actionStatus === 'number' && actionStatus >= 400) {
+    return true;
+  }
+  const payload = unwrapActionPayload(actionResult);
+  if (!payload || typeof payload !== 'object') {
+    return false;
+  }
+  if ('error' in payload && Boolean((payload as { error?: unknown }).error)) {
+    return true;
+  }
+  if ('ok' in payload && (payload as { ok?: unknown }).ok === false) {
+    return true;
+  }
+  return false;
+}
+
+export function mergeFireteamSessionResults(
+  previous: FireteamSessionResult[] | undefined,
+  incoming: FireteamSessionResult[],
+): FireteamSessionResult[] {
+  if (!previous || previous.length === 0) {
+    return incoming;
+  }
+  if (incoming.length === 0) {
+    return previous;
+  }
+  const byPair = new Map<string, FireteamSessionResult>();
+  for (const item of previous) {
+    byPair.set(`${item.userId}:${item.characterId}`, item);
+  }
+  for (const item of incoming) {
+    byPair.set(`${item.userId}:${item.characterId}`, item);
+  }
+  return Array.from(byPair.values());
+}
+
 export function toMemberSessionData(
   userId: string,
   activeSession: FireteamActiveSession,
@@ -138,13 +206,18 @@ export function getMemberActiveSessions(
       (member.membershipId && result.userId === member.membershipId);
     if (!matchesMember) continue;
 
+    if (result.outcome === 'stale_session') {
+      byCharacter.delete(result.characterId);
+      continue;
+    }
+
     const mapped = toBulkResultSessionData(result);
     if (mapped?.characterId) {
       const active = byCharacter.get(mapped.characterId);
       const isUpgrade =
         result.outcome === 'comp_tracking_enabled' ||
         result.outcome === 'comp_tracking_already_enabled';
-      if (isUpgrade && active?.id !== mapped.id) continue;
+      if (isUpgrade && active && active.id !== mapped.id) continue;
 
       byCharacter.set(mapped.characterId, {
         ...mapped,

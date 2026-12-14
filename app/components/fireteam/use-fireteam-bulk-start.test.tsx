@@ -176,4 +176,60 @@ describe('useFireteamBulkStart', () => {
       'Unable to start fireteam sessions',
     );
   });
+
+  it('merges direct-started session results alongside bulk start results without showing bulk banner for direct starts', async () => {
+    const actionSpy = vi.fn(async () => ({
+      ok: true,
+      results: [
+        {
+          userId: 'u2',
+          characterId: 'c2',
+          outcome: 'started',
+          session: {
+            id: 'sess-2',
+            userId: 'u2',
+            characterId: 'c2',
+            status: 'pending',
+          },
+        },
+      ],
+    }));
+
+    const { result } = renderHook(() => useFireteamBulkStart('mixed'), {
+      wrapper: createRouterWrapper(actionSpy),
+    });
+
+    act(() => {
+      result.current.recordSessionResults([
+        {
+          userId: 'u1',
+          characterId: 'c1',
+          outcome: 'started',
+          session: {
+            id: 'sess-1',
+            userId: 'u1',
+            characterId: 'c1',
+            startedAt: new Date('2026-11-25T00:00:00Z'),
+            status: 'pending',
+            aggregateIds: [],
+          },
+        },
+      ]);
+    });
+
+    expect(result.current.bulkResults).toHaveLength(1);
+    expect(result.current.visibleResults).toBeUndefined();
+
+    act(() => {
+      result.current.submitBulkStart(
+        [{ userId: 'u2', characterId: 'c2' }],
+        false,
+      );
+    });
+
+    await waitFor(() => {
+      expect(result.current.bulkResults).toHaveLength(2);
+    });
+    expect(result.current.visibleResults).toHaveLength(1);
+  });
 });

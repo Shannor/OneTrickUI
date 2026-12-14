@@ -15,6 +15,21 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
+    id: '2026-12-14',
+    date: 'December 14, 2026',
+    title: 'Steadier Fireteam Session Starts',
+    changes: [
+      {
+        type: 'fix',
+        text: 'Starting a session for a single teammate from the Fireteam page now keeps their card and selected Guardian in place if Destiny 2 briefly stops reporting them while swapping characters or loading in, with clear guidance so you can retry right away without refreshing.',
+      },
+      {
+        type: 'fix',
+        text: 'Turning on Track Competitive Score and pressing Start Fireteam right after starting sessions without Competitive tracking now upgrades all running teammates in place instead of appearing to clear their active sessions.',
+      },
+    ],
+  },
+  {
     id: '2026-12-13',
     date: 'December 13, 2026',
     title: 'Session Weapon Kill Breakdown',

@@ -1,3 +1,4 @@
+import { data } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import type { FireteamMember, FireteamSessionResult } from '~/api';
 
@@ -7,6 +8,10 @@ import {
   findMemberBulkOutcome,
   formatBulkStartSummary,
   getMemberActiveSessions,
+  isFailedFireteamActionResult,
+  isFireteamRedirectPath,
+  mergeFireteamCharacterPreferences,
+  mergeFireteamSessionResults,
   resolveMemberDefaultCharacterId,
 } from './fireteam-sessions';
 
@@ -193,6 +198,95 @@ describe('getMemberActiveSessions', () => {
       name: 'Existing Session',
       aggregateIds: ['g1', 'g2'],
     });
+  });
+
+  it('keeps client-started sessions active when upgraded to Competitive tracking before loader activeSessions refreshes', () => {
+    const bulkResults: FireteamSessionResult[] = [
+      {
+        userId: 'user-1',
+        characterId: 'char-hunter',
+        outcome: 'comp_tracking_enabled',
+        session: {
+          id: 'sess-just-started',
+          userId: 'user-1',
+          characterId: 'char-hunter',
+          startedAt: new Date('2026-12-14T00:00:00.000Z'),
+          status: 'pending',
+          name: 'Already Running Session',
+          aggregateIds: [],
+          compTracking: { enabled: true },
+        },
+      },
+    ];
+
+    const merged = getMemberActiveSessions(baseMember, bulkResults);
+    expect(merged).toHaveLength(1);
+    expect(merged[0]).toMatchObject({
+      id: 'sess-just-started',
+      characterId: 'char-hunter',
+      status: 'pending',
+      trackComp: true,
+      compTracking: { enabled: true },
+    });
+  });
+
+  it('ignores an upgrade result whose session id no longer matches a newer active session on the same character', () => {
+    const member: FireteamMember = {
+      ...baseMember,
+      activeSessions: [
+        {
+          sessionId: 'sess-newer',
+          characterId: 'char-hunter',
+          startedAt: new Date('2026-12-14T00:05:00.000Z'),
+          trackComp: false,
+        },
+      ],
+    };
+    const bulkResults: FireteamSessionResult[] = [
+      {
+        userId: 'user-1',
+        characterId: 'char-hunter',
+        outcome: 'comp_tracking_enabled',
+        session: {
+          id: 'sess-older',
+          userId: 'user-1',
+          characterId: 'char-hunter',
+          startedAt: new Date('2026-12-14T00:00:00.000Z'),
+          status: 'pending',
+          aggregateIds: [],
+          compTracking: { enabled: true },
+        },
+      },
+    ];
+
+    const merged = getMemberActiveSessions(member, bulkResults);
+    expect(merged).toHaveLength(1);
+    expect(merged[0]).toMatchObject({
+      id: 'sess-newer',
+      trackComp: false,
+    });
+  });
+
+  it('removes an active session for a character when bulkResults reports stale_session', () => {
+    const member: FireteamMember = {
+      ...baseMember,
+      activeSessions: [
+        {
+          sessionId: 'sess-ended',
+          characterId: 'char-hunter',
+          startedAt: new Date('2026-12-14T00:00:00.000Z'),
+        },
+      ],
+    };
+    const bulkResults: FireteamSessionResult[] = [
+      {
+        userId: 'user-1',
+        characterId: 'char-hunter',
+        outcome: 'stale_session',
+      },
+    ];
+
+    expect(getMemberActiveSessions(member, bulkResults)).toEqual([]);
   });
 });
 
@@ -415,5 +509,124 @@ describe('formatBulkStartSummary', () => {
         makeResult('u2', 'skipped_active'),
       ]).title,
     ).toBe('2 teammates already have active sessions.');
+  });
+});
+
+describe('mergeFireteamCharacterPreferences', () => {
+  it('preserves existing teammate character preferences while applying updates', () => {
+    expect(
+      mergeFireteamCharacterPreferences(
+        { 'user-1': 'char-1', 'user-3': 'char-3-saved' },
+        { 'user-1': 'char-1-next', 'user-2': 'char-2' },
+      ),
+    ).toEqual({
+      'user-1': 'char-1-next',
+      'user-2': 'char-2',
+      'user-3': 'char-3-saved',
+    });
+  });
+
+  it('handles undefined existing preferences cleanly', () => {
+    expect(
+      mergeFireteamCharacterPreferences(undefined, { 'user-1': 'char-1' }),
+    ).toEqual({
+      'user-1': 'char-1',
+    });
+  });
+});
+
+describe('isFireteamRedirectPath', () => {
+  it('matches fireteam profile paths with or without query parameters', () => {
+    expect(isFireteamRedirectPath('/fireteam')).toBe(true);
+    expect(isFireteamRedirectPath('/fireteam?mock=mixed')).toBe(true);
+    expect(
+      isFireteamRedirectPath('/profile/user-1/c/char-1/fireteam?mock=mixed'),
+    ).toBe(true);
+  });
+
+  it('rejects non-fireteam paths and empty values', () => {
+    expect(isFireteamRedirectPath(undefined)).toBe(false);
+    expect(isFireteamRedirectPath('')).toBe(false);
+    expect(isFireteamRedirectPath('/profile/user-1/c/char-1/sessions')).toBe(
+      false,
+    );
+    expect(isFireteamRedirectPath('/custom/destination')).toBe(false);
+  });
+});
+
+describe('isFailedFireteamActionResult', () => {
+  it('returns true for error payloads, ok: false results, HTTP 4xx/5xx status, and DataWithResponseInit errors', () => {
+    expect(
+      isFailedFireteamActionResult({
+        error: { message: 'target user is not in your current fireteam' },
+      }),
+    ).toBe(true);
+    expect(
+      isFailedFireteamActionResult({ ok: false, error: 'Failed to start' }),
+    ).toBe(true);
+    expect(
+      isFailedFireteamActionResult(
+        data({ error: 'Forbidden' }, { status: 403 }),
+      ),
+    ).toBe(true);
+    expect(isFailedFireteamActionResult(undefined, 503)).toBe(true);
+  });
+
+  it('returns false for successful actions and redirect undefined payloads', () => {
+    expect(isFailedFireteamActionResult(undefined)).toBe(false);
+    expect(isFailedFireteamActionResult({ ok: true, results: [] })).toBe(false);
+    expect(isFailedFireteamActionResult({ enabled: true }, 200)).toBe(false);
+  });
+});
+
+describe('mergeFireteamSessionResults', () => {
+  it('accumulates results across members and replaces older entries for the same member+character pair', () => {
+    const startedAt = new Date('2026-11-25T00:00:00Z');
+    const first: FireteamSessionResult = {
+      userId: 'u1',
+      characterId: 'c1',
+      outcome: 'started',
+      session: {
+        id: 's1',
+        userId: 'u1',
+        characterId: 'c1',
+        startedAt,
+        status: 'pending',
+        aggregateIds: [],
+      },
+    };
+    const second: FireteamSessionResult = {
+      userId: 'u2',
+      characterId: 'c2',
+      outcome: 'started',
+      session: {
+        id: 's2',
+        userId: 'u2',
+        characterId: 'c2',
+        startedAt,
+        status: 'pending',
+        aggregateIds: [],
+      },
+    };
+    const updatedFirst: FireteamSessionResult = {
+      userId: 'u1',
+      characterId: 'c1',
+      outcome: 'comp_tracking_enabled',
+      session: {
+        id: 's1',
+        userId: 'u1',
+        characterId: 'c1',
+        startedAt,
+        status: 'pending',
+        aggregateIds: [],
+        compTracking: { enabled: true },
+      },
+    };
+
+    const merged = mergeFireteamSessionResults([first], [second]);
+    expect(merged).toEqual([first, second]);
+
+    const upgraded = mergeFireteamSessionResults(merged, [updatedFirst]);
+    expect(upgraded).toEqual([updatedFirst, second]);
   });
 });

@@ -1,5 +1,10 @@
 import { FlaskConical, Users } from 'lucide-react';
-import { Link, data, useLocation } from 'react-router';
+import {
+  Link,
+  type ShouldRevalidateFunctionArgs,
+  data,
+  useLocation,
+} from 'react-router';
 import { optOutPublicCache } from '~/.server/cache-control';
 import { loadDevMockFireteam } from '~/.server/dev-fireteam-mock';
 import { getFireteamData } from '~/.server/fireteam';
@@ -21,6 +26,8 @@ import { buttonVariants } from '~/components/ui/button';
 import {
   type DevFireteamMockScenario,
   buildFireteamCharacterMap,
+  isFailedFireteamActionResult,
+  mergeFireteamCharacterPreferences,
 } from '~/lib/fireteam-sessions';
 import { cn } from '~/lib/utils';
 
@@ -105,10 +112,13 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   } else {
     const response = await getFireteamData(request);
     if (response.status === 'error') {
+      const loadError =
+        response.error !== 'Not authenticated' ? response.error : undefined;
       return data({
         members: [] as FireteamMember[],
         fireteamMemWithCharacters: {} as Record<string, string>,
         devMockScenario: undefined as DevFireteamMockScenario | undefined,
+        loadError,
       });
     }
     members = Array.isArray(response.fireteam) ? response.fireteam : [];
@@ -117,9 +127,13 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   }
 
   const withCharacters = buildFireteamCharacterMap(members, selectedCharacters);
+  const persistedPreferences = mergeFireteamCharacterPreferences(
+    selectedCharacters,
+    withCharacters,
+  );
 
   const headers = await setPreferences(request, {
-    fireteam: withCharacters,
+    fireteam: persistedPreferences,
   });
 
   return data(
@@ -127,6 +141,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
       members,
       fireteamMemWithCharacters: withCharacters,
       devMockScenario,
+      loadError: undefined as string | undefined,
     },
     {
       ...headers,
@@ -134,20 +149,46 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   );
 }
 
+export function shouldRevalidate({
+  actionResult,
+  actionStatus,
+  formAction,
+  formMethod,
+  defaultShouldRevalidate,
+}: ShouldRevalidateFunctionArgs): boolean {
+  if (formMethod && formMethod !== 'GET') {
+    if (isFailedFireteamActionResult(actionResult, actionStatus)) {
+      return false;
+    }
+    if (formAction === '/action/set-fireteam' && actionResult === null) {
+      return false;
+    }
+  }
+  return defaultShouldRevalidate;
+}
+
 export function Fireteam({ loaderData, params }: Route.ComponentProps) {
-  const { members, fireteamMemWithCharacters, devMockScenario } = loaderData;
+  const { members, fireteamMemWithCharacters, devMockScenario, loadError } =
+    loaderData;
   const location = useLocation();
   const { id, characterId } = params ?? {};
 
   if (members.length === 0) {
+    const emptyTitle = loadError
+      ? 'Unable to load Fireteam'
+      : 'You are currently offline.';
+    const emptyDescription =
+      loadError ??
+      "Refresh once you're signed in to Destiny 2 and have chosen your character.";
+
     return (
       <div className="flex w-full flex-col gap-6">
         <FireteamMeta id={id} characterId={characterId} />
         <FireteamPageHeader />
         <div className="flex w-full flex-col items-center gap-4">
           <Empty
-            title="You are currently offline."
-            description="Refresh once you're signed in to Destiny 2 and have chosen your character."
+            title={emptyTitle}
+            description={emptyDescription}
             icon={
               <Users className="h-16 w-16 self-center text-muted-foreground" />
             }

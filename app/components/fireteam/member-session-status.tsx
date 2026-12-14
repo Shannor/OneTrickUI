@@ -1,9 +1,8 @@
 import { formatDistanceToNow } from 'date-fns';
-import { Activity, Clock, Gamepad2, Play, SwordsIcon } from 'lucide-react';
-import { Link, useLocation } from 'react-router';
-import type { FireteamSessionOutcome } from '~/api';
+import { Activity, Clock, Gamepad2, SwordsIcon } from 'lucide-react';
+import { Link } from 'react-router';
+import type { FireteamSessionOutcome, FireteamSessionResult } from '~/api';
 import { CompDivisionSnapshot } from '~/components/comp-tracking';
-import { StartSessionDialog } from '~/components/start-session-dialog';
 import { TrackCompButton } from '~/components/track-comp-button';
 import { Badge } from '~/components/ui/badge';
 import { buttonVariants } from '~/components/ui/button';
@@ -15,6 +14,7 @@ import { cn } from '~/lib/utils';
 
 import { useFireteam } from './fireteam-context';
 import { useFireteamMember } from './fireteam-member-context';
+import { FireteamMemberStartDialog } from './fireteam-member-start-dialog';
 
 function formatStartedRelative(startedAt?: Date | string): string | undefined {
   if (!startedAt) return undefined;
@@ -150,6 +150,7 @@ export interface InactiveMemberSessionProps {
   userId: string;
   characterId?: string;
   isSubmitting?: boolean;
+  onSessionResults?: (results: FireteamSessionResult[]) => void;
 }
 
 export function InactiveMemberSession({
@@ -159,8 +160,8 @@ export function InactiveMemberSession({
   userId,
   characterId,
   isSubmitting = false,
+  onSessionResults,
 }: InactiveMemberSessionProps) {
-  const location = useLocation();
   const otherSessionPath =
     otherActiveSession?.id && otherActiveSession.characterId
       ? `/profile/${userId}/c/${otherActiveSession.characterId}/sessions/${otherActiveSession.id}`
@@ -208,22 +209,20 @@ export function InactiveMemberSession({
         </div>
       )}
 
-      <StartSessionDialog
+      <FireteamMemberStartDialog
         characterId={characterId}
         userId={userId}
-        redirectTo={`${location.pathname}${location.search}`}
-        triggerLabel="Start a Session"
-        triggerIcon={<Play className="h-4 w-4" />}
-        triggerClassName="w-full sm:w-full gap-2 font-medium"
+        devMockScenario={import.meta.env.DEV ? devMockScenario : undefined}
         disabled={isSubmitting || !characterId}
         isLoading={isSubmitting}
+        onSessionResults={onSessionResults}
       />
     </div>
   );
 }
 
 export function MemberSessionStatus() {
-  const { isSubmitting, devMockScenario } = useFireteam();
+  const { isSubmitting, devMockScenario, recordSessionResults } = useFireteam();
   const {
     memberKey,
     effectiveCharId,
@@ -253,6 +252,7 @@ export function MemberSessionStatus() {
       userId={memberKey}
       characterId={effectiveCharId}
       isSubmitting={isSubmitting}
+      onSessionResults={recordSessionResults}
     />
   );
 }
