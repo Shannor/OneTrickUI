@@ -15,13 +15,28 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
-    id: '2026-12-13',
-    date: 'December 13, 2026',
+    id: '2026-12-14',
+    date: 'December 14, 2026',
     title: 'Compare Your Loadouts',
     changes: [
       {
         type: 'feature',
         text: 'Compare up to three loadouts by map, mode, and fireteam status. See overall win rates and per-match K/D, switch between stacked bars and compact columns, and open gear details when you need them.',
+      },
+    ],
+  },
+  {
+    id: '2026-12-13',
+    date: 'December 13, 2026',
+    title: 'Session Weapon Kill Breakdown',
+    changes: [
+      {
+        type: 'feature',
+        text: 'See how much each weapon contributed to your session kills, including precision kills and kills from abilities. Filter a session by teammate, mode, or loadout to see how the breakdown changes.',
+      },
+      {
+        type: 'feature',
+        text: 'Hover or tap a weapon under By Loadout in Session Metrics to see its kill count, share, and crit percentage for the selected session matches.',
       },
     ],
   },

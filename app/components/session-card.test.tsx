@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { Session } from '~/api';
 
@@ -78,6 +79,26 @@ describe('SessionCard', () => {
     expect(screen.getByText('(25)')).toBeInTheDocument();
   });
 
+  it('opens the top-guns breakdown without navigating to session detail', async () => {
+    const openSession = vi.fn();
+    render(
+      <SessionCard session={mockCompletedSession} onClick={openSession} />,
+    );
+
+    await userEvent
+      .setup()
+      .click(
+        screen.getByRole('button', {
+          name: /top guns.*weapon kill breakdown/i,
+        }),
+      );
+    expect(screen.getByRole('dialog')).toHaveTextContent(
+      '25 of 45 kills (56%)',
+    );
+    expect(screen.queryByText('Abilities / Other')).not.toBeInTheDocument();
+    expect(openSession).not.toHaveBeenCalled();
+  });
+
   it('renders fallback games logged when summary data is not present', () => {
     const handleClick = vi.fn();
     render(<SessionCard session={mockLegacySession} onClick={handleClick} />);
@@ -96,7 +117,7 @@ describe('SessionCard', () => {
     expect(screen.getByText('View Active Session')).toBeInTheDocument();
   });
 
-  it('calls onClick when clicked', () => {
+  it('calls onClick when clicked', async () => {
     const handleClick = vi.fn();
     render(
       <SessionCard session={mockCompletedSession} onClick={handleClick} />,
@@ -105,7 +126,7 @@ describe('SessionCard', () => {
     const card = screen.getByText('Competitive Grind').closest('.group');
     expect(card).toBeInTheDocument();
     if (card) {
-      fireEvent.click(card);
+      await userEvent.setup().click(card);
       expect(handleClick).toHaveBeenCalledTimes(1);
     }
   });

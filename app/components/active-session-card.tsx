@@ -16,9 +16,11 @@ import {
   getCompPointDelta,
 } from '~/components/comp-tracking';
 import { SessionCardCompanions } from '~/components/session-companions';
+import { SessionKillShare } from '~/components/session-kill-share';
 import { Badge } from '~/components/ui/badge';
 import { Card, CardContent } from '~/components/ui/card';
 import { useHydrated } from '~/hooks/use-hydrated';
+import { getSessionSummaryKillBreakdown } from '~/lib/session-kill-share';
 import { cn, setBungieUrl } from '~/lib/utils';
 import { getWeaponRarityClass } from '~/lib/weapon-rarity';
 
@@ -40,6 +42,8 @@ export function ActiveSessionCard({
   const character = profile?.characters?.find(
     (c) => c.id === session.characterId,
   );
+  const topWeapons = session.summary?.topWeapons?.slice(0, 3) ?? [];
+  const killBreakdown = getSessionSummaryKillBreakdown(session.summary);
   const compTracking = session.compTracking;
   const compDelta = getCompPointDelta(compTracking);
   const compSnapshot = isPending
@@ -47,10 +51,7 @@ export function ActiveSessionCard({
     : (compTracking?.end ?? compTracking?.start);
 
   return (
-    <Link
-      to={`/profile/${session.userId}/c/${session.characterId}/sessions/${session.id}`}
-      className="group block h-full text-left"
-    >
+    <div className="group h-full text-left">
       <Card className="relative flex h-full flex-col overflow-hidden border transition-all duration-200 hover:border-primary hover:shadow-lg">
         {character?.emblemBackgroundURL && (
           <div
@@ -62,7 +63,7 @@ export function ActiveSessionCard({
             className="relative flex min-h-[5rem] w-full items-center justify-between px-5 py-3"
           >
             <div className="absolute inset-0 bg-black/40 backdrop-blur-[1px]" />
-            <div className="relative z-10 flex min-w-0 flex-col justify-center gap-0.5 py-1">
+            <div className="relative flex min-w-0 flex-col justify-center gap-0.5 py-1">
               <span className="truncate text-base font-extrabold tracking-wide text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
                 {profile?.displayName || 'Guardian'}
               </span>
@@ -75,7 +76,7 @@ export function ActiveSessionCard({
               )}
             </div>
             {character.light != null && (
-              <span className="relative z-10 shrink-0 text-base font-bold text-yellow-300 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
+              <span className="relative shrink-0 text-base font-bold text-yellow-300 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
                 {character.light.toString()}
               </span>
             )}
@@ -152,12 +153,17 @@ export function ActiveSessionCard({
                 <Gamepad2 className="h-3.5 w-3.5 text-muted-foreground" />
                 Matches
               </span>
-              <span className="text-base font-bold tabular-nums text-foreground">
-                {(
-                  session.summary?.totalMatches ??
-                  session.aggregateIds?.length ??
-                  0
-                ).toString()}
+              <span className="flex items-baseline gap-2">
+                {killBreakdown && topWeapons.length === 0 && (
+                  <SessionKillShare breakdown={killBreakdown}>
+                    {killBreakdown.totalKills} kills
+                  </SessionKillShare>
+                )}
+                <span className="text-base font-bold tabular-nums text-foreground">
+                  {session.summary?.totalMatches ??
+                    session.aggregateIds?.length ??
+                    0}
+                </span>
               </span>
             </div>
 
@@ -203,36 +209,39 @@ export function ActiveSessionCard({
                 </div>
               )}
 
-            {session.summary?.topWeapons &&
-              session.summary.topWeapons.length > 0 && (
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1">
-                  {session.summary.topWeapons.slice(0, 3).map((w, idx) => {
-                    const iconUrl = setBungieUrl(w.icon);
-                    return (
-                      <div
-                        key={w.name || idx}
-                        className="flex shrink-0 items-center gap-1 text-[11px] text-muted-foreground"
-                      >
-                        {iconUrl ? (
-                          <img
-                            src={iconUrl}
-                            alt={w.name || 'Weapon'}
-                            className="h-4 w-4 shrink-0 rounded object-cover"
-                          />
-                        ) : null}
+            {topWeapons.length > 0 && (
+              <div className="flex pt-1">
+                <SessionKillShare breakdown={killBreakdown}>
+                  <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                    {topWeapons.map((weapon, index) => {
+                      const iconUrl = setBungieUrl(weapon.icon);
+                      return (
                         <span
-                          className={cn(
-                            'max-w-[85px] truncate font-sans font-medium',
-                            getWeaponRarityClass(w),
-                          )}
+                          key={weapon.name || index}
+                          className="flex shrink-0 items-center gap-1 text-[11px] text-muted-foreground"
                         >
-                          {w.name}
+                          {iconUrl && (
+                            <img
+                              src={iconUrl}
+                              alt=""
+                              className="size-4 shrink-0 rounded object-cover"
+                            />
+                          )}
+                          <span
+                            className={cn(
+                              'max-w-[85px] truncate font-sans font-medium',
+                              getWeaponRarityClass(weapon),
+                            )}
+                          >
+                            {weapon.name}
+                          </span>
                         </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
+                      );
+                    })}
+                  </span>
+                </SessionKillShare>
+              </div>
+            )}
 
             <SessionCardCompanions
               companions={session.summary?.companions}
@@ -274,16 +283,19 @@ export function ActiveSessionCard({
                 </div>
               )}
 
-              <div className="flex items-center justify-end gap-1 font-medium text-primary opacity-90 transition-opacity group-hover:underline group-hover:opacity-100">
+              <Link
+                to={`/profile/${session.userId}/c/${session.characterId}/sessions/${session.id}`}
+                className="flex items-center justify-end gap-1 font-medium text-primary opacity-90 transition-opacity before:absolute before:inset-0 group-hover:underline group-hover:opacity-100"
+              >
                 <span>
                   {isPending ? 'View Active Session' : 'View Session'}
                 </span>
                 <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
-              </div>
+              </Link>
             </div>
           </div>
         </CardContent>
       </Card>
-    </Link>
+    </div>
   );
 }

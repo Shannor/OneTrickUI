@@ -5,7 +5,7 @@ export type StatSize = 'default' | 'lg';
 
 interface Props {
   label: string;
-  value: string;
+  value: React.ReactNode;
   size?: StatSize;
   valueClassName?: string;
   labelClassName?: string;

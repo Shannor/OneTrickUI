@@ -1,3 +1,4 @@
+import { Info } from 'lucide-react';
 import React from 'react';
 import type { SessionLoadoutWeapon, WeaponInstanceMetrics } from '~/api';
 import {
@@ -16,6 +17,7 @@ interface Props extends WeaponInstanceMetrics {
   sessionWeapon?: SessionLoadoutWeapon;
   className?: string;
   onlyIcon?: boolean;
+  tooltipDetails?: React.ReactNode;
 }
 
 export const WeaponHeader: React.FC<Props> = ({
@@ -24,6 +26,7 @@ export const WeaponHeader: React.FC<Props> = ({
   display,
   className,
   onlyIcon,
+  tooltipDetails,
 }) => {
   const icon = sessionWeapon
     ? setBungieUrl(sessionWeapon.icon)
@@ -45,9 +48,22 @@ export const WeaponHeader: React.FC<Props> = ({
         <Tooltip>
           <TooltipContent>
             <TooltipArrow />
-            {name}
+            {tooltipDetails ? (
+              <div className="flex flex-col gap-1">
+                <span className="font-medium">{name}</span>
+                {tooltipDetails}
+              </div>
+            ) : (
+              name
+            )}
           </TooltipContent>
-          <TooltipTrigger className="inline-flex min-h-11 min-w-11 cursor-pointer touch-manipulation items-center justify-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+          <TooltipTrigger
+            aria-label={tooltipDetails ? `${name} kill stats` : undefined}
+            className={cn(
+              'inline-flex min-h-11 min-w-11 cursor-pointer touch-manipulation items-center justify-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+              tooltipDetails && 'relative hover:ring-2 hover:ring-primary/70',
+            )}
+          >
             <img
               alt={`${name} image`}
               src={icon}
@@ -57,6 +73,11 @@ export const WeaponHeader: React.FC<Props> = ({
                   'border border-yellow-500 dark:border-yellow-400',
               )}
             />
+            {tooltipDetails && (
+              <span className="pointer-events-none absolute bottom-0 right-0 flex size-4 items-center justify-center rounded-full bg-background text-foreground shadow-sm ring-1 ring-border">
+                <Info className="size-3" aria-hidden="true" />
+              </span>
+            )}
           </TooltipTrigger>
         </Tooltip>
       )}

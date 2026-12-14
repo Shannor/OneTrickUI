@@ -42,6 +42,10 @@ Create a production build:
 npm run build
 ```
 
+## Continuous Integration
+
+See [CI and merge checks](./docs/ci-checks.md) for the GitHub Actions workflow, required status checks on `main`, and preview workflow coexistence.
+
 ## Deployment
 
 See the [UI branch preview runbook](./docs/ui-preview-setup.md) for on-demand Cloud Run previews.

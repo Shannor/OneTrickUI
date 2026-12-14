@@ -7,21 +7,29 @@ import {
 import type { Session } from '~/api';
 import { MetricsTrendPanel } from '~/charts/metrics-trend';
 import { SessionCompTrackingBanner } from '~/components/comp-tracking';
+import { SessionKillShare } from '~/components/session-kill-share';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import { WinLossRecord } from '~/components/win-loss-record';
 import type { generateMatchSeries } from '~/lib/metrics';
+import type { SessionKillBreakdown } from '~/lib/session-kill-share';
 import { cn } from '~/lib/utils';
 
 export interface SessionOverviewProps {
   session: Session;
   matchSeries?: ReturnType<typeof generateMatchSeries>;
   className?: string;
+  kills?: number;
+  killBreakdown?: SessionKillBreakdown;
+  killsFiltered?: boolean;
 }
 
 export function SessionOverview({
   session,
   matchSeries,
   className,
+  kills,
+  killBreakdown,
+  killsFiltered,
 }: SessionOverviewProps) {
   const hasMatches = Boolean(matchSeries && matchSeries.points.length > 0);
   const gamesCount =
@@ -53,6 +61,9 @@ export function SessionOverview({
             isPositiveWinRate={isPositiveWinRate}
             kd={kd}
             kda={kda}
+            kills={kills ?? matchSeries?.summary.kills ?? 0}
+            killBreakdown={killBreakdown}
+            killsFiltered={killsFiltered}
           />
         )}
 
@@ -78,6 +89,9 @@ export function SessionOverviewStats({
   isPositiveWinRate,
   kd,
   kda,
+  kills,
+  killBreakdown,
+  killsFiltered,
 }: {
   gamesCount: number;
   wins: number;
@@ -86,6 +100,9 @@ export function SessionOverviewStats({
   isPositiveWinRate: boolean;
   kd: number;
   kda: number;
+  kills: number;
+  killBreakdown?: SessionKillBreakdown;
+  killsFiltered?: boolean;
 }) {
   return (
     <div className="grid w-full min-w-0 grid-cols-2 gap-x-4 gap-y-3 rounded-lg border bg-card p-4 shadow-sm sm:grid-cols-4 sm:p-5 md:divide-x md:divide-border/60 md:p-6">
@@ -132,6 +149,11 @@ export function SessionOverviewStats({
         <div className="flex flex-wrap items-baseline gap-2">
           <span className="text-xl font-bold tabular-nums tracking-tight text-foreground sm:text-2xl">
             {kd.toFixed(2)}
+          </span>
+          <span className="text-xs font-medium tabular-nums text-muted-foreground">
+            <SessionKillShare breakdown={killBreakdown}>
+              {kills} {killsFiltered ? 'filtered kills' : 'kills'}
+            </SessionKillShare>
           </span>
         </div>
       </div>
