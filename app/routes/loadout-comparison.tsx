@@ -14,12 +14,8 @@ import {
   type LoadoutComparison as LoadoutComparisonResult,
   getLoadoutComparison,
 } from '~/api';
-import { LoadoutComparisonTable } from '~/components/loadout-comparison-table';
-import {
-  ComparisonDisclosure,
-  LoadoutPerformanceComparison,
-} from '~/components/loadout-performance-comparison';
-import { MobileLoadoutComparison } from '~/components/mobile-loadout-comparison';
+import { LoadoutGearComparison } from '~/components/loadout-gear-comparison';
+import { LoadoutPerformanceComparison } from '~/components/loadout-performance-comparison';
 import { Button } from '~/components/ui/button';
 import { slimSnapshotForComparison } from '~/hooks/use-loadout';
 import {
@@ -176,14 +172,7 @@ export function LoadoutComparison({ loaderData }: Route.ComponentProps) {
               Match breakdowns are temporarily unavailable.
             </p>
           )}
-          <ComparisonDisclosure title="Gear and class stats">
-            <div className="lg:hidden">
-              <MobileLoadoutComparison items={comparison.items} />
-            </div>
-            <div className="hidden lg:block">
-              <LoadoutComparisonTable items={comparison.items} />
-            </div>
-          </ComparisonDisclosure>
+          <LoadoutGearComparison items={comparison.items} />
         </>
       )}
     </div>
