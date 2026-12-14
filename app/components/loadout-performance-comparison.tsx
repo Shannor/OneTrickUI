@@ -34,7 +34,7 @@ const layouts = [
 ] as const;
 
 const breakdownButtonClass =
-  'min-h-10 whitespace-nowrap rounded-md px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+  'min-h-9 touch-manipulation whitespace-nowrap rounded-md px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-8';
 
 const breakdownDimensions = [
   { value: 'map', label: 'Map' },
@@ -81,7 +81,7 @@ function ComparisonSegments<Value extends string>({
     <div
       role="group"
       aria-label={label}
-      className="inline-flex gap-1 rounded-lg border bg-secondary/40 p-1"
+      className="inline-flex gap-1 rounded-lg bg-secondary/40 p-1 ring-1 ring-inset ring-border"
     >
       {options.map((option) => (
         <button
