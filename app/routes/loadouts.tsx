@@ -323,7 +323,7 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
               ? 'Select 2 or 3 loadouts.'
               : `${selected.length} of ${MAX_COMPARED_LOADOUTS} selected`}
           </p>
-          <div className="ml-auto flex shrink-0 gap-1 md:gap-2">
+          <div className="ml-auto flex shrink-0 items-center gap-1 md:gap-2">
             <Button
               className="min-h-11 px-2 md:px-4"
               variant="ghost"
@@ -333,11 +333,11 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
               Cancel
             </Button>
             {selected.length >= 2 ? (
-              <Button asChild className="min-h-11 px-3 md:px-4">
+              <Button asChild size="sm">
                 <Link to={`compare?${compareQuery}`}>Compare loadouts</Link>
               </Button>
             ) : (
-              <Button type="button" disabled className="min-h-11 px-3 md:px-4">
+              <Button type="button" disabled size="sm">
                 Compare loadouts
               </Button>
             )}
