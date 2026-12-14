@@ -1,15 +1,21 @@
 import '@testing-library/jest-dom';
-import {
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { RouterProvider, createMemoryRouter } from 'react-router';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
-import type { CharacterSnapshot } from '~/api';
+import {
+  type ActionFunctionArgs,
+  RouterContextProvider,
+  RouterProvider,
+  createMemoryRouter,
+} from 'react-router';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getAuth } from '~/.server/auth';
+import { action as mergeLoadoutAction } from '~/actions/merge-loadout';
+import {
+  type AuthResponse,
+  type CharacterSnapshot,
+  mergeSnapshots,
+} from '~/api';
 import { MergeLoadoutDialog } from '~/components/merge-loadout-dialog';
 import {
   ENERGY_BUCKET,
@@ -18,6 +24,41 @@ import {
   POWER_BUCKET,
   SUBCLASS_BUCKET,
 } from '~/hooks/use-loadout';
+
+vi.mock('~/.server/auth', () => ({
+  getAuth: vi.fn(),
+}));
+
+vi.mock('~/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('~/api')>();
+  return {
+    ...actual,
+    mergeSnapshots: vi.fn(),
+  };
+});
+
+const mockAuth: AuthResponse = {
+  id: 'user-1',
+  accessToken: 'token-abc',
+  tokenType: 'Bearer',
+  expiresIn: 3600,
+  refreshToken: 'refresh-token',
+  refreshExpiresIn: 7776000,
+  membershipId: 'mem-1',
+  primaryMembershipId: 'mem-1',
+  timestamp: new Date('2026-12-01T00:00:00Z'),
+};
+
+const mergeActionRoute = {
+  path: '/action/merge-loadout',
+  action: (args: ActionFunctionArgs) =>
+    mergeLoadoutAction({
+      ...args,
+      context: new RouterContextProvider(),
+      url: new URL(args.request.url),
+      pattern: '/action/merge-loadout',
+    } as unknown as Parameters<typeof mergeLoadoutAction>[0]),
+};
 
 beforeAll(() => {
   if (!Element.prototype.hasPointerCapture) {
@@ -152,15 +193,29 @@ function makeSnapshot({
   };
 }
 
-function selectCompatibleOption(optionTextMatch: RegExp) {
+async function selectCompatibleOption(
+  user: ReturnType<typeof userEvent.setup>,
+  optionTextMatch: RegExp,
+) {
   const trigger = screen.getByRole('combobox');
-  fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+  trigger.focus();
+  await user.keyboard('{ArrowDown}');
   const option = screen.getByRole('option', { name: optionTextMatch });
-  fireEvent.click(option);
+  await user.click(option);
 }
 
 describe('MergeLoadoutDialog', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(getAuth).mockResolvedValue(mockAuth);
+  });
+
   it('shows directional roles, distinguishing option context, and submits default direction after review', async () => {
+    vi.mocked(mergeSnapshots).mockResolvedValueOnce({
+      data: true,
+      error: undefined,
+    } as Awaited<ReturnType<typeof mergeSnapshots>>);
+
     const snapA = makeSnapshot({
       id: 'snap-a',
       name: 'Solar Loadout',
@@ -174,10 +229,6 @@ describe('MergeLoadoutDialog', () => {
       powerWeaponName: 'Cataphract GL3',
     });
 
-    const submittedPayloads: {
-      baseLoadoutId: FormDataEntryValue | null;
-      sourceSnapshotIds: FormDataEntryValue | null;
-    }[] = [];
     const onOpenChange = vi.fn();
 
     const router = createMemoryRouter([
@@ -192,19 +243,10 @@ describe('MergeLoadoutDialog', () => {
           />
         ),
       },
-      {
-        path: '/action/merge-loadout',
-        action: async ({ request }) => {
-          const formData = await request.formData();
-          submittedPayloads.push({
-            baseLoadoutId: formData.get('baseLoadoutId'),
-            sourceSnapshotIds: formData.get('sourceSnapshotIds'),
-          });
-          return { ok: true };
-        },
-      },
+      mergeActionRoute,
     ]);
 
+    const user = userEvent.setup();
     render(<RouterProvider router={router} />);
 
     expect(screen.getByText('Step 1 of 2')).toBeInTheDocument();
@@ -220,11 +262,12 @@ describe('MergeLoadoutDialog', () => {
 
     // Open dropdown and verify diff subtitle differentiates same-named loadouts
     const trigger = screen.getByRole('combobox');
-    fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+    trigger.focus();
+    await user.keyboard('{ArrowDown}');
     const option = screen.getByRole('option', {
       name: /Solar Loadout.*Exotic Armor: Wormhusk Crown.*Power Weapon: Cataphract GL3/i,
     });
-    fireEvent.click(option);
+    await user.click(option);
 
     // Side-by-side Differences table highlights what differs between Keep and Remove
     const diffTable = screen.getByTestId('merge-differences-summary');
@@ -236,7 +279,7 @@ describe('MergeLoadoutDialog', () => {
     expect(diffTable).toHaveTextContent('Cataphract GL3');
 
     expect(reviewBtn).not.toBeDisabled();
-    fireEvent.click(reviewBtn);
+    await user.click(reviewBtn);
 
     // Step 2: Review & Confirm
     expect(screen.getByText('Step 2 of 2')).toBeInTheDocument();
@@ -259,20 +302,27 @@ describe('MergeLoadoutDialog', () => {
       /every session/i,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /confirm merge/i }));
+    await user.click(screen.getByRole('button', { name: /confirm merge/i }));
 
     await waitFor(() => {
-      expect(submittedPayloads).toEqual([
-        {
-          baseLoadoutId: 'snap-a',
-          sourceSnapshotIds: 'snap-b',
+      expect(mergeSnapshots).toHaveBeenCalledWith({
+        path: { snapshotId: 'snap-a' },
+        body: { sourceSnapshotIds: ['snap-b'] },
+        headers: {
+          Authorization: 'Bearer token-abc',
+          'X-User-ID': 'user-1',
         },
-      ]);
+      });
       expect(onOpenChange).toHaveBeenCalledWith(false);
     });
   });
 
   it('swaps keep/remove direction inside the dialog and submits swapped baseLoadoutId and sourceSnapshotIds', async () => {
+    vi.mocked(mergeSnapshots).mockResolvedValueOnce({
+      data: true,
+      error: undefined,
+    } as Awaited<ReturnType<typeof mergeSnapshots>>);
+
     const snapA = makeSnapshot({
       id: 'snap-a',
       name: 'Loadout Alpha',
@@ -283,11 +333,6 @@ describe('MergeLoadoutDialog', () => {
       name: 'Loadout Beta',
       exoticArmorName: 'Knucklehead Radar',
     });
-
-    const submittedPayloads: {
-      baseLoadoutId: FormDataEntryValue | null;
-      sourceSnapshotIds: FormDataEntryValue | null;
-    }[] = [];
 
     const router = createMemoryRouter([
       {
@@ -301,24 +346,15 @@ describe('MergeLoadoutDialog', () => {
           />
         ),
       },
-      {
-        path: '/action/merge-loadout',
-        action: async ({ request }) => {
-          const formData = await request.formData();
-          submittedPayloads.push({
-            baseLoadoutId: formData.get('baseLoadoutId'),
-            sourceSnapshotIds: formData.get('sourceSnapshotIds'),
-          });
-          return { ok: true };
-        },
-      },
+      mergeActionRoute,
     ]);
 
+    const user = userEvent.setup();
     render(<RouterProvider router={router} />);
 
     // Select Loadout Beta first, then swap direction
-    selectCompatibleOption(/Loadout Beta/i);
-    fireEvent.click(screen.getByRole('button', { name: /swap direction/i }));
+    await selectCompatibleOption(user, /Loadout Beta/i);
+    await user.click(screen.getByRole('button', { name: /swap direction/i }));
 
     // Starting loadout (Alpha) is now in Remove section; Beta is selected in Keep section
     expect(
@@ -335,7 +371,7 @@ describe('MergeLoadoutDialog', () => {
       /Exotic Armor.*Knucklehead Radar.*St0mp-EE5/i,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /review merge/i }));
+    await user.click(screen.getByRole('button', { name: /review merge/i }));
 
     expect(
       within(screen.getByTestId('review-kept-loadout')).getByText(
@@ -351,19 +387,21 @@ describe('MergeLoadoutDialog', () => {
       /Removed.*Loadout Alpha.*Kept \(Primary\).*Loadout Beta/i,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /confirm merge/i }));
+    await user.click(screen.getByRole('button', { name: /confirm merge/i }));
 
     await waitFor(() => {
-      expect(submittedPayloads).toEqual([
-        {
-          baseLoadoutId: 'snap-b',
-          sourceSnapshotIds: 'snap-a',
+      expect(mergeSnapshots).toHaveBeenCalledWith({
+        path: { snapshotId: 'snap-b' },
+        body: { sourceSnapshotIds: ['snap-a'] },
+        headers: {
+          Authorization: 'Bearer token-abc',
+          'X-User-ID': 'user-1',
         },
-      ]);
+      });
     });
   });
 
-  it('preserves selection and swapped direction when clicking Back from the review step', () => {
+  it('preserves selection and swapped direction when clicking Back from the review step', async () => {
     const snapA = makeSnapshot({
       id: 'snap-a',
       name: 'Loadout Alpha',
@@ -389,15 +427,16 @@ describe('MergeLoadoutDialog', () => {
       },
     ]);
 
+    const user = userEvent.setup();
     render(<RouterProvider router={router} />);
 
-    fireEvent.click(screen.getByRole('button', { name: /swap direction/i }));
-    selectCompatibleOption(/Loadout Beta/i);
-    fireEvent.click(screen.getByRole('button', { name: /review merge/i }));
+    await user.click(screen.getByRole('button', { name: /swap direction/i }));
+    await selectCompatibleOption(user, /Loadout Beta/i);
+    await user.click(screen.getByRole('button', { name: /review merge/i }));
 
     expect(screen.getByText('Review & Confirm Merge')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /back/i }));
+    await user.click(screen.getByRole('button', { name: /back/i }));
 
     expect(screen.getByText('Step 1 of 2')).toBeInTheDocument();
     expect(
@@ -419,6 +458,11 @@ describe('MergeLoadoutDialog', () => {
   });
 
   it('keeps dialog open on Step 2 with error alert on failure and clears stale error after clicking Back', async () => {
+    vi.mocked(mergeSnapshots).mockResolvedValueOnce({
+      data: undefined,
+      error: { message: 'Failed to merge: server rejected request' },
+    } as Awaited<ReturnType<typeof mergeSnapshots>>);
+
     const snapA = makeSnapshot({ id: 'snap-a', name: 'Loadout Alpha' });
     const snapB = makeSnapshot({ id: 'snap-b', name: 'Loadout Beta' });
     const onOpenChange = vi.fn();
@@ -435,20 +479,15 @@ describe('MergeLoadoutDialog', () => {
           />
         ),
       },
-      {
-        path: '/action/merge-loadout',
-        action: async () => ({
-          ok: false,
-          error: 'Failed to merge: server rejected request',
-        }),
-      },
+      mergeActionRoute,
     ]);
 
+    const user = userEvent.setup();
     render(<RouterProvider router={router} />);
 
-    selectCompatibleOption(/Loadout Beta/i);
-    fireEvent.click(screen.getByRole('button', { name: /review merge/i }));
-    fireEvent.click(screen.getByRole('button', { name: /confirm merge/i }));
+    await selectCompatibleOption(user, /Loadout Beta/i);
+    await user.click(screen.getByRole('button', { name: /review merge/i }));
+    await user.click(screen.getByRole('button', { name: /confirm merge/i }));
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent(
@@ -457,13 +496,13 @@ describe('MergeLoadoutDialog', () => {
     });
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
 
-    fireEvent.click(screen.getByRole('button', { name: /back/i }));
-    fireEvent.click(screen.getByRole('button', { name: /review merge/i }));
+    await user.click(screen.getByRole('button', { name: /back/i }));
+    await user.click(screen.getByRole('button', { name: /review merge/i }));
 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it('resets step, selection, and direction when closed and reopened for the same snapshot', () => {
+  it('resets step, selection, and direction when closed and reopened for the same snapshot', async () => {
     const snapA = makeSnapshot({ id: 'snap-a', name: 'Loadout Alpha' });
     const snapB = makeSnapshot({ id: 'snap-b', name: 'Loadout Beta' });
 
@@ -485,17 +524,18 @@ describe('MergeLoadoutDialog', () => {
     }
 
     const router = createMemoryRouter([{ path: '/', element: <Harness /> }]);
+    const user = userEvent.setup();
     render(<RouterProvider router={router} />);
 
-    fireEvent.click(screen.getByRole('button', { name: /swap direction/i }));
-    selectCompatibleOption(/Loadout Beta/i);
-    fireEvent.click(screen.getByRole('button', { name: /review merge/i }));
+    await user.click(screen.getByRole('button', { name: /swap direction/i }));
+    await selectCompatibleOption(user, /Loadout Beta/i);
+    await user.click(screen.getByRole('button', { name: /review merge/i }));
     expect(screen.getByText('Step 2 of 2')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /back/i }));
-    fireEvent.click(screen.getByRole('button', { name: /cancel/i }));
+    await user.click(screen.getByRole('button', { name: /back/i }));
+    await user.click(screen.getByRole('button', { name: /cancel/i }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Reopen Dialog' }));
+    await user.click(screen.getByRole('button', { name: 'Reopen Dialog' }));
 
     expect(screen.getByText('Step 1 of 2')).toBeInTheDocument();
     expect(
@@ -513,7 +553,14 @@ describe('MergeLoadoutDialog', () => {
     const snapB = makeSnapshot({ id: 'snap-b', name: 'Loadout Beta' });
     const onOpenChange = vi.fn();
 
-    let resolveAction: ((value: { ok: boolean }) => void) | undefined;
+    let resolveMerge:
+      ((value: Awaited<ReturnType<typeof mergeSnapshots>>) => void) | undefined;
+    vi.mocked(mergeSnapshots).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveMerge = resolve;
+        }) as ReturnType<typeof mergeSnapshots>,
+    );
 
     const router = createMemoryRouter([
       {
@@ -527,30 +574,28 @@ describe('MergeLoadoutDialog', () => {
           />
         ),
       },
-      {
-        path: '/action/merge-loadout',
-        action: () =>
-          new Promise<{ ok: boolean }>((resolve) => {
-            resolveAction = resolve;
-          }),
-      },
+      mergeActionRoute,
     ]);
 
+    const user = userEvent.setup();
     render(<RouterProvider router={router} />);
 
-    selectCompatibleOption(/Loadout Beta/i);
-    fireEvent.click(screen.getByRole('button', { name: /review merge/i }));
-    fireEvent.click(screen.getByRole('button', { name: /confirm merge/i }));
+    await selectCompatibleOption(user, /Loadout Beta/i);
+    await user.click(screen.getByRole('button', { name: /review merge/i }));
+    await user.click(screen.getByRole('button', { name: /confirm merge/i }));
 
     await waitFor(() => {
       expect(screen.getByTestId('merge-progress-banner')).toBeInTheDocument();
     });
 
     expect(screen.getByRole('button', { name: /back/i })).toBeDisabled();
-    fireEvent.keyDown(document, { key: 'Escape' });
+    await user.keyboard('{Escape}');
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
 
-    resolveAction?.({ ok: true });
+    resolveMerge?.({
+      data: true,
+      error: undefined,
+    } as Awaited<ReturnType<typeof mergeSnapshots>>);
 
     await waitFor(() => {
       expect(onOpenChange).toHaveBeenCalledWith(false);

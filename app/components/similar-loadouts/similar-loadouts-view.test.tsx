@@ -1,21 +1,25 @@
 import '@testing-library/jest-dom';
-import {
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { RouterProvider, createMemoryRouter } from 'react-router';
+import {
+  type ActionFunctionArgs,
+  RouterContextProvider,
+  RouterProvider,
+  createMemoryRouter,
+} from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type {
-  ArmorSetBonus,
-  CharacterSnapshot,
-  GetSimilarSnapshotsResponse,
-  PlayerStats,
-  SimilarSnapshotItem,
-  Socket,
+import { getAuth } from '~/.server/auth';
+import { action as mergeLoadoutAction } from '~/actions/merge-loadout';
+import {
+  type ArmorSetBonus,
+  type AuthResponse,
+  type CharacterSnapshot,
+  type GetSimilarSnapshotsResponse,
+  type PlayerStats,
+  type SimilarSnapshotItem,
+  type Socket,
+  mergeSnapshots,
 } from '~/api';
 import {
   CHEST_BUCKET,
@@ -28,12 +32,53 @@ import {
 
 import { SimilarLoadoutsView } from './similar-loadouts-view';
 
+vi.mock('~/.server/auth', () => ({
+  getAuth: vi.fn(),
+}));
+
+vi.mock('~/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('~/api')>();
+  return {
+    ...actual,
+    mergeSnapshots: vi.fn(),
+  };
+});
+
 vi.mock('~/components/ui/sonner', () => ({
   toast: {
     success: vi.fn(),
     error: vi.fn(),
   },
 }));
+
+const mockAuth: AuthResponse = {
+  id: 'user-1',
+  accessToken: 'token-abc',
+  tokenType: 'Bearer',
+  expiresIn: 3600,
+  refreshToken: 'refresh-token',
+  refreshExpiresIn: 7776000,
+  membershipId: 'mem-1',
+  primaryMembershipId: 'mem-1',
+  timestamp: new Date('2026-12-01T00:00:00Z'),
+};
+
+function makeMergeActionRoute(onFormData?: (formData: FormData) => void) {
+  return {
+    path: '/action/merge-loadout',
+    action: async (args: ActionFunctionArgs) => {
+      if (onFormData) {
+        onFormData(await args.request.clone().formData());
+      }
+      return mergeLoadoutAction({
+        ...args,
+        context: new RouterContextProvider(),
+        url: new URL(args.request.url),
+        pattern: '/action/merge-loadout',
+      } as unknown as Parameters<typeof mergeLoadoutAction>[0]);
+    },
+  };
+}
 
 function buildTestSnapshot({
   id,
@@ -279,7 +324,8 @@ describe('SimilarLoadoutsView', () => {
     vi.clearAllMocks();
   });
 
-  it('groups High Similarity and Base Similarity candidates accurately, toggles Select/Deselect All High label, and excludes Legendary armor buckets', () => {
+  it('groups High Similarity and Base Similarity candidates accurately, toggles Select/Deselect All High label, and excludes Legendary armor buckets', async () => {
+    const user = userEvent.setup();
     const router = createMemoryRouter([
       {
         path: '/',
@@ -303,12 +349,12 @@ describe('SimilarLoadoutsView', () => {
     const selectAllBtn = screen.getByRole('button', {
       name: 'Select All High Similarity',
     });
-    fireEvent.click(selectAllBtn);
+    await user.click(selectAllBtn);
     expect(
       screen.getByRole('button', { name: 'Deselect All High Similarity' }),
     ).toBeInTheDocument();
 
-    fireEvent.click(
+    await user.click(
       screen.getByRole('button', { name: 'Deselect All High Similarity' }),
     );
     expect(
@@ -406,6 +452,7 @@ describe('SimilarLoadoutsView', () => {
         element: <SimilarLoadoutsView initialData={initialData} />,
       },
     ]);
+    const user = userEvent.setup();
     render(<RouterProvider router={router} />);
 
     expect(
@@ -418,7 +465,7 @@ describe('SimilarLoadoutsView', () => {
     const changes = screen.getByRole('button', {
       name: 'Aspects & Fragments Differ',
     });
-    fireEvent.click(changes);
+    await user.click(changes);
 
     const comparison = await screen.findByRole('tooltip');
     const primary = within(comparison).getByRole('region', {
@@ -434,11 +481,11 @@ describe('SimilarLoadoutsView', () => {
     expect(current).toHaveTextContent('FragmentsThread of Ascent');
     expect(comparison).not.toHaveTextContent('Thread of Warding');
 
-    fireEvent.click(changes);
+    await user.click(changes);
     await waitFor(() =>
       expect(screen.queryByRole('tooltip')).not.toBeInTheDocument(),
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Fragments Differ' }));
+    await user.click(screen.getByRole('button', { name: 'Fragments Differ' }));
 
     const removal = await screen.findByRole('tooltip');
     expect(
@@ -449,7 +496,8 @@ describe('SimilarLoadoutsView', () => {
     ).toHaveTextContent('FragmentsNone');
   });
 
-  it('checking/unchecking multiple candidates updates the Live Combined Stats Preview', () => {
+  it('checking/unchecking multiple candidates updates the Live Combined Stats Preview', async () => {
+    const user = userEvent.setup();
     const router = createMemoryRouter([
       {
         path: '/',
@@ -489,7 +537,7 @@ describe('SimilarLoadoutsView', () => {
     const highCheckbox = screen.getByRole('checkbox', {
       name: /select primed' roaming gamer mode/i,
     });
-    fireEvent.click(highCheckbox);
+    await user.click(highCheckbox);
 
     expect(screen.getByTestId('combined-matches-value')).toHaveTextContent(
       '30',
@@ -502,7 +550,7 @@ describe('SimilarLoadoutsView', () => {
     const baseCheckbox = screen.getByRole('checkbox', {
       name: /select passive rapid/i,
     });
-    fireEvent.click(baseCheckbox);
+    await user.click(baseCheckbox);
 
     expect(screen.getByTestId('combined-matches-value')).toHaveTextContent(
       '40',
@@ -546,6 +594,12 @@ describe('SimilarLoadoutsView', () => {
   });
 
   it('submitting all candidates merges into the primary target and navigates to its overview page', async () => {
+    vi.mocked(getAuth).mockResolvedValueOnce(mockAuth);
+    vi.mocked(mergeSnapshots).mockResolvedValueOnce({
+      data: true,
+      error: undefined,
+    } as Awaited<ReturnType<typeof mergeSnapshots>>);
+
     let submittedFormData: FormData | null = null;
 
     const router = createMemoryRouter(
@@ -564,36 +618,40 @@ describe('SimilarLoadoutsView', () => {
           path: '/profile/:id/c/:characterId/loadouts/:snapshotId',
           element: <div>Target Loadout Overview</div>,
         },
-        {
-          path: '/action/merge-loadout',
-          action: async ({ request }) => {
-            submittedFormData = await request.formData();
-            return { ok: true };
-          },
-        },
+        makeMergeActionRoute((fd) => {
+          submittedFormData = fd;
+        }),
       ],
       {
         initialEntries: ['/profile/user-1/c/char-1/loadouts/target-1/similar'],
       },
     );
 
+    const user = userEvent.setup();
     render(<RouterProvider router={router} />);
 
-    fireEvent.click(
+    await user.click(
       screen.getByRole('checkbox', {
         name: /select primed' roaming gamer mode/i,
       }),
     );
-    fireEvent.click(
+    await user.click(
       screen.getByRole('checkbox', { name: /select passive rapid/i }),
     );
 
-    fireEvent.click(
+    await user.click(
       screen.getByRole('button', { name: /merge selected \(2\)/i }),
     );
 
     await waitFor(() => {
-      expect(submittedFormData).not.toBeNull();
+      expect(mergeSnapshots).toHaveBeenCalledWith({
+        path: { snapshotId: 'target-1' },
+        body: { sourceSnapshotIds: ['cand-high', 'cand-base'] },
+        headers: {
+          Authorization: 'Bearer token-abc',
+          'X-User-ID': 'user-1',
+        },
+      });
     });
 
     expect(submittedFormData!.get('baseLoadoutId')).toBe('target-1');
@@ -609,30 +667,34 @@ describe('SimilarLoadoutsView', () => {
   });
 
   it('shows merge progress banner while in flight and renders inline error alert on failure', async () => {
-    let resolveMerge!: (val: { ok: boolean; error?: string }) => void;
+    vi.mocked(getAuth).mockResolvedValueOnce(mockAuth);
+    let resolveMerge!: (
+      val: Awaited<ReturnType<typeof mergeSnapshots>>,
+    ) => void;
+    vi.mocked(mergeSnapshots).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveMerge = resolve;
+        }) as ReturnType<typeof mergeSnapshots>,
+    );
 
     const router = createMemoryRouter([
       {
         path: '/',
         element: <SimilarLoadoutsView initialData={mockInitialData} />,
       },
-      {
-        path: '/action/merge-loadout',
-        action: () =>
-          new Promise<{ ok: boolean; error?: string }>((resolve) => {
-            resolveMerge = resolve;
-          }),
-      },
+      makeMergeActionRoute(),
     ]);
 
+    const user = userEvent.setup();
     render(<RouterProvider router={router} />);
 
     const highCheckbox = screen.getByRole('checkbox', {
       name: /select primed' roaming gamer mode/i,
     });
-    fireEvent.click(highCheckbox);
+    await user.click(highCheckbox);
 
-    fireEvent.click(
+    await user.click(
       screen.getByRole('button', { name: /merge selected \(1\)/i }),
     );
 
@@ -645,7 +707,10 @@ describe('SimilarLoadoutsView', () => {
       screen.getByRole('button', { name: /merging \(1\)\.\.\./i }),
     ).toBeDisabled();
 
-    resolveMerge({ ok: false, error: 'Backend temporarily unavailable' });
+    resolveMerge({
+      data: undefined,
+      error: { message: 'Backend temporarily unavailable' },
+    } as Awaited<ReturnType<typeof mergeSnapshots>>);
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent(
@@ -783,7 +848,8 @@ describe('SimilarLoadoutsView', () => {
     expect(noneCard).toHaveTextContent('Set: None');
   });
 
-  it('renders No Set Bonuses badge and comparison tooltips when primary has no set bonuses, with tap-to-toggle support', () => {
+  it('renders No Set Bonuses badge and comparison tooltips when primary has no set bonuses, with tap-to-toggle support', async () => {
+    const user = userEvent.setup();
     const audaciaTwoPc: ArmorSetBonus = {
       setHash: 2618364783n,
       setName: 'Per Audacia',
@@ -865,8 +931,7 @@ describe('SimilarLoadoutsView', () => {
     expect(bothNoneBadge).toHaveAttribute('type', 'button');
     expect(bothNoneBadge).toHaveTextContent('No Set Bonuses');
 
-    fireEvent.pointerDown(bothNoneBadge);
-    fireEvent.click(bothNoneBadge);
+    await user.click(bothNoneBadge);
     expect(
       screen.getAllByText('Neither loadout has active Armor Set Bonuses')
         .length,
@@ -878,8 +943,7 @@ describe('SimilarLoadoutsView', () => {
       screen.queryByText("Primary Target's Set Bonuses"),
     ).not.toBeInTheDocument();
 
-    fireEvent.pointerDown(bothNoneBadge);
-    fireEvent.click(bothNoneBadge);
+    await user.click(bothNoneBadge);
     expect(
       screen.queryByText('Neither loadout has active Armor Set Bonuses'),
     ).not.toBeInTheDocument();
@@ -889,8 +953,7 @@ describe('SimilarLoadoutsView', () => {
       .querySelector(
         '[data-testid="armor-set-bonus-diff-badge"]',
       ) as HTMLElement;
-    fireEvent.pointerDown(activeVsEmptyBadge);
-    fireEvent.click(activeVsEmptyBadge);
+    await user.click(activeVsEmptyBadge);
     expect(
       screen.getAllByText('Active Armor Set Bonuses (Primary has none)').length,
     ).toBeGreaterThan(0);
@@ -902,7 +965,8 @@ describe('SimilarLoadoutsView', () => {
     ).toBeGreaterThan(0);
   });
 
-  it('renders matching, differing, and missing candidate comparison tooltips when primary has set bonuses', () => {
+  it('renders matching, differing, and missing candidate comparison tooltips when primary has set bonuses', async () => {
+    const user = userEvent.setup();
     const electrumFourPc: ArmorSetBonus = {
       setHash: 742845781n,
       setName: 'Cruel Electrum',
@@ -1006,8 +1070,7 @@ describe('SimilarLoadoutsView', () => {
       .querySelector(
         '[data-testid="armor-set-bonus-diff-badge"]',
       ) as HTMLElement;
-    fireEvent.pointerDown(matchBadge);
-    fireEvent.click(matchBadge);
+    await user.click(matchBadge);
     expect(
       screen.getAllByText(
         'Same Armor Set Bonuses as Primary (Cruel Electrum (4pc))',
@@ -1020,16 +1083,14 @@ describe('SimilarLoadoutsView', () => {
       screen.queryByText("Primary Target's Set Bonuses"),
     ).not.toBeInTheDocument();
 
-    fireEvent.pointerDown(matchBadge);
-    fireEvent.click(matchBadge);
+    await user.click(matchBadge);
 
     const diffBadge = screen
       .getByTestId('similar-candidate-cand-diff-tooltip')
       .querySelector(
         '[data-testid="armor-set-bonus-diff-badge"]',
       ) as HTMLElement;
-    fireEvent.pointerDown(diffBadge);
-    fireEvent.click(diffBadge);
+    await user.click(diffBadge);
     expect(
       screen.getAllByText(
         'Different Armor Set Bonuses than Primary (Cruel Electrum (4pc))',
@@ -1042,16 +1103,14 @@ describe('SimilarLoadoutsView', () => {
       screen.getAllByText("Primary Target's Set Bonuses").length,
     ).toBeGreaterThan(0);
 
-    fireEvent.pointerDown(diffBadge);
-    fireEvent.click(diffBadge);
+    await user.click(diffBadge);
 
     const noneVsActiveBadge = screen
       .getByTestId('similar-candidate-cand-none-tooltip')
       .querySelector(
         '[data-testid="armor-set-bonus-diff-badge"]',
       ) as HTMLElement;
-    fireEvent.pointerDown(noneVsActiveBadge);
-    fireEvent.click(noneVsActiveBadge);
+    await user.click(noneVsActiveBadge);
     expect(
       screen.getAllByText(
         'No active Armor Set Bonuses (Primary has Cruel Electrum (4pc))',
@@ -1086,28 +1145,29 @@ describe('SimilarLoadoutsView', () => {
       );
     }
 
+    vi.mocked(getAuth).mockResolvedValueOnce(mockAuth);
+    vi.mocked(mergeSnapshots).mockResolvedValueOnce({
+      data: undefined,
+      error: { message: 'Merge failed for target 1' },
+    } as Awaited<ReturnType<typeof mergeSnapshots>>);
+
     const router = createMemoryRouter([
       {
         path: '/',
         element: <SwitchTargetHarness />,
       },
-      {
-        path: '/action/merge-loadout',
-        action: async () => ({
-          ok: false,
-          error: 'Merge failed for target 1',
-        }),
-      },
+      makeMergeActionRoute(),
     ]);
 
+    const user = userEvent.setup();
     render(<RouterProvider router={router} />);
 
-    fireEvent.click(
+    await user.click(
       screen.getByRole('checkbox', {
         name: /select primed' roaming gamer mode/i,
       }),
     );
-    fireEvent.click(
+    await user.click(
       screen.getByRole('button', { name: /merge selected \(1\)/i }),
     );
 
@@ -1117,7 +1177,7 @@ describe('SimilarLoadoutsView', () => {
       );
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /switch target/i }));
+    await user.click(screen.getByRole('button', { name: /switch target/i }));
 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });

@@ -28,6 +28,10 @@ export const CHANGELOG: ReleaseNote[] = [
         text: 'Edit the target of an active rolling K/D or win-rate goal, or abandon it, right from Home.',
       },
       {
+        type: 'fix',
+        text: 'Keep the delete confirmation dialog open with a clear error message instead of leaving the page if deleting a session or loadout fails.',
+      },
+      {
         type: 'improvement',
         text: 'Match loadout card titles with session cards for cleaner, more consistent browsing across your builds and sessions.',
       },
