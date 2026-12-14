@@ -86,12 +86,14 @@ function KDDistribution({
           ) : null,
         )}
       </div>
-      <dl className="flex flex-wrap gap-x-3 gap-y-1 text-xs tabular-nums">
+      <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs tabular-nums">
         {kdBands.map(({ key, label, color }) => (
-          <div key={key} className="inline-flex items-baseline gap-1">
-            <span aria-hidden className={cn('size-1.5 rounded-sm', color)} />
-            <dt className="text-muted-foreground">{label}</dt>
-            <dd className="font-semibold">{counts[key]}</dd>
+          <div key={key}>
+            <dt className="sr-only">{label}</dt>
+            <dd className="flex items-center gap-1.5 font-semibold">
+              <span aria-hidden className={cn('size-2 rounded-sm', color)} />
+              {counts[key]}
+            </dd>
           </div>
         ))}
       </dl>
@@ -164,7 +166,21 @@ export function LoadoutOverallResults({
             <p className="mt-1 text-xs text-muted-foreground">
               Overall K/D and matches in each range.
             </p>
-            <ul className="mt-4 grid gap-4">
+            <ul
+              aria-label="K/D ranges"
+              className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground"
+            >
+              {kdBands.map(({ key, label, color }) => (
+                <li key={key} className="flex items-center gap-1.5">
+                  <span
+                    aria-hidden
+                    className={cn('size-2 rounded-sm', color)}
+                  />
+                  {label}
+                </li>
+              ))}
+            </ul>
+            <ul className="mt-3 grid gap-4">
               {series.map((build) => {
                 const row = totals.get(build.id) ?? EMPTY_MATCH_TOTALS;
                 return (

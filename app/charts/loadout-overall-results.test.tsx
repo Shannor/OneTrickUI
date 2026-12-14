@@ -41,6 +41,18 @@ describe('Loadout overall results', () => {
     expect(kd.getByText('0.50')).toBeVisible();
     expect(kd.getByText('K/D ranges cover 1 of 3 matches.')).toBeVisible();
     expect(kd.getByText('Match-level K/D unavailable.')).toBeVisible();
+    const legend = within(kd.getByRole('list', { name: 'K/D ranges' }));
+    const labels = ['Below 1.0', '1.0 to under 1.5', '1.5 or higher'];
+    expect(
+      legend.getAllByRole('listitem').map((item) => item.textContent),
+    ).toEqual(labels);
+    const row = within(kd.getByText('First build').closest('li')!);
+    for (const label of labels) {
+      expect(row.getByText(label)).toHaveClass('sr-only');
+    }
+    expect(
+      row.getAllByRole('definition').map((item) => item.textContent),
+    ).toEqual(['0', '0', '1']);
   });
 
   it('shows a single empty state when no builds have matching games', () => {
