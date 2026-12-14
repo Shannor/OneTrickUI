@@ -23,7 +23,10 @@ import {
   DialogTrigger,
 } from '~/components/ui/dialog';
 import { toast } from '~/components/ui/sonner';
+import { getStartSessionErrorMessage } from '~/lib/fireteam-sessions';
 import { cn } from '~/lib/utils';
+
+export { getStartSessionErrorMessage };
 
 export interface StartSessionDialogProps {
   characterId?: string;
@@ -37,41 +40,6 @@ export interface StartSessionDialogProps {
   isLoading?: boolean;
   isOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
-}
-
-const NOT_IN_FIRETEAM_RAW_ERROR = 'target user is not in your current fireteam';
-const NOT_IN_FIRETEAM_USER_MESSAGE =
-  'Teammate was not detected in your current Destiny 2 fireteam. If they are swapping Guardians or loading in, wait a moment and try again.';
-
-function formatStartSessionMessage(rawMessage: string): string {
-  const trimmed = rawMessage.trim();
-  if (trimmed.toLowerCase() === NOT_IN_FIRETEAM_RAW_ERROR) {
-    return NOT_IN_FIRETEAM_USER_MESSAGE;
-  }
-  return trimmed;
-}
-
-export function getStartSessionErrorMessage(error: unknown): string {
-  if (typeof error === 'string' && error.trim().length > 0) {
-    return formatStartSessionMessage(error);
-  }
-  if (error && typeof error === 'object') {
-    if (
-      'message' in error &&
-      typeof error.message === 'string' &&
-      error.message.trim().length > 0
-    ) {
-      return formatStartSessionMessage(error.message);
-    }
-    if (
-      'error' in error &&
-      typeof error.error === 'string' &&
-      error.error.trim().length > 0
-    ) {
-      return formatStartSessionMessage(error.error);
-    }
-  }
-  return 'Failed to start session. Please try again.';
 }
 
 export interface StartSessionFormFieldsProps {

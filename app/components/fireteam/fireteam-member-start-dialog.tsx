@@ -21,7 +21,10 @@ import {
   formatBulkStartSummary,
 } from '~/lib/fireteam-sessions';
 
-import { buildBulkStartFormData } from './use-fireteam-bulk-start';
+import {
+  type FireteamMemberStartController,
+  buildBulkStartFormData,
+} from './use-fireteam-bulk-start';
 
 interface FireteamMemberStartFormProps {
   userId?: string;
@@ -29,6 +32,7 @@ interface FireteamMemberStartFormProps {
   devMockScenario?: DevFireteamMockScenario;
   disabled: boolean;
   isLoading: boolean;
+  memberStart?: FireteamMemberStartController;
   onSessionResults?: (results: FireteamSessionResult[]) => void;
 }
 
@@ -38,6 +42,7 @@ function FireteamMemberStartForm({
   devMockScenario,
   disabled,
   isLoading,
+  memberStart,
   onSessionResults,
 }: FireteamMemberStartFormProps) {
   const { onSubmittingChange, onSuccess } = useStartSessionDialogShell();
@@ -46,12 +51,25 @@ function FireteamMemberStartForm({
       onSessionResults?.(results);
     },
   );
-  const fetcher = useFetcher<StartFireteamSessionsActionData>();
+  const clearExternalError = useEffectEvent(() => {
+    memberStart?.clearError();
+  });
+  const localFetcher = useFetcher<StartFireteamSessionsActionData>();
   const [trackComp, setTrackComp] = useState(false);
   const notifiedData = useRef<StartFireteamSessionsActionData | undefined>(
     undefined,
   );
-  const { state, data, submit } = fetcher;
+
+  const currentTargetKey =
+    userId && characterId ? `${userId}:${characterId}` : undefined;
+  const localState = localFetcher.state;
+  const localData = localFetcher.data;
+  const state = memberStart ? memberStart.state : localState;
+  const data = memberStart
+    ? memberStart.targetKey === currentTargetKey
+      ? memberStart.data
+      : undefined
+    : localData;
 
   const hasActionError = state !== 'submitting' && data?.ok === false;
   const isSubmitting = (state !== 'idle' && !hasActionError) || isLoading;
@@ -59,30 +77,32 @@ function FireteamMemberStartForm({
 
   useEffect(() => {
     return () => {
+      clearExternalError();
       onSubmittingChange(false);
     };
   }, [onSubmittingChange]);
 
   useEffect(() => {
-    if (state === 'submitting' || !data || notifiedData.current === data) {
+    if (
+      localState === 'submitting' ||
+      !localData ||
+      notifiedData.current === localData
+    ) {
       return;
     }
 
-    if (!data.ok) {
-      notifiedData.current = data;
-      onSubmittingChange(false);
-      toast.error(getStartSessionErrorMessage(data.error));
+    notifiedData.current = localData;
+    onSubmittingChange(false);
+
+    if (!localData.ok) {
+      toast.error(getStartSessionErrorMessage(localData.error));
       return;
     }
 
-    if (state === 'idle') {
-      notifiedData.current = data;
-      onSubmittingChange(false);
-      notifySessionResults(data.results);
-      toast.success(formatBulkStartSummary(data.results).title);
-      onSuccess();
-    }
-  }, [data, onSubmittingChange, onSuccess, state]);
+    notifySessionResults(localData.results);
+    toast.success(formatBulkStartSummary(localData.results).title);
+    onSuccess();
+  }, [localData, localState, onSubmittingChange, onSuccess]);
 
   const errorMessage =
     hasActionError && data?.ok === false
@@ -93,12 +113,19 @@ function FireteamMemberStartForm({
     event.preventDefault();
     if (!userId || !characterId || isSubmitting) return;
     onSubmittingChange(true);
+    if (memberStart) {
+      memberStart.submit({ userId, characterId }, trackComp, {
+        onSettled: () => onSubmittingChange(false),
+        onSuccess,
+      });
+      return;
+    }
     const formData = buildBulkStartFormData(
       [{ userId, characterId }],
       trackComp,
       import.meta.env.DEV ? devMockScenario : undefined,
     );
-    void submit(formData, {
+    void localFetcher.submit(formData, {
       method: 'post',
       action: '/action/start-fireteam-sessions',
     });
@@ -123,6 +150,7 @@ export interface FireteamMemberStartDialogProps {
   devMockScenario?: DevFireteamMockScenario;
   disabled?: boolean;
   isLoading?: boolean;
+  memberStart?: FireteamMemberStartController;
   onSessionResults?: (results: FireteamSessionResult[]) => void;
 }
 
@@ -132,6 +160,7 @@ export function FireteamMemberStartDialog({
   devMockScenario,
   disabled = false,
   isLoading = false,
+  memberStart,
   onSessionResults,
 }: FireteamMemberStartDialogProps) {
   return (
@@ -150,6 +179,7 @@ export function FireteamMemberStartDialog({
         devMockScenario={import.meta.env.DEV ? devMockScenario : undefined}
         disabled={disabled}
         isLoading={isLoading}
+        memberStart={memberStart}
         onSessionResults={onSessionResults}
       />
     </StartSessionDialogShell>

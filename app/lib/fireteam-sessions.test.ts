@@ -3,6 +3,9 @@ import { describe, expect, it } from 'vitest';
 import type { FireteamMember, FireteamSessionResult } from '~/api';
 
 import {
+  MAX_FIRETEAM_PREFERENCE_ENTRIES,
+  type TrackedFireteamSessionResult,
+  attachExpectedSessionIds,
   buildFireteamCharacterMap,
   buildFireteamViewModel,
   findMemberBulkOutcome,
@@ -12,6 +15,8 @@ import {
   isFireteamRedirectPath,
   mergeFireteamCharacterPreferences,
   mergeFireteamSessionResults,
+  mergeTrackedFireteamSessionEntries,
+  reconcileTrackedFireteamSessionEntries,
   resolveMemberDefaultCharacterId,
 } from './fireteam-sessions';
 
@@ -267,7 +272,7 @@ describe('getMemberActiveSessions', () => {
     });
   });
 
-  it('removes an active session for a character when bulkResults reports stale_session', () => {
+  it('removes an active session for a character when bulkResults reports stale_session for that session', () => {
     const member: FireteamMember = {
       ...baseMember,
       activeSessions: [
@@ -278,15 +283,45 @@ describe('getMemberActiveSessions', () => {
         },
       ],
     };
-    const bulkResults: FireteamSessionResult[] = [
+    const bulkResults: TrackedFireteamSessionResult[] = [
       {
         userId: 'user-1',
         characterId: 'char-hunter',
         outcome: 'stale_session',
+        expectedSessionId: 'sess-ended',
       },
     ];
 
     expect(getMemberActiveSessions(member, bulkResults)).toEqual([]);
+  });
+
+  it('preserves a newer replacement session when stale_session invalidates an older expectedSessionId', () => {
+    const member: FireteamMember = {
+      ...baseMember,
+      activeSessions: [
+        {
+          sessionId: 'sess-replacement',
+          characterId: 'char-hunter',
+          startedAt: new Date('2026-12-14T00:05:00.000Z'),
+          trackComp: false,
+        },
+      ],
+    };
+    const bulkResults: TrackedFireteamSessionResult[] = [
+      {
+        userId: 'user-1',
+        characterId: 'char-hunter',
+        outcome: 'stale_session',
+        expectedSessionId: 'sess-ended',
+      },
+    ];
+
+    const merged = getMemberActiveSessions(member, bulkResults);
+    expect(merged).toHaveLength(1);
+    expect(merged[0]).toMatchObject({
+      id: 'sess-replacement',
+      characterId: 'char-hunter',
+    });
   });
 });
 
@@ -533,6 +568,32 @@ describe('mergeFireteamCharacterPreferences', () => {
       'user-1': 'char-1',
     });
   });
+
+  it('bounds merged history to maxEntries and evicts oldest entries while refreshing updated keys', () => {
+    const existing: Record<string, string> = {};
+    for (let i = 1; i <= MAX_FIRETEAM_PREFERENCE_ENTRIES; i += 1) {
+      existing[`teammate-${i}`] = `char-${i}`;
+    }
+
+    const merged = mergeFireteamCharacterPreferences(existing, {
+      'teammate-1': 'char-1-updated',
+      'teammate-new-a': 'char-a',
+      'teammate-new-b': 'char-b',
+    });
+
+    const keys = Object.keys(merged);
+    expect(keys).toHaveLength(MAX_FIRETEAM_PREFERENCE_ENTRIES);
+    expect(merged['teammate-2']).toBeUndefined();
+    expect(merged['teammate-3']).toBeUndefined();
+    expect(merged['teammate-1']).toBe('char-1-updated');
+    expect(merged['teammate-new-a']).toBe('char-a');
+    expect(merged['teammate-new-b']).toBe('char-b');
+    expect(keys.slice(-3)).toEqual([
+      'teammate-1',
+      'teammate-new-a',
+      'teammate-new-b',
+    ]);
+  });
 });
 
 describe('isFireteamRedirectPath', () => {
@@ -628,5 +689,106 @@ describe('mergeFireteamSessionResults', () => {
 
     const upgraded = mergeFireteamSessionResults(merged, [updatedFirst]);
     expect(upgraded).toEqual([updatedFirst, second]);
+  });
+});
+
+describe('attachExpectedSessionIds & reconcileTrackedFireteamSessionEntries', () => {
+  it('attaches submitted expectedSessionId onto matching results and reconciles against subsequent loader refreshes', () => {
+    const initialMembers: FireteamMember[] = [baseMember];
+    const startedResult: FireteamSessionResult = {
+      userId: 'user-1',
+      characterId: 'char-hunter',
+      outcome: 'started',
+      session: {
+        id: 'sess-a',
+        userId: 'user-1',
+        characterId: 'char-hunter',
+        startedAt: new Date('2026-12-14T00:00:00Z'),
+        status: 'pending',
+        aggregateIds: [],
+      },
+    };
+
+    const entries = mergeTrackedFireteamSessionEntries(
+      undefined,
+      [startedResult],
+      initialMembers,
+    );
+
+    expect(
+      reconcileTrackedFireteamSessionEntries(entries, initialMembers),
+    ).toBe(entries);
+
+    const confirmedMembers: FireteamMember[] = [
+      {
+        ...baseMember,
+        activeSessions: [
+          {
+            sessionId: 'sess-a',
+            characterId: 'char-hunter',
+            startedAt: new Date('2026-12-14T00:00:00Z'),
+          },
+        ],
+      },
+    ];
+    expect(
+      reconcileTrackedFireteamSessionEntries(entries, confirmedMembers),
+    ).toBe(entries);
+
+    const replacedMembers: FireteamMember[] = [
+      {
+        ...baseMember,
+        activeSessions: [
+          {
+            sessionId: 'sess-b',
+            characterId: 'char-hunter',
+            startedAt: new Date('2026-12-14T00:10:00Z'),
+          },
+        ],
+      },
+    ];
+    expect(
+      reconcileTrackedFireteamSessionEntries(entries, replacedMembers),
+    ).toBeUndefined();
+
+    const endedMembers: FireteamMember[] = [
+      {
+        ...baseMember,
+        activeSessions: [],
+      },
+    ];
+    expect(
+      reconcileTrackedFireteamSessionEntries(entries, endedMembers),
+    ).toBeUndefined();
+
+    const staleResults = attachExpectedSessionIds(
+      [
+        {
+          userId: 'user-1',
+          characterId: 'char-hunter',
+          outcome: 'stale_session',
+        },
+      ],
+      [
+        {
+          userId: 'user-1',
+          characterId: 'char-hunter',
+          expectedSessionId: 'sess-a',
+        },
+      ],
+    );
+    expect(staleResults[0].expectedSessionId).toBe('sess-a');
+
+    const staleEntries = mergeTrackedFireteamSessionEntries(
+      undefined,
+      staleResults,
+      confirmedMembers,
+    );
+    expect(
+      reconcileTrackedFireteamSessionEntries(staleEntries, confirmedMembers),
+    ).toBe(staleEntries);
+    expect(
+      reconcileTrackedFireteamSessionEntries(staleEntries, replacedMembers),
+    ).toBeUndefined();
   });
 });

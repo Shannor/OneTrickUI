@@ -32,6 +32,52 @@ export type StartFireteamSessionsActionData =
       error: string;
     };
 
+export const MAX_FIRETEAM_PREFERENCE_ENTRIES = 24;
+
+const NOT_IN_FIRETEAM_RAW_ERROR = 'target user is not in your current fireteam';
+const NOT_IN_FIRETEAM_USER_MESSAGE =
+  'Teammate was not detected in your current Destiny 2 fireteam. If they are swapping Guardians or loading in, wait a moment and try again.';
+
+function formatStartSessionMessage(rawMessage: string): string {
+  const trimmed = rawMessage.trim();
+  if (trimmed.toLowerCase() === NOT_IN_FIRETEAM_RAW_ERROR) {
+    return NOT_IN_FIRETEAM_USER_MESSAGE;
+  }
+  return trimmed;
+}
+
+export function getStartSessionErrorMessage(error: unknown): string {
+  if (typeof error === 'string' && error.trim().length > 0) {
+    return formatStartSessionMessage(error);
+  }
+  if (error && typeof error === 'object') {
+    if (
+      'message' in error &&
+      typeof error.message === 'string' &&
+      error.message.trim().length > 0
+    ) {
+      return formatStartSessionMessage(error.message);
+    }
+    if (
+      'error' in error &&
+      typeof error.error === 'string' &&
+      error.error.trim().length > 0
+    ) {
+      return formatStartSessionMessage(error.error);
+    }
+  }
+  return 'Failed to start session. Please try again.';
+}
+
+export interface TrackedFireteamSessionResult extends FireteamSessionResult {
+  expectedSessionId?: string;
+}
+
+export interface TrackedFireteamSessionEntry {
+  result: TrackedFireteamSessionResult;
+  baseMembers: FireteamMember[];
+}
+
 export function getMemberKey(
   member: Pick<FireteamMember, 'id' | 'membershipId'>,
 ): string {
@@ -91,11 +137,25 @@ export function buildFireteamCharacterMap(
 export function mergeFireteamCharacterPreferences(
   existing: Record<string, string> | undefined,
   updates: Record<string, string>,
+  maxEntries: number = MAX_FIRETEAM_PREFERENCE_ENTRIES,
 ): Record<string, string> {
-  return {
-    ...existing,
-    ...updates,
-  };
+  if (maxEntries <= 0) {
+    return {};
+  }
+
+  const updateEntries = Object.entries(updates).filter(([key, value]) =>
+    Boolean(key && value),
+  );
+  const updateKeys = new Set(updateEntries.map(([key]) => key));
+  const retainedExisting = Object.entries(existing ?? {}).filter(
+    ([key, value]) => Boolean(key && value) && !updateKeys.has(key),
+  );
+
+  const combined = [...retainedExisting, ...updateEntries];
+  const bounded =
+    combined.length > maxEntries ? combined.slice(-maxEntries) : combined;
+
+  return Object.fromEntries(bounded);
 }
 
 export function isFireteamRedirectPath(redirectTo?: string | null): boolean {
@@ -137,16 +197,16 @@ export function isFailedFireteamActionResult(
 }
 
 export function mergeFireteamSessionResults(
-  previous: FireteamSessionResult[] | undefined,
-  incoming: FireteamSessionResult[],
-): FireteamSessionResult[] {
+  previous: TrackedFireteamSessionResult[] | undefined,
+  incoming: TrackedFireteamSessionResult[],
+): TrackedFireteamSessionResult[] {
   if (!previous || previous.length === 0) {
     return incoming;
   }
   if (incoming.length === 0) {
     return previous;
   }
-  const byPair = new Map<string, FireteamSessionResult>();
+  const byPair = new Map<string, TrackedFireteamSessionResult>();
   for (const item of previous) {
     byPair.set(`${item.userId}:${item.characterId}`, item);
   }
@@ -154,6 +214,111 @@ export function mergeFireteamSessionResults(
     byPair.set(`${item.userId}:${item.characterId}`, item);
   }
   return Array.from(byPair.values());
+}
+
+export function attachExpectedSessionIds(
+  results: FireteamSessionResult[],
+  targets: FireteamSessionMemberTarget[],
+): TrackedFireteamSessionResult[] {
+  if (results.length === 0 || targets.length === 0) {
+    return results;
+  }
+  const expectedByPair = new Map<string, string>();
+  for (const target of targets) {
+    if (target.expectedSessionId) {
+      expectedByPair.set(
+        `${target.userId}:${target.characterId}`,
+        target.expectedSessionId,
+      );
+    }
+  }
+  if (expectedByPair.size === 0) {
+    return results;
+  }
+  return results.map((result) => {
+    const expectedSessionId = expectedByPair.get(
+      `${result.userId}:${result.characterId}`,
+    );
+    return expectedSessionId ? { ...result, expectedSessionId } : result;
+  });
+}
+
+export function mergeTrackedFireteamSessionEntries(
+  previous: TrackedFireteamSessionEntry[] | undefined,
+  incoming: TrackedFireteamSessionResult[],
+  baseMembers: FireteamMember[],
+): TrackedFireteamSessionEntry[] {
+  if (incoming.length === 0) {
+    return previous ?? [];
+  }
+  const byPair = new Map<string, TrackedFireteamSessionEntry>();
+  for (const entry of previous ?? []) {
+    byPair.set(`${entry.result.userId}:${entry.result.characterId}`, entry);
+  }
+  for (const result of incoming) {
+    byPair.set(`${result.userId}:${result.characterId}`, {
+      result,
+      baseMembers,
+    });
+  }
+  return Array.from(byPair.values());
+}
+
+function findMatchingFireteamMember(
+  members: FireteamMember[],
+  userId: string,
+): FireteamMember | undefined {
+  return members.find(
+    (member) =>
+      (member.id && member.id === userId) ||
+      (member.membershipId && member.membershipId === userId),
+  );
+}
+
+export function reconcileTrackedFireteamSessionEntries(
+  entries: TrackedFireteamSessionEntry[] | undefined,
+  members: FireteamMember[],
+): TrackedFireteamSessionEntry[] | undefined {
+  if (!entries || entries.length === 0) {
+    return entries;
+  }
+
+  const next = entries.filter((entry) => {
+    if (entry.baseMembers === members) {
+      return true;
+    }
+
+    const member = findMatchingFireteamMember(members, entry.result.userId);
+    if (!member) {
+      return true;
+    }
+
+    const liveSession = member.activeSessions?.find(
+      (session) =>
+        Boolean(session.sessionId) &&
+        session.characterId === entry.result.characterId,
+    );
+
+    if (entry.result.outcome === 'stale_session') {
+      return Boolean(
+        liveSession &&
+        (!entry.result.expectedSessionId ||
+          liveSession.sessionId === entry.result.expectedSessionId),
+      );
+    }
+
+    const trackedSessionId = entry.result.session?.id;
+    if (!trackedSessionId) {
+      return false;
+    }
+
+    return liveSession?.sessionId === trackedSessionId;
+  });
+
+  if (next.length === 0) {
+    return undefined;
+  }
+  return next.length === entries.length ? entries : next;
 }
 
 export function toMemberSessionData(
@@ -190,7 +355,7 @@ export function toBulkResultSessionData(
 
 export function getMemberActiveSessions(
   member: FireteamMember,
-  bulkResults?: FireteamSessionResult[],
+  bulkResults?: TrackedFireteamSessionResult[],
 ): MemberSessionData[] {
   const userId = getMemberKey(member);
   const byCharacter = new Map<string, MemberSessionData>();
@@ -207,7 +372,13 @@ export function getMemberActiveSessions(
     if (!matchesMember) continue;
 
     if (result.outcome === 'stale_session') {
-      byCharacter.delete(result.characterId);
+      const active = byCharacter.get(result.characterId);
+      if (
+        active &&
+        (!result.expectedSessionId || active.id === result.expectedSessionId)
+      ) {
+        byCharacter.delete(result.characterId);
+      }
       continue;
     }
 
@@ -251,11 +422,11 @@ export function findMemberBulkOutcome(
 }
 
 function indexBulkResultsByUserId(
-  results?: FireteamSessionResult[],
-): Map<string, FireteamSessionResult[]> | undefined {
+  results?: TrackedFireteamSessionResult[],
+): Map<string, TrackedFireteamSessionResult[]> | undefined {
   if (!results || results.length === 0) return undefined;
 
-  const byUserId = new Map<string, FireteamSessionResult[]>();
+  const byUserId = new Map<string, TrackedFireteamSessionResult[]>();
   for (const result of results) {
     const existing = byUserId.get(result.userId);
     if (existing) {
@@ -269,8 +440,8 @@ function indexBulkResultsByUserId(
 
 function lookupMemberResults(
   member: Pick<FireteamMember, 'id' | 'membershipId'>,
-  resultsByUserId?: Map<string, FireteamSessionResult[]>,
-): FireteamSessionResult[] | undefined {
+  resultsByUserId?: Map<string, TrackedFireteamSessionResult[]>,
+): TrackedFireteamSessionResult[] | undefined {
   if (!resultsByUserId) return undefined;
 
   const byId = member.id ? resultsByUserId.get(member.id) : undefined;
@@ -318,7 +489,7 @@ export interface BuildFireteamViewModelInput {
   fireteamMemWithCharacters: Record<string, string>;
   draftCharacters: Record<string, string>;
   excludedMemberIds: Record<string, boolean>;
-  bulkResults?: FireteamSessionResult[];
+  bulkResults?: TrackedFireteamSessionResult[];
   visibleResults?: FireteamSessionResult[];
   trackComp?: boolean;
 }

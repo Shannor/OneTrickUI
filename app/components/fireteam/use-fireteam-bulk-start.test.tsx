@@ -232,4 +232,77 @@ describe('useFireteamBulkStart', () => {
     });
     expect(result.current.visibleResults).toHaveLength(1);
   });
+
+  it('bridges initial refresh gap and prunes cached live results once loader members show the session ended or replaced', async () => {
+    const initialMembers = [
+      {
+        id: 'u1',
+        membershipId: 'm1',
+        displayName: 'Guardian One',
+        characters: [],
+      },
+    ];
+    const actionSpy = vi.fn(async () => ({
+      ok: true,
+      results: [
+        {
+          userId: 'u1',
+          characterId: 'c1',
+          outcome: 'started',
+          session: {
+            id: 'sess-a',
+            userId: 'u1',
+            characterId: 'c1',
+            startedAt: new Date('2026-12-14T00:00:00Z'),
+            status: 'pending',
+            aggregateIds: [],
+          },
+        },
+      ],
+    }));
+
+    const { result, rerender } = renderHook(
+      ({ members }) => useFireteamBulkStart(undefined, members),
+      {
+        initialProps: { members: initialMembers },
+        wrapper: createRouterWrapper(actionSpy),
+      },
+    );
+
+    act(() => {
+      result.current.submitBulkStart(
+        [{ userId: 'u1', characterId: 'c1' }],
+        false,
+      );
+    });
+
+    await waitFor(() => {
+      expect(result.current.bulkResults).toHaveLength(1);
+    });
+    expect(result.current.bulkResults?.[0].session?.id).toBe('sess-a');
+
+    const confirmedMembers = [
+      {
+        ...initialMembers[0],
+        activeSessions: [
+          {
+            sessionId: 'sess-a',
+            characterId: 'c1',
+            startedAt: new Date('2026-12-14T00:00:00Z'),
+          },
+        ],
+      },
+    ];
+    rerender({ members: confirmedMembers });
+    expect(result.current.bulkResults).toHaveLength(1);
+
+    const endedMembers = [
+      {
+        ...initialMembers[0],
+        activeSessions: [],
+      },
+    ];
+    rerender({ members: endedMembers });
+    expect(result.current.bulkResults).toBeUndefined();
+  });
 });

@@ -18,7 +18,10 @@ import {
   buildFireteamViewModel,
 } from '~/lib/fireteam-sessions';
 
-import { useFireteamBulkStart } from './use-fireteam-bulk-start';
+import {
+  type FireteamMemberStartController,
+  useFireteamBulkStart,
+} from './use-fireteam-bulk-start';
 import { useFireteamSelection } from './use-fireteam-selection';
 
 export interface FireteamContextValue {
@@ -38,6 +41,7 @@ export interface FireteamContextValue {
   visibleResults?: FireteamSessionResult[];
   errorMessage?: string;
   submitBulkStart: () => void;
+  memberStart?: FireteamMemberStartController;
   recordSessionResults?: (results: FireteamSessionResult[]) => void;
   dismissResults: () => void;
   toggleMemberBulkSelect: (memberKey: string, selected: boolean) => void;
@@ -79,9 +83,10 @@ export function FireteamProvider({
     visibleResults,
     errorMessage,
     submitBulkStart: submitBulkStartRequest,
+    memberStart,
     recordSessionResults,
     dismissResults,
-  } = useFireteamBulkStart(devMockScenario);
+  } = useFireteamBulkStart(devMockScenario, members);
 
   const {
     draftCharacters,
@@ -129,6 +134,7 @@ export function FireteamProvider({
       visibleResults,
       errorMessage,
       submitBulkStart,
+      memberStart,
       recordSessionResults,
       dismissResults,
       toggleMemberBulkSelect,
@@ -143,6 +149,7 @@ export function FireteamProvider({
       visibleResults,
       errorMessage,
       submitBulkStart,
+      memberStart,
       recordSessionResults,
       dismissResults,
       toggleMemberBulkSelect,
