@@ -24,10 +24,10 @@ export type ComparisonSeries = {
   position: number;
 };
 
-const seriesColors = [
-  'bg-[var(--chart-1)]',
-  'bg-[var(--chart-2)]',
-  'bg-[var(--chart-4)]',
+export const LOADOUT_SERIES_COLORS = [
+  'var(--chart-1)',
+  'var(--chart-2)',
+  'var(--chart-4)',
 ] as const;
 const percent = new Intl.NumberFormat('en-US', {
   style: 'percent',
@@ -90,7 +90,8 @@ export function LoadoutSeriesSwatch({ position }: { position: number }) {
   return (
     <span
       aria-hidden
-      className={cn('size-2.5 shrink-0 rounded-sm', seriesColors[position])}
+      className="size-2.5 shrink-0 rounded-sm"
+      style={{ backgroundColor: LOADOUT_SERIES_COLORS[position] }}
     />
   );
 }
@@ -153,11 +154,9 @@ export function LoadoutBreakdownChart({
           <span className="relative block h-2 rounded-full bg-secondary">
             {value !== null && value > 0 && (
               <span
-                className={cn(
-                  'block h-full rounded-full',
-                  seriesColors[position],
-                )}
+                className="block h-full rounded-full"
                 style={{
+                  backgroundColor: LOADOUT_SERIES_COLORS[position],
                   width: `${Math.min(value / scale.maximum, 1) * 100}%`,
                 }}
               />

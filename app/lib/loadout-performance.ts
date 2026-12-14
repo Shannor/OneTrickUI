@@ -42,6 +42,18 @@ export function readPerformanceFilters(
   };
 }
 
+export function matchesPerformanceFilters(
+  split: LoadoutComparisonSplit,
+  filters: PerformanceFilters,
+) {
+  return (
+    (filters.gameMode === 'allGameModes' ||
+      split.gameMode === filters.gameMode) &&
+    (filters.map === null || split.map === filters.map) &&
+    (filters.fireteam === 'all' || split.fireteamContext === filters.fireteam)
+  );
+}
+
 function addTotals(
   totals: Map<string, MatchTotals>,
   split: LoadoutComparisonSplit,
@@ -77,21 +89,13 @@ export function summarizeLoadoutPerformance(
   const maps = new Set<string>();
   let unknownMatches = 0;
 
+  const anyFireteam: PerformanceFilters = { ...filters, fireteam: 'all' };
   for (const split of splits) {
     maps.add(split.map);
-    if (
-      filters.gameMode !== 'allGameModes' &&
-      split.gameMode !== filters.gameMode
-    )
-      continue;
-    if (filters.map !== null && split.map !== filters.map) continue;
+    if (!matchesPerformanceFilters(split, anyFireteam)) continue;
     if (split.fireteamContext === 'unknown')
       unknownMatches += split.matchesPlayed;
-    if (
-      filters.fireteam !== 'all' &&
-      split.fireteamContext !== filters.fireteam
-    )
-      continue;
+    if (!matchesPerformanceFilters(split, filters)) continue;
 
     addTotals(totals, split);
     const key = breakdownKey(split, dimension);

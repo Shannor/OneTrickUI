@@ -1050,9 +1050,13 @@ export type LoadoutComparison = {
    */
   unavailableSnapshotIds: Array<string>;
   /**
-   * Match totals for each observed combination of loadout, map, playlist, and fireteam status. Present when includeContext is true.
+   * Match totals for each observed combination of loadout, map, playlist, and fireteam status. Present when includeContext or includeTrend is true.
    */
   splits?: Array<LoadoutComparisonSplit>;
+  /**
+   * Match totals by UTC day, loadout, map, playlist, and fireteam status. Present when includeTrend is true.
+   */
+  dailySplits?: Array<LoadoutComparisonDay>;
 };
 
 export type LoadoutComparisonSplit = {
@@ -1070,6 +1074,14 @@ export type LoadoutComparisonSplit = {
   wins: number;
   kills: number;
   deaths: number;
+};
+
+export type LoadoutComparisonDay = {
+  /**
+   * Start of the UTC day containing these matches.
+   */
+  day: Date;
+  split: LoadoutComparisonSplit;
 };
 
 export type SessionWritable = {
@@ -3060,6 +3072,10 @@ export type GetLoadoutComparisonData = {
      * Include additive match totals by map, playlist, and fireteam status.
      */
     includeContext?: boolean;
+    /**
+     * Include context splits and dated match totals for performance trends.
+     */
+    includeTrend?: boolean;
   };
   url: '/users/{userId}/characters/{characterId}/loadout-comparison';
 };

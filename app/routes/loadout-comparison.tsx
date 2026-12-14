@@ -66,7 +66,7 @@ export async function loader({ params, request, context }: Route.LoaderArgs) {
   });
   const { data: comparison, response } = await getLoadoutComparison({
     path: { userId: params.id, characterId: params.characterId },
-    query: { snapshotIds: selection, includeContext: true },
+    query: { snapshotIds: selection, includeContext: true, includeTrend: true },
     auth: auth.accessToken,
     signal: request.signal,
   });
@@ -164,6 +164,7 @@ export function LoadoutComparison({ loaderData }: Route.ComponentProps) {
             <LoadoutPerformanceComparison
               items={comparison.items}
               splits={comparison.splits}
+              dailySplits={comparison.dailySplits}
               filters={filters}
               onFilter={changeFilters}
             />

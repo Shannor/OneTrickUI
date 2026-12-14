@@ -17,6 +17,14 @@ import {
   shouldRevalidate,
 } from './loadout-comparison';
 
+class TestResizeObserver {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+
+vi.stubGlobal('ResizeObserver', TestResizeObserver);
+
 vi.mock('~/.server/auth', async (importOriginal) => ({
   ...(await importOriginal<typeof import('~/.server/auth')>()),
   getAuth: vi.fn(),
@@ -144,6 +152,34 @@ describe('Loadout comparison', () => {
             deaths: 12,
           },
         ],
+        dailySplits: [
+          {
+            day: new Date('2026-12-01T00:00:00Z'),
+            split: {
+              snapshotId: 'one',
+              map: 'Eventide Labs',
+              gameMode: 'trials',
+              fireteamContext: 'unknown',
+              matchesPlayed: 3,
+              wins: 2,
+              kills: 9,
+              deaths: 6,
+            },
+          },
+          {
+            day: new Date('2026-12-03T00:00:00Z'),
+            split: {
+              snapshotId: 'two',
+              map: 'Javelin-4',
+              gameMode: 'competitive',
+              fireteamContext: 'fireteam',
+              matchesPlayed: 2,
+              wins: 1,
+              kills: 22,
+              deaths: 20,
+            },
+          },
+        ],
         unavailableSnapshotIds: ['missing'],
       },
       response: new Response(),
@@ -185,6 +221,17 @@ describe('Loadout comparison', () => {
     expect(
       performance.getByText(/fireteam status is unknown for 3 matches/i),
     ).toBeInTheDocument();
+    const trend = within(
+      screen.getByRole('region', { name: 'Performance over time' }),
+    );
+    expect(trend.getByText('No matches')).toBeVisible();
+    const trendMetric = within(
+      trend.getByRole('group', { name: 'Trend metric' }),
+    );
+    await user.click(trendMetric.getByRole('button', { name: 'Win rate' }));
+    expect(
+      trendMetric.getByRole('button', { name: 'Win rate' }),
+    ).toHaveAttribute('aria-pressed', 'true');
     const breakdown = within(
       screen.getByRole('region', { name: 'Performance breakdown' }),
     );
@@ -247,9 +294,22 @@ describe('Loadout comparison', () => {
       expect.objectContaining({
         auth: auth.accessToken,
         path: { userId: 'owner', characterId: '100' },
-        query: { snapshotIds: ['one', 'two', 'missing'], includeContext: true },
+        query: {
+          snapshotIds: ['one', 'two', 'missing'],
+          includeContext: true,
+          includeTrend: true,
+        },
       }),
     );
+    const trendLegend = within(
+      trend.getByRole('list', { name: 'Trend legend' }),
+    );
+    expect(
+      trendLegend.getByText('Pulse Rifle').closest('li'),
+    ).toHaveTextContent('No matches');
+    expect(
+      trendLegend.getByText('Hand Cannon').closest('li'),
+    ).not.toHaveTextContent('No matches');
     const query = new URLSearchParams(router.state.location.search);
     expect(query.get('mode')).toBe('competitive');
     expect(query.get('map')).toBe('Javelin-4');

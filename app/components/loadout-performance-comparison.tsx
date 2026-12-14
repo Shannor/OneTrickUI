@@ -1,6 +1,10 @@
 import { ChevronDown } from 'lucide-react';
 import { type ComponentProps, type ReactNode, useMemo, useState } from 'react';
-import type { ComparedLoadout, LoadoutComparisonSplit } from '~/api';
+import type {
+  ComparedLoadout,
+  LoadoutComparisonDay,
+  LoadoutComparisonSplit,
+} from '~/api';
 import {
   COMPARISON_METRICS,
   type ComparisonMetric,
@@ -10,6 +14,7 @@ import {
   getComparisonMetric,
   getComparisonScale,
 } from '~/charts/loadout-breakdown-chart';
+import { LoadoutTrendChart } from '~/charts/loadout-trend-chart';
 import { GAME_MODE_OPTIONS } from '~/components/game-mode-selector';
 import {
   EMPTY_MATCH_TOTALS,
@@ -131,11 +136,13 @@ export function ComparisonDisclosure({
 export function LoadoutPerformanceComparison({
   items,
   splits,
+  dailySplits,
   filters,
   onFilter,
 }: {
   items: ComparedLoadout[];
   splits: LoadoutComparisonSplit[];
+  dailySplits?: LoadoutComparisonDay[];
   filters: PerformanceFilters;
   onFilter: (filters: PerformanceFilters) => void;
 }) {
@@ -230,6 +237,13 @@ export function LoadoutPerformanceComparison({
           </p>
         )}
       </section>
+      {dailySplits && (
+        <LoadoutTrendChart
+          dailySplits={dailySplits}
+          filters={filters}
+          series={series}
+        />
+      )}
       <section
         aria-label="Performance breakdown"
         className="flex flex-col gap-2"

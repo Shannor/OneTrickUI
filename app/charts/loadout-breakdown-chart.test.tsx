@@ -37,7 +37,7 @@ describe('Loadout breakdown chart', () => {
     });
     expect(within(chart).getByText('5.00')).toBeVisible();
     expect(within(chart).getByText('1.00')).toBeVisible();
-    expect(chart.querySelector('[style="width: 100%;"]')).toBeInTheDocument();
+    expect(chart.querySelector('[style*="width: 100%;"]')).toBeInTheDocument();
   });
 
   it('distinguishes zero wins from missing data and scales counts across all shown contexts', () => {
