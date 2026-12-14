@@ -548,7 +548,8 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
       'tracking-tight',
       'sm:text-xl',
     );
-    expect(ownerHeading).not.toHaveClass('text-2xl', 'tracking-wide');
+    expect(ownerHeading).not.toHaveClass('text-2xl');
+    expect(ownerHeading).not.toHaveClass('tracking-wide');
     expect(
       screen.queryByRole('heading', { name: 'Companion Titan Loadout' }),
     ).not.toBeInTheDocument();

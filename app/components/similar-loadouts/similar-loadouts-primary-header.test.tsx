@@ -48,6 +48,7 @@ describe('SimilarLoadoutsPrimaryHeader', () => {
       'sm:text-xl',
       'lg:text-2xl',
     );
-    expect(heading).not.toHaveClass('text-2xl', 'tracking-wide');
+    expect(heading).not.toHaveClass('text-2xl');
+    expect(heading).not.toHaveClass('tracking-wide');
   });
 });

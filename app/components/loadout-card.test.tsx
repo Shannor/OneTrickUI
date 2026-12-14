@@ -101,7 +101,9 @@ describe('LoadoutCard', () => {
       'sm:text-xl',
       'lg:text-2xl',
     );
-    expect(heading).not.toHaveClass('text-2xl', 'lg:text-3xl', 'tracking-wide');
+    expect(heading).not.toHaveClass('text-2xl');
+    expect(heading).not.toHaveClass('lg:text-3xl');
+    expect(heading).not.toHaveClass('tracking-wide');
 
     const description = screen.getByText('Hand Cannon & Shotgun');
     expect(description).toBeInTheDocument();
@@ -139,7 +141,8 @@ describe('LoadoutCard', () => {
       'tracking-tight',
       'sm:text-xl',
     );
-    expect(heading).not.toHaveClass('lg:text-2xl', 'lg:text-3xl');
+    expect(heading).not.toHaveClass('lg:text-2xl');
+    expect(heading).not.toHaveClass('lg:text-3xl');
     expect(screen.getByText('Hand Cannon & Shotgun')).not.toHaveClass(
       'lg:text-base',
     );
