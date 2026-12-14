@@ -12,9 +12,7 @@ import {
   formatBulkStartSummary,
   getMemberActiveSessions,
   isFailedFireteamActionResult,
-  isFireteamRedirectPath,
   mergeFireteamCharacterPreferences,
-  mergeFireteamSessionResults,
   mergeTrackedFireteamSessionEntries,
   reconcileTrackedFireteamSessionEntries,
   resolveMemberDefaultCharacterId,
@@ -596,25 +594,6 @@ describe('mergeFireteamCharacterPreferences', () => {
   });
 });
 
-describe('isFireteamRedirectPath', () => {
-  it('matches fireteam profile paths with or without query parameters', () => {
-    expect(isFireteamRedirectPath('/fireteam')).toBe(true);
-    expect(isFireteamRedirectPath('/fireteam?mock=mixed')).toBe(true);
-    expect(
-      isFireteamRedirectPath('/profile/user-1/c/char-1/fireteam?mock=mixed'),
-    ).toBe(true);
-  });
-
-  it('rejects non-fireteam paths and empty values', () => {
-    expect(isFireteamRedirectPath(undefined)).toBe(false);
-    expect(isFireteamRedirectPath('')).toBe(false);
-    expect(isFireteamRedirectPath('/profile/user-1/c/char-1/sessions')).toBe(
-      false,
-    );
-    expect(isFireteamRedirectPath('/custom/destination')).toBe(false);
-  });
-});
-
 describe('isFailedFireteamActionResult', () => {
   it('returns true for error payloads, ok: false results, HTTP 4xx/5xx status, and DataWithResponseInit errors', () => {
     expect(
@@ -637,58 +616,6 @@ describe('isFailedFireteamActionResult', () => {
     expect(isFailedFireteamActionResult(undefined)).toBe(false);
     expect(isFailedFireteamActionResult({ ok: true, results: [] })).toBe(false);
     expect(isFailedFireteamActionResult({ enabled: true }, 200)).toBe(false);
-  });
-});
-
-describe('mergeFireteamSessionResults', () => {
-  it('accumulates results across members and replaces older entries for the same member+character pair', () => {
-    const startedAt = new Date('2026-11-25T00:00:00Z');
-    const first: FireteamSessionResult = {
-      userId: 'u1',
-      characterId: 'c1',
-      outcome: 'started',
-      session: {
-        id: 's1',
-        userId: 'u1',
-        characterId: 'c1',
-        startedAt,
-        status: 'pending',
-        aggregateIds: [],
-      },
-    };
-    const second: FireteamSessionResult = {
-      userId: 'u2',
-      characterId: 'c2',
-      outcome: 'started',
-      session: {
-        id: 's2',
-        userId: 'u2',
-        characterId: 'c2',
-        startedAt,
-        status: 'pending',
-        aggregateIds: [],
-      },
-    };
-    const updatedFirst: FireteamSessionResult = {
-      userId: 'u1',
-      characterId: 'c1',
-      outcome: 'comp_tracking_enabled',
-      session: {
-        id: 's1',
-        userId: 'u1',
-        characterId: 'c1',
-        startedAt,
-        status: 'pending',
-        aggregateIds: [],
-        compTracking: { enabled: true },
-      },
-    };
-
-    const merged = mergeFireteamSessionResults([first], [second]);
-    expect(merged).toEqual([first, second]);
-
-    const upgraded = mergeFireteamSessionResults(merged, [updatedFirst]);
-    expect(upgraded).toEqual([updatedFirst, second]);
   });
 });
 

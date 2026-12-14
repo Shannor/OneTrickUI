@@ -1,11 +1,9 @@
 import { AlertCircleIcon, PlusIcon, SwordsIcon } from 'lucide-react';
 import type React from 'react';
 import {
-  createContext,
   useCallback,
-  useContext,
   useEffect,
-  useMemo,
+  useEffectEvent,
   useRef,
   useState,
 } from 'react';
@@ -28,6 +26,16 @@ import { cn } from '~/lib/utils';
 
 export { getStartSessionErrorMessage };
 
+export interface StartSessionCustomSubmission {
+  isSubmitting: boolean;
+  errorMessage?: string;
+  onSubmit: (
+    trackComp: boolean,
+    callbacks: { onSettled: () => void; onSuccess: () => void },
+  ) => void;
+  onClose?: () => void;
+}
+
 export interface StartSessionDialogProps {
   characterId?: string;
   userId?: string;
@@ -40,29 +48,24 @@ export interface StartSessionDialogProps {
   isLoading?: boolean;
   isOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
+  customSubmission?: StartSessionCustomSubmission;
 }
 
-export interface StartSessionFormFieldsProps {
-  trackComp: boolean;
-  onTrackCompChange: (trackComp: boolean) => void;
-  errorMessage?: string;
-  isSubmitting: boolean;
-  isSubmitDisabled: boolean;
-  children?: React.ReactNode;
-}
-
-export function StartSessionFormFields({
+function StartSessionFields({
   trackComp,
   onTrackCompChange,
   errorMessage,
   isSubmitting,
   isSubmitDisabled,
-  children,
-}: StartSessionFormFieldsProps) {
+}: {
+  trackComp: boolean;
+  onTrackCompChange: (trackComp: boolean) => void;
+  errorMessage?: string;
+  isSubmitting: boolean;
+  isSubmitDisabled: boolean;
+}) {
   return (
     <>
-      {children}
-
       {errorMessage && (
         <div
           role="alert"
@@ -124,34 +127,135 @@ export function StartSessionFormFields({
   );
 }
 
-export interface StartSessionDialogShellControls {
-  onSubmittingChange: (submitting: boolean) => void;
-  onSuccess: () => void;
-}
-
-const StartSessionDialogShellContext =
-  createContext<StartSessionDialogShellControls | null>(null);
-
-export function useStartSessionDialogShell(): StartSessionDialogShellControls {
-  const controls = useContext(StartSessionDialogShellContext);
-  if (!controls) {
-    throw new Error(
-      'useStartSessionDialogShell must be used within StartSessionDialogShell',
-    );
-  }
-  return controls;
-}
-
-export interface StartSessionDialogShellProps extends Omit<
-  StartSessionDialogProps,
-  'redirectTo'
-> {
-  children: React.ReactNode;
-}
-
-export function StartSessionDialogShell({
+function CustomStartSessionDialogForm({
   characterId,
   userId,
+  disabled,
+  isLoading,
+  customSubmission,
+  onSubmittingChange,
+  onSuccess,
+}: {
+  characterId?: string;
+  userId?: string;
+  disabled: boolean;
+  isLoading: boolean;
+  customSubmission: StartSessionCustomSubmission;
+  onSubmittingChange: (submitting: boolean) => void;
+  onSuccess: () => void;
+}) {
+  const [trackComp, setTrackComp] = useState(false);
+  const notifyCustomClose = useEffectEvent(() => {
+    customSubmission.onClose?.();
+  });
+  const isSubmitting = customSubmission.isSubmitting || isLoading;
+  const isSubmitDisabled = disabled || !characterId || !userId || isSubmitting;
+
+  useEffect(() => {
+    return () => {
+      notifyCustomClose();
+      onSubmittingChange(false);
+    };
+  }, [onSubmittingChange]);
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (isSubmitDisabled) return;
+        onSubmittingChange(true);
+        customSubmission.onSubmit(trackComp, {
+          onSettled: () => onSubmittingChange(false),
+          onSuccess,
+        });
+      }}
+      className="flex flex-col gap-4"
+    >
+      <StartSessionFields
+        trackComp={trackComp}
+        onTrackCompChange={setTrackComp}
+        errorMessage={customSubmission.errorMessage}
+        isSubmitting={isSubmitting}
+        isSubmitDisabled={isSubmitDisabled}
+      />
+    </form>
+  );
+}
+
+function StartSessionDialogForm({
+  characterId,
+  userId,
+  redirectTo,
+  disabled,
+  isLoading,
+  onSubmittingChange,
+  onSuccess,
+}: {
+  characterId?: string;
+  userId?: string;
+  redirectTo?: string;
+  disabled: boolean;
+  isLoading: boolean;
+  onSubmittingChange: (submitting: boolean) => void;
+  onSuccess: () => void;
+}) {
+  const { state, data, Form } = useFetcher<{ error?: unknown }>();
+  const [trackComp, setTrackComp] = useState(false);
+  const previousState = useRef(state);
+
+  const isSubmitting = state !== 'idle' || isLoading;
+  const isSubmitDisabled = disabled || !characterId || !userId || isSubmitting;
+
+  useEffect(() => {
+    return () => {
+      onSubmittingChange(false);
+    };
+  }, [onSubmittingChange]);
+
+  useEffect(() => {
+    if (previousState.current !== 'idle' && state === 'idle') {
+      onSubmittingChange(false);
+      if (data?.error) {
+        toast.error(getStartSessionErrorMessage(data.error));
+      } else {
+        onSuccess();
+      }
+    }
+    previousState.current = state;
+  }, [state, data, onSubmittingChange, onSuccess]);
+
+  const errorMessage =
+    state === 'idle' && data?.error
+      ? getStartSessionErrorMessage(data.error)
+      : undefined;
+
+  return (
+    <Form
+      method="post"
+      action="/action/start-session"
+      onSubmit={() => onSubmittingChange(true)}
+      className="flex flex-col gap-4"
+    >
+      <input type="hidden" name="characterId" value={characterId ?? ''} />
+      <input type="hidden" name="userId" value={userId ?? ''} />
+      {redirectTo !== undefined && (
+        <input type="hidden" name="redirectTo" value={redirectTo} />
+      )}
+      <StartSessionFields
+        trackComp={trackComp}
+        onTrackCompChange={setTrackComp}
+        errorMessage={errorMessage}
+        isSubmitting={isSubmitting}
+        isSubmitDisabled={isSubmitDisabled}
+      />
+    </Form>
+  );
+}
+
+export function StartSessionDialog({
+  characterId,
+  userId,
+  redirectTo,
   triggerLabel = 'Start Session',
   triggerIcon,
   triggerClassName,
@@ -160,8 +264,8 @@ export function StartSessionDialogShell({
   isLoading = false,
   isOpen: customIsOpen,
   onOpenChange: customOnOpenChange,
-  children,
-}: StartSessionDialogShellProps) {
+  customSubmission,
+}: StartSessionDialogProps) {
   const [internalOpen, setInternalOpen] = useState(false);
   const isSubmittingRef = useRef(false);
 
@@ -191,14 +295,6 @@ export function StartSessionDialogShell({
     isSubmittingRef.current = false;
     handleOpenChange(false);
   }, [handleOpenChange]);
-
-  const controls = useMemo<StartSessionDialogShellControls>(
-    () => ({
-      onSubmittingChange: handleSubmittingChange,
-      onSuccess: handleSuccess,
-    }),
-    [handleSubmittingChange, handleSuccess],
-  );
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -235,116 +331,28 @@ export function StartSessionDialogShell({
             Configure tracking options before queueing into the Crucible.
           </DialogDescription>
         </DialogHeader>
-        <StartSessionDialogShellContext.Provider value={controls}>
-          {children}
-        </StartSessionDialogShellContext.Provider>
+        {customSubmission ? (
+          <CustomStartSessionDialogForm
+            characterId={characterId}
+            userId={userId}
+            disabled={disabled}
+            isLoading={isLoading}
+            customSubmission={customSubmission}
+            onSubmittingChange={handleSubmittingChange}
+            onSuccess={handleSuccess}
+          />
+        ) : (
+          <StartSessionDialogForm
+            characterId={characterId}
+            userId={userId}
+            redirectTo={redirectTo}
+            disabled={disabled}
+            isLoading={isLoading}
+            onSubmittingChange={handleSubmittingChange}
+            onSuccess={handleSuccess}
+          />
+        )}
       </DialogContent>
     </Dialog>
-  );
-}
-
-interface StartSessionDialogFormProps {
-  characterId?: string;
-  userId?: string;
-  redirectTo?: string;
-  disabled: boolean;
-  isLoading: boolean;
-}
-
-function StartSessionDialogForm({
-  characterId,
-  userId,
-  redirectTo,
-  disabled,
-  isLoading,
-}: StartSessionDialogFormProps) {
-  const { onSubmittingChange, onSuccess } = useStartSessionDialogShell();
-  const { state, data, Form } = useFetcher<{ error?: unknown }>();
-  const [trackComp, setTrackComp] = useState(false);
-  const previousState = useRef(state);
-  const notifiedErrorData = useRef<unknown>(undefined);
-
-  const hasActionError = state !== 'submitting' && Boolean(data?.error);
-  const isSubmitting = (state !== 'idle' && !hasActionError) || isLoading;
-  const isSubmitDisabled = disabled || !characterId || !userId || isSubmitting;
-
-  useEffect(() => {
-    return () => {
-      onSubmittingChange(false);
-    };
-  }, [onSubmittingChange]);
-
-  useEffect(() => {
-    if (
-      state !== 'submitting' &&
-      data?.error &&
-      notifiedErrorData.current !== data
-    ) {
-      notifiedErrorData.current = data;
-      onSubmittingChange(false);
-      toast.error(getStartSessionErrorMessage(data.error));
-    } else if (
-      previousState.current !== 'idle' &&
-      state === 'idle' &&
-      !data?.error
-    ) {
-      onSubmittingChange(false);
-      onSuccess();
-    }
-    previousState.current = state;
-  }, [state, data, onSubmittingChange, onSuccess]);
-
-  const errorMessage = hasActionError
-    ? getStartSessionErrorMessage(data?.error)
-    : undefined;
-
-  return (
-    <Form
-      method="post"
-      action="/action/start-session"
-      onSubmit={() => onSubmittingChange(true)}
-      className="flex flex-col gap-4"
-    >
-      <StartSessionFormFields
-        trackComp={trackComp}
-        onTrackCompChange={setTrackComp}
-        errorMessage={errorMessage}
-        isSubmitting={isSubmitting}
-        isSubmitDisabled={isSubmitDisabled}
-      >
-        <input type="hidden" name="characterId" value={characterId ?? ''} />
-        <input type="hidden" name="userId" value={userId ?? ''} />
-        {redirectTo !== undefined && (
-          <input type="hidden" name="redirectTo" value={redirectTo} />
-        )}
-      </StartSessionFormFields>
-    </Form>
-  );
-}
-
-export function StartSessionDialog({
-  characterId,
-  userId,
-  redirectTo,
-  disabled = false,
-  isLoading = false,
-  ...shellProps
-}: StartSessionDialogProps) {
-  return (
-    <StartSessionDialogShell
-      characterId={characterId}
-      userId={userId}
-      disabled={disabled}
-      isLoading={isLoading}
-      {...shellProps}
-    >
-      <StartSessionDialogForm
-        characterId={characterId}
-        userId={userId}
-        redirectTo={redirectTo}
-        disabled={disabled}
-        isLoading={isLoading}
-      />
-    </StartSessionDialogShell>
   );
 }

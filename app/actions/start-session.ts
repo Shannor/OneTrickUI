@@ -1,11 +1,9 @@
 import { redirect } from 'react-router';
 import { getAuth } from '~/.server/auth';
-import { saveFireteamMemberPreferences } from '~/.server/fireteam-preferences';
 import { getRequestLogger } from '~/.server/logger';
 import { startSession } from '~/api';
-import { isFireteamRedirectPath } from '~/lib/fireteam-sessions';
 
-import type { Route } from './+types/start-session';
+import type { Route } from '../../.react-router/types/app/routes/+types/sessions.ts';
 
 export async function action({ request, context }: Route.ActionArgs) {
   const log = getRequestLogger(context);
@@ -27,82 +25,38 @@ export async function action({ request, context }: Route.ActionArgs) {
     return { error: 'No auth token' };
   }
 
-  const characterIdStr = characterId.toString();
-  const userIdStr = userId.toString();
-  const redirectToStr = redirectTo?.toString();
-
   log.set({
     user: { id: auth.id },
-    session: {
-      characterId: characterIdStr,
-      targetUserId: userIdStr,
-      trackComp,
-    },
+    session: { characterId: characterId.toString(), trackComp },
   });
 
-  try {
-    const { data, error } = await startSession({
-      body: {
-        characterId: characterIdStr,
-        userId: userIdStr,
-        trackComp,
-      },
-      headers: {
-        Authorization: `Bearer ${auth.accessToken}`,
-        'X-Membership-ID': auth.primaryMembershipId || auth.membershipId,
-        'X-User-ID': auth.id,
-      },
+  const { data, error } = await startSession({
+    body: {
+      characterId: characterId.toString(),
+      userId: userId.toString(),
+      trackComp,
+    },
+    headers: {
+      Authorization: `Bearer ${auth.accessToken}`,
+      'X-Membership-ID': auth.primaryMembershipId,
+      'X-User-ID': auth.id,
+    },
+  });
+  if (error) {
+    log.error('failed to start session', {
+      session: { characterId: characterId.toString(), error },
     });
-    if (error) {
-      log.error('failed to start session', {
-        session: {
-          characterId: characterIdStr,
-          targetUserId: userIdStr,
-          error,
-        },
-      });
-      return { error };
-    }
-    if (!data) {
-      return { error: 'No data' };
-    }
-
-    const targetUserId = data.userId || userIdStr;
-    const targetCharId = data.characterId || characterIdStr;
-    const target =
-      redirectToStr ||
-      `/profile/${targetUserId}/c/${targetCharId}/sessions/${data.id}`;
-
-    if (isFireteamRedirectPath(redirectToStr)) {
-      const preferenceTargets = [
-        { userId: targetUserId, characterId: targetCharId },
-      ];
-      if (userIdStr !== targetUserId) {
-        preferenceTargets.push({
-          userId: userIdStr,
-          characterId: targetCharId,
-        });
-      }
-      const headers = await saveFireteamMemberPreferences(
-        request,
-        preferenceTargets,
-      );
-      return redirect(target, { ...headers });
-    }
-
-    return redirect(target);
-  } catch (err: unknown) {
-    const errorMessage =
-      err instanceof Error
-        ? err.message
-        : 'Failed to start session. Please try again.';
-    log.error(err instanceof Error ? err : errorMessage, {
-      session: {
-        characterId: characterIdStr,
-        targetUserId: userIdStr,
-        trackComp,
-      },
-    });
-    return { error: errorMessage };
+    return { error: error };
   }
+  if (!data) {
+    return { error: 'No data' };
+  }
+
+  const targetUserId = data.userId || userId.toString();
+  const targetCharId = data.characterId || characterId.toString();
+  const target =
+    redirectTo?.toString() ||
+    `/profile/${targetUserId}/c/${targetCharId}/sessions/${data.id}`;
+
+  return redirect(target);
 }

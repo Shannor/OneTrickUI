@@ -42,7 +42,6 @@ export interface FireteamContextValue {
   errorMessage?: string;
   submitBulkStart: () => void;
   memberStart?: FireteamMemberStartController;
-  recordSessionResults?: (results: FireteamSessionResult[]) => void;
   dismissResults: () => void;
   toggleMemberBulkSelect: (memberKey: string, selected: boolean) => void;
   selectMemberCharacter: (
@@ -84,7 +83,6 @@ export function FireteamProvider({
     errorMessage,
     submitBulkStart: submitBulkStartRequest,
     memberStart,
-    recordSessionResults,
     dismissResults,
   } = useFireteamBulkStart(devMockScenario, members);
 
@@ -135,7 +133,6 @@ export function FireteamProvider({
       errorMessage,
       submitBulkStart,
       memberStart,
-      recordSessionResults,
       dismissResults,
       toggleMemberBulkSelect,
       selectMemberCharacter,
@@ -150,7 +147,6 @@ export function FireteamProvider({
       errorMessage,
       submitBulkStart,
       memberStart,
-      recordSessionResults,
       dismissResults,
       toggleMemberBulkSelect,
       selectMemberCharacter,

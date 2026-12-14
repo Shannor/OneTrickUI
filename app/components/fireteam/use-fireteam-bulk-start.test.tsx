@@ -177,47 +177,44 @@ describe('useFireteamBulkStart', () => {
     );
   });
 
-  it('merges direct-started session results alongside bulk start results without showing bulk banner for direct starts', async () => {
-    const actionSpy = vi.fn(async () => ({
-      ok: true,
-      results: [
-        {
-          userId: 'u2',
-          characterId: 'c2',
-          outcome: 'started',
-          session: {
-            id: 'sess-2',
-            userId: 'u2',
-            characterId: 'c2',
-            status: 'pending',
+  it('merges memberStart results alongside bulk start results without showing bulk banner for single-card starts', async () => {
+    const actionSpy = vi.fn(async ({ request }: { request: Request }) => {
+      const formData = await request.formData();
+      const [target] = JSON.parse(String(formData.get('members')));
+      return {
+        ok: true,
+        results: [
+          {
+            userId: target.userId,
+            characterId: target.characterId,
+            outcome: 'started',
+            session: {
+              id: `sess-${target.userId}`,
+              userId: target.userId,
+              characterId: target.characterId,
+              startedAt: new Date('2026-11-25T00:00:00Z'),
+              status: 'pending',
+              aggregateIds: [],
+            },
           },
-        },
-      ],
-    }));
+        ],
+      };
+    });
 
     const { result } = renderHook(() => useFireteamBulkStart('mixed'), {
       wrapper: createRouterWrapper(actionSpy),
     });
 
     act(() => {
-      result.current.recordSessionResults([
-        {
-          userId: 'u1',
-          characterId: 'c1',
-          outcome: 'started',
-          session: {
-            id: 'sess-1',
-            userId: 'u1',
-            characterId: 'c1',
-            startedAt: new Date('2026-11-25T00:00:00Z'),
-            status: 'pending',
-            aggregateIds: [],
-          },
-        },
-      ]);
+      result.current.memberStart.submit(
+        { userId: 'u1', characterId: 'c1' },
+        false,
+      );
     });
 
-    expect(result.current.bulkResults).toHaveLength(1);
+    await waitFor(() => {
+      expect(result.current.bulkResults).toHaveLength(1);
+    });
     expect(result.current.visibleResults).toBeUndefined();
 
     act(() => {

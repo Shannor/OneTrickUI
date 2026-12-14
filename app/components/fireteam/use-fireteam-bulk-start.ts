@@ -59,7 +59,6 @@ export interface UseFireteamBulkStartResult {
     trackComp: boolean,
   ) => void;
   memberStart: FireteamMemberStartController;
-  recordSessionResults: (results: TrackedFireteamSessionResult[]) => void;
   dismissResults: () => void;
 }
 
@@ -93,7 +92,6 @@ export function useFireteamBulkStart(
     TrackedFireteamSessionEntry[] | undefined
   >(undefined);
   const [lastMembers, setLastMembers] = useState<FireteamMember[]>(members);
-  const latestMembersRef = useRef(members);
   const { data, state } = bulkFetcher;
   const {
     data: memberData,
@@ -105,10 +103,6 @@ export function useFireteamBulkStart(
   const memberCallbacksRef = useRef<FireteamMemberStartCallbacks | undefined>(
     undefined,
   );
-
-  useEffect(() => {
-    latestMembersRef.current = members;
-  }, [members]);
 
   if (data !== appliedBulkData) {
     setAppliedBulkData(data);
@@ -277,19 +271,6 @@ export function useFireteamBulkStart(
     ],
   );
 
-  const recordSessionResults = useCallback(
-    (results: TrackedFireteamSessionResult[]) => {
-      setSessionEntries((prev) =>
-        mergeTrackedFireteamSessionEntries(
-          prev,
-          results,
-          latestMembersRef.current,
-        ),
-      );
-    },
-    [],
-  );
-
   const dismissResults = useCallback(() => {
     setDismissedData(bulkFetcher.data);
   }, [bulkFetcher.data]);
@@ -301,7 +282,6 @@ export function useFireteamBulkStart(
     errorMessage,
     submitBulkStart,
     memberStart,
-    recordSessionResults,
     dismissResults,
   };
 }

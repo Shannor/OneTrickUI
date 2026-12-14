@@ -158,12 +158,6 @@ export function mergeFireteamCharacterPreferences(
   return Object.fromEntries(bounded);
 }
 
-export function isFireteamRedirectPath(redirectTo?: string | null): boolean {
-  if (!redirectTo) return false;
-  const pathname = redirectTo.split(/[?#]/, 1)[0] ?? '';
-  return pathname === '/fireteam' || pathname.endsWith('/fireteam');
-}
-
 function unwrapActionPayload(actionResult: unknown): unknown {
   if (
     actionResult &&
@@ -194,26 +188,6 @@ export function isFailedFireteamActionResult(
     return true;
   }
   return false;
-}
-
-export function mergeFireteamSessionResults(
-  previous: TrackedFireteamSessionResult[] | undefined,
-  incoming: TrackedFireteamSessionResult[],
-): TrackedFireteamSessionResult[] {
-  if (!previous || previous.length === 0) {
-    return incoming;
-  }
-  if (incoming.length === 0) {
-    return previous;
-  }
-  const byPair = new Map<string, TrackedFireteamSessionResult>();
-  for (const item of previous) {
-    byPair.set(`${item.userId}:${item.characterId}`, item);
-  }
-  for (const item of incoming) {
-    byPair.set(`${item.userId}:${item.characterId}`, item);
-  }
-  return Array.from(byPair.values());
 }
 
 export function attachExpectedSessionIds(

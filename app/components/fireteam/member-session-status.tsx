@@ -1,7 +1,7 @@
 import { formatDistanceToNow } from 'date-fns';
 import { Activity, Clock, Gamepad2, SwordsIcon } from 'lucide-react';
 import { Link } from 'react-router';
-import type { FireteamSessionOutcome, FireteamSessionResult } from '~/api';
+import type { FireteamSessionOutcome } from '~/api';
 import { CompDivisionSnapshot } from '~/components/comp-tracking';
 import { TrackCompButton } from '~/components/track-comp-button';
 import { Badge } from '~/components/ui/badge';
@@ -152,7 +152,6 @@ export interface InactiveMemberSessionProps {
   characterId?: string;
   isSubmitting?: boolean;
   memberStart?: FireteamMemberStartController;
-  onSessionResults?: (results: FireteamSessionResult[]) => void;
 }
 
 export function InactiveMemberSession({
@@ -163,7 +162,6 @@ export function InactiveMemberSession({
   characterId,
   isSubmitting = false,
   memberStart,
-  onSessionResults,
 }: InactiveMemberSessionProps) {
   const otherSessionPath =
     otherActiveSession?.id && otherActiveSession.characterId
@@ -215,19 +213,16 @@ export function InactiveMemberSession({
       <FireteamMemberStartDialog
         characterId={characterId}
         userId={userId}
-        devMockScenario={import.meta.env.DEV ? devMockScenario : undefined}
         disabled={isSubmitting || !characterId}
         isLoading={isSubmitting}
         memberStart={memberStart}
-        onSessionResults={onSessionResults}
       />
     </div>
   );
 }
 
 export function MemberSessionStatus() {
-  const { isSubmitting, devMockScenario, memberStart, recordSessionResults } =
-    useFireteam();
+  const { isSubmitting, devMockScenario, memberStart } = useFireteam();
   const {
     memberKey,
     effectiveCharId,
@@ -258,7 +253,6 @@ export function MemberSessionStatus() {
       characterId={effectiveCharId}
       isSubmitting={isSubmitting}
       memberStart={memberStart}
-      onSessionResults={recordSessionResults}
     />
   );
 }
