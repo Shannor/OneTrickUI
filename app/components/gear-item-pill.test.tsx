@@ -168,6 +168,10 @@ describe('GearItemPill', () => {
 
     const pillButton = screen.getByRole('button', { name: /ace of spades/i });
     expect(pillButton).toHaveAttribute('data-catalyst', 'active');
+    expect(screen.getByText('Ace of Spades')).toHaveClass(
+      'text-yellow-700',
+      'dark:text-yellow-400',
+    );
     expect(screen.getByAltText('Ace of Spades')).toHaveClass(
       'border',
       'border-yellow-500',

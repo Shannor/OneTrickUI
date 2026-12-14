@@ -32,6 +32,7 @@ export default [
           }),
         ]),
         route('loadouts', 'routes/loadouts.tsx'),
+        route('loadouts/compare', 'routes/loadout-comparison.tsx'),
         route('loadouts/:snapshotId', 'routes/loadout.tsx', [
           index('routes/loadout-details.tsx', { id: 'loadout-details' }),
           route('metrics', 'routes/loadout-metrics.tsx', {

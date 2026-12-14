@@ -12,6 +12,7 @@ import type {
   GetEquippedBuildResponse,
   GetFeaturedLoadoutsResponse,
   GetFireteamResponse,
+  GetLoadoutComparisonResponse,
   GetSessionDetailResponse,
   GetSessionResponse,
   GetSessionsResponse,
@@ -484,5 +485,24 @@ export const createCharacterGoalResponseTransformer = async (
   data: any,
 ): Promise<CreateCharacterGoalResponse> => {
   data = playerGoalSchemaResponseTransformer(data);
+  return data;
+};
+
+const comparedLoadoutSchemaResponseTransformer = (data: any) => {
+  data.snapshot = characterSnapshotSchemaResponseTransformer(data.snapshot);
+  return data;
+};
+
+const loadoutComparisonSchemaResponseTransformer = (data: any) => {
+  data.items = data.items.map((item: any) =>
+    comparedLoadoutSchemaResponseTransformer(item),
+  );
+  return data;
+};
+
+export const getLoadoutComparisonResponseTransformer = async (
+  data: any,
+): Promise<GetLoadoutComparisonResponse> => {
+  data = loadoutComparisonSchemaResponseTransformer(data);
   return data;
 };

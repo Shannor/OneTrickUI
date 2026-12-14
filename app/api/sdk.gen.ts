@@ -14,6 +14,7 @@ import {
   getEquippedBuildResponseTransformer,
   getFeaturedLoadoutsResponseTransformer,
   getFireteamResponseTransformer,
+  getLoadoutComparisonResponseTransformer,
   getSessionDetailResponseTransformer,
   getSessionResponseTransformer,
   getSessionsResponseTransformer,
@@ -94,6 +95,9 @@ import type {
   GetFireteamData,
   GetFireteamErrors,
   GetFireteamResponses,
+  GetLoadoutComparisonData,
+  GetLoadoutComparisonErrors,
+  GetLoadoutComparisonResponses,
   GetPingData,
   GetPingResponses,
   GetSessionData,
@@ -818,4 +822,21 @@ export const updateCharacterGoal = <ThrowOnError extends boolean = false>(
       'Content-Type': 'application/json',
       ...options.headers,
     },
+  });
+
+/**
+ * Compare two or three active loadouts owned by the authenticated player on the selected character, in selection order.
+ */
+export const getLoadoutComparison = <ThrowOnError extends boolean = false>(
+  options: Options<GetLoadoutComparisonData, ThrowOnError>,
+) =>
+  (options.client ?? client).get<
+    GetLoadoutComparisonResponses,
+    GetLoadoutComparisonErrors,
+    ThrowOnError
+  >({
+    responseTransformer: getLoadoutComparisonResponseTransformer,
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/users/{userId}/characters/{characterId}/loadout-comparison',
+    ...options,
   });

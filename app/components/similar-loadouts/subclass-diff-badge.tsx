@@ -38,22 +38,16 @@ function formatChoices(sockets: Socket[]) {
   );
 }
 
-export function SubclassDiffBadge({
-  candidate,
-  target,
-}: {
-  candidate?: ItemSnapshot;
-  target?: ItemSnapshot;
-}) {
+export function getSubclassChanges(
+  target?: ItemSnapshot,
+  candidate?: ItemSnapshot,
+) {
   const primaryChoices = getChoices(target);
   const candidateChoices = getChoices(candidate);
-  if (!primaryChoices && !candidateChoices) return null;
+  if (!primaryChoices && !candidateChoices) return undefined;
+  if (!primaryChoices || !candidateChoices) return null;
 
-  if (!primaryChoices || !candidateChoices) {
-    return <Badge variant="secondary">Subclass Details Unavailable</Badge>;
-  }
-
-  const changes = [
+  return [
     compareChoices('Aspects', primaryChoices.aspects, candidateChoices.aspects),
     compareChoices(
       'Fragments',
@@ -64,6 +58,20 @@ export function SubclassDiffBadge({
     ({ primaryOnly, candidateOnly }) =>
       primaryOnly.length > 0 || candidateOnly.length > 0,
   );
+}
+
+export function SubclassDiffBadge({
+  candidate,
+  target,
+}: {
+  candidate?: ItemSnapshot;
+  target?: ItemSnapshot;
+}) {
+  const changes = getSubclassChanges(target, candidate);
+  if (changes === undefined) return null;
+  if (changes === null) {
+    return <Badge variant="secondary">Subclass Details Unavailable</Badge>;
+  }
 
   if (changes.length === 0) {
     return <Badge variant="secondary">Aspects &amp; Fragments Match</Badge>;
