@@ -1,15 +1,21 @@
 import '@testing-library/jest-dom';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
-import { RouterProvider, createMemoryRouter } from 'react-router';
+import {
+  RouterProvider,
+  type ShouldRevalidateFunctionArgs,
+  createMemoryRouter,
+  data,
+  useLoaderData,
+} from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getFireteamData } from '~/.server/fireteam';
 import { setPreferences } from '~/.server/preferences';
 import type { FireteamMember } from '~/api';
 import { toast } from '~/components/ui/sonner';
 
-import { Fireteam, loader } from './fireteam';
+import { Fireteam, loader, shouldRevalidate } from './fireteam';
 
 vi.mock('~/.server/fireteam', () => ({
   getFireteamData: vi.fn(),
@@ -125,6 +131,135 @@ describe('Fireteam Route loader', () => {
     expect(result.data.fireteamMemWithCharacters['user-1']).toBe(
       'char-1-hunter',
     );
+  });
+
+  it('preserves saved character preferences for absent teammates during transient party drops', async () => {
+    vi.mocked(getFireteamData).mockResolvedValueOnce({
+      status: 'success',
+      fireteam: [mixedMembers[0], mixedMembers[1]],
+      selectedCharacters: {
+        'user-1': 'char-1-hunter',
+        'user-2': 'char-2-warlock',
+        'user-3': 'char-3-warlock',
+        'mem-3': 'char-3-warlock',
+      },
+    });
+
+    const request = new Request(
+      'http://localhost/profile/user-1/c/char-1-hunter/fireteam',
+    );
+    const result = (await loader({ request } as never)) as {
+      data: {
+        members: FireteamMember[];
+        fireteamMemWithCharacters: Record<string, string>;
+      };
+    };
+
+    expect(result.data.members).toHaveLength(2);
+    expect(setPreferences).toHaveBeenCalledWith(request, {
+      fireteam: {
+        'user-1': 'char-1-hunter',
+        'mem-1': 'char-1-hunter',
+        'user-2': 'char-2-warlock',
+        'mem-2': 'char-2-warlock',
+        'user-3': 'char-3-warlock',
+        'mem-3': 'char-3-warlock',
+      },
+    });
+  });
+
+  it('surfaces upstream server error in loadError without overwriting saved preferences', async () => {
+    vi.mocked(getFireteamData).mockResolvedValueOnce({
+      status: 'error',
+      error: 'Destiny 2 servers are currently unavailable',
+    });
+
+    const request = new Request(
+      'http://localhost/profile/user-1/c/char-1-hunter/fireteam',
+    );
+    const result = (await loader({ request } as never)) as {
+      data: {
+        members: FireteamMember[];
+        loadError?: string;
+      };
+    };
+
+    expect(result.data.members).toEqual([]);
+    expect(result.data.loadError).toBe(
+      'Destiny 2 servers are currently unavailable',
+    );
+    expect(setPreferences).not.toHaveBeenCalled();
+  });
+});
+
+describe('Fireteam Route shouldRevalidate', () => {
+  const baseArgs = {
+    currentUrl: new URL('http://localhost/profile/u1/c/c1/fireteam'),
+    nextUrl: new URL('http://localhost/profile/u1/c/c1/fireteam'),
+    currentParams: {},
+    nextParams: {},
+    defaultShouldRevalidate: true,
+  } satisfies Partial<ShouldRevalidateFunctionArgs>;
+
+  it('skips revalidation when a POST action returns an error or fails', () => {
+    expect(
+      shouldRevalidate({
+        ...baseArgs,
+        formMethod: 'POST',
+        formAction: '/action/start-session',
+        actionResult: {
+          error: { message: 'target user is not in your current fireteam' },
+        },
+      } as ShouldRevalidateFunctionArgs),
+    ).toBe(false);
+
+    expect(
+      shouldRevalidate({
+        ...baseArgs,
+        formMethod: 'POST',
+        formAction: '/action/start-fireteam-sessions',
+        actionResult: { ok: false, error: 'Failed to start' },
+      } as ShouldRevalidateFunctionArgs),
+    ).toBe(false);
+
+    expect(
+      shouldRevalidate({
+        ...baseArgs,
+        formMethod: 'POST',
+        formAction: '/action/enable-comp-tracking',
+        actionStatus: 403,
+        actionResult: data({ error: 'Forbidden' }, { status: 403 }),
+      } as ShouldRevalidateFunctionArgs),
+    ).toBe(false);
+
+    expect(
+      shouldRevalidate({
+        ...baseArgs,
+        formMethod: 'POST',
+        formAction: '/action/set-fireteam',
+        actionResult: null,
+      } as ShouldRevalidateFunctionArgs),
+    ).toBe(false);
+  });
+
+  it('allows revalidation when actions succeed', () => {
+    expect(
+      shouldRevalidate({
+        ...baseArgs,
+        formMethod: 'POST',
+        formAction: '/action/start-session',
+        actionResult: undefined,
+      } as ShouldRevalidateFunctionArgs),
+    ).toBe(true);
+
+    expect(
+      shouldRevalidate({
+        ...baseArgs,
+        formMethod: 'POST',
+        formAction: '/action/start-fireteam-sessions',
+        actionResult: { ok: true, results: [] },
+      } as ShouldRevalidateFunctionArgs),
+    ).toBe(true);
   });
 });
 
@@ -560,5 +695,460 @@ describe('Fireteam Route Component', () => {
       screen.getByRole('heading', { level: 1, name: 'Fireteam Overview' }),
     ).toBeInTheDocument();
     expect(screen.getByText('You are currently offline.')).toBeInTheDocument();
+  });
+
+  it('renders upstream load error message instead of claiming player is offline when Bungie is unavailable', () => {
+    const props = {
+      loaderData: {
+        members: [],
+        fireteamMemWithCharacters: {},
+        loadError: 'Destiny 2 servers are currently unavailable',
+      },
+      params: { id: 'user-1', characterId: 'char-1' },
+    } as unknown as ComponentProps<typeof Fireteam>;
+
+    const router = createMemoryRouter(
+      [{ path: '/fireteam', element: <Fireteam {...props} /> }],
+      { initialEntries: ['/fireteam'] },
+    );
+
+    render(<RouterProvider router={router} />);
+
+    expect(screen.getByText('Unable to load Fireteam')).toBeInTheDocument();
+    expect(
+      screen.getByText('Destiny 2 servers are currently unavailable'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText('You are currently offline.'),
+    ).not.toBeInTheDocument();
+  });
+
+  const withActiveSession = (
+    member: FireteamMember,
+    sessionId: string,
+    characterId: string,
+    trackComp = false,
+  ): FireteamMember => ({
+    ...member,
+    activeSessions: [
+      {
+        sessionId,
+        characterId,
+        startedAt: new Date('2026-12-14T00:00:00Z'),
+        trackComp,
+      },
+    ],
+  });
+
+  const renderLiveFireteamRoute = (
+    routeLoader: () => Promise<unknown>,
+    startFireteamAction: (args: { request: Request }) => Promise<unknown>,
+  ) => {
+    function LiveFireteamRoute() {
+      const loaderData = useLoaderData() as ComponentProps<
+        typeof Fireteam
+      >['loaderData'];
+      return (
+        <Fireteam
+          {...({
+            loaderData,
+            params: { id: 'user-1', characterId: 'char-1-hunter' },
+          } as unknown as ComponentProps<typeof Fireteam>)}
+        />
+      );
+    }
+
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/profile/:id/c/:characterId/fireteam',
+          loader: routeLoader,
+          shouldRevalidate,
+          Component: LiveFireteamRoute,
+        },
+        {
+          path: '/action/start-fireteam-sessions',
+          action: startFireteamAction,
+        },
+      ],
+      { initialEntries: ['/profile/user-1/c/char-1-hunter/fireteam'] },
+    );
+
+    render(<RouterProvider router={router} />);
+    return router;
+  };
+
+  it('keeps teammate in fireteam, shows error toast, and allows retry when direct session start fails transiently', async () => {
+    const user = userEvent.setup();
+    let directStartAttempts = 0;
+    let sessionStarted = false;
+
+    const routeLoader = vi.fn(async () => ({
+      members:
+        !sessionStarted && directStartAttempts > 0
+          ? [mixedMembers[0], mixedMembers[1]]
+          : [
+              mixedMembers[0],
+              mixedMembers[1],
+              sessionStarted
+                ? withActiveSession(
+                    mixedMembers[2],
+                    'sess-direct-3',
+                    'char-3-warlock',
+                    true,
+                  )
+                : mixedMembers[2],
+            ],
+      fireteamMemWithCharacters: {
+        'user-1': 'char-1-hunter',
+        'user-2': 'char-2-titan',
+        ...(sessionStarted || directStartAttempts === 0
+          ? { 'user-3': 'char-3-warlock' }
+          : {}),
+      },
+      devMockScenario: undefined,
+      loadError: undefined,
+    }));
+
+    const startFireteamAction = vi.fn(
+      async ({ request }: { request: Request }) => {
+        const formData = await request.formData();
+        expect(JSON.parse(String(formData.get('members')))).toEqual([
+          { userId: 'user-3', characterId: 'char-3-warlock' },
+        ]);
+
+        directStartAttempts += 1;
+        if (directStartAttempts === 1) {
+          return {
+            ok: false,
+            error: 'target user is not in your current fireteam',
+          };
+        }
+        sessionStarted = true;
+        return {
+          ok: true,
+          results: [
+            {
+              userId: 'user-3',
+              characterId: 'char-3-warlock',
+              outcome: 'started',
+              session: {
+                id: 'sess-direct-3',
+                userId: 'user-3',
+                characterId: 'char-3-warlock',
+                startedAt: new Date('2026-12-12T04:54:44Z'),
+                status: 'pending',
+                aggregateIds: [],
+                compTracking: {
+                  enabled: true,
+                  start: {
+                    divisionName: 'Ascendant III',
+                    points: 9200,
+                    stepIndex: 31,
+                  },
+                },
+              },
+            },
+          ],
+        };
+      },
+    );
+
+    renderLiveFireteamRoute(routeLoader, startFireteamAction);
+
+    expect(await screen.findByText('ReadyWarlock')).toBeInTheDocument();
+    expect(screen.getByText('3 Teammates')).toBeInTheDocument();
+    expect(routeLoader).toHaveBeenCalledTimes(1);
+
+    const directStartButtons = screen.getAllByRole('button', {
+      name: /^start a session$/i,
+    });
+    await user.click(directStartButtons[directStartButtons.length - 1]);
+    await user.click(screen.getByRole('button', { name: /^start session$/i }));
+
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith(
+        'Teammate was not detected in your current Destiny 2 fireteam. If they are swapping Guardians or loading in, wait a moment and try again.',
+      );
+    });
+
+    expect(routeLoader).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('ReadyWarlock')).toBeInTheDocument();
+    expect(screen.getByText('3 Teammates')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      /teammate was not detected in your current destiny 2 fireteam/i,
+    );
+
+    await user.click(screen.getByRole('button', { name: /^start session$/i }));
+
+    await waitFor(() => {
+      expect(routeLoader).toHaveBeenCalledTimes(2);
+    });
+    await waitFor(() => {
+      expect(screen.getByText('2 Active')).toBeInTheDocument();
+    });
+    expect(toast.success).toHaveBeenCalledWith('Started 1 fireteam session.');
+    expect(screen.getByText('Ascendant III')).toBeInTheDocument();
+    expect(screen.getByText('ReadyWarlock')).toBeInTheDocument();
+  });
+
+  it('keeps all sessions active and upgrades them when enabling Track Competitive Score after starting without Comp', async () => {
+    const user = userEvent.setup();
+    let callCount = 0;
+
+    const bulkAction = vi.fn(async ({ request }: { request: Request }) => {
+      callCount += 1;
+      const formData = await request.formData();
+      const submittedMembers = JSON.parse(String(formData.get('members')));
+      const trackComp = formData.get('trackComp') === 'true';
+
+      if (callCount === 1) {
+        expect(trackComp).toBe(false);
+        expect(submittedMembers).toEqual([
+          { userId: 'user-2', characterId: 'char-2-titan' },
+          { userId: 'user-3', characterId: 'char-3-warlock' },
+        ]);
+        return {
+          ok: true,
+          results: submittedMembers.map(
+            (
+              target: { userId: string; characterId: string },
+              index: number,
+            ) => ({
+              userId: target.userId,
+              characterId: target.characterId,
+              outcome: 'started',
+              session: {
+                id: `sess-started-${index + 2}`,
+                userId: target.userId,
+                characterId: target.characterId,
+                startedAt: new Date('2026-12-14T00:00:00.000Z'),
+                status: 'pending',
+                aggregateIds: [],
+              },
+            }),
+          ),
+        };
+      }
+
+      expect(trackComp).toBe(true);
+      expect(submittedMembers).toEqual([
+        {
+          userId: 'user-1',
+          characterId: 'char-1-hunter',
+          expectedSessionId: 'sess-existing-1',
+        },
+        {
+          userId: 'user-2',
+          characterId: 'char-2-titan',
+          expectedSessionId: 'sess-started-2',
+        },
+        {
+          userId: 'user-3',
+          characterId: 'char-3-warlock',
+          expectedSessionId: 'sess-started-3',
+        },
+      ]);
+      return {
+        ok: true,
+        results: submittedMembers.map(
+          (target: {
+            userId: string;
+            characterId: string;
+            expectedSessionId: string;
+          }) => ({
+            userId: target.userId,
+            characterId: target.characterId,
+            outcome: 'comp_tracking_enabled',
+            session: {
+              id: target.expectedSessionId,
+              userId: target.userId,
+              characterId: target.characterId,
+              startedAt: new Date('2026-12-14T00:00:00.000Z'),
+              status: 'pending',
+              aggregateIds: [],
+              compTracking: { enabled: true },
+            },
+          }),
+        ),
+      };
+    });
+
+    const props = {
+      loaderData: {
+        members: [
+          withActiveSession(
+            mixedMembers[0],
+            'sess-existing-1',
+            'char-1-hunter',
+            false,
+          ),
+          mixedMembers[1],
+          mixedMembers[2],
+        ],
+        fireteamMemWithCharacters: {
+          'user-1': 'char-1-hunter',
+          'user-2': 'char-2-titan',
+          'user-3': 'char-3-warlock',
+        },
+      },
+    } as unknown as ComponentProps<typeof Fireteam>;
+
+    const router = createMemoryRouter(
+      [
+        { path: '/fireteam', element: <Fireteam {...props} /> },
+        { path: '/action/start-fireteam-sessions', action: bulkAction },
+      ],
+      { initialEntries: ['/fireteam'] },
+    );
+
+    render(<RouterProvider router={router} />);
+
+    await user.click(
+      screen.getByRole('button', { name: /start fireteam \(2\)/i }),
+    );
+    await waitFor(() => {
+      expect(screen.getByText('3 Active')).toBeInTheDocument();
+    });
+
+    await user.click(
+      screen.getByRole('checkbox', { name: /track competitive score/i }),
+    );
+    expect(
+      screen.getByText(/3 active sessions to enable competitive tracking/i),
+    ).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole('button', { name: /start fireteam \(3\)/i }),
+    );
+    await waitFor(() => {
+      expect(toast.success).toHaveBeenCalledWith(
+        'Enabled Competitive tracking on 3 active sessions.',
+      );
+    });
+
+    expect(screen.getByText('3 Active')).toBeInTheDocument();
+    expect(
+      screen.getAllByRole('link', { name: /view live session/i }),
+    ).toHaveLength(3);
+    expect(
+      screen.getByRole('link', {
+        name: /readytitan.*competitive tracking enabled/i,
+      }),
+    ).toHaveAttribute(
+      'href',
+      '/profile/user-2/c/char-2-titan/sessions/sess-started-2',
+    );
+    expect(screen.queryByText('Inactive')).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Start Fireteam' }),
+    ).toBeDisabled();
+    expect(bulkAction).toHaveBeenCalledTimes(2);
+  });
+
+  it('preserves a newly started replacement session on loader revalidation when upgrading an older session returns stale_session, and drops ended cached sessions on refresh', async () => {
+    const user = userEvent.setup();
+    let phase: 'initial' | 'replaced-and-started' | 'ended' = 'initial';
+
+    const routeLoader = vi.fn(async () => ({
+      members:
+        phase === 'initial'
+          ? [
+              withActiveSession(
+                mixedMembers[0],
+                'sess-old-1',
+                'char-1-hunter',
+                false,
+              ),
+              mixedMembers[1],
+            ]
+          : [
+              withActiveSession(
+                mixedMembers[0],
+                'sess-replacement-1',
+                'char-1-hunter',
+                false,
+              ),
+              phase === 'replaced-and-started'
+                ? withActiveSession(
+                    mixedMembers[1],
+                    'sess-started-2',
+                    'char-2-titan',
+                    true,
+                  )
+                : { ...mixedMembers[1], activeSessions: [] },
+            ],
+      fireteamMemWithCharacters: {
+        'user-1': 'char-1-hunter',
+        'user-2': 'char-2-titan',
+      },
+      devMockScenario: undefined,
+      loadError: undefined,
+    }));
+
+    const bulkAction = vi.fn(async () => {
+      phase = 'replaced-and-started';
+      return {
+        ok: true,
+        results: [
+          {
+            userId: 'user-1',
+            characterId: 'char-1-hunter',
+            outcome: 'stale_session',
+          },
+          {
+            userId: 'user-2',
+            characterId: 'char-2-titan',
+            outcome: 'started',
+            session: {
+              id: 'sess-started-2',
+              userId: 'user-2',
+              characterId: 'char-2-titan',
+              startedAt: new Date('2026-12-14T00:05:00Z'),
+              status: 'pending',
+              aggregateIds: [],
+              compTracking: { enabled: true },
+            },
+          },
+        ],
+      };
+    });
+
+    const router = renderLiveFireteamRoute(routeLoader, bulkAction);
+
+    expect(await screen.findByText('ActiveHunter')).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole('checkbox', { name: /track competitive score/i }),
+    );
+    await user.click(
+      screen.getByRole('button', { name: /start fireteam \(2\)/i }),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('2 Active')).toBeInTheDocument();
+    });
+    const liveLinks = screen.getAllByRole('link', {
+      name: /view live session/i,
+    });
+    expect(liveLinks).toHaveLength(2);
+    expect(liveLinks[0]).toHaveAttribute(
+      'href',
+      '/profile/user-1/c/char-1-hunter/sessions/sess-replacement-1',
+    );
+    expect(liveLinks[1]).toHaveAttribute(
+      'href',
+      '/profile/user-2/c/char-2-titan/sessions/sess-started-2',
+    );
+
+    phase = 'ended';
+    await act(async () => {
+      await router.revalidate();
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('1 Active')).toBeInTheDocument();
+    });
+    expect(screen.getByText('Inactive')).toBeInTheDocument();
   });
 });

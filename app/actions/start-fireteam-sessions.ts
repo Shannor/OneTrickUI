@@ -1,8 +1,8 @@
 import { data, isRouteErrorResponse } from 'react-router';
 import { getAuth } from '~/.server/auth';
 import { handleDevMockBulkStart } from '~/.server/dev-fireteam-mock';
+import { saveFireteamMemberPreferences } from '~/.server/fireteam-preferences';
 import { getRequestLogger } from '~/.server/logger';
-import { getPreferences, setPreferences } from '~/.server/preferences';
 import {
   type FireteamSessionMemberTarget,
   type FireteamSessionResult,
@@ -85,22 +85,6 @@ function getApiErrorMessage(error: unknown): string {
     }
   }
   return 'Failed to start fireteam sessions. Please try again.';
-}
-
-async function saveFireteamMemberPreferences(
-  request: Request,
-  members: FireteamSessionMemberTarget[],
-) {
-  const { fireteam: existingPreferences } = await getPreferences(request);
-  const updatedFireteamPrefs: Record<string, string> = {
-    ...existingPreferences,
-  };
-  for (const target of members) {
-    updatedFireteamPrefs[target.userId] = target.characterId;
-  }
-  return setPreferences(request, {
-    fireteam: updatedFireteamPrefs,
-  });
 }
 
 async function completeBulkStart(

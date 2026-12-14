@@ -232,23 +232,52 @@ export function buildDevMockBulkStartResults(
 
   const mockMembers = getDevMockFireteamMembers(scenario);
   return members.map((target, index) => {
-    const activeSession = mockMembers
-      .find((member) => member.id === target.userId)
-      ?.activeSessions?.find(
-        (session) => session.characterId === target.characterId,
+    const mockMember = mockMembers.find(
+      (member) =>
+        member.id === target.userId || member.membershipId === target.userId,
+    );
+    const activeSession = mockMember?.activeSessions?.find(
+      (session) => session.characterId === target.characterId,
+    );
+    const hasCharacter = Boolean(
+      mockMember?.characters.some((char) => char.id === target.characterId),
+    );
+    const defaultMockSessionId = mockMember
+      ? MOCK_SESSION_IDS_BY_USER[mockMember.id]
+      : MOCK_SESSION_IDS_BY_USER[target.userId];
+    const isDefaultSessionOnOtherChar = Boolean(
+      defaultMockSessionId &&
+      mockMember?.activeSessions?.some(
+        (session) =>
+          session.sessionId === defaultMockSessionId &&
+          session.characterId !== target.characterId,
+      ),
+    );
+    const startedMockSessionId = isDefaultSessionOnOtherChar
+      ? `mock-started-${target.characterId}`
+      : (defaultMockSessionId ?? `mock-started-${index + 1}`);
+    const matchesStartedMockSession =
+      hasCharacter &&
+      Boolean(
+        target.expectedSessionId &&
+        (target.expectedSessionId === startedMockSessionId ||
+          target.expectedSessionId === defaultMockSessionId ||
+          target.expectedSessionId.startsWith('mock-started-')),
       );
     const isRaceSkipped = scenario === 'race' && index === 0;
     let outcome: FireteamSessionOutcome =
       activeSession || isRaceSkipped ? 'skipped_active' : 'started';
     if (target.expectedSessionId) {
-      if (target.expectedSessionId !== activeSession?.sessionId) {
+      const matchesActive =
+        target.expectedSessionId === activeSession?.sessionId;
+      if (!matchesActive && !matchesStartedMockSession) {
         return {
           userId: target.userId,
           characterId: target.characterId,
           outcome: 'stale_session',
         };
       }
-      outcome = activeSession.trackComp
+      outcome = activeSession?.trackComp
         ? 'comp_tracking_already_enabled'
         : 'comp_tracking_enabled';
     }
@@ -259,9 +288,9 @@ export function buildDevMockBulkStartResults(
       outcome,
       session: {
         id:
+          target.expectedSessionId ??
           activeSession?.sessionId ??
-          MOCK_SESSION_IDS_BY_USER[target.userId] ??
-          `mock-started-${index + 1}`,
+          startedMockSessionId,
         userId: target.userId,
         characterId: target.characterId,
         startedAt: activeSession?.startedAt ?? now,

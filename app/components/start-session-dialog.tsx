@@ -1,6 +1,12 @@
 import { AlertCircleIcon, PlusIcon, SwordsIcon } from 'lucide-react';
 import type React from 'react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from 'react';
 import { useFetcher } from 'react-router';
 import { LoadingButton } from '~/components/loading-button';
 import { Button } from '~/components/ui/button';
@@ -15,7 +21,20 @@ import {
   DialogTrigger,
 } from '~/components/ui/dialog';
 import { toast } from '~/components/ui/sonner';
+import { getStartSessionErrorMessage } from '~/lib/fireteam-sessions';
 import { cn } from '~/lib/utils';
+
+export { getStartSessionErrorMessage };
+
+export interface StartSessionCustomSubmission {
+  isSubmitting: boolean;
+  errorMessage?: string;
+  onSubmit: (
+    trackComp: boolean,
+    callbacks: { onSettled: () => void; onSuccess: () => void },
+  ) => void;
+  onClose?: () => void;
+}
 
 export interface StartSessionDialogProps {
   characterId?: string;
@@ -29,39 +48,138 @@ export interface StartSessionDialogProps {
   isLoading?: boolean;
   isOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
+  customSubmission?: StartSessionCustomSubmission;
 }
 
-function getStartSessionErrorMessage(error: unknown): string {
-  if (typeof error === 'string' && error.trim().length > 0) {
-    return error;
-  }
-  if (error && typeof error === 'object') {
-    if (
-      'message' in error &&
-      typeof error.message === 'string' &&
-      error.message.trim().length > 0
-    ) {
-      return error.message;
-    }
-    if (
-      'error' in error &&
-      typeof error.error === 'string' &&
-      error.error.trim().length > 0
-    ) {
-      return error.error;
-    }
-  }
-  return 'Failed to start session. Please try again.';
+function StartSessionFields({
+  trackComp,
+  onTrackCompChange,
+  errorMessage,
+  isSubmitting,
+  isSubmitDisabled,
+}: {
+  trackComp: boolean;
+  onTrackCompChange: (trackComp: boolean) => void;
+  errorMessage?: string;
+  isSubmitting: boolean;
+  isSubmitDisabled: boolean;
+}) {
+  return (
+    <>
+      {errorMessage && (
+        <div
+          role="alert"
+          className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+        >
+          <AlertCircleIcon className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>{errorMessage}</span>
+        </div>
+      )}
+
+      <label
+        className={cn(
+          'flex cursor-pointer items-start gap-3 rounded-lg border p-3.5 transition-colors',
+          trackComp
+            ? 'border-primary bg-primary/5'
+            : 'border-border/70 bg-muted/20 hover:border-border',
+          isSubmitting && 'cursor-not-allowed opacity-60',
+        )}
+      >
+        <input
+          type="checkbox"
+          name="trackComp"
+          value="true"
+          checked={trackComp}
+          disabled={isSubmitting}
+          onChange={(e) => onTrackCompChange(e.target.checked)}
+          className="mt-0.5 h-4 w-4 shrink-0 rounded border-border text-primary focus:ring-primary disabled:opacity-50"
+        />
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+            <SwordsIcon className="h-4 w-4 shrink-0 text-primary" />
+            <span>Track Competitive Score</span>
+          </span>
+          <span className="text-xs leading-relaxed text-muted-foreground">
+            1 Trick will snapshot your current Competitive Division rank and
+            points now and calculate your gain or loss when the session ends.
+          </span>
+        </div>
+      </label>
+
+      <DialogFooter className="mt-2 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end sm:gap-2">
+        <DialogClose asChild>
+          <Button type="button" variant="outline" disabled={isSubmitting}>
+            Cancel
+          </Button>
+        </DialogClose>
+        <LoadingButton
+          type="submit"
+          variant="default"
+          disabled={isSubmitDisabled}
+          isLoading={isSubmitting}
+          className="gap-2"
+        >
+          <PlusIcon className="h-4 w-4" />
+          <span>Start Session</span>
+        </LoadingButton>
+      </DialogFooter>
+    </>
+  );
 }
 
-interface StartSessionDialogFormProps {
+function CustomStartSessionDialogForm({
+  characterId,
+  userId,
+  disabled,
+  isLoading,
+  customSubmission,
+  onSubmittingChange,
+  onSuccess,
+}: {
   characterId?: string;
   userId?: string;
-  redirectTo?: string;
   disabled: boolean;
   isLoading: boolean;
+  customSubmission: StartSessionCustomSubmission;
   onSubmittingChange: (submitting: boolean) => void;
   onSuccess: () => void;
+}) {
+  const [trackComp, setTrackComp] = useState(false);
+  const notifyCustomClose = useEffectEvent(() => {
+    customSubmission.onClose?.();
+  });
+  const isSubmitting = customSubmission.isSubmitting || isLoading;
+  const isSubmitDisabled = disabled || !characterId || !userId || isSubmitting;
+
+  useEffect(() => {
+    return () => {
+      notifyCustomClose();
+      onSubmittingChange(false);
+    };
+  }, [onSubmittingChange]);
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (isSubmitDisabled) return;
+        onSubmittingChange(true);
+        customSubmission.onSubmit(trackComp, {
+          onSettled: () => onSubmittingChange(false),
+          onSuccess,
+        });
+      }}
+      className="flex flex-col gap-4"
+    >
+      <StartSessionFields
+        trackComp={trackComp}
+        onTrackCompChange={setTrackComp}
+        errorMessage={customSubmission.errorMessage}
+        isSubmitting={isSubmitting}
+        isSubmitDisabled={isSubmitDisabled}
+      />
+    </form>
+  );
 }
 
 function StartSessionDialogForm({
@@ -72,7 +190,15 @@ function StartSessionDialogForm({
   isLoading,
   onSubmittingChange,
   onSuccess,
-}: StartSessionDialogFormProps) {
+}: {
+  characterId?: string;
+  userId?: string;
+  redirectTo?: string;
+  disabled: boolean;
+  isLoading: boolean;
+  onSubmittingChange: (submitting: boolean) => void;
+  onSuccess: () => void;
+}) {
   const { state, data, Form } = useFetcher<{ error?: unknown }>();
   const [trackComp, setTrackComp] = useState(false);
   const previousState = useRef(state);
@@ -104,84 +230,25 @@ function StartSessionDialogForm({
       : undefined;
 
   return (
-    <>
-      <DialogHeader>
-        <DialogTitle>Start Session</DialogTitle>
-        <DialogDescription>
-          Configure tracking options before queueing into the Crucible.
-        </DialogDescription>
-      </DialogHeader>
-      <Form
-        method="post"
-        action="/action/start-session"
-        onSubmit={() => onSubmittingChange(true)}
-        className="flex flex-col gap-4"
-      >
-        <input type="hidden" name="characterId" value={characterId ?? ''} />
-        <input type="hidden" name="userId" value={userId ?? ''} />
-        {redirectTo !== undefined && (
-          <input type="hidden" name="redirectTo" value={redirectTo} />
-        )}
-
-        {errorMessage && (
-          <div
-            role="alert"
-            className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
-          >
-            <AlertCircleIcon className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            <span>{errorMessage}</span>
-          </div>
-        )}
-
-        <label
-          className={cn(
-            'flex cursor-pointer items-start gap-3 rounded-lg border p-3.5 transition-colors',
-            trackComp
-              ? 'border-primary bg-primary/5'
-              : 'border-border/70 bg-muted/20 hover:border-border',
-            isSubmitting && 'cursor-not-allowed opacity-60',
-          )}
-        >
-          <input
-            type="checkbox"
-            name="trackComp"
-            value="true"
-            checked={trackComp}
-            disabled={isSubmitting}
-            onChange={(e) => setTrackComp(e.target.checked)}
-            className="mt-0.5 h-4 w-4 shrink-0 rounded border-border text-primary focus:ring-primary disabled:opacity-50"
-          />
-          <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <span className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
-              <SwordsIcon className="h-4 w-4 shrink-0 text-primary" />
-              <span>Track Competitive Score</span>
-            </span>
-            <span className="text-xs leading-relaxed text-muted-foreground">
-              1 Trick will snapshot your current Competitive Division rank and
-              points now and calculate your gain or loss when the session ends.
-            </span>
-          </div>
-        </label>
-
-        <DialogFooter className="mt-2 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end sm:gap-2">
-          <DialogClose asChild>
-            <Button type="button" variant="outline" disabled={isSubmitting}>
-              Cancel
-            </Button>
-          </DialogClose>
-          <LoadingButton
-            type="submit"
-            variant="default"
-            disabled={isSubmitDisabled}
-            isLoading={isSubmitting}
-            className="gap-2"
-          >
-            <PlusIcon className="h-4 w-4" />
-            <span>Start Session</span>
-          </LoadingButton>
-        </DialogFooter>
-      </Form>
-    </>
+    <Form
+      method="post"
+      action="/action/start-session"
+      onSubmit={() => onSubmittingChange(true)}
+      className="flex flex-col gap-4"
+    >
+      <input type="hidden" name="characterId" value={characterId ?? ''} />
+      <input type="hidden" name="userId" value={userId ?? ''} />
+      {redirectTo !== undefined && (
+        <input type="hidden" name="redirectTo" value={redirectTo} />
+      )}
+      <StartSessionFields
+        trackComp={trackComp}
+        onTrackCompChange={setTrackComp}
+        errorMessage={errorMessage}
+        isSubmitting={isSubmitting}
+        isSubmitDisabled={isSubmitDisabled}
+      />
+    </Form>
   );
 }
 
@@ -197,6 +264,7 @@ export function StartSessionDialog({
   isLoading = false,
   isOpen: customIsOpen,
   onOpenChange: customOnOpenChange,
+  customSubmission,
 }: StartSessionDialogProps) {
   const [internalOpen, setInternalOpen] = useState(false);
   const isSubmittingRef = useRef(false);
@@ -257,15 +325,33 @@ export function StartSessionDialog({
           if (isSubmittingRef.current || isLoading) e.preventDefault();
         }}
       >
-        <StartSessionDialogForm
-          characterId={characterId}
-          userId={userId}
-          redirectTo={redirectTo}
-          disabled={disabled}
-          isLoading={isLoading}
-          onSubmittingChange={handleSubmittingChange}
-          onSuccess={handleSuccess}
-        />
+        <DialogHeader>
+          <DialogTitle>Start Session</DialogTitle>
+          <DialogDescription>
+            Configure tracking options before queueing into the Crucible.
+          </DialogDescription>
+        </DialogHeader>
+        {customSubmission ? (
+          <CustomStartSessionDialogForm
+            characterId={characterId}
+            userId={userId}
+            disabled={disabled}
+            isLoading={isLoading}
+            customSubmission={customSubmission}
+            onSubmittingChange={handleSubmittingChange}
+            onSuccess={handleSuccess}
+          />
+        ) : (
+          <StartSessionDialogForm
+            characterId={characterId}
+            userId={userId}
+            redirectTo={redirectTo}
+            disabled={disabled}
+            isLoading={isLoading}
+            onSubmittingChange={handleSubmittingChange}
+            onSuccess={handleSuccess}
+          />
+        )}
       </DialogContent>
     </Dialog>
   );

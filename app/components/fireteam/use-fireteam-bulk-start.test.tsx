@@ -176,4 +176,130 @@ describe('useFireteamBulkStart', () => {
       'Unable to start fireteam sessions',
     );
   });
+
+  it('merges memberStart results alongside bulk start results without showing bulk banner for single-card starts', async () => {
+    const actionSpy = vi.fn(async ({ request }: { request: Request }) => {
+      const formData = await request.formData();
+      const [target] = JSON.parse(String(formData.get('members')));
+      return {
+        ok: true,
+        results: [
+          {
+            userId: target.userId,
+            characterId: target.characterId,
+            outcome: 'started',
+            session: {
+              id: `sess-${target.userId}`,
+              userId: target.userId,
+              characterId: target.characterId,
+              startedAt: new Date('2026-11-25T00:00:00Z'),
+              status: 'pending',
+              aggregateIds: [],
+            },
+          },
+        ],
+      };
+    });
+
+    const { result } = renderHook(() => useFireteamBulkStart('mixed'), {
+      wrapper: createRouterWrapper(actionSpy),
+    });
+
+    act(() => {
+      result.current.memberStart.submit(
+        { userId: 'u1', characterId: 'c1' },
+        false,
+      );
+    });
+
+    await waitFor(() => {
+      expect(result.current.bulkResults).toHaveLength(1);
+    });
+    expect(result.current.visibleResults).toBeUndefined();
+
+    act(() => {
+      result.current.submitBulkStart(
+        [{ userId: 'u2', characterId: 'c2' }],
+        false,
+      );
+    });
+
+    await waitFor(() => {
+      expect(result.current.bulkResults).toHaveLength(2);
+    });
+    expect(result.current.visibleResults).toHaveLength(1);
+  });
+
+  it('bridges initial refresh gap and prunes cached live results once loader members show the session ended or replaced', async () => {
+    const initialMembers = [
+      {
+        id: 'u1',
+        membershipId: 'm1',
+        displayName: 'Guardian One',
+        characters: [],
+      },
+    ];
+    const actionSpy = vi.fn(async () => ({
+      ok: true,
+      results: [
+        {
+          userId: 'u1',
+          characterId: 'c1',
+          outcome: 'started',
+          session: {
+            id: 'sess-a',
+            userId: 'u1',
+            characterId: 'c1',
+            startedAt: new Date('2026-12-14T00:00:00Z'),
+            status: 'pending',
+            aggregateIds: [],
+          },
+        },
+      ],
+    }));
+
+    const { result, rerender } = renderHook(
+      ({ members }) => useFireteamBulkStart(undefined, members),
+      {
+        initialProps: { members: initialMembers },
+        wrapper: createRouterWrapper(actionSpy),
+      },
+    );
+
+    act(() => {
+      result.current.submitBulkStart(
+        [{ userId: 'u1', characterId: 'c1' }],
+        false,
+      );
+    });
+
+    await waitFor(() => {
+      expect(result.current.bulkResults).toHaveLength(1);
+    });
+    expect(result.current.bulkResults?.[0].session?.id).toBe('sess-a');
+
+    const confirmedMembers = [
+      {
+        ...initialMembers[0],
+        activeSessions: [
+          {
+            sessionId: 'sess-a',
+            characterId: 'c1',
+            startedAt: new Date('2026-12-14T00:00:00Z'),
+          },
+        ],
+      },
+    ];
+    rerender({ members: confirmedMembers });
+    expect(result.current.bulkResults).toHaveLength(1);
+
+    const endedMembers = [
+      {
+        ...initialMembers[0],
+        activeSessions: [],
+      },
+    ];
+    rerender({ members: endedMembers });
+    expect(result.current.bulkResults).toBeUndefined();
+  });
 });
