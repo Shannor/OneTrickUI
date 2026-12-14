@@ -28,6 +28,10 @@ export const CHANGELOG: ReleaseNote[] = [
         text: 'Edit the target of an active rolling K/D or win-rate goal, or abandon it, right from Home.',
       },
       {
+        type: 'improvement',
+        text: 'Match loadout card titles with session cards for cleaner, more consistent browsing across your builds and sessions.',
+      },
+      {
         type: 'fix',
         text: 'Starting a session for a single teammate from the Fireteam page now keeps their card and selected Guardian in place if Destiny 2 briefly stops reporting them while swapping characters or loading in, with clear guidance so you can retry right away without refreshing.',
       },

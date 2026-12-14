@@ -115,8 +115,8 @@ export function LoadoutCardHeader({
         <div className="flex w-full min-w-0 flex-col items-start gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
           <h3
             className={cn(
-              'w-full min-w-0 truncate font-bold tracking-wide text-foreground transition-colors group-hover:text-primary sm:w-auto sm:flex-1',
-              compact ? 'text-xl sm:text-2xl' : 'text-2xl lg:text-3xl',
+              'w-full min-w-0 truncate font-bold tracking-tight text-foreground transition-colors group-hover:text-primary sm:w-auto sm:flex-1',
+              compact ? 'text-lg sm:text-xl' : 'text-lg sm:text-xl lg:text-2xl',
             )}
           >
             {snapshot.name || 'Loadout'}
@@ -151,7 +151,12 @@ export function LoadoutCardHeader({
           )}
         </div>
         {snapshot.description && (
-          <p className="line-clamp-2 text-sm text-muted-foreground sm:text-base">
+          <p
+            className={cn(
+              'line-clamp-2 text-xs text-muted-foreground sm:text-sm',
+              !compact && 'lg:text-base',
+            )}
+          >
             {snapshot.description}
           </p>
         )}
