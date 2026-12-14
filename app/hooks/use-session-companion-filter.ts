@@ -48,6 +48,12 @@ export interface SessionCompanionFilterState {
   hasModeOrLoadoutFilter: boolean;
   filteredMatches: SessionMatch[];
   filterSearch: string;
+  matchFilters: {
+    modes: ReadonlySet<string>;
+    loadoutIds: ReadonlySet<string>;
+    selectedMode: string;
+    selectedLoadout: string;
+  };
   toggleCompanion: (userId: string) => void;
   clearFilters: () => void;
 }
@@ -100,8 +106,8 @@ export function useSessionCompanionFilter({
   );
   const mode = searchParams.get(SESSION_MODE_PARAM) ?? '';
   const loadout = searchParams.get(SESSION_LOADOUT_PARAM) ?? '';
-  const selectedMode = modes.has(mode) ? mode : null;
-  const selectedLoadout = loadoutIds.has(loadout) ? loadout : null;
+  const selectedMode = modes.has(mode) ? mode : '';
+  const selectedLoadout = loadoutIds.has(loadout) ? loadout : '';
   const hasModeOrLoadoutFilter = Boolean(selectedMode || selectedLoadout);
   const hasActiveFilter =
     selectedCompanions.length > 0 || excludedCompanions.length > 0;
@@ -231,6 +237,7 @@ export function useSessionCompanionFilter({
       hasModeOrLoadoutFilter,
       filteredMatches,
       filterSearch,
+      matchFilters: { modes, loadoutIds, selectedMode, selectedLoadout },
       toggleCompanion,
       clearFilters,
     }),
@@ -244,6 +251,10 @@ export function useSessionCompanionFilter({
       hasModeOrLoadoutFilter,
       filteredMatches,
       filterSearch,
+      modes,
+      loadoutIds,
+      selectedMode,
+      selectedLoadout,
       toggleCompanion,
       clearFilters,
     ],

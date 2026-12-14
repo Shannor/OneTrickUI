@@ -1,28 +1,28 @@
 import { SlidersHorizontal } from 'lucide-react';
 import { useId } from 'react';
 import { useSearchParams } from 'react-router';
-import type { SessionLoadout, SessionMatch } from '~/api';
+import type { SessionLoadout } from '~/api';
 import { Button } from '~/components/ui/button';
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from '~/components/ui/popover';
+import type { SessionCompanionFilterState } from '~/hooks/use-session-companion-filter';
 import { SESSION_LOADOUT_PARAM, SESSION_MODE_PARAM } from '~/lib/query-params';
-import { getSessionMatchFilterOptions } from '~/lib/session-match-filters';
 
 export function SessionMatchFilters({
-  matches,
+  filters,
   loadouts,
 }: {
-  matches: SessionMatch[];
+  filters: SessionCompanionFilterState['matchFilters'];
   loadouts?: Record<string, SessionLoadout>;
 }) {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [, setSearchParams] = useSearchParams();
   const titleId = useId();
   const modeId = useId();
   const loadoutId = useId();
-  const { modes, loadoutIds } = getSessionMatchFilterOptions(matches, loadouts);
+  const { modes, loadoutIds, selectedMode, selectedLoadout } = filters;
 
   function setFilter(param: string, value: string) {
     setSearchParams(
@@ -38,11 +38,6 @@ export function SessionMatchFilters({
 
   const selectClass =
     'min-h-10 max-w-full rounded-md border border-input bg-background px-2.5 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
-
-  const mode = searchParams.get(SESSION_MODE_PARAM) ?? '';
-  const loadout = searchParams.get(SESSION_LOADOUT_PARAM) ?? '';
-  const selectedMode = modes.has(mode) ? mode : '';
-  const selectedLoadout = loadoutIds.has(loadout) ? loadout : '';
 
   if (modes.size === 0 && loadoutIds.size === 0) return null;
 

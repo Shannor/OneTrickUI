@@ -188,6 +188,12 @@ describe('useSessionCompanionFilter', () => {
       hasModeOrLoadoutFilter: false,
       filteredMatches: [mockMatches[0]],
       filterSearch: '?teammate=user-a',
+      matchFilters: {
+        modes: new Set(),
+        loadoutIds: new Set(),
+        selectedMode: '',
+        selectedLoadout: '',
+      },
       toggleCompanion: vi.fn(),
       clearFilters: vi.fn(),
     };

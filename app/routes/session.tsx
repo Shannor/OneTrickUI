@@ -502,7 +502,7 @@ export function Session({ loaderData, params }: Route.ComponentProps) {
           </Tabs>
           {showCompanionsBar && matches && matches.length > 0 && (
             <SessionMatchFilters
-              matches={matches}
+              filters={companionFilter.matchFilters}
               loadouts={loaderData.loadouts}
             />
           )}
