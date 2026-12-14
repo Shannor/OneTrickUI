@@ -205,7 +205,9 @@ export function LoadoutPerformanceComparison({
         className="flex flex-col gap-2"
       >
         <div className="flex flex-wrap items-end justify-between gap-2 pb-1">
-          <h2 className="text-lg font-semibold">Performance breakdown</h2>
+          <h2 className="font-sans text-lg font-semibold tracking-normal">
+            Performance breakdown
+          </h2>
           <ComparisonSelect
             label="Group by"
             value={dimension}
