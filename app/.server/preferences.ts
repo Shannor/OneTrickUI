@@ -1,6 +1,7 @@
 import { createCookieSessionStorage } from 'react-router';
 import { getRequestLogger } from '~/.server/logger';
 import type { Character, Profile } from '~/api';
+import { mergeFireteamCharacterPreferences } from '~/lib/fireteam-sessions';
 
 type SessionData = {
   character?: Character;
@@ -13,6 +14,7 @@ type SessionFlashData = {
 };
 
 const isProd = process.env.NODE_ENV === 'production';
+const MAX_PREFERENCES_COOKIE_BYTES = 3800;
 
 const { getSession, commitSession, destroySession } =
   createCookieSessionStorage<SessionData, SessionFlashData>({
@@ -83,7 +85,10 @@ async function setPreferences(request: Request, preferences: SessionData) {
     session.set('profile', sanitizeValue(preferences.profile));
   }
   if (preferences.fireteam) {
-    session.set('fireteam', preferences.fireteam);
+    session.set(
+      'fireteam',
+      mergeFireteamCharacterPreferences(undefined, preferences.fireteam),
+    );
   }
 
   const existingChar = session.get('character');
@@ -91,13 +96,49 @@ async function setPreferences(request: Request, preferences: SessionData) {
     session.set('character', sanitizeValue(existingChar));
   }
 
+  const commitOptions = {
+    secure: isProd,
+    sameSite: 'lax' as const,
+  };
+
+  const tryCommitCookie = async (): Promise<string | undefined> => {
+    try {
+      const committed = await commitSession(session, commitOptions);
+      return Buffer.byteLength(committed, 'utf8') <=
+        MAX_PREFERENCES_COOKIE_BYTES
+        ? committed
+        : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+
+  let cookieHeader = await tryCommitCookie();
+  while (!cookieHeader) {
+    const currentFireteam = session.get('fireteam');
+    const entries = currentFireteam ? Object.entries(currentFireteam) : [];
+    if (entries.length === 0) {
+      cookieHeader = await commitSession(session, commitOptions);
+      break;
+    }
+    const nextCount = Math.floor(entries.length / 2);
+    session.set(
+      'fireteam',
+      nextCount > 0 ? Object.fromEntries(entries.slice(-nextCount)) : {},
+    );
+    cookieHeader = await tryCommitCookie();
+  }
+
   return {
     headers: {
-      'Set-Cookie': await commitSession(session, {
-        secure: isProd,
-        sameSite: 'lax',
-      }),
+      'Set-Cookie': cookieHeader,
     },
   };
 }
-export { commitSession, destroySession, getPreferences, setPreferences };
+export {
+  MAX_PREFERENCES_COOKIE_BYTES,
+  commitSession,
+  destroySession,
+  getPreferences,
+  setPreferences,
+};

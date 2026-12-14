@@ -1,11 +1,15 @@
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { RouterProvider, createMemoryRouter, redirect } from 'react-router';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { toast } from '~/components/ui/sonner';
 
-import { StartSessionDialog } from './start-session-dialog';
+import {
+  StartSessionDialog,
+  getStartSessionErrorMessage,
+} from './start-session-dialog';
 
 vi.mock('~/components/ui/sonner', () => ({
   toast: {
@@ -15,7 +19,26 @@ vi.mock('~/components/ui/sonner', () => ({
 }));
 
 describe('StartSessionDialog', () => {
-  it('opens dialog when trigger is clicked and renders Track Competitive Score toggle unchecked by default', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('formats transient not-in-fireteam errors with clear retry guidance', () => {
+    expect(
+      getStartSessionErrorMessage({
+        message: 'target user is not in your current fireteam',
+        status: 'UnknownError',
+      }),
+    ).toBe(
+      'Teammate was not detected in your current Destiny 2 fireteam. If they are swapping Guardians or loading in, wait a moment and try again.',
+    );
+    expect(getStartSessionErrorMessage('Session already active')).toBe(
+      'Session already active',
+    );
+  });
+
+  it('opens dialog when trigger is clicked and renders Track Competitive Score toggle unchecked by default', async () => {
+    const user = userEvent.setup();
     const router = createMemoryRouter([
       {
         path: '/',
@@ -36,7 +59,7 @@ describe('StartSessionDialog', () => {
     });
     expect(triggerButton).toBeInTheDocument();
 
-    fireEvent.click(triggerButton);
+    await user.click(triggerButton);
 
     expect(
       screen.getByText(
@@ -52,7 +75,7 @@ describe('StartSessionDialog', () => {
     expect(checkbox).toHaveAttribute('name', 'trackComp');
     expect(checkbox).toHaveAttribute('value', 'true');
 
-    fireEvent.click(checkbox);
+    await user.click(checkbox);
     expect(checkbox.checked).toBe(true);
 
     const form = checkbox.closest('form');
@@ -85,6 +108,7 @@ describe('StartSessionDialog', () => {
   });
 
   it('displays an error alert and toast while keeping dialog open when /action/start-session returns an error', async () => {
+    const user = userEvent.setup();
     const router = createMemoryRouter([
       {
         path: '/',
@@ -104,14 +128,14 @@ describe('StartSessionDialog', () => {
 
     render(<RouterProvider router={router} />);
 
-    fireEvent.click(
+    await user.click(
       screen.getByRole('button', { name: /start first session/i }),
     );
 
     const submitButtons = screen.getAllByRole('button', {
       name: /^start session$/i,
     });
-    fireEvent.click(submitButtons[submitButtons.length - 1]);
+    await user.click(submitButtons[submitButtons.length - 1]);
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent(
@@ -122,6 +146,7 @@ describe('StartSessionDialog', () => {
   });
 
   it('closes dialog automatically after successful same-route redirect submission', async () => {
+    const user = userEvent.setup();
     const router = createMemoryRouter(
       [
         {
@@ -148,14 +173,14 @@ describe('StartSessionDialog', () => {
 
     render(<RouterProvider router={router} />);
 
-    fireEvent.click(
+    await user.click(
       await screen.findByRole('button', { name: /start a session/i }),
     );
     expect(
       screen.getByText(/configure tracking options before queueing/i),
     ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /^start session$/i }));
+    await user.click(screen.getByRole('button', { name: /^start session$/i }));
 
     await waitFor(() => {
       expect(
@@ -165,6 +190,7 @@ describe('StartSessionDialog', () => {
   });
 
   it('resets submitting lock if closed externally while a request is in flight', async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
     let resolveAction!: (val: { error?: string }) => void;
 
     function ControlledHarness() {
@@ -204,8 +230,8 @@ describe('StartSessionDialog', () => {
 
     render(<RouterProvider router={router} />);
 
-    fireEvent.click(screen.getByRole('button', { name: /^start session$/i }));
-    fireEvent.click(
+    await user.click(screen.getByRole('button', { name: /^start session$/i }));
+    await user.click(
       screen.getByRole('button', { name: /force close/i, hidden: true }),
     );
 
@@ -217,12 +243,12 @@ describe('StartSessionDialog', () => {
 
     resolveAction({});
 
-    fireEvent.click(screen.getByRole('button', { name: /force open/i }));
+    await user.click(screen.getByRole('button', { name: /force open/i }));
     expect(
       screen.getByText(/configure tracking options before queueing/i),
     ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /^cancel$/i }));
+    await user.click(screen.getByRole('button', { name: /^cancel$/i }));
 
     await waitFor(() => {
       expect(

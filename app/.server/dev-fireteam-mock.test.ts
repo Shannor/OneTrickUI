@@ -48,6 +48,100 @@ describe('dev-fireteam-mock', () => {
     expect(started.outcome).toBe('started');
   });
 
+  it('upgrades sessions started earlier in mock flow when Track Competitive Score is enabled afterwards', () => {
+    const [active, readyOne, readyTwo] = getDevMockFireteamMembers('mixed');
+    const startedWithoutComp = buildDevMockBulkStartResults(
+      'mixed',
+      [
+        { userId: readyOne.id, characterId: readyOne.characters[0].id },
+        { userId: readyTwo.id, characterId: readyTwo.characters[0].id },
+      ],
+      false,
+    );
+
+    expect(startedWithoutComp.map((r) => r.outcome)).toEqual([
+      'started',
+      'started',
+    ]);
+    expect(startedWithoutComp[0].session?.compTracking).toBeUndefined();
+
+    const upgraded = buildDevMockBulkStartResults(
+      'mixed',
+      [
+        {
+          userId: active.id,
+          characterId: active.characters[0].id,
+          expectedSessionId: active.activeSessions?.[0].sessionId,
+        },
+        {
+          userId: readyOne.id,
+          characterId: readyOne.characters[0].id,
+          expectedSessionId: startedWithoutComp[0].session?.id,
+        },
+        {
+          userId: readyTwo.id,
+          characterId: readyTwo.characters[0].id,
+          expectedSessionId: startedWithoutComp[1].session?.id,
+        },
+      ],
+      true,
+    );
+
+    expect(upgraded.map((r) => r.outcome)).toEqual([
+      'comp_tracking_enabled',
+      'comp_tracking_enabled',
+      'comp_tracking_enabled',
+    ]);
+    expect(upgraded.every((r) => r.session?.compTracking?.enabled)).toBe(true);
+    expect(upgraded[1].session?.id).toBe(startedWithoutComp[0].session?.id);
+    expect(upgraded[2].session?.id).toBe(startedWithoutComp[1].session?.id);
+
+    const [stale] = buildDevMockBulkStartResults(
+      'mixed',
+      [
+        {
+          userId: readyOne.id,
+          characterId: readyOne.characters[0].id,
+          expectedSessionId: 'non-existent-session',
+        },
+      ],
+      true,
+    );
+    expect(stale.outcome).toBe('stale_session');
+    expect(stale.session).toBeUndefined();
+  });
+
+  it('assigns a distinct upgradable session id when starting a second character on an already-active mock member', () => {
+    const [active] = getDevMockFireteamMembers('mixed');
+    const primarySessionId = active.activeSessions?.[0].sessionId;
+    const altCharacterId = active.characters[1].id;
+
+    const [startedAlt] = buildDevMockBulkStartResults(
+      'mixed',
+      [{ userId: active.id, characterId: altCharacterId }],
+      false,
+    );
+
+    expect(startedAlt.outcome).toBe('started');
+    expect(startedAlt.session?.id).not.toBe(primarySessionId);
+
+    const [upgradedAlt] = buildDevMockBulkStartResults(
+      'mixed',
+      [
+        {
+          userId: active.id,
+          characterId: altCharacterId,
+          expectedSessionId: startedAlt.session?.id,
+        },
+      ],
+      true,
+    );
+
+    expect(upgradedAlt.outcome).toBe('comp_tracking_enabled');
+    expect(upgradedAlt.session?.id).toBe(startedAlt.session?.id);
+    expect(upgradedAlt.session?.compTracking?.enabled).toBe(true);
+  });
+
   it('simulates mixed skipped_active and started outcomes in race scenario', () => {
     const results = buildDevMockBulkStartResults(
       'race',

@@ -1071,6 +1071,68 @@ export type UpdatePlayerGoal = {
   status?: 'abandoned';
 };
 
+export type ComparedLoadout = {
+  snapshot: CharacterSnapshot;
+  matchesPlayed: number;
+  /**
+   * Kill/death ratio, null when no matches were tracked.
+   */
+  kd: number | null;
+  /**
+   * Fraction of tracked matches won, null when no matches were tracked.
+   */
+  winRate: number | null;
+};
+
+export type LoadoutComparison = {
+  items: Array<ComparedLoadout>;
+  /**
+   * Requested IDs that are missing, archived, or outside the player's selected character.
+   */
+  unavailableSnapshotIds: Array<string>;
+  /**
+   * Match totals for each observed combination of loadout, map, playlist, and fireteam status. Present when includeContext or includeTrend is true.
+   */
+  splits?: Array<LoadoutComparisonSplit>;
+  /**
+   * Individual matches ordered oldest first for the selected loadouts. Matches with unknown chronology are omitted. Present when includeTrend is true.
+   */
+  trendMatches?: Array<LoadoutComparisonMatch>;
+};
+
+export type LoadoutComparisonSplit = {
+  snapshotId: string;
+  /**
+   * Map name, or empty when the map was unavailable.
+   */
+  map: string;
+  gameMode?: GameMode;
+  /**
+   * Unknown means the available match data did not establish how the player queued.
+   */
+  fireteamContext: 'solo' | 'fireteam' | 'unknown';
+  matchesPlayed: number;
+  wins: number;
+  kills: number;
+  deaths: number;
+};
+
+export type LoadoutComparisonMatch = {
+  snapshotId: string;
+  /**
+   * Map name, or empty when the map was unavailable.
+   */
+  map: string;
+  gameMode?: GameMode;
+  /**
+   * Unknown means the available match data did not establish how the player queued.
+   */
+  fireteamContext: 'solo' | 'fireteam' | 'unknown';
+  kills: number;
+  deaths: number;
+  won: boolean;
+};
+
 export type SessionWritable = {
   id: string;
   startedAt: Date;
@@ -3051,3 +3113,60 @@ export type UpdateCharacterGoalResponses = {
 
 export type UpdateCharacterGoalResponse =
   UpdateCharacterGoalResponses[keyof UpdateCharacterGoalResponses];
+
+export type GetLoadoutComparisonData = {
+  body?: never;
+  path: {
+    userId: string;
+    characterId: string;
+  };
+  query: {
+    snapshotIds: Array<string>;
+    gameMode?: GameMode;
+    /**
+     * Include additive match totals by map, playlist, and fireteam status.
+     */
+    includeContext?: boolean;
+    /**
+     * Include context splits and ordered match results for performance trends.
+     */
+    includeTrend?: boolean;
+  };
+  url: '/users/{userId}/characters/{characterId}/loadout-comparison';
+};
+
+export type GetLoadoutComparisonErrors = {
+  /**
+   * Invalid character, selection, or playlist.
+   */
+  400: OneTrickError;
+  /**
+   * Authentication required.
+   */
+  401: OneTrickError;
+  /**
+   * Only the profile owner can compare their loadouts.
+   */
+  403: OneTrickError;
+  /**
+   * User or character unavailable.
+   */
+  404: OneTrickError;
+  /**
+   * Internal server error.
+   */
+  500: OneTrickError;
+};
+
+export type GetLoadoutComparisonError =
+  GetLoadoutComparisonErrors[keyof GetLoadoutComparisonErrors];
+
+export type GetLoadoutComparisonResponses = {
+  /**
+   * Selected loadouts and their tracked history for the requested playlist.
+   */
+  200: LoadoutComparison;
+};
+
+export type GetLoadoutComparisonResponse =
+  GetLoadoutComparisonResponses[keyof GetLoadoutComparisonResponses];
