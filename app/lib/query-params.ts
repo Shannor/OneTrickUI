@@ -192,6 +192,10 @@ function pickAllowedLoadoutParams(
     if (comparisonMode !== null) {
       filtered.set(LOADOUT_COMPARE_MODE_PARAM, parseGameMode(comparisonMode));
     }
+    const map = sanitized.get('map');
+    if (map !== null) filtered.set('map', map);
+    const fireteam = sanitized.get('fireteam');
+    if (fireteam !== null) filtered.set('fireteam', fireteam);
   }
 
   return filtered;

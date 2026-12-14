@@ -3,12 +3,14 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
 import {
+  RouterContextProvider,
   RouterProvider,
   createMemoryRouter,
   useLoaderData,
 } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { type CharacterSnapshot, getSnapshots } from '~/api';
+import { createFixtureAuth, getAuth } from '~/.server/auth';
+import { type CharacterSnapshot, getSnapshot, getSnapshots } from '~/api';
 
 import { Loadouts, loader, shouldRevalidate } from './loadouts';
 
@@ -30,10 +32,16 @@ vi.mock('~/hooks/use-route-loaders', () => ({
   useNavigationState: () => mockUseNavigationState(),
 }));
 
+vi.mock('~/.server/auth', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/.server/auth')>()),
+  getAuth: vi.fn(),
+}));
+
 vi.mock('~/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('~/api')>();
   return {
     ...actual,
+    getSnapshot: vi.fn(),
     getSnapshots: vi.fn(),
     getSimilarSnapshots: vi.fn(),
   };
@@ -163,16 +171,21 @@ describe('Loadouts Route Component', () => {
       search: '?mode=trials',
       listMode: 'trials',
       selectFirstPair: true,
+      map: null,
+      fireteam: null,
     },
     {
       name: 'replacement',
-      search: '?compare=snap-1,snap-2&compareMode=trials&minimum=0',
+      search:
+        '?compare=snap-1,snap-2&compareMode=trials&minimum=0&map=Midtown&fireteam=solo',
       listMode: 'allGameModes',
       selectFirstPair: false,
+      map: 'Midtown',
+      fireteam: 'solo',
     },
   ] as const)(
     'preserves the $name across pages and compares in Trials',
-    async ({ search, listMode, selectFirstPair }) => {
+    async ({ search, listMode, selectFirstPair, map, fireteam }) => {
       const user = userEvent.setup();
       const items = [
         olderSnapshot,
@@ -211,6 +224,7 @@ describe('Loadouts Route Component', () => {
                       },
                       page,
                       gameMode: listMode,
+                      selectedLoadouts: page === 2 ? [olderSnapshot] : [],
                     },
                   } as ComponentProps<typeof Loadouts>)}
                 />
@@ -225,9 +239,14 @@ describe('Loadouts Route Component', () => {
         await user.click(
           await screen.findByRole('button', { name: /^Compare$/ }),
         );
+        const pendingCompare = screen.getByRole('button', {
+          name: 'Compare loadouts',
+        });
+        expect(pendingCompare).toBeDisabled();
         await user.click(
           await screen.findByRole('checkbox', { name: /older loadout/i }),
         );
+        expect(pendingCompare).toBeDisabled();
         await user.click(
           await screen.findByRole('checkbox', { name: /newer loadout/i }),
         );
@@ -236,6 +255,12 @@ describe('Loadouts Route Component', () => {
         name: 'Loadouts pagination',
       });
       await user.click(within(pagination).getByRole('link', { name: 'Next' }));
+      const pinned = await screen.findByRole('region', {
+        name: 'Selected loadouts',
+      });
+      expect(
+        within(pinned).getByRole('checkbox', { name: /older loadout/i }),
+      ).toBeChecked();
       await user.click(
         await screen.findByRole('checkbox', { name: /third loadout/i }),
       );
@@ -245,8 +270,68 @@ describe('Loadouts Route Component', () => {
       expect(url.pathname).toBe('/loadouts/compare');
       expect(url.searchParams.get('compare')).toBe('snap-1,snap-2,third');
       expect(url.searchParams.get('mode')).toBe('trials');
+      expect(url.searchParams.get('map')).toBe(map);
+      expect(url.searchParams.get('fireteam')).toBe(fireteam);
+      await user.click(
+        within(pinned).getByRole('checkbox', { name: /older loadout/i }),
+      );
+      expect(screen.getByText('2 of 3 selected')).toBeVisible();
+      expect(
+        new URLSearchParams(router.state.location.search).get('compare'),
+      ).toBe('snap-2,third');
     },
   );
+
+  it('loads only off-page selections for the owner and keeps the current character’s snapshots', async () => {
+    const request = new Request(
+      'http://localhost/profile/user-1/c/char-1/loadouts?compare=snap-1,snap-2,foreign',
+    );
+    const args = {
+      params: { id: 'user-1', characterId: 'char-1' },
+      request,
+      url: new URL(request.url),
+      pattern: '/profile/:id/c/:characterId/loadouts',
+      context: new RouterContextProvider(),
+    } satisfies Parameters<typeof loader>[0];
+    vi.mocked(getSnapshots).mockResolvedValue({
+      data: { items: [olderSnapshot] },
+      request,
+      response: new Response(),
+    });
+    vi.mocked(getSnapshot)
+      .mockResolvedValueOnce({
+        data: newerSnapshot,
+        request,
+        response: new Response(),
+      })
+      .mockResolvedValueOnce({
+        data: {
+          ...newerSnapshot,
+          id: 'foreign',
+          characterId: 'other-character',
+        },
+        request,
+        response: new Response(),
+      });
+
+    vi.mocked(getAuth).mockResolvedValueOnce(
+      createFixtureAuth('viewer', '123'),
+    );
+    expect(await loader(args)).toMatchObject({ selectedLoadouts: [] });
+    expect(getSnapshot).not.toHaveBeenCalled();
+
+    vi.mocked(getAuth).mockResolvedValueOnce(
+      createFixtureAuth('user-1', '123'),
+    );
+    expect(await loader(args)).toMatchObject({
+      selectedLoadouts: [{ id: 'snap-2' }],
+    });
+    expect(
+      vi
+        .mocked(getSnapshot)
+        .mock.calls.map(([options]) => options.path.snapshotId),
+    ).toEqual(['snap-2', 'foreign']);
+  });
 
   it('renders minimum games note for viewing all loadouts', () => {
     const props = {

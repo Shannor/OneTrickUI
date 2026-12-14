@@ -115,6 +115,9 @@ export function LoadoutComparison({ loaderData }: Route.ComponentProps) {
     [LOADOUT_COMPARE_MODE_PARAM]: filters.gameMode,
     minimum: '0',
   });
+  if (filters.map !== null) selectionQuery.set('map', filters.map);
+  if (filters.fireteam !== 'all')
+    selectionQuery.set('fireteam', filters.fireteam);
 
   const changeFilters = ({ gameMode, map, fireteam }: PerformanceFilters) => {
     const next = new URLSearchParams({

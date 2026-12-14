@@ -5,15 +5,17 @@ import {
   useLocation,
   useNavigate,
 } from 'react-router';
+import { getAuth } from '~/.server/auth';
 import {
   markPublicCacheable,
   optOutPublicCache,
 } from '~/.server/cache-control';
 import { getRequestLogger } from '~/.server/logger';
-import { getSnapshots } from '~/api';
+import { type GetSnapshotsResponse, getSnapshot, getSnapshots } from '~/api';
 import { Empty } from '~/components/empty';
 import { GameModeSelector } from '~/components/game-mode-selector';
 import { LoadoutCard } from '~/components/loadout-card';
+import { LoadoutComparisonOption } from '~/components/loadout-comparison-option';
 import { PaginationStepper } from '~/components/pagination-stepper';
 import { Button } from '~/components/ui/button';
 import { FormLabel } from '~/components/ui/label';
@@ -26,6 +28,7 @@ import {
 } from '~/components/ui/select';
 import { slimSnapshotForCard } from '~/hooks/use-loadout';
 import { useNavigationState, useProfileData } from '~/hooks/use-route-loaders';
+import { readPerformanceFilters } from '~/lib/loadout-performance';
 import {
   LOADOUT_COMPARE_MODE_PARAM,
   LOADOUT_COMPARE_PARAM,
@@ -46,6 +49,12 @@ import type { Route } from './+types/loadouts';
 
 const PAGE_SIZE = 10;
 const DEFAULT_MINIMUM_GAMES = 5;
+const emptyLoadouts: GetSnapshotsResponse = {
+  items: [],
+  count: {},
+  stats: {},
+  similarCounts: {},
+};
 
 export async function loader({ params, request, context }: Route.LoaderArgs) {
   const log = getRequestLogger(context);
@@ -60,6 +69,7 @@ export async function loader({ params, request, context }: Route.LoaderArgs) {
     searchParams.get('minimum'),
     DEFAULT_MINIMUM_GAMES,
   );
+  const compareParam = searchParams.get(LOADOUT_COMPARE_PARAM);
 
   const { data: loadoutsData, error } = await getSnapshots({
     query: {
@@ -92,12 +102,8 @@ export async function loader({ params, request, context }: Route.LoaderArgs) {
       loadouts: { error, userId, characterId, page },
     });
     return {
-      loadouts: {
-        items: [],
-        count: {},
-        stats: {},
-        similarCounts: {},
-      },
+      loadouts: emptyLoadouts,
+      selectedLoadouts: [],
       gameMode: mode,
       minimumGames,
       sortBy: sortParam,
@@ -105,20 +111,38 @@ export async function loader({ params, request, context }: Route.LoaderArgs) {
     };
   }
 
-  markPublicCacheable(context);
+  const items = loadoutsData?.items ?? [];
+  const visibleIds = new Set(items.map(({ id }) => id));
+  const offPageIds = parseLoadoutSelection(compareParam).filter(
+    (id) => !visibleIds.has(id),
+  );
+  const owner = offPageIds.length > 0 ? await getAuth(request) : undefined;
+  const selectedLoadouts =
+    owner?.id === userId
+      ? (
+          await Promise.all(
+            offPageIds.map((snapshotId) =>
+              getSnapshot({ path: { snapshotId }, signal: request.signal }),
+            ),
+          )
+        ).flatMap(({ data }) =>
+          data?.userId === userId && data.characterId === characterId
+            ? [slimSnapshotForCard(data)]
+            : [],
+        )
+      : [];
+
+  if (compareParam === null) markPublicCacheable(context);
+  else optOutPublicCache(context);
 
   return {
     loadouts: loadoutsData
       ? {
           ...loadoutsData,
-          items: (loadoutsData.items ?? []).map(slimSnapshotForCard),
+          items: items.map(slimSnapshotForCard),
         }
-      : {
-          items: [],
-          count: {},
-          stats: {},
-          similarCounts: {},
-        },
+      : emptyLoadouts,
+    selectedLoadouts,
     gameMode: mode,
     minimumGames,
     sortBy: sortParam,
@@ -152,6 +176,7 @@ export function shouldRevalidate({
 export function Loadouts({ loaderData }: Route.ComponentProps) {
   const {
     loadouts,
+    selectedLoadouts = [],
     gameMode = 'allGameModes',
     minimumGames = DEFAULT_MINIMUM_GAMES,
     sortBy = 'created_at',
@@ -166,6 +191,9 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
   const compareParam = searchParams.get(LOADOUT_COMPARE_PARAM);
   const isSelecting = isOwner && compareParam !== null;
   const selected = isSelecting ? parseLoadoutSelection(compareParam) : [];
+  const pinnedLoadouts = selectedLoadouts.filter(({ id }) =>
+    selected.includes(id),
+  );
   const savedCompareMode = searchParams.get(LOADOUT_COMPARE_MODE_PARAM);
 
   const setSelection = (ids: string[] | null) => {
@@ -173,6 +201,8 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
     if (ids === null) {
       next.delete(LOADOUT_COMPARE_PARAM);
       next.delete(LOADOUT_COMPARE_MODE_PARAM);
+      next.delete('map');
+      next.delete('fireteam');
     } else {
       next.set(LOADOUT_COMPARE_PARAM, ids.join(','));
     }
@@ -187,6 +217,9 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
     mode:
       savedCompareMode === null ? gameMode : parseGameMode(savedCompareMode),
   });
+  const { map, fireteam } = readPerformanceFilters(searchParams);
+  if (map !== null) compareQuery.set('map', map);
+  if (fireteam !== 'all') compareQuery.set('fireteam', fireteam);
 
   const rawItems = loadouts?.items ?? [];
   const displayLoadouts =
@@ -233,7 +266,12 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
   const canonicalUrl = `https://d2onetrick.com${location.pathname}`;
 
   return (
-    <div className="flex w-full flex-col gap-4">
+    <div
+      className={cn(
+        'flex w-full flex-col gap-4',
+        isSelecting && 'pb-32 md:pb-0',
+      )}
+    >
       <title>{pageTitle}</title>
       <meta name="description" content={pageDescription} />
       <meta property="og:title" content={pageTitle} />
@@ -278,28 +316,48 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
       {isSelecting && (
         <section
           aria-label="Loadouts selected for comparison"
-          className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b pb-3"
+          className="fixed inset-x-0 bottom-0 z-40 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t bg-background px-2.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 shadow-md md:static md:gap-x-4 md:border-b md:border-t-0 md:px-0 md:pb-3 md:pt-0 md:shadow-none"
         >
-          <p className="text-sm text-muted-foreground" aria-live="polite">
+          <p className="text-sm font-medium" aria-live="polite">
             {selected.length === 0
               ? 'Select 2 or 3 loadouts.'
               : `${selected.length} of ${MAX_COMPARED_LOADOUTS} selected`}
           </p>
-          <div className="flex flex-wrap gap-2">
+          <div className="ml-auto flex shrink-0 gap-1 md:gap-2">
             <Button
-              className="min-h-11"
+              className="min-h-11 px-2 md:px-4"
               variant="ghost"
               type="button"
               onClick={() => setSelection(null)}
             >
               Cancel
             </Button>
-            {selected.length >= 2 && (
-              <Button asChild className="min-h-11">
+            {selected.length >= 2 ? (
+              <Button asChild className="min-h-11 px-3 md:px-4">
                 <Link to={`compare?${compareQuery}`}>Compare loadouts</Link>
+              </Button>
+            ) : (
+              <Button type="button" disabled className="min-h-11 px-3 md:px-4">
+                Compare loadouts
               </Button>
             )}
           </div>
+        </section>
+      )}
+      {pinnedLoadouts.length > 0 && (
+        <section aria-label="Selected loadouts" className="grid gap-2">
+          <h2 className="text-sm font-semibold">Selected loadouts</h2>
+          {pinnedLoadouts.map((snapshot) => (
+            <LoadoutComparisonOption
+              key={snapshot.id}
+              snapshot={snapshot}
+              checked
+              disabled={false}
+              onChange={() =>
+                setSelection(selected.filter((id) => id !== snapshot.id))
+              }
+            />
+          ))}
         </section>
       )}
       <div className="flex flex-col gap-4">
@@ -363,47 +421,48 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
       <div
         aria-busy={isUpdating}
         className={cn(
-          'grid grid-cols-1 gap-4 transition-opacity duration-150',
+          'grid grid-cols-1 transition-opacity duration-150',
+          isSelecting ? 'gap-2 xl:grid-cols-2' : 'gap-4',
           isUpdating && 'opacity-60',
         )}
       >
         {displayLoadouts.map((snapshot) => {
-          const isSelected = selected.includes(snapshot.id);
-          return (
-            <div className="flex min-w-0 flex-col gap-2" key={snapshot.id}>
-              {isSelecting && (
-                <label className="flex min-h-11 w-fit cursor-pointer items-center gap-2 px-2 text-sm font-medium">
-                  <input
-                    type="checkbox"
-                    className="rounded border-input accent-primary"
-                    checked={isSelected}
-                    disabled={
-                      !isSelected && selected.length >= MAX_COMPARED_LOADOUTS
-                    }
-                    onChange={() =>
-                      setSelection(
-                        isSelected
-                          ? selected.filter((id) => id !== snapshot.id)
-                          : [...selected, snapshot.id],
-                      )
-                    }
-                  />
-                  Include{' '}
-                  <span className="sr-only">{snapshot.name || 'loadout'}</span>
-                </label>
-              )}
-              <LoadoutCard
+          const stats = loadouts?.stats?.[snapshot.id];
+          const matches = loadouts?.count?.[snapshot.id] ?? 0;
+          if (isSelecting) {
+            const checked = selected.includes(snapshot.id);
+            return (
+              <LoadoutComparisonOption
+                key={snapshot.id}
                 snapshot={snapshot}
-                stats={loadouts?.stats?.[snapshot.id]}
-                gamesCount={loadouts?.count?.[snapshot.id] ?? 0}
-                similarCount={
-                  isOwner ? (loadouts?.similarCounts?.[snapshot.id] ?? 0) : 0
+                matches={matches}
+                kd={stats?.kd?.value}
+                winRate={stats?.standing?.value}
+                checked={checked}
+                disabled={!checked && selected.length >= MAX_COMPARED_LOADOUTS}
+                onChange={() =>
+                  setSelection(
+                    checked
+                      ? selected.filter((id) => id !== snapshot.id)
+                      : [...selected, snapshot.id],
+                  )
                 }
-                onSimilarClick={(snap) => navigate(`${snap.id}/similar`)}
-                onClick={() => navigate(`${snapshot.id}`)}
-                className={isSelected ? 'border-primary' : undefined}
               />
-            </div>
+            );
+          }
+
+          return (
+            <LoadoutCard
+              key={snapshot.id}
+              snapshot={snapshot}
+              stats={stats}
+              gamesCount={matches}
+              similarCount={
+                isOwner ? (loadouts?.similarCounts?.[snapshot.id] ?? 0) : 0
+              }
+              onSimilarClick={(snap) => navigate(`${snap.id}/similar`)}
+              onClick={() => navigate(`${snapshot.id}`)}
+            />
           );
         })}
       </div>

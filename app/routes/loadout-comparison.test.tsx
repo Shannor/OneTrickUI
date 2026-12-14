@@ -300,6 +300,7 @@ describe('Loadout comparison', () => {
     expect(selection.searchParams.has('mode')).toBe(false);
     expect(selection.searchParams.get('minimum')).toBe('0');
     expect(selection.searchParams.get('compareMode')).toBe('trials');
+    expect(selection.searchParams.get('fireteam')).toBe('solo');
 
     await user.selectOptions(
       screen.getByRole('combobox', { name: 'Mode' }),
@@ -374,6 +375,12 @@ describe('Loadout comparison', () => {
     expect(
       new URLSearchParams(router.state.location.search).get('fireteam'),
     ).toBe('solo');
+    const revisedSelection = new URL(
+      replace.getAttribute('href')!,
+      'http://localhost',
+    );
+    expect(revisedSelection.searchParams.get('map')).toBe('Javelin-4');
+    expect(revisedSelection.searchParams.get('fireteam')).toBe('solo');
 
     await user.selectOptions(fireteam, 'all');
     expect(breakdown.getByText('Solo')).toBeInTheDocument();
