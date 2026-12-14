@@ -267,6 +267,7 @@ export function Home({ loaderData, params }: Route.ComponentProps) {
             <PlayerGoals
               type={type}
               goals={goals}
+              manageGoals
               userId={userId}
               characterId={characterId}
               activeSessionId={activeSession?.id}
