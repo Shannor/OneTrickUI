@@ -1,4 +1,10 @@
-import { type ReactNode, useEffect, useEffectEvent, useState } from 'react';
+import {
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useState,
+} from 'react';
 import { Link } from 'react-router';
 import type { BaselineMatchStats } from '~/api';
 import {
@@ -31,6 +37,7 @@ export function EquippedHome({
   children,
   onBaselineReady,
 }: EquippedHomeProps) {
+  const headingId = useId();
   const buildResult = useHomeContext(userId, characterId, 'build');
   const baselineResult = useHomeContext(
     userId,
@@ -45,12 +52,17 @@ export function EquippedHome({
 
   return (
     <section
-      aria-label="Equipped build"
+      aria-labelledby={headingId}
       className="flex flex-col gap-4 border-b pb-5"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-2xl tracking-wide">Equipped Build</h2>
+          <h2
+            id={headingId}
+            className="font-sans text-2xl font-semibold tracking-normal"
+          >
+            Equipped Loadout
+          </h2>
           {children && (
             <p className="text-sm text-muted-foreground">
               See how your loadout performs in the session recap.

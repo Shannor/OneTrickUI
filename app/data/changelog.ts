@@ -17,8 +17,12 @@ export const CHANGELOG: ReleaseNote[] = [
   {
     id: '2026-12-14',
     date: 'December 14, 2026',
-    title: 'Steadier Fireteam Session Starts',
+    title: 'Manage Crucible Goals & Steadier Fireteam Starts',
     changes: [
+      {
+        type: 'feature',
+        text: 'Edit the target of an active rolling K/D or win-rate goal, or abandon it, right from Home.',
+      },
       {
         type: 'fix',
         text: 'Starting a session for a single teammate from the Fireteam page now keeps their card and selected Guardian in place if Destiny 2 briefly stops reporting them while swapping characters or loading in, with clear guidance so you can retry right away without refreshing.',
