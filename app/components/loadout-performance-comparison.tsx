@@ -148,7 +148,7 @@ export function LoadoutPerformanceComparison({
 }) {
   const [dimension, setDimension] = useState<PerformanceBreakdown>('map');
   const [chartMetric, setChartMetric] = useState<ComparisonMetric>('kd');
-  const { maps, totals, groups, unknownMatches } = useMemo(
+  const { maps, totals, groups } = useMemo(
     () => summarizeLoadoutPerformance(splits, filters, dimension),
     [splits, filters, dimension],
   );
@@ -229,13 +229,6 @@ export function LoadoutPerformanceComparison({
           </p>
         )}
         <PerformanceRows items={items} totals={totals} />
-        {unknownMatches > 0 && (
-          <p className="pb-3 text-sm text-muted-foreground">
-            {filters.fireteam === 'solo-or-unknown'
-              ? `Includes ${unknownMatches} ${unknownMatches === 1 ? 'match' : 'matches'} with unknown fireteam status.`
-              : `Fireteam status is unknown for ${unknownMatches} ${unknownMatches === 1 ? 'match' : 'matches'} in this map and mode selection.`}
-          </p>
-        )}
       </section>
       {trendMatches && (
         <LoadoutTrendChart

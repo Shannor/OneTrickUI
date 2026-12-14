@@ -226,7 +226,11 @@ describe('Loadout comparison', () => {
           ],
         },
       ],
-      { initialEntries: [`${path}?compare=one,two,missing&mode=trials`] },
+      {
+        initialEntries: [
+          `${path}?compare=one,two,missing&mode=trials&fireteam=solo-or-unknown`,
+        ],
+      },
     );
     render(<RouterProvider router={router} />);
 
@@ -238,9 +242,13 @@ describe('Loadout comparison', () => {
     expect(buildRow('Hand Cannon').getByText('0')).toBeInTheDocument();
     expect(buildRow('Hand Cannon').getAllByText('—')).toHaveLength(2);
     expect(buildRow('Pulse Rifle').getByText('1.50')).toBeInTheDocument();
+    const fireteam = screen.getByRole('combobox', { name: 'Fireteam' });
+    expect(fireteam).toHaveValue('solo');
     expect(
-      performance.getByText(/fireteam status is unknown for 3 matches/i),
-    ).toBeInTheDocument();
+      within(fireteam)
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual(['Any status', 'Solo', 'With a fireteam']);
     const trend = within(
       screen.getByRole('region', { name: 'Performance by match' }),
     );
@@ -340,24 +348,24 @@ describe('Loadout comparison', () => {
     );
     expect(breakdown.getByText('With a fireteam')).toBeInTheDocument();
 
-    const fireteam = screen.getByRole('combobox', { name: 'Fireteam' });
-    await user.selectOptions(fireteam, 'solo-or-unknown');
+    await user.selectOptions(fireteam, 'solo');
     expect(buildRow('Pulse Rifle').getByText('2')).toBeInTheDocument();
     expect(buildRow('Hand Cannon').getByText('0')).toBeInTheDocument();
-    expect(
-      performance.getByText('Includes 1 match with unknown fireteam status.'),
-    ).toBeInTheDocument();
     expect(trendLegend.getByText('(2)')).toBeInTheDocument();
-    expect(breakdown.getByText('Confirmed solo')).toBeInTheDocument();
-    expect(breakdown.getByText('Unknown')).toBeInTheDocument();
+    expect(
+      breakdown.getByRole('img', {
+        name: /Matches for Solo.*Pulse Rifle: 2 matches.*Hand Cannon: 0 matches/,
+      }),
+    ).toBeInTheDocument();
+    expect(breakdown.queryByText('Unknown')).toBeNull();
     expect(breakdown.queryByText('With a fireteam')).toBeNull();
     expect(
       new URLSearchParams(router.state.location.search).get('fireteam'),
-    ).toBe('solo-or-unknown');
+    ).toBe('solo');
 
-    await user.selectOptions(fireteam, 'solo');
-    expect(buildRow('Pulse Rifle').getByText('1')).toBeInTheDocument();
-    expect(trendLegend.getByText('(1)')).toBeInTheDocument();
+    await user.selectOptions(fireteam, 'all');
+    expect(breakdown.getByText('Solo')).toBeInTheDocument();
+    expect(breakdown.getByText('With a fireteam')).toBeInTheDocument();
     expect(breakdown.queryByText('Unknown')).toBeNull();
     expect(getLoadoutComparison).toHaveBeenCalledTimes(1);
   });

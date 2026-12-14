@@ -1,16 +1,13 @@
 import type { GameMode, LoadoutComparisonSplit } from '~/api';
 import { parseGameMode } from '~/lib/query-params';
 
-export type FireteamFilter =
-  LoadoutComparisonSplit['fireteamContext'] | 'all' | 'solo-or-unknown';
+export type FireteamFilter = 'all' | 'solo' | 'fireteam';
 export type PerformanceBreakdown = 'map' | 'mode' | 'fireteam';
 
 export const FIRETEAM_OPTIONS = {
   all: 'Any status',
-  'solo-or-unknown': 'Solo or unknown',
-  solo: 'Confirmed solo',
+  solo: 'Solo',
   fireteam: 'With a fireteam',
-  unknown: 'Unknown',
 } satisfies Record<FireteamFilter, string>;
 
 export type PerformanceFilters = {
@@ -33,15 +30,29 @@ export const EMPTY_MATCH_TOTALS: MatchTotals = {
 export function readPerformanceFilters(
   query: URLSearchParams,
 ): PerformanceFilters {
-  const fireteam = query.get('fireteam');
+  const fireteamValue = query.get('fireteam');
+  let fireteam: FireteamFilter = 'all';
+  switch (fireteamValue) {
+    case 'fireteam':
+      fireteam = 'fireteam';
+      break;
+    case 'solo':
+    case 'unknown':
+    case 'solo-or-unknown':
+      fireteam = 'solo';
+      break;
+  }
   return {
     gameMode: parseGameMode(query.get('mode')),
     map: query.get('map'),
-    fireteam:
-      fireteam !== null && Object.hasOwn(FIRETEAM_OPTIONS, fireteam)
-        ? (fireteam as FireteamFilter)
-        : 'all',
+    fireteam,
   };
+}
+
+function comparisonFireteam(
+  fireteam: LoadoutComparisonSplit['fireteamContext'],
+) {
+  return fireteam === 'fireteam' ? 'fireteam' : 'solo';
 }
 
 export function matchesPerformanceFilters(
@@ -53,10 +64,7 @@ export function matchesPerformanceFilters(
       split.gameMode === filters.gameMode) &&
     (filters.map === null || split.map === filters.map) &&
     (filters.fireteam === 'all' ||
-      split.fireteamContext === filters.fireteam ||
-      (filters.fireteam === 'solo-or-unknown' &&
-        (split.fireteamContext === 'solo' ||
-          split.fireteamContext === 'unknown')))
+      comparisonFireteam(split.fireteamContext) === filters.fireteam)
   );
 }
 
@@ -78,7 +86,8 @@ function breakdownKey(
   dimension: PerformanceBreakdown,
 ) {
   if (dimension === 'mode') return split.gameMode ?? '';
-  if (dimension === 'fireteam') return split.fireteamContext;
+  if (dimension === 'fireteam')
+    return comparisonFireteam(split.fireteamContext);
   return split.map;
 }
 
@@ -93,14 +102,8 @@ export function summarizeLoadoutPerformance(
     { key: string; matches: number; totals: Map<string, MatchTotals> }
   >();
   const maps = new Set<string>();
-  let unknownMatches = 0;
-
-  const anyFireteam: PerformanceFilters = { ...filters, fireteam: 'all' };
   for (const split of splits) {
     maps.add(split.map);
-    if (!matchesPerformanceFilters(split, anyFireteam)) continue;
-    if (split.fireteamContext === 'unknown')
-      unknownMatches += split.matchesPlayed;
     if (!matchesPerformanceFilters(split, filters)) continue;
 
     addTotals(totals, split);
@@ -117,7 +120,6 @@ export function summarizeLoadoutPerformance(
 
   return {
     totals,
-    unknownMatches,
     maps: [...maps].sort((a, b) => a.localeCompare(b)),
     groups: [...groups.values()].sort(
       (a, b) =>
