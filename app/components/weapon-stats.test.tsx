@@ -2,66 +2,67 @@ import '@testing-library/jest-dom';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Stats } from '~/api';
+import { makeGunStat } from '~/test/loadout-fixtures';
 
 import { WeaponStats } from './weapon-stats';
 
 describe('WeaponStats', () => {
   it('renders compact stat pills in a 3-column grid sorted in Destiny stat order', () => {
     const nineStats: Stats = {
-      '1931675084': {
-        hash: 1931675084n as any,
+      '1931675084': makeGunStat({
+        hash: 1931675084n,
         name: 'Ammo Generation',
         description: '',
-        value: 56 as any,
-      },
-      '3555269338': {
-        hash: 3555269338n as any,
+        value: 56n,
+      }),
+      '3555269338': makeGunStat({
+        hash: 3555269338n,
         name: 'Zoom',
         description: '',
-        value: 14 as any,
-      },
-      '4043523819': {
-        hash: 4043523819n as any,
+        value: 14n,
+      }),
+      '4043523819': makeGunStat({
+        hash: 4043523819n,
         name: 'Impact',
         description: '',
-        value: 92 as any,
-      },
-      '1240592695': {
-        hash: 1240592695n as any,
+        value: 92n,
+      }),
+      '1240592695': makeGunStat({
+        hash: 1240592695n,
         name: 'Range',
         description: '',
-        value: 87 as any,
-      },
-      '155624089': {
-        hash: 155624089n as any,
+        value: 87n,
+      }),
+      '155624089': makeGunStat({
+        hash: 155624089n,
         name: 'Stability',
         description: '',
-        value: 56 as any,
-      },
-      '943549884': {
-        hash: 943549884n as any,
+        value: 56n,
+      }),
+      '943549884': makeGunStat({
+        hash: 943549884n,
         name: 'Handling',
         description: '',
-        value: 31 as any,
-      },
-      '4188031367': {
-        hash: 4188031367n as any,
+        value: 31n,
+      }),
+      '4188031367': makeGunStat({
+        hash: 4188031367n,
         name: 'Reload Speed',
         description: '',
-        value: 24 as any,
-      },
-      '1345609583': {
-        hash: 1345609583n as any,
+        value: 24n,
+      }),
+      '1345609583': makeGunStat({
+        hash: 1345609583n,
         name: 'Aim Assistance',
         description: '',
-        value: 67 as any,
-      },
-      '2714457168': {
-        hash: 2714457168n as any,
+        value: 67n,
+      }),
+      '2714457168': makeGunStat({
+        hash: 2714457168n,
         name: 'Airborne Effectiveness',
         description: '',
-        value: 21 as any,
-      },
+        value: 21n,
+      }),
     };
 
     render(<WeaponStats stats={nineStats} compact={true} />);

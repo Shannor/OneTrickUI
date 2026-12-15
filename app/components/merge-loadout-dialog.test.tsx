@@ -4,18 +4,13 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import {
   type ActionFunctionArgs,
-  RouterContextProvider,
   RouterProvider,
   createMemoryRouter,
 } from 'react-router';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getAuth } from '~/.server/auth';
 import { action as mergeLoadoutAction } from '~/actions/merge-loadout';
-import {
-  type AuthResponse,
-  type CharacterSnapshot,
-  mergeSnapshots,
-} from '~/api';
+import { type CharacterSnapshot, mergeSnapshots } from '~/api';
 import { MergeLoadoutDialog } from '~/components/merge-loadout-dialog';
 import {
   ENERGY_BUCKET,
@@ -24,6 +19,19 @@ import {
   POWER_BUCKET,
   SUBCLASS_BUCKET,
 } from '~/hooks/use-loadout';
+import {
+  apiError,
+  apiOk,
+  makeAuthResponse,
+  makeOneTrickError,
+} from '~/test/api-helpers';
+import {
+  makeBaseItemInfo,
+  makeSnapshot as makeBaseSnapshot,
+  makeItemProperties,
+  makeItemSnapshot,
+} from '~/test/loadout-fixtures';
+import { makeActionArgs } from '~/test/router-helpers';
 
 vi.mock('~/.server/auth', () => ({
   getAuth: vi.fn(),
@@ -37,27 +45,21 @@ vi.mock('~/api', async (importOriginal) => {
   };
 });
 
-const mockAuth: AuthResponse = {
-  id: 'user-1',
-  accessToken: 'token-abc',
-  tokenType: 'Bearer',
-  expiresIn: 3600,
+const mockAuth = makeAuthResponse({
   refreshToken: 'refresh-token',
   refreshExpiresIn: 7776000,
-  membershipId: 'mem-1',
-  primaryMembershipId: 'mem-1',
   timestamp: new Date('2026-12-01T00:00:00Z'),
-};
+});
 
 const mergeActionRoute = {
   path: '/action/merge-loadout',
   action: (args: ActionFunctionArgs) =>
-    mergeLoadoutAction({
-      ...args,
-      context: new RouterContextProvider(),
-      url: new URL(args.request.url),
-      pattern: '/action/merge-loadout',
-    } as unknown as Parameters<typeof mergeLoadoutAction>[0]),
+    mergeLoadoutAction(
+      makeActionArgs({
+        request: args.request,
+        pattern: '/action/merge-loadout',
+      }),
+    ),
 };
 
 beforeAll(() => {
@@ -93,104 +95,70 @@ function makeSnapshot({
   subclassHash?: bigint;
 }): CharacterSnapshot {
   const loadout: CharacterSnapshot['loadout'] = {
-    [KINETIC_BUCKET]: {
+    [KINETIC_BUCKET]: makeItemSnapshot({
       itemHash: 111111n,
       instanceId: kineticInstanceId,
+      bucketHash: BigInt(KINETIC_BUCKET),
       name: 'Rose',
-      details: {
-        baseInfo: {
-          name: 'Rose',
-          itemHash: 111111n,
-          instanceId: kineticInstanceId,
-          tierType: 5,
-          tierTypeName: 'Legendary',
-        },
-        perks: [],
-        stats: {},
-      },
-    } as any,
-    [ENERGY_BUCKET]: {
+    }),
+    [ENERGY_BUCKET]: makeItemSnapshot({
       itemHash: 222222n,
       instanceId: energyInstanceId,
+      bucketHash: BigInt(ENERGY_BUCKET),
       name: 'Matador 64',
-      details: {
-        baseInfo: {
-          name: 'Matador 64',
-          itemHash: 222222n,
-          instanceId: energyInstanceId,
-          tierType: 5,
-          tierTypeName: 'Legendary',
-        },
-        perks: [],
-        stats: {},
-      },
-    } as any,
-    [SUBCLASS_BUCKET]: {
+    }),
+    [SUBCLASS_BUCKET]: makeItemSnapshot({
       itemHash: subclassHash,
       instanceId: String(subclassHash),
+      bucketHash: BigInt(SUBCLASS_BUCKET),
       name: 'Solar Hunter',
-      details: {
-        baseInfo: {
+      details: makeItemProperties({
+        baseInfo: makeBaseItemInfo({
           name: 'Solar Hunter',
           itemHash: subclassHash,
           instanceId: String(subclassHash),
+          bucketHash: BigInt(SUBCLASS_BUCKET),
           tierType: 2,
           tierTypeName: 'Basic',
-        },
-        perks: [],
-        stats: {},
-      },
-    } as any,
+        }),
+      }),
+    }),
   };
 
   if (powerWeaponName) {
-    loadout[POWER_BUCKET] = {
+    loadout[POWER_BUCKET] = makeItemSnapshot({
       itemHash: 333333n,
       instanceId: `power-${id}`,
+      bucketHash: BigInt(POWER_BUCKET),
       name: powerWeaponName,
-      details: {
-        baseInfo: {
-          name: powerWeaponName,
-          itemHash: 333333n,
-          instanceId: `power-${id}`,
-          tierType: 5,
-          tierTypeName: 'Legendary',
-        },
-        perks: [],
-        stats: {},
-      },
-    } as any;
+    });
   }
 
   if (exoticArmorName) {
-    loadout[HELMET_BUCKET] = {
+    loadout[HELMET_BUCKET] = makeItemSnapshot({
       itemHash: 444444n,
       instanceId: `exotic-${id}`,
+      bucketHash: BigInt(HELMET_BUCKET),
       name: exoticArmorName,
-      details: {
-        baseInfo: {
+      details: makeItemProperties({
+        baseInfo: makeBaseItemInfo({
           name: exoticArmorName,
           itemHash: 444444n,
           instanceId: `exotic-${id}`,
+          bucketHash: BigInt(HELMET_BUCKET),
           tierType: 6,
           tierTypeName: 'Exotic',
-        },
-        perks: [],
-        stats: {},
-      },
-    } as any;
+        }),
+      }),
+    });
   }
 
-  return {
+  return makeBaseSnapshot({
     id,
     name,
-    userId: 'user-1',
-    characterId: 'char-1',
     hash: `hash-${id}`,
-    createdAt: new Date('2026-01-01T00:00:00Z'),
-    updatedAt: new Date('2026-01-01T00:00:00Z'),
     loadout,
-  };
+  });
 }
 
 async function selectCompatibleOption(
@@ -211,10 +179,7 @@ describe('MergeLoadoutDialog', () => {
   });
 
   it('shows directional roles, distinguishing option context, and submits default direction after review', async () => {
-    vi.mocked(mergeSnapshots).mockResolvedValueOnce({
-      data: true,
-      error: undefined,
-    } as Awaited<ReturnType<typeof mergeSnapshots>>);
+    vi.mocked(mergeSnapshots).mockResolvedValueOnce(apiOk(true));
 
     const snapA = makeSnapshot({
       id: 'snap-a',
@@ -318,10 +283,7 @@ describe('MergeLoadoutDialog', () => {
   });
 
   it('swaps keep/remove direction inside the dialog and submits swapped baseLoadoutId and sourceSnapshotIds', async () => {
-    vi.mocked(mergeSnapshots).mockResolvedValueOnce({
-      data: true,
-      error: undefined,
-    } as Awaited<ReturnType<typeof mergeSnapshots>>);
+    vi.mocked(mergeSnapshots).mockResolvedValueOnce(apiOk(true));
 
     const snapA = makeSnapshot({
       id: 'snap-a',
@@ -458,10 +420,13 @@ describe('MergeLoadoutDialog', () => {
   });
 
   it('keeps dialog open on Step 2 with error alert on failure and clears stale error after clicking Back', async () => {
-    vi.mocked(mergeSnapshots).mockResolvedValueOnce({
-      data: undefined,
-      error: { message: 'Failed to merge: server rejected request' },
-    } as Awaited<ReturnType<typeof mergeSnapshots>>);
+    vi.mocked(mergeSnapshots).mockResolvedValueOnce(
+      apiError(
+        makeOneTrickError({
+          message: 'Failed to merge: server rejected request',
+        }),
+      ),
+    );
 
     const snapA = makeSnapshot({ id: 'snap-a', name: 'Loadout Alpha' });
     const snapB = makeSnapshot({ id: 'snap-b', name: 'Loadout Beta' });
@@ -554,12 +519,12 @@ describe('MergeLoadoutDialog', () => {
     const onOpenChange = vi.fn();
 
     let resolveMerge:
-      ((value: Awaited<ReturnType<typeof mergeSnapshots>>) => void) | undefined;
+      ((value: ReturnType<typeof apiOk<boolean>>) => void) | undefined;
     vi.mocked(mergeSnapshots).mockImplementationOnce(
       () =>
-        new Promise((resolve) => {
+        new Promise<ReturnType<typeof apiOk<boolean>>>((resolve) => {
           resolveMerge = resolve;
-        }) as ReturnType<typeof mergeSnapshots>,
+        }),
     );
 
     const router = createMemoryRouter([
@@ -592,10 +557,7 @@ describe('MergeLoadoutDialog', () => {
     await user.keyboard('{Escape}');
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
 
-    resolveMerge?.({
-      data: true,
-      error: undefined,
-    } as Awaited<ReturnType<typeof mergeSnapshots>>);
+    resolveMerge?.(apiOk(true));
 
     await waitFor(() => {
       expect(onOpenChange).toHaveBeenCalledWith(false);

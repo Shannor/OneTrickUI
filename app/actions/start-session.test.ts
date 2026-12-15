@@ -1,6 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { getAuth } from '~/.server/auth';
-import { startSession } from '~/api';
+import { type Session, startSession } from '~/api';
+import {
+  apiError,
+  apiOk,
+  makeAuthResponse,
+  makeOneTrickError,
+} from '~/test/api-helpers';
+import { makeActionArgs, makeFormRequest } from '~/test/router-helpers';
+import { makeSession } from '~/test/session-fixtures';
 
 import { action } from './start-session';
 
@@ -14,117 +22,134 @@ vi.mock('~/api', () => ({
 
 describe('start-session action', () => {
   it('returns error when characterId is missing', async () => {
-    const formData = new FormData();
-    formData.append('userId', 'user-123');
-    const request = new Request('http://localhost/action/start-session', {
-      method: 'POST',
-      body: formData,
+    const request = makeFormRequest('http://localhost/action/start-session', {
+      userId: 'user-123',
     });
 
-    const result = await action({ request } as never);
+    const result = await action(
+      makeActionArgs({
+        request,
+        params: { id: 'user-123', characterId: '' },
+      }),
+    );
     expect(result).toEqual({ error: 'No character id' });
   });
 
   it('returns error when userId is missing', async () => {
-    const formData = new FormData();
-    formData.append('characterId', 'char-456');
-    const request = new Request('http://localhost/action/start-session', {
-      method: 'POST',
-      body: formData,
+    const request = makeFormRequest('http://localhost/action/start-session', {
+      characterId: 'char-456',
     });
 
-    const result = await action({ request } as never);
+    const result = await action(
+      makeActionArgs({
+        request,
+        params: { id: '', characterId: 'char-456' },
+      }),
+    );
     expect(result).toEqual({ error: 'No user id' });
   });
 
   it('returns error when user is unauthenticated', async () => {
     vi.mocked(getAuth).mockResolvedValueOnce(undefined);
 
-    const formData = new FormData();
-    formData.append('characterId', 'char-456');
-    formData.append('userId', 'user-123');
-    const request = new Request('http://localhost/action/start-session', {
-      method: 'POST',
-      body: formData,
+    const request = makeFormRequest('http://localhost/action/start-session', {
+      characterId: 'char-456',
+      userId: 'user-123',
     });
 
-    const result = await action({ request } as never);
+    const result = await action(
+      makeActionArgs({
+        request,
+        params: { id: 'user-123', characterId: 'char-456' },
+      }),
+    );
     expect(result).toEqual({ error: 'No auth token' });
   });
 
   it('returns error when startSession API returns an error', async () => {
-    vi.mocked(getAuth).mockResolvedValueOnce({
-      id: 'user-123',
-      accessToken: 'token-abc',
-      primaryMembershipId: 'mem-789',
-    } as never);
+    vi.mocked(getAuth).mockResolvedValueOnce(
+      makeAuthResponse({
+        id: 'user-123',
+        accessToken: 'token-abc',
+        primaryMembershipId: 'mem-789',
+      }),
+    );
 
-    vi.mocked(startSession).mockResolvedValueOnce({
-      data: undefined,
-      error: { message: 'Internal Server Error' },
-    } as never);
+    const error = makeOneTrickError({ message: 'Internal Server Error' });
+    vi.mocked(startSession).mockResolvedValueOnce(apiError(error, 500));
 
-    const formData = new FormData();
-    formData.append('characterId', 'char-456');
-    formData.append('userId', 'user-123');
-    const request = new Request('http://localhost/action/start-session', {
-      method: 'POST',
-      body: formData,
+    const request = makeFormRequest('http://localhost/action/start-session', {
+      characterId: 'char-456',
+      userId: 'user-123',
     });
 
-    const result = await action({ request } as never);
-    expect(result).toEqual({ error: { message: 'Internal Server Error' } });
+    const result = await action(
+      makeActionArgs({
+        request,
+        params: { id: 'user-123', characterId: 'char-456' },
+      }),
+    );
+    expect(result).toEqual({ error });
   });
 
   it('returns error when startSession returns no data', async () => {
-    vi.mocked(getAuth).mockResolvedValueOnce({
-      id: 'user-123',
-      accessToken: 'token-abc',
-      primaryMembershipId: 'mem-789',
-    } as never);
+    vi.mocked(getAuth).mockResolvedValueOnce(
+      makeAuthResponse({
+        id: 'user-123',
+        accessToken: 'token-abc',
+        primaryMembershipId: 'mem-789',
+      }),
+    );
 
-    vi.mocked(startSession).mockResolvedValueOnce({
-      data: undefined,
-      error: undefined,
-    } as never);
+    vi.mocked(startSession).mockResolvedValueOnce(
+      apiOk(undefined as unknown as Session, 201),
+    );
 
-    const formData = new FormData();
-    formData.append('characterId', 'char-456');
-    formData.append('userId', 'user-123');
-    const request = new Request('http://localhost/action/start-session', {
-      method: 'POST',
-      body: formData,
+    const request = makeFormRequest('http://localhost/action/start-session', {
+      characterId: 'char-456',
+      userId: 'user-123',
     });
 
-    const result = await action({ request } as never);
+    const result = await action(
+      makeActionArgs({
+        request,
+        params: { id: 'user-123', characterId: 'char-456' },
+      }),
+    );
     expect(result).toEqual({ error: 'No data' });
   });
 
   it('starts session and redirects to the new session page', async () => {
-    vi.mocked(getAuth).mockResolvedValueOnce({
-      id: 'user-123',
-      accessToken: 'token-abc',
-      primaryMembershipId: 'mem-789',
-    } as never);
+    vi.mocked(getAuth).mockResolvedValueOnce(
+      makeAuthResponse({
+        id: 'user-123',
+        accessToken: 'token-abc',
+        primaryMembershipId: 'mem-789',
+      }),
+    );
 
-    vi.mocked(startSession).mockResolvedValueOnce({
-      data: {
-        id: 'sess-created-999',
-        userId: 'user-123',
-        characterId: 'char-456',
-      },
-      error: undefined,
-    } as never);
+    vi.mocked(startSession).mockResolvedValueOnce(
+      apiOk(
+        makeSession({
+          id: 'sess-created-999',
+          userId: 'user-123',
+          characterId: 'char-456',
+        }),
+        201,
+      ),
+    );
 
-    const formData = new FormData();
-    formData.append('characterId', 'char-456');
-    formData.append('userId', 'user-123');
-    const request = new Request('http://localhost/action/start-session', {
-      method: 'POST',
-      body: formData,
+    const request = makeFormRequest('http://localhost/action/start-session', {
+      characterId: 'char-456',
+      userId: 'user-123',
     });
 
-    const response = (await action({ request } as never)) as Response;
+    const response = (await action(
+      makeActionArgs({
+        request,
+        params: { id: 'user-123', characterId: 'char-456' },
+      }),
+    )) as Response;
 
     expect(startSession).toHaveBeenCalledWith({
       body: {
@@ -146,31 +171,37 @@ describe('start-session action', () => {
   });
 
   it('forwards trackComp: true when trackComp is enabled in form data', async () => {
-    vi.mocked(getAuth).mockResolvedValueOnce({
-      id: 'user-123',
-      accessToken: 'token-abc',
-      primaryMembershipId: 'mem-789',
-    } as never);
+    vi.mocked(getAuth).mockResolvedValueOnce(
+      makeAuthResponse({
+        id: 'user-123',
+        accessToken: 'token-abc',
+        primaryMembershipId: 'mem-789',
+      }),
+    );
 
-    vi.mocked(startSession).mockResolvedValueOnce({
-      data: {
-        id: 'sess-comp-999',
-        userId: 'user-123',
-        characterId: 'char-456',
-      },
-      error: undefined,
-    } as never);
+    vi.mocked(startSession).mockResolvedValueOnce(
+      apiOk(
+        makeSession({
+          id: 'sess-comp-999',
+          userId: 'user-123',
+          characterId: 'char-456',
+        }),
+        201,
+      ),
+    );
 
-    const formData = new FormData();
-    formData.append('characterId', 'char-456');
-    formData.append('userId', 'user-123');
-    formData.append('trackComp', 'true');
-    const request = new Request('http://localhost/action/start-session', {
-      method: 'POST',
-      body: formData,
+    const request = makeFormRequest('http://localhost/action/start-session', {
+      characterId: 'char-456',
+      userId: 'user-123',
+      trackComp: 'true',
     });
 
-    const response = (await action({ request } as never)) as Response;
+    const response = (await action(
+      makeActionArgs({
+        request,
+        params: { id: 'user-123', characterId: 'char-456' },
+      }),
+    )) as Response;
 
     expect(startSession).toHaveBeenCalledWith({
       body: {
@@ -192,31 +223,37 @@ describe('start-session action', () => {
   });
 
   it('redirects to redirectTo when provided in form data', async () => {
-    vi.mocked(getAuth).mockResolvedValueOnce({
-      id: 'user-123',
-      accessToken: 'token-abc',
-      primaryMembershipId: 'mem-789',
-    } as never);
+    vi.mocked(getAuth).mockResolvedValueOnce(
+      makeAuthResponse({
+        id: 'user-123',
+        accessToken: 'token-abc',
+        primaryMembershipId: 'mem-789',
+      }),
+    );
 
-    vi.mocked(startSession).mockResolvedValueOnce({
-      data: {
-        id: 'sess-created-999',
-        userId: 'user-123',
-        characterId: 'char-456',
-      },
-      error: undefined,
-    } as never);
+    vi.mocked(startSession).mockResolvedValueOnce(
+      apiOk(
+        makeSession({
+          id: 'sess-created-999',
+          userId: 'user-123',
+          characterId: 'char-456',
+        }),
+        201,
+      ),
+    );
 
-    const formData = new FormData();
-    formData.append('characterId', 'char-456');
-    formData.append('userId', 'user-123');
-    formData.append('redirectTo', '/custom/destination');
-    const request = new Request('http://localhost/action/start-session', {
-      method: 'POST',
-      body: formData,
+    const request = makeFormRequest('http://localhost/action/start-session', {
+      characterId: 'char-456',
+      userId: 'user-123',
+      redirectTo: '/custom/destination',
     });
 
-    const response = (await action({ request } as never)) as Response;
+    const response = (await action(
+      makeActionArgs({
+        request,
+        params: { id: 'user-123', characterId: 'char-456' },
+      }),
+    )) as Response;
 
     expect(response.status).toBe(302);
     expect(response.headers.get('Location')).toBe('/custom/destination');

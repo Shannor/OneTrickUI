@@ -4,41 +4,46 @@ import { describe, expect, it, vi } from 'vitest';
 import type { CharacterSnapshot } from '~/api';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import { SubClassProvider } from '~/providers/sub-class-provider';
+import {
+  makeBaseItemInfo,
+  makeItemProperties,
+  makeItemSnapshot,
+  makeSnapshot,
+  makeSocket,
+} from '~/test/loadout-fixtures';
 
 import { SubClassHeader } from './header';
 
 describe('SubClassHeader', () => {
-  const mockSnapshot: CharacterSnapshot = {
-    id: 'snap-1',
+  const mockSnapshot: CharacterSnapshot = makeSnapshot({
     name: 'Solar Build',
-    userId: 'user-1',
-    characterId: 'char-1',
-    hash: 'hash-1',
-    createdAt: new Date(),
-    updatedAt: new Date(),
     loadout: {
-      3284755031: {
-        itemHash: 3284755031n as any,
-        instanceId: 0n as any,
+      3284755031: makeItemSnapshot({
+        itemHash: 3284755031n,
+        instanceId: '0',
+        bucketHash: 3284755031n,
         name: 'Solar',
-        details: {
-          baseInfo: {} as any,
-          perks: [] as any,
-          stats: {} as any,
+        details: makeItemProperties({
+          baseInfo: makeBaseItemInfo({
+            name: 'Solar',
+            itemHash: 3284755031n,
+            instanceId: '0',
+            bucketHash: 3284755031n,
+          }),
           sockets: [
-            {
+            makeSocket({
               itemTypeDisplayName: 'Solar Super',
               isVisible: true,
               isEnabled: true,
               name: 'Blade Barrage',
-              plugHash: 0n as any,
+              plugHash: 0,
               description: '',
-            },
+            }),
           ],
-        },
-      },
+        }),
+      }),
     },
-  };
+  });
 
   it('renders subclass name and toggle show more button', () => {
     const onToggle = vi.fn();

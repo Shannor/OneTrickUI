@@ -40,7 +40,24 @@ Never stub `/action/*` routes with hand-written inline fakes in dialog or form t
 - **Over-mocking:** Avoid mocking child components, `localStorage`, or React Router primitives unless an external boundary (network `~/api`, OAuth/IAP, Firebase subscriptions) requires isolation.
 - **`fireEvent` for user interactions:** Prefer `@testing-library/user-event` over `fireEvent` for clicks, typing, selects, menus, and keyboard flows so focus, disabled states, and pointer behavior are genuinely exercised.
 - **Unwrapped router updates:** Wrap direct `router.navigate(...)` calls in `await act(async () => ...)` and provide `HydrateFallback: () => null` on memory routes with async loaders so test output stays warning-free.
-- **Silent `as any` fixture drift:** Keep test fixtures typed against generated `~/api` types (`AuthResponse`, `Profile`, `Awaited<ReturnType<typeof fn>>`) rather than casting arbitrary shapes with `as any`.
+- **Type-escape casts (`as any`, `as never`, `as unknown as`):** ESLint enforces `no-restricted-syntax` errors on `as any` and `as never` across `app/**/*.test.{ts,tsx}` and `app/test/**/*.{ts,tsx}`. Never hide OpenAPI contract drift behind double casts (`as unknown as`) either—use the shared typed fixture builders under `app/test/` so `npm run gen-api` contract changes surface immediately in `npm run typecheck`.
+
+## Shared Typed OpenAPI Fixture Builders (`app/test/`)
+
+Keep all mocked `~/api` payloads, SDK results, and React Router loader/action arguments strictly typed against generated OpenAPI schemas using the shared builders in `app/test/`:
+
+- **`~/test/api-helpers`**: `apiOk(data, status?)`, `apiError(error, status?)`, `makeOneTrickError`, `makeAuthResponse`, `makeCharacter`, `makeProfile`, `makeUser`, `makeFireteamMember`, `makeColor`.
+- **`~/test/router-helpers`**: `makeRouterContext`, `makeRouteArgs`, `makeLoaderArgs`, `makeActionArgs`, `makeFormRequest` (backed by real `RouterContextProvider` instead of `new Map()`).
+- **`~/test/loadout-fixtures`**: `makeSnapshot`, `makeSimilarSnapshot`, `makeItemSnapshot`, `makeItemProperties`, `makeBaseItemInfo`, `makeGunStat`, `makeSocket`, `makePerk`, `makeClassStat`, `makeDamageInfo`.
+- **`~/test/session-fixtures`**: `makeSession`, `makeSessionDetail`, `makeSessionMatch`, `makeSessionCompanion`, `makeSessionLoadout`, `makeSessionLoadoutWeapon`, `makeActivityHistory`.
+- **`~/test/telemetry-fixtures`**: `makeCharacterTelemetry`, `makeTelemetryMatch`, `makeTelemetryWeaponSummary`, `makeTelemetrySnapshotSummary`, `makeCharacterBaseline`, `makeCharacterGoals`, `makePlayerGoal`.
+
+### Authoring Conventions
+
+- Always return the exact generated `~/api` type (`Date` objects for timestamp fields, `bigint` for hashes/stat values, valid union members like `Session['status'] = 'pending' | 'complete'` and `SimilarityTier = 'high' | 'base'`).
+- Prefer `apiOk(...)` and `apiError(makeOneTrickError(...), status)` when mocking `~/api` SDK functions so `request`, `response`, and `OneTrickError.status` match `@hey-api/client-fetch`'s `RequestResult`.
+- For React Router route components under test, prefer `createRoutesStub` (from `react-router`) or a narrow typed props helper (`loaderData` + `params` checked against `Route.ComponentProps`) rather than `as unknown as ComponentProps<typeof Route>` over partial shapes.
+- When a new OpenAPI schema is needed across multiple tests, add a named builder (`make<Type>(overrides?: Partial<Type>): Type`) to the matching module under `app/test/` instead of duplicating inline object literals.
 
 ## SSR & CI Build-Audit Invariants
 

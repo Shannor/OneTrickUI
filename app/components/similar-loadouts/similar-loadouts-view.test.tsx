@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import {
   type ActionFunctionArgs,
-  RouterContextProvider,
   RouterProvider,
   createMemoryRouter,
 } from 'react-router';
@@ -13,9 +12,9 @@ import { getAuth } from '~/.server/auth';
 import { action as mergeLoadoutAction } from '~/actions/merge-loadout';
 import {
   type ArmorSetBonus,
-  type AuthResponse,
   type CharacterSnapshot,
   type GetSimilarSnapshotsResponse,
+  type OneTrickError,
   type PlayerStats,
   type SimilarSnapshotItem,
   type Socket,
@@ -29,6 +28,22 @@ import {
   POWER_BUCKET,
   SUBCLASS_BUCKET,
 } from '~/hooks/use-loadout';
+import {
+  apiError,
+  apiOk,
+  makeAuthResponse,
+  makeOneTrickError,
+} from '~/test/api-helpers';
+import {
+  makeBaseItemInfo,
+  makeClassStat,
+  makeItemProperties,
+  makeItemSnapshot,
+  makeSimilarSnapshot,
+  makeSnapshot,
+  makeSocket,
+} from '~/test/loadout-fixtures';
+import { makeActionArgs } from '~/test/router-helpers';
 
 import { SimilarLoadoutsView } from './similar-loadouts-view';
 
@@ -51,17 +66,11 @@ vi.mock('~/components/ui/sonner', () => ({
   },
 }));
 
-const mockAuth: AuthResponse = {
-  id: 'user-1',
-  accessToken: 'token-abc',
-  tokenType: 'Bearer',
-  expiresIn: 3600,
+const mockAuth = makeAuthResponse({
   refreshToken: 'refresh-token',
   refreshExpiresIn: 7776000,
-  membershipId: 'mem-1',
-  primaryMembershipId: 'mem-1',
   timestamp: new Date('2026-12-01T00:00:00Z'),
-};
+});
 
 function makeMergeActionRoute(onFormData?: (formData: FormData) => void) {
   return {
@@ -70,12 +79,12 @@ function makeMergeActionRoute(onFormData?: (formData: FormData) => void) {
       if (onFormData) {
         onFormData(await args.request.clone().formData());
       }
-      return mergeLoadoutAction({
-        ...args,
-        context: new RouterContextProvider(),
-        url: new URL(args.request.url),
-        pattern: '/action/merge-loadout',
-      } as unknown as Parameters<typeof mergeLoadoutAction>[0]);
+      return mergeLoadoutAction(
+        makeActionArgs({
+          request: args.request,
+          pattern: '/action/merge-loadout',
+        }),
+      );
     },
   };
 }
@@ -105,129 +114,85 @@ function buildTestSnapshot({
   armorSetBonuses?: ArmorSetBonus[];
   subclassSockets?: Socket[];
 }): CharacterSnapshot {
-  return {
+  return makeSnapshot({
     id,
     name,
-    userId: 'user-1',
-    characterId: 'char-1',
     hash: `hash-${id}`,
-    createdAt: new Date('2026-01-01T00:00:00Z'),
-    updatedAt: new Date('2026-01-01T00:00:00Z'),
     armorSetBonuses,
     stats: {
-      '392767087': {
+      '392767087': makeClassStat({
         name: 'Health',
         value: healthStat,
-      } as any,
-      '144602215': {
+      }),
+      '144602215': makeClassStat({
         name: 'Super',
         value: superStat,
-      } as any,
-      '1935470627': {
+      }),
+      '1935470627': makeClassStat({
         name: 'Power',
         value: 548,
-      } as any,
+      }),
     },
     loadout: {
-      [SUBCLASS_BUCKET]: {
+      [SUBCLASS_BUCKET]: makeItemSnapshot({
         itemHash: 3284755031n,
         instanceId: '3284755031',
+        bucketHash: BigInt(SUBCLASS_BUCKET),
         name: 'Threadrunner',
-        details: {
-          baseInfo: {
+        details: makeItemProperties({
+          baseInfo: makeBaseItemInfo({
             name: 'Threadrunner',
             itemHash: 3284755031n,
             instanceId: '3284755031',
+            bucketHash: BigInt(SUBCLASS_BUCKET),
             tierType: 2,
             tierTypeName: 'Basic',
-          },
-          perks: [],
-          stats: {},
+          }),
           sockets: subclassSockets,
-        },
-      } as any,
-      [KINETIC_BUCKET]: {
+        }),
+      }),
+      [KINETIC_BUCKET]: makeItemSnapshot({
         itemHash: 1498876634n,
         instanceId: '6917529000000000001',
+        bucketHash: BigInt(KINETIC_BUCKET),
         name: 'Rose',
-        details: {
-          baseInfo: {
-            name: 'Rose',
-            itemHash: 1498876634n,
-            instanceId: '6917529000000000001',
-            tierType: 5,
-            tierTypeName: 'Legendary',
-          },
-          perks: [],
-          stats: {},
-        },
-      } as any,
-      [ENERGY_BUCKET]: {
+      }),
+      [ENERGY_BUCKET]: makeItemSnapshot({
         itemHash: 2465295065n,
         instanceId: '6917529000000000002',
+        bucketHash: BigInt(ENERGY_BUCKET),
         name: 'Matador 64',
-        details: {
-          baseInfo: {
-            name: 'Matador 64',
-            itemHash: 2465295065n,
-            instanceId: '6917529000000000002',
-            tierType: 5,
-            tierTypeName: 'Legendary',
-          },
-          perks: [],
-          stats: {},
-        },
-      } as any,
-      [POWER_BUCKET]: {
+      }),
+      [POWER_BUCKET]: makeItemSnapshot({
         itemHash: powerHash,
         instanceId: String(powerHash),
+        bucketHash: BigInt(POWER_BUCKET),
         name: powerName,
-        details: {
-          baseInfo: {
-            name: powerName,
-            itemHash: powerHash,
-            instanceId: String(powerHash),
-            tierType: 5,
-            tierTypeName: 'Legendary',
-          },
-          perks: [],
-          stats: {},
-        },
-      } as any,
-      [HELMET_BUCKET]: {
+      }),
+      [HELMET_BUCKET]: makeItemSnapshot({
         itemHash: exoticHelmetHash,
         instanceId: String(exoticHelmetHash),
+        bucketHash: BigInt(HELMET_BUCKET),
         name: exoticHelmetName,
-        details: {
-          baseInfo: {
+        details: makeItemProperties({
+          baseInfo: makeBaseItemInfo({
             name: exoticHelmetName,
             itemHash: exoticHelmetHash,
             instanceId: String(exoticHelmetHash),
+            bucketHash: BigInt(HELMET_BUCKET),
             tierType: 6,
             tierTypeName: 'Exotic',
-          },
-          perks: [],
-          stats: {},
-        },
-      } as any,
-      [CHEST_BUCKET]: {
+          }),
+        }),
+      }),
+      [CHEST_BUCKET]: makeItemSnapshot({
         itemHash: 5001n,
         instanceId: '6917529000000000099',
+        bucketHash: BigInt(CHEST_BUCKET),
         name: legendaryChestName,
-        details: {
-          baseInfo: {
-            name: legendaryChestName,
-            itemHash: 5001n,
-            instanceId: '6917529000000000099',
-            tierType: 5,
-            tierTypeName: 'Legendary',
-          },
-          perks: [],
-          stats: {},
-        },
-      } as any,
+      }),
     },
-  };
+  });
 }
 
 describe('SimilarLoadoutsView', () => {
@@ -268,22 +233,22 @@ describe('SimilarLoadoutsView', () => {
   });
 
   const mockItems: SimilarSnapshotItem[] = [
-    {
+    makeSimilarSnapshot({
       snapshot: highCandidateSnapshot,
       tier: 'high',
       exoticArmorMatch: true,
       powerWeaponMatch: false,
       armorSetBonusMatch: true,
       statDiffs: { Health: -10, Super: 10 },
-    },
-    {
+    }),
+    makeSimilarSnapshot({
       snapshot: baseCandidateSnapshot,
       tier: 'base',
       exoticArmorMatch: false,
       powerWeaponMatch: false,
       armorSetBonusMatch: true,
       statDiffs: { Health: -1, Super: 5 },
-    },
+    }),
   ];
 
   const mockStats: Record<string, PlayerStats> = {
@@ -370,14 +335,14 @@ describe('SimilarLoadoutsView', () => {
   });
 
   it('compares equipped subclass aspects and fragments in both similarity groups', async () => {
-    const aspect: Socket = {
+    const aspect = makeSocket({
       name: 'Widow’s Silk',
       plugHash: 100,
       description: '',
       isEnabled: true,
       isVisible: true,
       itemTypeDisplayName: 'Strand Aspect',
-    };
+    });
     const fragment: Socket = {
       ...aspect,
       name: 'Thread of Generation',
@@ -595,10 +560,7 @@ describe('SimilarLoadoutsView', () => {
 
   it('submitting all candidates merges into the primary target and navigates to its overview page', async () => {
     vi.mocked(getAuth).mockResolvedValueOnce(mockAuth);
-    vi.mocked(mergeSnapshots).mockResolvedValueOnce({
-      data: true,
-      error: undefined,
-    } as Awaited<ReturnType<typeof mergeSnapshots>>);
+    vi.mocked(mergeSnapshots).mockResolvedValueOnce(apiOk(true));
 
     let submittedFormData: FormData | null = null;
 
@@ -669,13 +631,13 @@ describe('SimilarLoadoutsView', () => {
   it('shows merge progress banner while in flight and renders inline error alert on failure', async () => {
     vi.mocked(getAuth).mockResolvedValueOnce(mockAuth);
     let resolveMerge!: (
-      val: Awaited<ReturnType<typeof mergeSnapshots>>,
+      val: ReturnType<typeof apiError<OneTrickError>>,
     ) => void;
     vi.mocked(mergeSnapshots).mockImplementationOnce(
       () =>
-        new Promise((resolve) => {
+        new Promise<ReturnType<typeof apiError<OneTrickError>>>((resolve) => {
           resolveMerge = resolve;
-        }) as ReturnType<typeof mergeSnapshots>,
+        }),
     );
 
     const router = createMemoryRouter([
@@ -707,10 +669,11 @@ describe('SimilarLoadoutsView', () => {
       screen.getByRole('button', { name: /merging \(1\)\.\.\./i }),
     ).toBeDisabled();
 
-    resolveMerge({
-      data: undefined,
-      error: { message: 'Backend temporarily unavailable' },
-    } as Awaited<ReturnType<typeof mergeSnapshots>>);
+    resolveMerge(
+      apiError(
+        makeOneTrickError({ message: 'Backend temporarily unavailable' }),
+      ),
+    );
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent(
@@ -922,11 +885,9 @@ describe('SimilarLoadoutsView', () => {
       'rounded-md',
     );
 
-    const bothNoneBadge = screen
-      .getByTestId('similar-candidate-cand-empty')
-      .querySelector(
-        '[data-testid="armor-set-bonus-diff-badge"]',
-      ) as HTMLElement;
+    const bothNoneBadge = within(
+      screen.getByTestId('similar-candidate-cand-empty'),
+    ).getByTestId('armor-set-bonus-diff-badge');
     expect(bothNoneBadge.tagName).toBe('BUTTON');
     expect(bothNoneBadge).toHaveAttribute('type', 'button');
     expect(bothNoneBadge).toHaveTextContent('No Set Bonuses');
@@ -948,11 +909,9 @@ describe('SimilarLoadoutsView', () => {
       screen.queryByText('Neither loadout has active Armor Set Bonuses'),
     ).not.toBeInTheDocument();
 
-    const activeVsEmptyBadge = screen
-      .getByTestId('similar-candidate-cand-active-vs-empty')
-      .querySelector(
-        '[data-testid="armor-set-bonus-diff-badge"]',
-      ) as HTMLElement;
+    const activeVsEmptyBadge = within(
+      screen.getByTestId('similar-candidate-cand-active-vs-empty'),
+    ).getByTestId('armor-set-bonus-diff-badge');
     await user.click(activeVsEmptyBadge);
     expect(
       screen.getAllByText('Active Armor Set Bonuses (Primary has none)').length,
@@ -1065,11 +1024,9 @@ describe('SimilarLoadoutsView', () => {
 
     render(<RouterProvider router={router} />);
 
-    const matchBadge = screen
-      .getByTestId('similar-candidate-cand-match-tooltip')
-      .querySelector(
-        '[data-testid="armor-set-bonus-diff-badge"]',
-      ) as HTMLElement;
+    const matchBadge = within(
+      screen.getByTestId('similar-candidate-cand-match-tooltip'),
+    ).getByTestId('armor-set-bonus-diff-badge');
     await user.click(matchBadge);
     expect(
       screen.getAllByText(
@@ -1085,11 +1042,9 @@ describe('SimilarLoadoutsView', () => {
 
     await user.click(matchBadge);
 
-    const diffBadge = screen
-      .getByTestId('similar-candidate-cand-diff-tooltip')
-      .querySelector(
-        '[data-testid="armor-set-bonus-diff-badge"]',
-      ) as HTMLElement;
+    const diffBadge = within(
+      screen.getByTestId('similar-candidate-cand-diff-tooltip'),
+    ).getByTestId('armor-set-bonus-diff-badge');
     await user.click(diffBadge);
     expect(
       screen.getAllByText(
@@ -1105,11 +1060,9 @@ describe('SimilarLoadoutsView', () => {
 
     await user.click(diffBadge);
 
-    const noneVsActiveBadge = screen
-      .getByTestId('similar-candidate-cand-none-tooltip')
-      .querySelector(
-        '[data-testid="armor-set-bonus-diff-badge"]',
-      ) as HTMLElement;
+    const noneVsActiveBadge = within(
+      screen.getByTestId('similar-candidate-cand-none-tooltip'),
+    ).getByTestId('armor-set-bonus-diff-badge');
     await user.click(noneVsActiveBadge);
     expect(
       screen.getAllByText(
@@ -1146,10 +1099,9 @@ describe('SimilarLoadoutsView', () => {
     }
 
     vi.mocked(getAuth).mockResolvedValueOnce(mockAuth);
-    vi.mocked(mergeSnapshots).mockResolvedValueOnce({
-      data: undefined,
-      error: { message: 'Merge failed for target 1' },
-    } as Awaited<ReturnType<typeof mergeSnapshots>>);
+    vi.mocked(mergeSnapshots).mockResolvedValueOnce(
+      apiError(makeOneTrickError({ message: 'Merge failed for target 1' })),
+    );
 
     const router = createMemoryRouter([
       {

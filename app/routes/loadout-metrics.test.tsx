@@ -1,11 +1,40 @@
 import '@testing-library/jest-dom';
 import { render, screen } from '@testing-library/react';
-import { MemoryRouter, RouterContextProvider } from 'react-router';
+import type { ComponentProps } from 'react';
+import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { cacheControlContext } from '~/.server/cache-control';
 import { type TelemetryMatch, getCharacterTelemetry } from '~/api';
+import {
+  apiError,
+  apiOk,
+  makeOneTrickError,
+  makeProfile,
+} from '~/test/api-helpers';
+import { makeSnapshot } from '~/test/loadout-fixtures';
+import { makeLoaderArgs, makeRouterContext } from '~/test/router-helpers';
+import {
+  makeCharacterTelemetry,
+  makeTelemetryMatch,
+  makeTelemetrySnapshotSummary,
+} from '~/test/telemetry-fixtures';
 
 import { LoadoutMetrics, loader } from './loadout-metrics';
+
+type LoadoutMetricsProps = ComponentProps<typeof LoadoutMetrics>;
+
+const DEFAULT_PARAMS = {
+  id: 'user-1',
+  characterId: 'char-1',
+  snapshotId: 'snap-1',
+};
+
+function makeLoadoutMetricsProps(
+  loaderData: LoadoutMetricsProps['loaderData'],
+  params: LoadoutMetricsProps['params'] = DEFAULT_PARAMS,
+): LoadoutMetricsProps {
+  return { loaderData, params } as LoadoutMetricsProps;
+}
 
 if (typeof window !== 'undefined' && !window.ResizeObserver) {
   class ResizeObserver {
@@ -33,14 +62,14 @@ vi.mock('~/api', async (importOriginal) => {
   };
 });
 
-function makeTelemetryMatch(
+function makeLoadoutMatch(
   id: string,
   location: string,
   kills: number,
   deaths: number,
   won: boolean,
 ): TelemetryMatch {
-  return {
+  return makeTelemetryMatch({
     activityId: `act-${id}`,
     period: new Date(`2026-10-0${id.slice(-1)}T12:00:00Z`),
     location,
@@ -52,45 +81,53 @@ function makeTelemetryMatch(
     won,
     snapshotId: 'snap-1',
     snapshotConfidence: 'high',
-  };
+  });
 }
 
 describe('loadout-metrics route loader and component', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockUseLoadoutData.mockReturnValue({
-      snapshot: { id: 'snap-1', name: 'Ace + Matador' },
+      snapshot: makeSnapshot({ id: 'snap-1', name: 'Ace + Matador' }),
       path: 'https://d2onetrick.com/profile/user-1/c/char-1/loadouts/snap-1',
     });
     mockUseOptionalProfileData.mockReturnValue({
-      profile: { id: 'user-1', displayName: 'Zone 6 Weegee' },
+      profile: makeProfile({ id: 'user-1', displayName: 'Zone 6 Weegee' }),
     });
   });
 
   it('loads loadout telemetry via getCharacterTelemetry scoped by snapshotId and marks response public cacheable', async () => {
-    const matches = [makeTelemetryMatch('1', 'Javelin-4', 20, 10, true)];
-    vi.mocked(getCharacterTelemetry).mockResolvedValueOnce({
-      data: {
-        matches,
-        snapshots: { 'snap-1': { id: 'snap-1', name: 'Ace + Matador' } },
-        weapons: {},
-        totalCount: 1,
-        truncated: false,
-      },
-      error: undefined,
-    } as any);
-
-    const context = new RouterContextProvider();
-    const cacheState = { publicEligible: false, optOut: false };
-    context.set(cacheControlContext, cacheState);
-
-    const res = await loader({
-      params: { id: 'user-1', characterId: 'char-1', snapshotId: 'snap-1' },
-      context,
-      request: new Request(
-        'http://localhost/profile/user-1/c/char-1/loadouts/snap-1/metrics',
+    const matches = [makeLoadoutMatch('1', 'Javelin-4', 20, 10, true)];
+    vi.mocked(getCharacterTelemetry).mockResolvedValueOnce(
+      apiOk(
+        makeCharacterTelemetry({
+          matches,
+          snapshots: {
+            'snap-1': makeTelemetrySnapshotSummary({
+              id: 'snap-1',
+              name: 'Ace + Matador',
+            }),
+          },
+          weapons: {},
+          totalCount: 1,
+          truncated: false,
+        }),
       ),
-    } as any);
+    );
+
+    const cacheState = { publicEligible: false, optOut: false };
+    const context = makeRouterContext((ctx) => {
+      ctx.set(cacheControlContext, cacheState);
+    });
+
+    const res = await loader(
+      makeLoaderArgs({
+        params: DEFAULT_PARAMS,
+        context,
+        request:
+          'http://localhost/profile/user-1/c/char-1/loadouts/snap-1/metrics',
+      }),
+    );
 
     expect(getCharacterTelemetry).toHaveBeenCalledTimes(1);
     expect(getCharacterTelemetry).toHaveBeenCalledWith({
@@ -106,22 +143,23 @@ describe('loadout-metrics route loader and component', () => {
   });
 
   it('returns error state and opts out of public cache when getCharacterTelemetry fails', async () => {
-    vi.mocked(getCharacterTelemetry).mockResolvedValueOnce({
-      data: undefined,
-      error: { message: 'Not Found' },
-    } as any);
+    vi.mocked(getCharacterTelemetry).mockResolvedValueOnce(
+      apiError(makeOneTrickError({ message: 'Not Found' }), 404),
+    );
 
-    const context = new RouterContextProvider();
     const cacheState = { publicEligible: true, optOut: false };
-    context.set(cacheControlContext, cacheState);
+    const context = makeRouterContext((ctx) => {
+      ctx.set(cacheControlContext, cacheState);
+    });
 
-    const res = await loader({
-      params: { id: 'user-1', characterId: 'char-1', snapshotId: 'snap-1' },
-      context,
-      request: new Request(
-        'http://localhost/profile/user-1/c/char-1/loadouts/snap-1/metrics',
-      ),
-    } as any);
+    const res = await loader(
+      makeLoaderArgs({
+        params: DEFAULT_PARAMS,
+        context,
+        request:
+          'http://localhost/profile/user-1/c/char-1/loadouts/snap-1/metrics',
+      }),
+    );
 
     expect(res.error).toBe('Failed to load loadout metrics');
     expect(res.matches).toEqual([]);
@@ -133,13 +171,13 @@ describe('loadout-metrics route loader and component', () => {
       new Error('fetch failed'),
     );
 
-    const res = await loader({
-      params: { id: 'user-1', characterId: 'char-1', snapshotId: 'snap-1' },
-      context: new Map(),
-      request: new Request(
-        'http://localhost/profile/user-1/c/char-1/loadouts/snap-1/metrics',
-      ),
-    } as any);
+    const res = await loader(
+      makeLoaderArgs({
+        params: DEFAULT_PARAMS,
+        request:
+          'http://localhost/profile/user-1/c/char-1/loadouts/snap-1/metrics',
+      }),
+    );
 
     expect(res.error).toBe('Failed to load loadout metrics');
     expect(res.matches).toEqual([]);
@@ -149,25 +187,23 @@ describe('loadout-metrics route loader and component', () => {
 
   it('renders MetricsTrendPanel, MapTelemetryPanel, and optional truncation notice when matches exist', () => {
     const matches = [
-      makeTelemetryMatch('1', 'Javelin-4', 22, 10, true),
-      makeTelemetryMatch('2', 'Javelin-4', 18, 9, true),
-      makeTelemetryMatch('3', 'Meltdown', 8, 15, false),
-      makeTelemetryMatch('4', 'Meltdown', 7, 14, false),
+      makeLoadoutMatch('1', 'Javelin-4', 22, 10, true),
+      makeLoadoutMatch('2', 'Javelin-4', 18, 9, true),
+      makeLoadoutMatch('3', 'Meltdown', 8, 15, false),
+      makeLoadoutMatch('4', 'Meltdown', 7, 14, false),
     ];
 
     render(
       <MemoryRouter>
         <LoadoutMetrics
-          loaderData={{
+          {...makeLoadoutMetricsProps({
             matches,
             weapons: {},
             hasWeaponTelemetry: false,
             totalCount: 520,
             truncated: true,
             error: undefined,
-          }}
-          params={{ id: 'user-1', characterId: 'char-1', snapshotId: 'snap-1' }}
-          matches={[] as any}
+          })}
         />
       </MemoryRouter>,
     );
@@ -189,16 +225,14 @@ describe('loadout-metrics route loader and component', () => {
     render(
       <MemoryRouter>
         <LoadoutMetrics
-          loaderData={{
+          {...makeLoadoutMetricsProps({
             matches: [],
             weapons: {},
             hasWeaponTelemetry: false,
             totalCount: 0,
             truncated: false,
             error: undefined,
-          }}
-          params={{ id: 'user-1', characterId: 'char-1', snapshotId: 'snap-1' }}
-          matches={[] as any}
+          })}
         />
       </MemoryRouter>,
     );

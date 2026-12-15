@@ -1,23 +1,49 @@
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
-import {
-  RouterContextProvider,
-  RouterProvider,
-  createMemoryRouter,
-} from 'react-router';
+import { RouterProvider, createMemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getAuth } from '~/.server/auth';
 import {
   type CharacterSnapshot,
-  type Socket,
   getSimilarSnapshots,
   getSnapshot,
 } from '~/api';
 import { SUBCLASS_BUCKET } from '~/hooks/use-loadout';
+import {
+  apiOk,
+  makeAuthResponse,
+  makeCharacter,
+  makeProfile,
+} from '~/test/api-helpers';
+import {
+  makeBaseItemInfo,
+  makeItemProperties,
+  makeItemSnapshot,
+  makeSimilarSnapshot,
+  makeSnapshot,
+  makeSocket,
+} from '~/test/loadout-fixtures';
+import { makeLoaderArgs } from '~/test/router-helpers';
 
 import { loader as loadoutLoader } from './loadout';
 import { LoadoutSimilar, loader } from './loadout-similar';
+
+type LoadoutSimilarProps = ComponentProps<typeof LoadoutSimilar>;
+
+const DEFAULT_PARAMS = {
+  id: 'user-1',
+  characterId: 'char-1',
+  snapshotId: 'snap-target',
+};
+
+function makeLoadoutSimilarProps(
+  loaderData: LoadoutSimilarProps['loaderData'],
+  params: LoadoutSimilarProps['params'] = DEFAULT_PARAMS,
+): LoadoutSimilarProps {
+  return { loaderData, params } as LoadoutSimilarProps;
+}
 
 const mockUseOptionalProfileData = vi.fn();
 const mockUseLoadoutData = vi.fn();
@@ -41,23 +67,27 @@ vi.mock('~/api', async (importOriginal) => {
 });
 
 describe('loadout-similar route loader and component', () => {
-  const targetSnapshot: CharacterSnapshot = {
+  const targetSnapshot: CharacterSnapshot = makeSnapshot({
     id: 'snap-target',
     name: 'Trials Prismatic Hunter',
-    userId: 'user-1',
-    characterId: 'char-1',
     hash: 'hash-target',
     createdAt: new Date('2025-01-01T00:00:00Z'),
     updatedAt: new Date('2025-01-01T00:00:00Z'),
-    loadout: {},
-  };
+  });
+
+  const hunterCharacter = makeCharacter({ id: 'char-1', class: 'Hunter' });
+  const ownerProfile = makeProfile({
+    id: 'user-1',
+    displayName: 'TestGuardian',
+    characters: [hunterCharacter],
+  });
 
   beforeEach(() => {
     vi.clearAllMocks();
     mockUseOptionalProfileData.mockReturnValue({
       type: 'owner',
-      profile: { id: 'user-1', displayName: 'TestGuardian' },
-      character: { id: 'char-1', class: 'Hunter' },
+      profile: ownerProfile,
+      character: hunterCharacter,
     });
     mockUseLoadoutData.mockReturnValue({
       snapshot: targetSnapshot,
@@ -66,49 +96,37 @@ describe('loadout-similar route loader and component', () => {
   });
 
   it('deduplicates getSimilarSnapshots across parent loadout and child loadout-similar loaders on the same request', async () => {
-    vi.mocked(getAuth).mockResolvedValue({ id: 'user-1' } as any);
-    vi.mocked(getSnapshot).mockResolvedValueOnce({
-      data: targetSnapshot,
-      error: undefined,
-    } as any);
-    vi.mocked(getSimilarSnapshots).mockResolvedValueOnce({
-      data: {
+    vi.mocked(getAuth).mockResolvedValue(makeAuthResponse({ id: 'user-1' }));
+    vi.mocked(getSnapshot).mockResolvedValueOnce(apiOk(targetSnapshot));
+    vi.mocked(getSimilarSnapshots).mockResolvedValueOnce(
+      apiOk({
         target: targetSnapshot,
         items: [
-          {
-            snapshot: { ...targetSnapshot, id: 'snap-sim-1', name: 'Roll B' },
+          makeSimilarSnapshot({
+            snapshot: makeSnapshot({
+              ...targetSnapshot,
+              id: 'snap-sim-1',
+              name: 'Roll B',
+            }),
             tier: 'high',
-            exoticArmorMatch: true,
-            powerWeaponMatch: true,
-            armorSetBonusMatch: true,
-          },
+          }),
         ],
         stats: {},
         count: { 'snap-target': 10, 'snap-sim-1': 4 },
-      },
-      error: undefined,
-    } as any);
+      }),
+    );
 
     const sharedRequest = new Request(
       'http://localhost/profile/user-1/c/char-1/loadouts/snap-target/similar',
     );
-    const params = {
-      id: 'user-1',
-      characterId: 'char-1',
-      snapshotId: 'snap-target',
-    };
 
     const [parentRes, childRes] = await Promise.all([
-      loadoutLoader({
-        request: sharedRequest,
-        params,
-        context: new Map(),
-      } as any),
-      loader({
-        request: sharedRequest,
-        params,
-        context: new Map(),
-      } as any),
+      loadoutLoader(
+        makeLoaderArgs({ request: sharedRequest, params: DEFAULT_PARAMS }),
+      ),
+      loader(
+        makeLoaderArgs({ request: sharedRequest, params: DEFAULT_PARAMS }),
+      ),
     ]);
 
     expect(getSimilarSnapshots).toHaveBeenCalledTimes(1);
@@ -116,57 +134,56 @@ describe('loadout-similar route loader and component', () => {
       path: { snapshotId: 'snap-target' },
       query: { includeStats: true },
     });
-    expect((parentRes as any).similarCount).toBe(1);
+    expect(parentRes).not.toBeInstanceOf(Response);
+    if (parentRes instanceof Response) {
+      throw new Error('Expected parent loader data');
+    }
+    expect(parentRes.similarCount).toBe(1);
     expect(childRes.error).toBeNull();
     expect(childRes.similarData?.target.id).toBe('snap-target');
     expect(childRes.similarData?.items).toHaveLength(1);
   });
 
   it('deduplicates getSimilarSnapshots on /similar.data requests and returns resolved count from parent loader', async () => {
-    vi.mocked(getAuth).mockResolvedValue({ id: 'user-1' } as any);
-    vi.mocked(getSnapshot).mockResolvedValueOnce({
-      data: targetSnapshot,
-      error: undefined,
-    } as any);
-    vi.mocked(getSimilarSnapshots).mockResolvedValueOnce({
-      data: {
+    vi.mocked(getAuth).mockResolvedValue(makeAuthResponse({ id: 'user-1' }));
+    vi.mocked(getSnapshot).mockResolvedValueOnce(apiOk(targetSnapshot));
+    vi.mocked(getSimilarSnapshots).mockResolvedValueOnce(
+      apiOk({
         target: targetSnapshot,
         items: [
-          {
-            snapshot: { ...targetSnapshot, id: 'snap-sim-1', name: 'Roll B' },
+          makeSimilarSnapshot({
+            snapshot: makeSnapshot({
+              ...targetSnapshot,
+              id: 'snap-sim-1',
+              name: 'Roll B',
+            }),
             tier: 'high',
-          },
-          {
-            snapshot: { ...targetSnapshot, id: 'snap-sim-2', name: 'Roll C' },
-            tier: 'medium',
-          },
+          }),
+          makeSimilarSnapshot({
+            snapshot: makeSnapshot({
+              ...targetSnapshot,
+              id: 'snap-sim-2',
+              name: 'Roll C',
+            }),
+            tier: 'base',
+          }),
         ],
         stats: {},
         count: { 'snap-target': 10, 'snap-sim-1': 4, 'snap-sim-2': 2 },
-      },
-      error: undefined,
-    } as any);
+      }),
+    );
 
     const sharedDataRequest = new Request(
       'http://localhost/profile/user-1/c/char-1/loadouts/snap-target/similar.data',
     );
-    const params = {
-      id: 'user-1',
-      characterId: 'char-1',
-      snapshotId: 'snap-target',
-    };
 
     const [parentRes, childRes] = await Promise.all([
-      loadoutLoader({
-        request: sharedDataRequest,
-        params,
-        context: new Map(),
-      } as any),
-      loader({
-        request: sharedDataRequest,
-        params,
-        context: new Map(),
-      } as any),
+      loadoutLoader(
+        makeLoaderArgs({ request: sharedDataRequest, params: DEFAULT_PARAMS }),
+      ),
+      loader(
+        makeLoaderArgs({ request: sharedDataRequest, params: DEFAULT_PARAMS }),
+      ),
     ]);
 
     expect(getSimilarSnapshots).toHaveBeenCalledTimes(1);
@@ -174,55 +191,50 @@ describe('loadout-similar route loader and component', () => {
       path: { snapshotId: 'snap-target' },
       query: { includeStats: true },
     });
-    expect((parentRes as any).similarCount).toBe(2);
+    expect(parentRes).not.toBeInstanceOf(Response);
+    if (parentRes instanceof Response) {
+      throw new Error('Expected parent loader data');
+    }
+    expect(parentRes.similarCount).toBe(2);
     expect(childRes.similarData?.items).toHaveLength(2);
   });
 
   it('skips getSimilarSnapshots in loader when viewer is not the owner', async () => {
-    vi.mocked(getAuth).mockResolvedValueOnce({ id: 'someone-else' } as any);
-
-    const request = new Request(
-      'http://localhost/profile/user-1/c/char-1/loadouts/snap-target/similar',
+    vi.mocked(getAuth).mockResolvedValueOnce(
+      makeAuthResponse({ id: 'someone-else' }),
     );
-    const result = await loader({
-      request,
-      params: {
-        id: 'user-1',
-        characterId: 'char-1',
-        snapshotId: 'snap-target',
-      },
-      context: new Map(),
-    } as any);
+
+    const result = await loader(
+      makeLoaderArgs({
+        request:
+          'http://localhost/profile/user-1/c/char-1/loadouts/snap-target/similar',
+        params: DEFAULT_PARAMS,
+      }),
+    );
 
     expect(getSimilarSnapshots).not.toHaveBeenCalled();
     expect(result).toEqual({ similarData: null, error: null });
   });
 
   it('renders SimilarLoadoutsView when user is owner', () => {
-    const props = {
-      loaderData: {
-        similarData: {
-          target: targetSnapshot,
-          items: [
-            {
-              snapshot: { ...targetSnapshot, id: 'snap-sim-1', name: 'Roll B' },
-              tier: 'high',
-              exoticArmorMatch: true,
-              powerWeaponMatch: true,
-              armorSetBonusMatch: true,
-            },
-          ],
-          stats: {},
-          count: { 'snap-target': 10, 'snap-sim-1': 4 },
-        },
-        error: null,
+    const props = makeLoadoutSimilarProps({
+      similarData: {
+        target: targetSnapshot,
+        items: [
+          makeSimilarSnapshot({
+            snapshot: makeSnapshot({
+              ...targetSnapshot,
+              id: 'snap-sim-1',
+              name: 'Roll B',
+            }),
+            tier: 'high',
+          }),
+        ],
+        stats: {},
+        count: { 'snap-target': 10, 'snap-sim-1': 4 },
       },
-      params: {
-        id: 'user-1',
-        characterId: 'char-1',
-        snapshotId: 'snap-target',
-      },
-    } as unknown as ComponentProps<typeof LoadoutSimilar>;
+      error: null,
+    });
 
     const router = createMemoryRouter([
       {
@@ -245,15 +257,13 @@ describe('loadout-similar route loader and component', () => {
   });
 
   it('renders aspect and fragment differences from the slimmed loader payload', async () => {
-    const superSocket: Socket = {
+    const superSocket = makeSocket({
       plugHash: 1,
       name: 'Silence and Squall',
       description: 'Manifest description',
-      isEnabled: true,
-      isVisible: true,
       itemTypeDisplayName: 'Super Ability',
-    };
-    const baseInfo = {
+    });
+    const baseInfo = makeBaseItemInfo({
       name: 'Revenant',
       itemHash: 100n,
       instanceId: '100',
@@ -262,50 +272,51 @@ describe('loadout-similar route loader and component', () => {
       itemTypeDisplayName: 'Subclass',
       tierTypeName: 'Basic',
       tierType: 2,
-    };
+    });
     const loadoutWithChoices = (
       aspectName: string,
       aspectHash: number,
       fragmentName: string,
       fragmentHash: number,
     ): CharacterSnapshot['loadout'] => ({
-      [SUBCLASS_BUCKET]: {
+      [SUBCLASS_BUCKET]: makeItemSnapshot({
         itemHash: baseInfo.itemHash,
         instanceId: baseInfo.instanceId,
         name: baseInfo.name,
-        details: {
+        bucketHash: baseInfo.bucketHash,
+        details: makeItemProperties({
           baseInfo,
-          perks: [],
-          stats: {},
           sockets: [
             superSocket,
-            {
+            makeSocket({
               ...superSocket,
               name: aspectName,
               plugHash: aspectHash,
               itemTypeDisplayName: 'Stasis Aspect',
-            },
-            {
+            }),
+            makeSocket({
               ...superSocket,
               name: fragmentName,
               plugHash: fragmentHash,
               itemTypeDisplayName: 'Stasis Fragment',
-            },
+            }),
           ],
-        },
-      },
+        }),
+      }),
     });
 
-    vi.mocked(getAuth).mockResolvedValueOnce({ id: 'user-1' } as any);
-    vi.mocked(getSimilarSnapshots).mockResolvedValueOnce({
-      data: {
-        target: {
+    vi.mocked(getAuth).mockResolvedValueOnce(
+      makeAuthResponse({ id: 'user-1' }),
+    );
+    vi.mocked(getSimilarSnapshots).mockResolvedValueOnce(
+      apiOk({
+        target: makeSnapshot({
           ...targetSnapshot,
           loadout: loadoutWithChoices('Shatterdive', 2, 'Whisper of Shards', 3),
-        },
+        }),
         items: [
-          {
-            snapshot: {
+          makeSimilarSnapshot({
+            snapshot: makeSnapshot({
               ...targetSnapshot,
               id: 'snap-sim-1',
               name: 'Roll B',
@@ -315,42 +326,29 @@ describe('loadout-similar route loader and component', () => {
                 'Whisper of Fissures',
                 5,
               ),
-            },
+            }),
             tier: 'high',
-            exoticArmorMatch: true,
-            powerWeaponMatch: true,
-            armorSetBonusMatch: true,
-          },
+          }),
         ],
-      },
-      error: undefined,
-    } as any);
-
-    const params = {
-      id: 'user-1',
-      characterId: 'char-1',
-      snapshotId: 'snap-target',
-    };
-    const pattern = '/profile/:id/c/:characterId/loadouts/:snapshotId/similar';
-    const url = new URL(
-      'http://localhost/profile/user-1/c/char-1/loadouts/snap-target/similar',
+      }),
     );
-    const loaderData = await loader({
-      request: new Request(url),
-      url,
-      pattern,
-      params,
-      context: new RouterContextProvider(),
-    });
-    const props = { loaderData, params } as ComponentProps<
-      typeof LoadoutSimilar
-    >;
+
+    const loaderData = await loader(
+      makeLoaderArgs({
+        request:
+          'http://localhost/profile/user-1/c/char-1/loadouts/snap-target/similar',
+        pattern: '/profile/:id/c/:characterId/loadouts/:snapshotId/similar',
+        params: DEFAULT_PARAMS,
+      }),
+    );
+    const props = makeLoadoutSimilarProps(loaderData, DEFAULT_PARAMS);
     const router = createMemoryRouter([
       { path: '/', element: <LoadoutSimilar {...props} /> },
     ]);
 
+    const user = userEvent.setup();
     render(<RouterProvider router={router} />);
-    fireEvent.click(
+    await user.click(
       screen.getByRole('button', { name: 'Aspects & Fragments Differ' }),
     );
     const comparison = await screen.findByRole('tooltip');
@@ -371,20 +369,13 @@ describe('loadout-similar route loader and component', () => {
   it('renders Owner Access Required empty state when user is not owner', () => {
     mockUseOptionalProfileData.mockReturnValue({
       type: 'public',
-      profile: { id: 'user-1', displayName: 'TestGuardian' },
+      profile: ownerProfile,
     });
 
-    const props = {
-      loaderData: {
-        similarData: null,
-        error: null,
-      },
-      params: {
-        id: 'user-1',
-        characterId: 'char-1',
-        snapshotId: 'snap-target',
-      },
-    } as unknown as ComponentProps<typeof LoadoutSimilar>;
+    const props = makeLoadoutSimilarProps({
+      similarData: null,
+      error: null,
+    });
 
     const router = createMemoryRouter([
       {

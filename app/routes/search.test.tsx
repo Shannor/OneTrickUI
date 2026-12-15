@@ -1,18 +1,25 @@
 import '@testing-library/jest-dom';
 import { render, screen } from '@testing-library/react';
-import { RouterProvider, createMemoryRouter } from 'react-router';
+import { createRoutesStub } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SearchUserResult } from '~/api';
+import { getAuth } from '~/.server/auth';
+import { type SearchUserResult, search } from '~/api';
+import {
+  apiError,
+  apiOk,
+  makeAuthResponse,
+  makeCharacter,
+  makeOneTrickError,
+} from '~/test/api-helpers';
+import { makeLoaderArgs } from '~/test/router-helpers';
 
 import { Search, type SearchLoaderData, loader } from './search';
 
-const mockGetAuth = vi.fn();
-const mockSearch = vi.fn();
 const mockLogSet = vi.fn();
 const mockLogError = vi.fn();
 
 vi.mock('~/.server/auth', () => ({
-  getAuth: (...args: unknown[]) => mockGetAuth(...args),
+  getAuth: vi.fn(),
 }));
 
 vi.mock('~/.server/logger', () => ({
@@ -23,7 +30,7 @@ vi.mock('~/.server/logger', () => ({
 }));
 
 vi.mock('~/api', () => ({
-  search: (...args: unknown[]) => mockSearch(...args),
+  search: vi.fn(),
 }));
 
 const recordedUser: SearchUserResult = {
@@ -34,7 +41,7 @@ const recordedUser: SearchUserResult = {
   uniqueName: 'Zone 6 Weegee#1234',
   alternateNames: [],
   characters: [
-    {
+    makeCharacter({
       id: '2305843009261519028',
       light: 2010n,
       emblemURL: '/common/destiny2_content/icons/hunter.jpg',
@@ -43,7 +50,7 @@ const recordedUser: SearchUserResult = {
       emblemColor: { red: 0, green: 0, blue: 0, alpha: 255 },
       race: 'Human',
       class: 'Hunter',
-    },
+    }),
   ],
 };
 
@@ -56,28 +63,19 @@ const unrecordedUser: SearchUserResult = {
 };
 
 function renderSearchPage(loaderData: SearchLoaderData) {
-  const router = createMemoryRouter(
-    [
-      {
-        path: '/search',
-        element: (
-          <Search loaderData={loaderData} params={{}} matches={[] as any} />
-        ),
-      },
-    ],
-    { initialEntries: ['/search'] },
+  const Stub = createRoutesStub([
+    {
+      id: 'search',
+      path: '/search',
+      Component: Search,
+    },
+  ]);
+  return render(
+    <Stub
+      initialEntries={['/search']}
+      hydrationData={{ loaderData: { search: loaderData } }}
+    />,
   );
-  return render(<RouterProvider router={router} />);
-}
-
-function createLoaderArgs(urlStr: string) {
-  return {
-    request: new Request(urlStr),
-    url: new URL(urlStr),
-    pattern: '/search',
-    params: {},
-    context: {} as any,
-  };
 }
 
 describe('Search route loader', () => {
@@ -86,13 +84,16 @@ describe('Search route loader', () => {
   });
 
   it('skips API call when query is empty for signed-out user', async () => {
-    mockGetAuth.mockResolvedValue(null);
+    vi.mocked(getAuth).mockResolvedValue(undefined);
 
     const result = await loader(
-      createLoaderArgs('http://localhost:5173/search'),
+      makeLoaderArgs({
+        request: 'http://localhost:5173/search',
+        pattern: '/search',
+      }),
     );
 
-    expect(mockSearch).not.toHaveBeenCalled();
+    expect(search).not.toHaveBeenCalled();
     expect(result).toEqual({
       query: '',
       page: 0,
@@ -111,18 +112,21 @@ describe('Search route loader', () => {
   });
 
   it('searches with q and page params for signed-in user and logs recorded count', async () => {
-    mockGetAuth.mockResolvedValue({ id: 'TTXWDT9pzDEA0XiO1iAc' });
-    mockSearch.mockResolvedValue({
-      data: { results: [recordedUser, unrecordedUser], hasMore: true },
-      error: undefined,
-      response: { status: 200 },
-    });
-
-    const result = await loader(
-      createLoaderArgs('http://localhost:5173/search?q=Weegee%231234&page=1'),
+    vi.mocked(getAuth).mockResolvedValue(
+      makeAuthResponse({ id: 'TTXWDT9pzDEA0XiO1iAc' }),
+    );
+    vi.mocked(search).mockResolvedValue(
+      apiOk({ results: [recordedUser, unrecordedUser], hasMore: true }),
     );
 
-    expect(mockSearch).toHaveBeenCalledWith({
+    const result = await loader(
+      makeLoaderArgs({
+        request: 'http://localhost:5173/search?q=Weegee%231234&page=1',
+        pattern: '/search',
+      }),
+    );
+
+    expect(search).toHaveBeenCalledWith({
       body: { prefix: 'Weegee#1234', page: 1 },
     });
     expect(result).toEqual({
@@ -149,18 +153,17 @@ describe('Search route loader', () => {
   });
 
   it('supports legacy query param and clamps negative page to 0', async () => {
-    mockGetAuth.mockResolvedValue(null);
-    mockSearch.mockResolvedValue({
-      data: { results: [], hasMore: false },
-      error: undefined,
-      response: { status: 200 },
-    });
+    vi.mocked(getAuth).mockResolvedValue(undefined);
+    vi.mocked(search).mockResolvedValue(apiOk({ results: [], hasMore: false }));
 
     const result = await loader(
-      createLoaderArgs('http://localhost:5173/search?query=Guardian&page=-3'),
+      makeLoaderArgs({
+        request: 'http://localhost:5173/search?query=Guardian&page=-3',
+        pattern: '/search',
+      }),
     );
 
-    expect(mockSearch).toHaveBeenCalledWith({
+    expect(search).toHaveBeenCalledWith({
       body: { prefix: 'Guardian', page: 0 },
     });
     expect(result.query).toBe('Guardian');
@@ -168,15 +171,22 @@ describe('Search route loader', () => {
   });
 
   it('handles backend errors gracefully and logs structured API error payload', async () => {
-    mockGetAuth.mockResolvedValue(null);
-    mockSearch.mockResolvedValue({
-      data: undefined,
-      error: { message: 'Internal error', status: 'DestinyServerDown' },
-      response: { status: 503 },
-    });
+    vi.mocked(getAuth).mockResolvedValue(undefined);
+    vi.mocked(search).mockResolvedValue(
+      apiError(
+        makeOneTrickError({
+          message: 'Internal error',
+          status: 'DestinyServerDown',
+        }),
+        503,
+      ),
+    );
 
     const result = await loader(
-      createLoaderArgs('http://localhost:5173/search?q=Guardian'),
+      makeLoaderArgs({
+        request: 'http://localhost:5173/search?q=Guardian',
+        pattern: '/search',
+      }),
     );
 
     expect(result.results).toEqual([]);
@@ -195,11 +205,14 @@ describe('Search route loader', () => {
 
   it('preserves thrown Error instances in evlog when search request rejects', async () => {
     const networkError = new Error('fetch failed');
-    mockGetAuth.mockResolvedValue(null);
-    mockSearch.mockRejectedValue(networkError);
+    vi.mocked(getAuth).mockResolvedValue(undefined);
+    vi.mocked(search).mockRejectedValue(networkError);
 
     const result = await loader(
-      createLoaderArgs('http://localhost:5173/search?q=Guardian'),
+      makeLoaderArgs({
+        request: 'http://localhost:5173/search?q=Guardian',
+        pattern: '/search',
+      }),
     );
 
     expect(result.results).toEqual([]);

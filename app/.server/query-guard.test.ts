@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { makeRouteArgs } from '~/test/router-helpers';
 
 import { queryGuardMiddleware } from './query-guard';
 
@@ -10,7 +11,7 @@ describe('queryGuardMiddleware', () => {
     );
 
     const response = (await queryGuardMiddleware(
-      { request, params: {}, context: {} } as never,
+      makeRouteArgs({ request, params: {} }),
       next,
     )) as Response;
 
@@ -29,24 +30,22 @@ describe('queryGuardMiddleware', () => {
     const next = vi.fn(async () => expected);
 
     const htmlResponse = await queryGuardMiddleware(
-      {
+      makeRouteArgs({
         request: new Request(
           'https://d2onetrick.com/profile/u1/c/c1/loadouts?minimum=0&page=2',
         ),
         params: {},
-        context: {},
-      } as never,
+      }),
       next,
     );
 
     const dataResponse = await queryGuardMiddleware(
-      {
+      makeRouteArgs({
         request: new Request(
           'https://d2onetrick.com/profile/u1/c/c1/loadouts.data?minimum=0&page=2&_routes=routes/loadouts',
         ),
         params: {},
-        context: {},
-      } as never,
+      }),
       next,
     );
 
@@ -59,13 +58,12 @@ describe('queryGuardMiddleware', () => {
     const next = vi.fn(async () => new Response('ok', { status: 200 }));
 
     const routeDataResponse = (await queryGuardMiddleware(
-      {
+      makeRouteArgs({
         request: new Request(
           'https://d2onetrick.com/profile/u1/c/c1/loadouts.data?minimum=0&amp;page=2&_routes=routes/loadouts',
         ),
         params: {},
-        context: {},
-      } as never,
+      }),
       next,
     )) as Response;
 
@@ -75,13 +73,12 @@ describe('queryGuardMiddleware', () => {
     );
 
     const indexDataResponse = (await queryGuardMiddleware(
-      {
+      makeRouteArgs({
         request: new Request(
           'https://d2onetrick.com/_.data?amp;page=2&_routes=routes/landing',
         ),
         params: {},
-        context: {},
-      } as never,
+      }),
       next,
     )) as Response;
 
@@ -89,13 +86,12 @@ describe('queryGuardMiddleware', () => {
     expect(indexDataResponse.headers.get('Location')).toBe('/?page=2');
 
     const emptyIndexDataResponse = (await queryGuardMiddleware(
-      {
+      makeRouteArgs({
         request: new Request(
           'https://d2onetrick.com/_.data?amp;&_routes=routes/landing',
         ),
         params: {},
-        context: {},
-      } as never,
+      }),
       next,
     )) as Response;
 

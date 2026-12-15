@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getSimilarSnapshots } from '~/api';
+import { apiOk } from '~/test/api-helpers';
+import { makeSnapshot } from '~/test/loadout-fixtures';
 
 import {
   getCachedSimilarSnapshots,
@@ -72,10 +74,9 @@ describe('snapshots server helpers', () => {
 
   describe('getCachedSimilarSnapshots', () => {
     it('explicitly sends includeStats: false for non-similar routes when options.includeStats is omitted or false', async () => {
-      vi.mocked(getSimilarSnapshots).mockResolvedValue({
-        data: { target: { id: 'snap-1' }, items: [] },
-        error: undefined,
-      } as any);
+      vi.mocked(getSimilarSnapshots).mockResolvedValue(
+        apiOk({ target: makeSnapshot({ id: 'snap-1' }), items: [] }),
+      );
 
       const reqDefault = new Request(
         'http://localhost/profile/u1/c/c1/loadouts/snap-1',
@@ -101,10 +102,9 @@ describe('snapshots server helpers', () => {
     });
 
     it('explicitly sends includeStats: true when requested via options', async () => {
-      vi.mocked(getSimilarSnapshots).mockResolvedValueOnce({
-        data: { target: { id: 'snap-1' }, items: [] },
-        error: undefined,
-      } as any);
+      vi.mocked(getSimilarSnapshots).mockResolvedValueOnce(
+        apiOk({ target: makeSnapshot({ id: 'snap-1' }), items: [] }),
+      );
 
       const req = new Request(
         'http://localhost/profile/u1/c/c1/loadouts/snap-1',
@@ -118,10 +118,9 @@ describe('snapshots server helpers', () => {
     });
 
     it('upgrades includeStats to true when the request targets /similar or /similar.data', async () => {
-      vi.mocked(getSimilarSnapshots).mockResolvedValue({
-        data: { target: { id: 'snap-1' }, items: [] },
-        error: undefined,
-      } as any);
+      vi.mocked(getSimilarSnapshots).mockResolvedValue(
+        apiOk({ target: makeSnapshot({ id: 'snap-1' }), items: [] }),
+      );
 
       const similarReq = new Request(
         'http://localhost/profile/u1/c/c1/loadouts/snap-1/similar',
@@ -147,12 +146,10 @@ describe('snapshots server helpers', () => {
     });
 
     it('deduplicates calls within the same Request and isolates separate Requests', async () => {
-      vi.mocked(getSimilarSnapshots).mockImplementation(
-        () =>
-          Promise.resolve({
-            data: { target: { id: 'snap-1' }, items: [] },
-            error: undefined,
-          }) as any,
+      vi.mocked(getSimilarSnapshots).mockImplementation(() =>
+        Promise.resolve(
+          apiOk({ target: makeSnapshot({ id: 'snap-1' }), items: [] }),
+        ),
       );
 
       const req1 = new Request(
@@ -178,10 +175,9 @@ describe('snapshots server helpers', () => {
     });
 
     it('passes explicit query.includeStats when request is undefined', async () => {
-      vi.mocked(getSimilarSnapshots).mockResolvedValue({
-        data: { target: { id: 'snap-1' }, items: [] },
-        error: undefined,
-      } as any);
+      vi.mocked(getSimilarSnapshots).mockResolvedValue(
+        apiOk({ target: makeSnapshot({ id: 'snap-1' }), items: [] }),
+      );
 
       await getCachedSimilarSnapshots(undefined, 'snap-1');
       expect(getSimilarSnapshots).toHaveBeenCalledWith({

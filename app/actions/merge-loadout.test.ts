@@ -12,6 +12,24 @@ import {
   KINETIC_BUCKET,
   SUBCLASS_BUCKET,
 } from '~/hooks/use-loadout';
+import {
+  apiError,
+  apiOk,
+  makeAuthResponse,
+  makeOneTrickError,
+} from '~/test/api-helpers';
+import { makeItemSnapshot, makeSnapshot } from '~/test/loadout-fixtures';
+import {
+  makeActionArgs,
+  makeFormRequest,
+  makeLoaderArgs,
+} from '~/test/router-helpers';
+import {
+  makeSession,
+  makeSessionDetail,
+  makeSessionLoadout,
+  makeSessionLoadoutWeapon,
+} from '~/test/session-fixtures';
 
 import { action, clientAction, loader } from './merge-loadout';
 
@@ -33,39 +51,30 @@ describe('merge-loadout action', () => {
   it('returns { ok: false, error } when unauthenticated', async () => {
     vi.mocked(getAuth).mockResolvedValueOnce(undefined);
 
-    const formData = new FormData();
-    formData.append('baseLoadoutId', 'target-1');
-    formData.append('targetLoadoutId', 'source-1');
-
-    const request = new Request('http://localhost/action/merge-loadout', {
-      method: 'POST',
-      body: formData,
+    const request = makeFormRequest('http://localhost/action/merge-loadout', {
+      baseLoadoutId: 'target-1',
+      targetLoadoutId: 'source-1',
     });
 
-    const result = await action({ request, context: new Map() } as any);
+    const result = await action(makeActionArgs({ request }));
     expect(result).toEqual({ ok: false, error: 'No auth token' });
   });
 
   it('supports single sourceSnapshotId / targetLoadoutId', async () => {
-    vi.mocked(getAuth).mockResolvedValueOnce({
-      id: 'user-1',
-      accessToken: 'token-abc',
-    } as any);
-    vi.mocked(mergeSnapshots).mockResolvedValueOnce({
-      data: true,
-      error: undefined,
-    } as any);
+    vi.mocked(getAuth).mockResolvedValueOnce(
+      makeAuthResponse({
+        id: 'user-1',
+        accessToken: 'token-abc',
+      }),
+    );
+    vi.mocked(mergeSnapshots).mockResolvedValueOnce(apiOk(true));
 
-    const formData = new FormData();
-    formData.append('baseLoadoutId', 'target-1');
-    formData.append('targetLoadoutId', 'source-1');
-
-    const request = new Request('http://localhost/action/merge-loadout', {
-      method: 'POST',
-      body: formData,
+    const request = makeFormRequest('http://localhost/action/merge-loadout', {
+      baseLoadoutId: 'target-1',
+      targetLoadoutId: 'source-1',
     });
 
-    const result = await action({ request, context: new Map() } as any);
+    const result = await action(makeActionArgs({ request }));
     expect(result).toEqual({ ok: true });
     expect(mergeSnapshots).toHaveBeenCalledWith({
       path: { snapshotId: 'target-1' },
@@ -78,27 +87,20 @@ describe('merge-loadout action', () => {
   });
 
   it('supports batch sourceSnapshotIds and strips accidental self-merge IDs', async () => {
-    vi.mocked(getAuth).mockResolvedValueOnce({
-      id: 'user-1',
-      accessToken: 'token-abc',
-    } as any);
-    vi.mocked(mergeSnapshots).mockResolvedValueOnce({
-      data: true,
-      error: undefined,
-    } as any);
+    vi.mocked(getAuth).mockResolvedValueOnce(
+      makeAuthResponse({
+        id: 'user-1',
+        accessToken: 'token-abc',
+      }),
+    );
+    vi.mocked(mergeSnapshots).mockResolvedValueOnce(apiOk(true));
 
-    const formData = new FormData();
-    formData.append('baseLoadoutId', 'target-1');
-    formData.append('sourceSnapshotIds', 'target-1');
-    formData.append('sourceSnapshotIds', 'source-1');
-    formData.append('sourceSnapshotIds', 'source-2');
-
-    const request = new Request('http://localhost/action/merge-loadout', {
-      method: 'POST',
-      body: formData,
+    const request = makeFormRequest('http://localhost/action/merge-loadout', {
+      baseLoadoutId: 'target-1',
+      sourceSnapshotIds: ['target-1', 'source-1', 'source-2'],
     });
 
-    const result = await action({ request, context: new Map() } as any);
+    const result = await action(makeActionArgs({ request }));
     expect(result).toEqual({ ok: true });
     expect(mergeSnapshots).toHaveBeenCalledWith({
       path: { snapshotId: 'target-1' },
@@ -111,25 +113,27 @@ describe('merge-loadout action', () => {
   });
 
   it('returns { ok: false, error } when mergeSnapshots API returns an error', async () => {
-    vi.mocked(getAuth).mockResolvedValueOnce({
-      id: 'user-1',
-      accessToken: 'token-abc',
-    } as any);
-    vi.mocked(mergeSnapshots).mockResolvedValueOnce({
-      data: undefined,
-      error: { message: 'Snapshots are incompatible for merge' },
-    } as any);
+    vi.mocked(getAuth).mockResolvedValueOnce(
+      makeAuthResponse({
+        id: 'user-1',
+        accessToken: 'token-abc',
+      }),
+    );
+    vi.mocked(mergeSnapshots).mockResolvedValueOnce(
+      apiError(
+        makeOneTrickError({
+          message: 'Snapshots are incompatible for merge',
+        }),
+        400,
+      ),
+    );
 
-    const formData = new FormData();
-    formData.append('baseLoadoutId', 'target-1');
-    formData.append('targetLoadoutId', 'source-bad');
-
-    const request = new Request('http://localhost/action/merge-loadout', {
-      method: 'POST',
-      body: formData,
+    const request = makeFormRequest('http://localhost/action/merge-loadout', {
+      baseLoadoutId: 'target-1',
+      targetLoadoutId: 'source-bad',
     });
 
-    const result = await action({ request, context: new Map() } as any);
+    const result = await action(makeActionArgs({ request }));
     expect(result).toEqual({
       ok: false,
       error: 'Snapshots are incompatible for merge',
@@ -137,24 +141,22 @@ describe('merge-loadout action', () => {
   });
 
   it('catches thrown backend/network exceptions without crashing the route', async () => {
-    vi.mocked(getAuth).mockResolvedValueOnce({
-      id: 'user-1',
-      accessToken: 'token-abc',
-    } as any);
+    vi.mocked(getAuth).mockResolvedValueOnce(
+      makeAuthResponse({
+        id: 'user-1',
+        accessToken: 'token-abc',
+      }),
+    );
     vi.mocked(mergeSnapshots).mockRejectedValueOnce(
       new Error('connect ECONNREFUSED 127.0.0.1:8080'),
     );
 
-    const formData = new FormData();
-    formData.append('baseLoadoutId', 'target-1');
-    formData.append('sourceSnapshotIds', 'source-1');
-
-    const request = new Request('http://localhost/action/merge-loadout', {
-      method: 'POST',
-      body: formData,
+    const request = makeFormRequest('http://localhost/action/merge-loadout', {
+      baseLoadoutId: 'target-1',
+      sourceSnapshotIds: 'source-1',
     });
 
-    const result = await action({ request, context: new Map() } as any);
+    const result = await action(makeActionArgs({ request }));
     expect(result).toEqual({
       ok: false,
       error: 'connect ECONNREFUSED 127.0.0.1:8080',
@@ -162,25 +164,20 @@ describe('merge-loadout action', () => {
   });
 
   it('parses comma-separated sourceSnapshotIds from a single form field', async () => {
-    vi.mocked(getAuth).mockResolvedValueOnce({
-      id: 'user-1',
-      accessToken: 'token-abc',
-    } as any);
-    vi.mocked(mergeSnapshots).mockResolvedValueOnce({
-      data: { mergedCount: 2 },
-      error: undefined,
-    } as any);
+    vi.mocked(getAuth).mockResolvedValueOnce(
+      makeAuthResponse({
+        id: 'user-1',
+        accessToken: 'token-abc',
+      }),
+    );
+    vi.mocked(mergeSnapshots).mockResolvedValueOnce(apiOk(true));
 
-    const formData = new FormData();
-    formData.set('baseLoadoutId', 'target-1');
-    formData.set('sourceSnapshotIds', 'source-1,source-2,target-1,source-1');
-
-    const request = new Request('http://localhost/action/merge-loadout', {
-      method: 'POST',
-      body: formData,
+    const request = makeFormRequest('http://localhost/action/merge-loadout', {
+      baseLoadoutId: 'target-1',
+      sourceSnapshotIds: 'source-1,source-2,target-1,source-1',
     });
 
-    const result = await action({ request, context: new Map() } as any);
+    const result = await action(makeActionArgs({ request }));
     expect(result).toEqual({ ok: true });
     expect(mergeSnapshots).toHaveBeenCalledWith({
       path: { snapshotId: 'target-1' },
@@ -194,8 +191,14 @@ describe('merge-loadout action', () => {
 
   it('clientAction catches Failed to fetch errors instead of bubbling to root ErrorBoundary', async () => {
     const result = await clientAction({
+      ...makeActionArgs({
+        request: new Request('http://localhost/action/merge-loadout', {
+          method: 'POST',
+        }),
+        params: {},
+      }),
       serverAction: () => Promise.reject(new TypeError('Failed to fetch')),
-    } as any);
+    });
 
     expect(result).toEqual({
       ok: false,
@@ -206,6 +209,12 @@ describe('merge-loadout action', () => {
 
   it('clientAction reports HTTP status when serverAction rejects with a route error response', async () => {
     const result = await clientAction({
+      ...makeActionArgs({
+        request: new Request('http://localhost/action/merge-loadout', {
+          method: 'POST',
+        }),
+        params: {},
+      }),
       serverAction: () =>
         Promise.reject({
           status: 403,
@@ -213,7 +222,7 @@ describe('merge-loadout action', () => {
           internal: false,
           data: '403 Forbidden',
         }),
-    } as any);
+    });
 
     expect(result).toEqual({
       ok: false,
@@ -226,51 +235,50 @@ describe('merge preview loader', () => {
   const request = new Request(
     'http://localhost/action/merge-loadout?sessionId=sess-1&baseSnapshotId=base',
   );
-  const args = { request, context: new Map() } as unknown as Parameters<
-    typeof loader
-  >[0];
+  const args = makeLoaderArgs({ request, params: {} });
 
   function makeLoadout(id: string, subclassHash = 1n): SessionLoadout {
-    return {
+    return makeSessionLoadout({
       id,
       name: id,
       characterId: 'char-1',
-      stats: [],
       subclass: { itemHash: subclassHash, name: 'Solar' },
-      weapons: [KINETIC_BUCKET, ENERGY_BUCKET].map((bucketHash) => ({
-        bucketHash: BigInt(bucketHash),
-        itemHash: 10n,
-        instanceId: `instance-${bucketHash}`,
-        name: 'Weapon',
-        tierType: 5,
-        catalystState: 'none',
-        isEnhanced: false,
-        sockets: [],
-      })),
-    };
+      weapons: [KINETIC_BUCKET, ENERGY_BUCKET].map((bucketHash) =>
+        makeSessionLoadoutWeapon({
+          bucketHash: BigInt(bucketHash),
+          itemHash: 10n,
+          instanceId: `instance-${bucketHash}`,
+          name: 'Weapon',
+        }),
+      ),
+    });
   }
 
-  function makeSnapshot(id: string, userId = 'user-1'): CharacterSnapshot {
-    return {
+  function makeMergeSnapshot(id: string, userId = 'user-1'): CharacterSnapshot {
+    return makeSnapshot({
       id,
       userId,
       characterId: 'char-1',
       name: id,
       hash: id,
-      createdAt: new Date(),
-      updatedAt: new Date(),
       loadout: {
-        [KINETIC_BUCKET]: {
+        [KINETIC_BUCKET]: makeItemSnapshot({
           itemHash: 10n,
           instanceId: `instance-${KINETIC_BUCKET}`,
-        },
-        [ENERGY_BUCKET]: {
+          bucketHash: BigInt(KINETIC_BUCKET),
+        }),
+        [ENERGY_BUCKET]: makeItemSnapshot({
           itemHash: 10n,
           instanceId: `instance-${ENERGY_BUCKET}`,
-        },
-        [SUBCLASS_BUCKET]: { itemHash: 1n },
-      } as unknown as CharacterSnapshot['loadout'],
-    };
+          bucketHash: BigInt(ENERGY_BUCKET),
+        }),
+        [SUBCLASS_BUCKET]: makeItemSnapshot({
+          itemHash: 1n,
+          instanceId: `instance-${SUBCLASS_BUCKET}`,
+          bucketHash: BigInt(SUBCLASS_BUCKET),
+        }),
+      },
+    });
   }
 
   beforeEach(() => {
@@ -278,30 +286,30 @@ describe('merge preview loader', () => {
   });
 
   it('hydrates only compatible candidates and keeps only snapshots the session owner can merge', async () => {
-    vi.mocked(getAuth).mockResolvedValueOnce({ id: 'user-1' } as Awaited<
-      ReturnType<typeof getAuth>
-    >);
-    vi.mocked(getSessionDetail).mockResolvedValueOnce({
-      data: {
-        session: { userId: 'user-1', characterId: 'char-1' },
-        loadouts: {
-          base: makeLoadout('base'),
-          compatible: makeLoadout('compatible'),
-          differentSubclass: makeLoadout('differentSubclass', 2n),
-          otherUser: makeLoadout('otherUser'),
-        },
-      },
-    } as unknown as Awaited<ReturnType<typeof getSessionDetail>>);
-    const base = makeSnapshot('base');
-    const compatible = makeSnapshot('compatible');
+    vi.mocked(getAuth).mockResolvedValueOnce(
+      makeAuthResponse({ id: 'user-1' }),
+    );
+    vi.mocked(getSessionDetail).mockResolvedValueOnce(
+      apiOk(
+        makeSessionDetail({
+          session: makeSession({ userId: 'user-1', characterId: 'char-1' }),
+          loadouts: {
+            base: makeLoadout('base'),
+            compatible: makeLoadout('compatible'),
+            differentSubclass: makeLoadout('differentSubclass', 2n),
+            otherUser: makeLoadout('otherUser'),
+          },
+        }),
+      ),
+    );
+    const base = makeMergeSnapshot('base');
+    const compatible = makeMergeSnapshot('compatible');
     for (const snapshot of [
       base,
       compatible,
-      makeSnapshot('otherUser', 'user-2'),
+      makeMergeSnapshot('otherUser', 'user-2'),
     ]) {
-      vi.mocked(getSnapshot).mockResolvedValueOnce({
-        data: snapshot,
-      } as Awaited<ReturnType<typeof getSnapshot>>);
+      vi.mocked(getSnapshot).mockResolvedValueOnce(apiOk(snapshot));
     }
 
     await expect(loader(args)).resolves.toEqual({
@@ -316,12 +324,16 @@ describe('merge preview loader', () => {
   });
 
   it('returns no snapshots when the viewer does not own the session', async () => {
-    vi.mocked(getAuth).mockResolvedValueOnce({ id: 'viewer' } as Awaited<
-      ReturnType<typeof getAuth>
-    >);
-    vi.mocked(getSessionDetail).mockResolvedValueOnce({
-      data: { session: { userId: 'user-1' } },
-    } as unknown as Awaited<ReturnType<typeof getSessionDetail>>);
+    vi.mocked(getAuth).mockResolvedValueOnce(
+      makeAuthResponse({ id: 'viewer' }),
+    );
+    vi.mocked(getSessionDetail).mockResolvedValueOnce(
+      apiOk(
+        makeSessionDetail({
+          session: makeSession({ userId: 'user-1' }),
+        }),
+      ),
+    );
 
     await expect(loader(args)).resolves.toEqual({
       baseSnapshot: null,

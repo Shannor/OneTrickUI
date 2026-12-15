@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { getAuth } from '~/.server/auth';
 import { deleteSnapshot } from '~/api';
+import {
+  apiError,
+  apiOk,
+  makeAuthResponse,
+  makeOneTrickError,
+} from '~/test/api-helpers';
+import { makeActionArgs, makeFormRequest } from '~/test/router-helpers';
 
 import { action } from './delete-snapshot';
 
@@ -14,46 +21,56 @@ vi.mock('~/api', () => ({
 
 describe('deleteSnapshot action', () => {
   it('returns error when snapshotId is missing', async () => {
-    const formData = new FormData();
-    const request = new Request('http://localhost/action/delete-snapshot', {
-      method: 'POST',
-      body: formData,
-    });
+    const request = makeFormRequest(
+      'http://localhost/action/delete-snapshot',
+      {},
+    );
 
-    const result = await action({ request } as any);
+    const result = await action(
+      makeActionArgs({
+        request,
+        params: { id: 'user-auth-1', characterId: 'char-456' },
+      }),
+    );
     expect(result).toEqual({ error: 'No snapshot id provided' });
   });
 
   it('returns error when user is unauthenticated', async () => {
     vi.mocked(getAuth).mockResolvedValueOnce(undefined);
 
-    const formData = new FormData();
-    formData.append('snapshotId', 'snap-123');
-    const request = new Request('http://localhost/action/delete-snapshot', {
-      method: 'POST',
-      body: formData,
+    const request = makeFormRequest('http://localhost/action/delete-snapshot', {
+      snapshotId: 'snap-123',
     });
 
-    const result = await action({ request } as any);
+    const result = await action(
+      makeActionArgs({
+        request,
+        params: { id: 'user-auth-1', characterId: 'char-456' },
+      }),
+    );
     expect(result).toEqual({ error: 'Unauthorized' });
   });
 
   it('prevents user from deleting another user snapshot', async () => {
-    vi.mocked(getAuth).mockResolvedValueOnce({
-      id: 'user-auth-1',
-      accessToken: 'token-123',
-      primaryMembershipId: 'mem-123',
-    } as any);
+    vi.mocked(getAuth).mockResolvedValueOnce(
+      makeAuthResponse({
+        id: 'user-auth-1',
+        accessToken: 'token-123',
+        primaryMembershipId: 'mem-123',
+      }),
+    );
 
-    const formData = new FormData();
-    formData.append('snapshotId', 'snap-123');
-    formData.append('userId', 'user-other-2');
-    const request = new Request('http://localhost/action/delete-snapshot', {
-      method: 'POST',
-      body: formData,
+    const request = makeFormRequest('http://localhost/action/delete-snapshot', {
+      snapshotId: 'snap-123',
+      userId: 'user-other-2',
     });
 
-    const result = await action({ request } as any);
+    const result = await action(
+      makeActionArgs({
+        request,
+        params: { id: 'user-other-2', characterId: 'char-456' },
+      }),
+    );
     expect(result).toEqual({
       error: 'Forbidden: You can only delete your own loadouts',
     });
@@ -61,28 +78,28 @@ describe('deleteSnapshot action', () => {
   });
 
   it('calls deleteSnapshot API with correct headers when user is authorized', async () => {
-    vi.mocked(getAuth).mockResolvedValueOnce({
-      id: 'user-auth-1',
-      accessToken: 'token-123',
-      primaryMembershipId: 'mem-123',
-    } as any);
+    vi.mocked(getAuth).mockResolvedValueOnce(
+      makeAuthResponse({
+        id: 'user-auth-1',
+        accessToken: 'token-123',
+        primaryMembershipId: 'mem-123',
+      }),
+    );
 
-    vi.mocked(deleteSnapshot).mockResolvedValueOnce({
-      data: undefined,
-      error: undefined,
-    } as any);
+    vi.mocked(deleteSnapshot).mockResolvedValueOnce(apiOk(undefined, 204));
 
-    const formData = new FormData();
-    formData.append('snapshotId', 'snap-123');
-    formData.append('userId', 'user-auth-1');
-    formData.append('characterId', 'char-456');
-
-    const request = new Request('http://localhost/action/delete-snapshot', {
-      method: 'POST',
-      body: formData,
+    const request = makeFormRequest('http://localhost/action/delete-snapshot', {
+      snapshotId: 'snap-123',
+      userId: 'user-auth-1',
+      characterId: 'char-456',
     });
 
-    const response = (await action({ request } as any)) as Response;
+    const response = (await action(
+      makeActionArgs({
+        request,
+        params: { id: 'user-auth-1', characterId: 'char-456' },
+      }),
+    )) as Response;
     expect(deleteSnapshot).toHaveBeenCalledWith({
       path: { snapshotId: 'snap-123' },
       headers: {
@@ -99,27 +116,28 @@ describe('deleteSnapshot action', () => {
   });
 
   it('returns error when deleteSnapshot API fails', async () => {
-    vi.mocked(getAuth).mockResolvedValueOnce({
-      id: 'user-auth-1',
-      accessToken: 'token-123',
-      primaryMembershipId: 'mem-123',
-    } as any);
+    vi.mocked(getAuth).mockResolvedValueOnce(
+      makeAuthResponse({
+        id: 'user-auth-1',
+        accessToken: 'token-123',
+        primaryMembershipId: 'mem-123',
+      }),
+    );
 
-    vi.mocked(deleteSnapshot).mockResolvedValueOnce({
-      data: undefined,
-      error: { message: 'Snapshot not found' },
-    } as any);
+    const error = makeOneTrickError({ message: 'Snapshot not found' });
+    vi.mocked(deleteSnapshot).mockResolvedValueOnce(apiError(error, 404));
 
-    const formData = new FormData();
-    formData.append('snapshotId', 'snap-123');
-    formData.append('userId', 'user-auth-1');
-
-    const request = new Request('http://localhost/action/delete-snapshot', {
-      method: 'POST',
-      body: formData,
+    const request = makeFormRequest('http://localhost/action/delete-snapshot', {
+      snapshotId: 'snap-123',
+      userId: 'user-auth-1',
     });
 
-    const result = await action({ request } as any);
-    expect(result).toEqual({ error: { message: 'Snapshot not found' } });
+    const result = await action(
+      makeActionArgs({
+        request,
+        params: { id: 'user-auth-1', characterId: 'char-456' },
+      }),
+    );
+    expect(result).toEqual({ error });
   });
 });

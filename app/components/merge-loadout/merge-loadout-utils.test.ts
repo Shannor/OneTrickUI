@@ -7,6 +7,13 @@ import {
   POWER_BUCKET,
   SUBCLASS_BUCKET,
 } from '~/hooks/use-loadout';
+import {
+  makeBaseItemInfo,
+  makeClassStat,
+  makeItemProperties,
+  makeItemSnapshot,
+  makeSnapshot,
+} from '~/test/loadout-fixtures';
 
 import {
   computeLoadoutDifferences,
@@ -16,18 +23,6 @@ import {
   getMergeProgressText,
   resolveMergePair,
 } from './merge-loadout-utils';
-
-function makeClassStat(name: string, value: number) {
-  return {
-    name,
-    value,
-    description: '',
-    icon: '',
-    hasIcon: false,
-    statCategory: 0,
-    aggregationType: 0,
-  };
-}
 
 function createSnapshot(
   overrides: Partial<CharacterSnapshot> & {
@@ -40,103 +35,69 @@ function createSnapshot(
   const { exoticArmorName, powerWeaponName, ...rest } = overrides;
 
   const loadout: CharacterSnapshot['loadout'] = {
-    [KINETIC_BUCKET]: {
+    [KINETIC_BUCKET]: makeItemSnapshot({
       itemHash: 111n,
       instanceId: '6917529000000000001',
+      bucketHash: BigInt(KINETIC_BUCKET),
       name: 'Rose',
-      details: {
-        baseInfo: {
-          name: 'Rose',
-          itemHash: 111n,
-          instanceId: '6917529000000000001',
-          tierType: 5,
-          tierTypeName: 'Legendary',
-        },
-        perks: [],
-        stats: {},
-      },
-    } as any,
-    [ENERGY_BUCKET]: {
+    }),
+    [ENERGY_BUCKET]: makeItemSnapshot({
       itemHash: 222n,
       instanceId: '6917529000000000002',
+      bucketHash: BigInt(ENERGY_BUCKET),
       name: 'Matador 64',
-      details: {
-        baseInfo: {
-          name: 'Matador 64',
-          itemHash: 222n,
-          instanceId: '6917529000000000002',
-          tierType: 5,
-          tierTypeName: 'Legendary',
-        },
-        perks: [],
-        stats: {},
-      },
-    } as any,
-    [SUBCLASS_BUCKET]: {
+    }),
+    [SUBCLASS_BUCKET]: makeItemSnapshot({
       itemHash: 333n,
       instanceId: '333',
+      bucketHash: BigInt(SUBCLASS_BUCKET),
       name: 'Solar Hunter',
-      details: {
-        baseInfo: {
+      details: makeItemProperties({
+        baseInfo: makeBaseItemInfo({
           name: 'Solar Hunter',
           itemHash: 333n,
           instanceId: '333',
+          bucketHash: BigInt(SUBCLASS_BUCKET),
           tierType: 2,
           tierTypeName: 'Basic',
-        },
-        perks: [],
-        stats: {},
-      },
-    } as any,
+        }),
+      }),
+    }),
   };
 
   if (powerWeaponName) {
-    loadout[POWER_BUCKET] = {
+    loadout[POWER_BUCKET] = makeItemSnapshot({
       itemHash: 444n,
       instanceId: '6917529000000000004',
+      bucketHash: BigInt(POWER_BUCKET),
       name: powerWeaponName,
-      details: {
-        baseInfo: {
-          name: powerWeaponName,
-          itemHash: 444n,
-          instanceId: '6917529000000000004',
-          tierType: 5,
-          tierTypeName: 'Legendary',
-        },
-        perks: [],
-        stats: {},
-      },
-    } as any;
+    });
   }
 
   if (exoticArmorName) {
-    loadout[HELMET_BUCKET] = {
+    loadout[HELMET_BUCKET] = makeItemSnapshot({
       itemHash: 555n,
       instanceId: '6917529000000000005',
+      bucketHash: BigInt(HELMET_BUCKET),
       name: exoticArmorName,
-      details: {
-        baseInfo: {
+      details: makeItemProperties({
+        baseInfo: makeBaseItemInfo({
           name: exoticArmorName,
           itemHash: 555n,
           instanceId: '6917529000000000005',
+          bucketHash: BigInt(HELMET_BUCKET),
           tierType: 6,
           tierTypeName: 'Exotic',
-        },
-        perks: [],
-        stats: {},
-      },
-    } as any;
+        }),
+      }),
+    });
   }
 
-  return {
-    userId: 'user-1',
-    characterId: 'char-1',
+  return makeSnapshot({
     hash: `hash-${rest.id}`,
-    createdAt: new Date('2026-01-01T00:00:00Z'),
-    updatedAt: new Date('2026-01-01T00:00:00Z'),
     loadout,
     ...rest,
-  };
+  });
 }
 
 describe('merge-loadout-utils', () => {
@@ -155,11 +116,11 @@ describe('merge-loadout-utils', () => {
         },
       ],
       stats: {
-        power: makeClassStat('Power', 2020),
-        health: makeClassStat('Health', 120),
-        weapons: makeClassStat('Weapons', 145),
-        super: makeClassStat('Super', 90),
-        class: makeClassStat('Class', 110),
+        power: makeClassStat({ name: 'Power', value: 2020 }),
+        health: makeClassStat({ name: 'Health', value: 120 }),
+        weapons: makeClassStat({ name: 'Weapons', value: 145 }),
+        super: makeClassStat({ name: 'Super', value: 90 }),
+        class: makeClassStat({ name: 'Class', value: 110 }),
       },
     });
 
@@ -244,10 +205,10 @@ describe('merge-loadout-utils', () => {
       exoticArmorName: 'Peacekeepers',
       powerWeaponName: 'Legend of Acrius',
       stats: {
-        health: makeClassStat('Health', 200),
-        super: makeClassStat('Super', 95),
-        melee: makeClassStat('Melee', 75),
-        grenade: makeClassStat('Grenade', 65),
+        health: makeClassStat({ name: 'Health', value: 200 }),
+        super: makeClassStat({ name: 'Super', value: 95 }),
+        melee: makeClassStat({ name: 'Melee', value: 75 }),
+        grenade: makeClassStat({ name: 'Grenade', value: 65 }),
       },
     });
     const removed = createSnapshot({
@@ -256,10 +217,10 @@ describe('merge-loadout-utils', () => {
       exoticArmorName: 'Peacekeepers',
       powerWeaponName: 'Bitter End',
       stats: {
-        health: makeClassStat('Health', 200),
-        super: makeClassStat('Super', 95),
-        melee: makeClassStat('Melee', 75),
-        grenade: makeClassStat('Grenade', 70),
+        health: makeClassStat({ name: 'Health', value: 200 }),
+        super: makeClassStat({ name: 'Super', value: 95 }),
+        melee: makeClassStat({ name: 'Melee', value: 75 }),
+        grenade: makeClassStat({ name: 'Grenade', value: 70 }),
       },
     });
 

@@ -2,7 +2,6 @@ import '@testing-library/jest-dom';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
-  RouterContextProvider,
   RouterProvider,
   createMemoryRouter,
   useLoaderData,
@@ -12,12 +11,19 @@ import { getAuth } from '~/.server/auth';
 import { action as createPlayerGoalAction } from '~/actions/create-player-goal';
 import { action as updatePlayerGoalAction } from '~/actions/update-player-goal';
 import {
-  type AuthResponse,
   type CharacterGoals,
   createCharacterGoal,
   listCharacterGoals,
   updateCharacterGoal,
 } from '~/api';
+import {
+  apiError,
+  apiOk,
+  makeAuthResponse,
+  makeOneTrickError,
+} from '~/test/api-helpers';
+import { makeActionArgs } from '~/test/router-helpers';
+import { makeCharacterGoals, makePlayerGoal } from '~/test/telemetry-fixtures';
 
 import { PlayerGoals } from './player-goals';
 
@@ -35,25 +41,23 @@ vi.mock('~/api', async (importOriginal) => {
   };
 });
 
-const ownerAuth: AuthResponse = {
+const ownerAuth = makeAuthResponse({
   id: 'owner',
   accessToken: 'owner-access-token',
-  tokenType: 'Bearer',
-  expiresIn: 3600,
   refreshToken: 'owner-refresh-token',
   refreshExpiresIn: 7776000,
   membershipId: 'mem-1',
   primaryMembershipId: 'mem-primary',
   timestamp: new Date('2026-12-01T00:00:00Z'),
-};
+});
 
-const goalData: CharacterGoals = {
+const goalData: CharacterGoals = makeCharacterGoals({
   needsTrackedMatches: false,
   suggestions: [
     { type: 'rolling_kd', baselineValue: 0.88, target: 1, window: 20 },
   ],
   goals: [
-    {
+    makePlayerGoal({
       id: 'active',
       type: 'rolling_win_rate',
       source: 'user',
@@ -63,8 +67,8 @@ const goalData: CharacterGoals = {
       createdAt: new Date(),
       updatedAt: new Date(),
       progress: { matchesPlayed: 11, decidedMatches: 10, value: 0.5 },
-    },
-    {
+    }),
+    makePlayerGoal({
       id: 'done',
       type: 'rolling_kd',
       source: 'user',
@@ -75,9 +79,9 @@ const goalData: CharacterGoals = {
       updatedAt: new Date(),
       completedAt: new Date(),
       progress: { matchesPlayed: 20, decidedMatches: 20, value: 1.17 },
-    },
+    }),
   ],
-};
+});
 
 function renderGoals(type: string, recap = false, manageGoals = false) {
   let goals: CharacterGoals = {
@@ -86,22 +90,12 @@ function renderGoals(type: string, recap = false, manageGoals = false) {
     suggestions: goalData.suggestions.map((suggestion) => ({ ...suggestion })),
   };
 
-  vi.mocked(listCharacterGoals).mockImplementation(
-    () =>
-      Promise.resolve({
-        data: goals,
-        error: undefined,
-        response: new Response(null, { status: 200 }),
-      }) as ReturnType<typeof listCharacterGoals>,
+  vi.mocked(listCharacterGoals).mockImplementation(() =>
+    Promise.resolve(apiOk(goals)),
   );
 
-  vi.mocked(createCharacterGoal).mockImplementation(
-    () =>
-      Promise.resolve({
-        data: { id: 'created-goal' },
-        error: undefined,
-        response: new Response(null, { status: 201 }),
-      }) as ReturnType<typeof createCharacterGoal>,
+  vi.mocked(createCharacterGoal).mockImplementation(() =>
+    Promise.resolve(apiOk(makePlayerGoal({ id: 'created-goal' }), 201)),
   );
 
   vi.mocked(updateCharacterGoal).mockImplementation(async ({ body, path }) => {
@@ -118,11 +112,7 @@ function renderGoals(type: string, recap = false, manageGoals = false) {
         return goal;
       }),
     };
-    return {
-      data: undefined,
-      error: undefined,
-      response: new Response(null, { status: 204 }),
-    } as unknown as Awaited<ReturnType<typeof updateCharacterGoal>>;
+    return apiOk<void>(undefined, 204);
   });
 
   const router = createMemoryRouter([
@@ -131,9 +121,9 @@ function renderGoals(type: string, recap = false, manageGoals = false) {
       HydrateFallback: () => null,
       loader: () => ({ goals: Promise.resolve(goals) }),
       Component: function GoalsPage() {
-        const { goals: loadedGoals } = useLoaderData() as {
+        const { goals: loadedGoals } = useLoaderData<{
           goals: Promise<CharacterGoals>;
-        };
+        }>();
         return (
           <>
             <div>Goals page ready</div>
@@ -153,26 +143,33 @@ function renderGoals(type: string, recap = false, manageGoals = false) {
       path: '/action/goals/:userId/:characterId/:goalId',
       action: async ({ request, params }) => {
         request.headers.set('Cookie', '__auth_session=test');
-        return updatePlayerGoalAction({
-          request,
-          params,
-          context: new RouterContextProvider(),
-          url: new URL(request.url),
-          pattern: '/action/goals/:userId/:characterId/:goalId',
-        } as unknown as Parameters<typeof updatePlayerGoalAction>[0]);
+        return updatePlayerGoalAction(
+          makeActionArgs({
+            request,
+            params: {
+              userId: params.userId ?? '',
+              characterId: params.characterId ?? '',
+              goalId: params.goalId ?? '',
+            },
+            pattern: '/action/goals/:userId/:characterId/:goalId',
+          }),
+        );
       },
     },
     {
       path: '/action/goals/:userId/:characterId',
       action: async ({ request, params }) => {
         request.headers.set('Cookie', '__auth_session=test');
-        return createPlayerGoalAction({
-          request,
-          params,
-          context: new RouterContextProvider(),
-          url: new URL(request.url),
-          pattern: '/action/goals/:userId/:characterId',
-        } as unknown as Parameters<typeof createPlayerGoalAction>[0]);
+        return createPlayerGoalAction(
+          makeActionArgs({
+            request,
+            params: {
+              userId: params.userId ?? '',
+              characterId: params.characterId ?? '',
+            },
+            pattern: '/action/goals/:userId/:characterId',
+          }),
+        );
       },
     },
   ]);
@@ -299,11 +296,9 @@ describe('PlayerGoals', () => {
 
   it('shows an error alert on rejected goal creation and allows retrying successfully', async () => {
     renderGoals('owner');
-    vi.mocked(createCharacterGoal).mockResolvedValueOnce({
-      data: undefined,
-      error: { message: 'Max goals reached' },
-      response: new Response(null, { status: 409 }),
-    } as unknown as Awaited<ReturnType<typeof createCharacterGoal>>);
+    vi.mocked(createCharacterGoal).mockResolvedValueOnce(
+      apiError(makeOneTrickError({ message: 'Max goals reached' }), 409),
+    );
 
     const user = userEvent.setup();
     await user.click(
@@ -373,11 +368,12 @@ describe('PlayerGoals', () => {
           name: 'Manage rolling win rate goal at 60%',
         }),
       );
-      vi.mocked(updateCharacterGoal).mockResolvedValueOnce({
-        data: undefined,
-        error: { message: 'Goal no longer active' },
-        response: new Response(null, { status }),
-      } as unknown as Awaited<ReturnType<typeof updateCharacterGoal>>);
+      vi.mocked(updateCharacterGoal).mockResolvedValueOnce(
+        apiError(
+          makeOneTrickError({ message: 'Goal no longer active' }),
+          status,
+        ),
+      );
 
       await user.click(screen.getByRole('button', { name: 'Save target' }));
       expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -398,11 +394,9 @@ describe('PlayerGoals', () => {
 
   it('keeps an active goal on a failed edit and abandons it only after confirmation', async () => {
     renderGoals('owner', false, true);
-    vi.mocked(updateCharacterGoal).mockResolvedValueOnce({
-      data: undefined,
-      error: { message: 'Upstream failure' },
-      response: new Response(null, { status: 502 }),
-    } as unknown as Awaited<ReturnType<typeof updateCharacterGoal>>);
+    vi.mocked(updateCharacterGoal).mockResolvedValueOnce(
+      apiError(makeOneTrickError({ message: 'Upstream failure' }), 502),
+    );
 
     const user = userEvent.setup();
     await user.click(
