@@ -2,14 +2,34 @@ import '@testing-library/jest-dom';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { RouterProvider, createMemoryRouter, redirect } from 'react-router';
+import {
+  type ActionFunctionArgs,
+  RouterContextProvider,
+  RouterProvider,
+  createMemoryRouter,
+} from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { getAuth } from '~/.server/auth';
+import { action as startSessionAction } from '~/actions/start-session';
+import { type AuthResponse, startSession } from '~/api';
 import { toast } from '~/components/ui/sonner';
 
 import {
   StartSessionDialog,
   getStartSessionErrorMessage,
 } from './start-session-dialog';
+
+vi.mock('~/.server/auth', () => ({
+  getAuth: vi.fn(),
+}));
+
+vi.mock('~/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('~/api')>();
+  return {
+    ...actual,
+    startSession: vi.fn(),
+  };
+});
 
 vi.mock('~/components/ui/sonner', () => ({
   toast: {
@@ -18,9 +38,33 @@ vi.mock('~/components/ui/sonner', () => ({
   },
 }));
 
+const mockAuth: AuthResponse = {
+  id: 'user-1',
+  accessToken: 'access-token',
+  tokenType: 'Bearer',
+  expiresIn: 3600,
+  refreshToken: 'refresh-token',
+  refreshExpiresIn: 7776000,
+  membershipId: 'mem-1',
+  primaryMembershipId: 'mem-primary',
+  timestamp: new Date('2026-12-01T00:00:00Z'),
+};
+
+const startSessionActionRoute = {
+  path: '/action/start-session',
+  action: (args: ActionFunctionArgs) =>
+    startSessionAction({
+      ...args,
+      context: new RouterContextProvider(),
+      url: new URL(args.request.url),
+      pattern: '/action/start-session',
+    } as unknown as Parameters<typeof startSessionAction>[0]),
+};
+
 describe('StartSessionDialog', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(getAuth).mockResolvedValue(mockAuth);
   });
 
   it('formats transient not-in-fireteam errors with clear retry guidance', () => {
@@ -37,7 +81,12 @@ describe('StartSessionDialog', () => {
     );
   });
 
-  it('opens dialog when trigger is clicked and renders Track Competitive Score toggle unchecked by default', async () => {
+  it('opens dialog, submits Track Competitive Score through the real start-session action, and navigates to the new session', async () => {
+    vi.mocked(startSession).mockResolvedValueOnce({
+      data: { id: 'sess-new', userId: 'user-1', characterId: 'char-100' },
+      error: undefined,
+    } as Awaited<ReturnType<typeof startSession>>);
+
     const user = userEvent.setup();
     const router = createMemoryRouter([
       {
@@ -46,20 +95,22 @@ describe('StartSessionDialog', () => {
           <StartSessionDialog
             characterId="char-100"
             userId="user-1"
-            triggerLabel="Start Session"
+            triggerLabel="Start First Session"
           />
         ),
       },
+      {
+        path: '/profile/:id/c/:characterId/sessions/:sessionId',
+        element: <div>New Session Page</div>,
+      },
+      startSessionActionRoute,
     ]);
 
     render(<RouterProvider router={router} />);
 
-    const triggerButton = screen.getByRole('button', {
-      name: /start session/i,
-    });
-    expect(triggerButton).toBeInTheDocument();
-
-    await user.click(triggerButton);
+    await user.click(
+      screen.getByRole('button', { name: /start first session/i }),
+    );
 
     expect(
       screen.getByText(
@@ -69,27 +120,34 @@ describe('StartSessionDialog', () => {
 
     const checkbox = screen.getByRole('checkbox', {
       name: /track competitive score/i,
-    }) as HTMLInputElement;
-    expect(checkbox).toBeInTheDocument();
-    expect(checkbox.checked).toBe(false);
-    expect(checkbox).toHaveAttribute('name', 'trackComp');
-    expect(checkbox).toHaveAttribute('value', 'true');
+    });
+    expect(checkbox).not.toBeChecked();
 
     await user.click(checkbox);
-    expect(checkbox.checked).toBe(true);
+    expect(checkbox).toBeChecked();
 
-    const form = checkbox.closest('form');
-    expect(form).toHaveAttribute('action', '/action/start-session');
-    expect(form).toHaveAttribute('method', 'post');
+    await user.click(screen.getByRole('button', { name: /^start session$/i }));
 
-    const charInput = form?.querySelector(
-      'input[name="characterId"]',
-    ) as HTMLInputElement;
-    const userInput = form?.querySelector(
-      'input[name="userId"]',
-    ) as HTMLInputElement;
-    expect(charInput?.value).toBe('char-100');
-    expect(userInput?.value).toBe('user-1');
+    await waitFor(() => {
+      expect(startSession).toHaveBeenCalledWith({
+        body: {
+          characterId: 'char-100',
+          userId: 'user-1',
+          trackComp: true,
+        },
+        headers: {
+          Authorization: 'Bearer access-token',
+          'X-Membership-ID': 'mem-primary',
+          'X-User-ID': 'user-1',
+        },
+      });
+    });
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(
+        '/profile/user-1/c/char-100/sessions/sess-new',
+      );
+    });
   });
 
   it('disables the trigger button when characterId or userId is missing', () => {
@@ -107,7 +165,12 @@ describe('StartSessionDialog', () => {
     ).toBeDisabled();
   });
 
-  it('displays an error alert and toast while keeping dialog open when /action/start-session returns an error', async () => {
+  it('displays an error alert and toast while keeping dialog open when startSession API returns an error', async () => {
+    vi.mocked(startSession).mockResolvedValueOnce({
+      data: undefined,
+      error: { message: 'Session already active' },
+    } as Awaited<ReturnType<typeof startSession>>);
+
     const user = userEvent.setup();
     const router = createMemoryRouter([
       {
@@ -120,10 +183,7 @@ describe('StartSessionDialog', () => {
           />
         ),
       },
-      {
-        path: '/action/start-session',
-        action: async () => ({ error: 'Session already active' }),
-      },
+      startSessionActionRoute,
     ]);
 
     render(<RouterProvider router={router} />);
@@ -131,11 +191,7 @@ describe('StartSessionDialog', () => {
     await user.click(
       screen.getByRole('button', { name: /start first session/i }),
     );
-
-    const submitButtons = screen.getAllByRole('button', {
-      name: /^start session$/i,
-    });
-    await user.click(submitButtons[submitButtons.length - 1]);
+    await user.click(screen.getByRole('button', { name: /^start session$/i }));
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent(
@@ -146,11 +202,17 @@ describe('StartSessionDialog', () => {
   });
 
   it('closes dialog automatically after successful same-route redirect submission', async () => {
+    vi.mocked(startSession).mockResolvedValueOnce({
+      data: { id: 'sess-fireteam', userId: 'user-1', characterId: 'char-100' },
+      error: undefined,
+    } as Awaited<ReturnType<typeof startSession>>);
+
     const user = userEvent.setup();
     const router = createMemoryRouter(
       [
         {
           path: '/fireteam',
+          HydrateFallback: () => null,
           loader: async () => ({ ok: true }),
           element: (
             <StartSessionDialog
@@ -161,10 +223,7 @@ describe('StartSessionDialog', () => {
             />
           ),
         },
-        {
-          path: '/action/start-session',
-          action: async () => redirect('/fireteam'),
-        },
+        startSessionActionRoute,
       ],
       {
         initialEntries: ['/fireteam'],
@@ -183,15 +242,40 @@ describe('StartSessionDialog', () => {
     await user.click(screen.getByRole('button', { name: /^start session$/i }));
 
     await waitFor(() => {
+      expect(startSession).toHaveBeenCalledWith({
+        body: {
+          characterId: 'char-100',
+          userId: 'user-1',
+          trackComp: false,
+        },
+        headers: {
+          Authorization: 'Bearer access-token',
+          'X-Membership-ID': 'mem-primary',
+          'X-User-ID': 'user-1',
+        },
+      });
+    });
+
+    await waitFor(() => {
       expect(
         screen.queryByText(/configure tracking options before queueing/i),
       ).not.toBeInTheDocument();
     });
+    expect(router.state.location.pathname).toBe('/fireteam');
+    expect(
+      screen.getByRole('button', { name: /start a session/i }),
+    ).toBeVisible();
   });
 
   it('resets submitting lock if closed externally while a request is in flight', async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
-    let resolveAction!: (val: { error?: string }) => void;
+    let resolveStart!: (val: Awaited<ReturnType<typeof startSession>>) => void;
+    vi.mocked(startSession).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveStart = resolve;
+        }) as ReturnType<typeof startSession>,
+    );
 
     function ControlledHarness() {
       const [isOpen, setIsOpen] = useState(true);
@@ -219,13 +303,7 @@ describe('StartSessionDialog', () => {
         path: '/',
         element: <ControlledHarness />,
       },
-      {
-        path: '/action/start-session',
-        action: () =>
-          new Promise<{ error?: string }>((resolve) => {
-            resolveAction = resolve;
-          }),
-      },
+      startSessionActionRoute,
     ]);
 
     render(<RouterProvider router={router} />);
@@ -241,7 +319,10 @@ describe('StartSessionDialog', () => {
       ).not.toBeInTheDocument();
     });
 
-    resolveAction({});
+    resolveStart({
+      data: undefined,
+      error: undefined,
+    } as unknown as Awaited<ReturnType<typeof startSession>>);
 
     await user.click(screen.getByRole('button', { name: /force open/i }));
     expect(

@@ -23,11 +23,22 @@ Always test these boundaries when adding or modifying them:
 4. **Stateful UI flows & pure domain logic (`app/components/*`, `app/hooks/*`, `app/lib/*`)**
    - Multi-step dialogs, optimistic/in-flight guards, stale-data recovery, keyboard/accessible interaction, and edge-case calculations.
 
+## Wiring Real Actions in Mutation UI Tests
+
+Never stub `/action/*` routes with hand-written inline fakes in dialog or form tests—inline stubs hide field-name drift, serialization bugs, and action error-shape regressions.
+
+- Mount the **real** imported `action` from `~/actions/*` on the `/action/*` route inside `createMemoryRouter` (or `createRoutesStub`), passing a `RouterContextProvider` in `context`.
+- Mock only the outer server boundaries: `getAuth` from `~/.server/auth` and the called SDK function(s) from `~/api`.
+- Submit forms through real UI interactions (`userEvent.click`, `userEvent.type`, `userEvent.clear`, `userEvent.selectOptions`) instead of asserting `querySelector('input[name=...]')` attributes without submitting.
+- Assert both the downstream `~/api` request payload/headers and the user-visible outcome (redirect path, toast, inline `role="alert"`, or dialog dismissal).
+- When an action calls a cookie-gated helper like `loadPlayerGoals`, set `request.headers.set('Cookie', '__auth_session=test')` in the route action wrapper so the real helper runs down to `~/api`.
+
 ## What to Avoid
 
 - **Compliance-only render smoke tests:** Do not add a test file for a trivial presentational wrapper just to raise file count; cover it through the route or parent flow that uses it.
 - **Over-mocking:** Avoid mocking child components, `localStorage`, or React Router primitives unless an external boundary (network `~/api`, OAuth/IAP, Firebase subscriptions) requires isolation.
-- **Unwrapped router updates:** Wrap direct `router.navigate(...)` calls in `await act(async () => ...)` and use `userEvent` over `fireEvent` for clicks, menus, and form interaction so tests stay warning-free and realistic.
+- **`fireEvent` for user interactions:** Prefer `@testing-library/user-event` over `fireEvent` for clicks, typing, selects, menus, and keyboard flows so focus, disabled states, and pointer behavior are genuinely exercised.
+- **Unwrapped router updates:** Wrap direct `router.navigate(...)` calls in `await act(async () => ...)` and provide `HydrateFallback: () => null` on memory routes with async loaders so test output stays warning-free.
 - **Silent `as any` fixture drift:** Keep test fixtures typed against generated `~/api` types (`AuthResponse`, `Profile`, `Awaited<ReturnType<typeof fn>>`) rather than casting arbitrary shapes with `as any`.
 
 ## Verification
