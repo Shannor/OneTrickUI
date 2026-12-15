@@ -44,6 +44,35 @@ function extractExternalPackages(source: string): string[] {
   return [...packages].sort();
 }
 
+function collectServerBundleFiles(dir: string): string[] {
+  const results: string[] = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...collectServerBundleFiles(fullPath));
+    } else if (entry.isFile() && /\.(?:m?js|cjs)$/.test(entry.name)) {
+      results.push(fullPath);
+    }
+  }
+  return results.sort();
+}
+
+function findNonProductionPackages(
+  files: Array<{ label: string; source: string }>,
+  lockfilePackages: Record<string, { dev?: boolean }>,
+): string[] {
+  const missingOrDevPackages: string[] = [];
+  for (const { label, source } of files) {
+    for (const pkg of extractExternalPackages(source)) {
+      const lockEntry = lockfilePackages[`node_modules/${pkg}`];
+      if (!lockEntry || lockEntry.dev) {
+        missingOrDevPackages.push(`${label} -> ${pkg}`);
+      }
+    }
+  }
+  return missingOrDevPackages;
+}
+
 describe('createServerApp', () => {
   it('serves GET /healthz with 200 ok before invoking React Router', async () => {
     const { createServerApp } = await import('./server.js');
@@ -104,6 +133,34 @@ describe('createServerApp', () => {
     }
   });
 
+  it('flags devDependencies and undeclared packages while allowing builtins and production dependencies', () => {
+    const lockfilePackages: Record<string, { dev?: boolean }> = {
+      'node_modules/express': {},
+      'node_modules/@react-router/express': {},
+      'node_modules/vitest': { dev: true },
+    };
+
+    const source = [
+      "import fs from 'node:fs';",
+      "import path from 'path';",
+      "import express from 'express';",
+      "import { createRequestHandler } from '@react-router/express';",
+      "import { helper } from './local.js';",
+      "import { vi } from 'vitest';",
+      "const extra = await import('undeclared-pkg/subpath');",
+    ].join('\n');
+
+    expect(
+      findNonProductionPackages(
+        [{ label: 'build/server/index.js', source }],
+        lockfilePackages,
+      ),
+    ).toEqual([
+      'build/server/index.js -> undeclared-pkg',
+      'build/server/index.js -> vitest',
+    ]);
+  });
+
   it('only imports non-dev root production packages in server.js and built server bundle', () => {
     const lockfilePath = path.join(process.cwd(), 'package-lock.json');
     const lockfile = JSON.parse(fs.readFileSync(lockfilePath, 'utf8')) as {
@@ -111,27 +168,27 @@ describe('createServerApp', () => {
     };
 
     const filesToCheck = [path.join(process.cwd(), 'server.js')];
-    const serverBuildPath = path.join(
-      process.cwd(),
-      'build',
-      'server',
-      'index.js',
-    );
+    const serverBuildDir = path.join(process.cwd(), 'build', 'server');
+    const serverBuildPath = path.join(serverBuildDir, 'index.js');
+    const requireServerBuild =
+      process.env.REQUIRE_SERVER_BUILD_AUDIT === 'true';
+
+    if (requireServerBuild) {
+      expect(
+        fs.existsSync(serverBuildPath),
+        'Expected build/server/index.js to exist when REQUIRE_SERVER_BUILD_AUDIT=true. Run `npm run build` first.',
+      ).toBe(true);
+    }
+
     if (fs.existsSync(serverBuildPath)) {
-      filesToCheck.push(serverBuildPath);
+      filesToCheck.push(...collectServerBundleFiles(serverBuildDir));
     }
 
-    const missingOrDevPackages: string[] = [];
-    for (const filePath of filesToCheck) {
-      const source = fs.readFileSync(filePath, 'utf8');
-      for (const pkg of extractExternalPackages(source)) {
-        const lockEntry = lockfile.packages[`node_modules/${pkg}`];
-        if (!lockEntry || lockEntry.dev) {
-          missingOrDevPackages.push(`${path.basename(filePath)} -> ${pkg}`);
-        }
-      }
-    }
+    const sources = filesToCheck.map((filePath) => ({
+      label: path.relative(process.cwd(), filePath),
+      source: fs.readFileSync(filePath, 'utf8'),
+    }));
 
-    expect(missingOrDevPackages).toEqual([]);
+    expect(findNonProductionPackages(sources, lockfile.packages)).toEqual([]);
   });
 });
