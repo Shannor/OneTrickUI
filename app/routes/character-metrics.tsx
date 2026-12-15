@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
+import type { ShouldRevalidateFunctionArgs } from 'react-router';
 import {
   markPublicCacheable,
   optOutPublicCache,
@@ -56,6 +57,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
         matches: [] as TelemetryMatch[],
         snapshots: {} as Record<string, TelemetrySnapshotSummary>,
         weapons: {} as Record<string, TelemetryWeaponSummary>,
+        hasWeaponTelemetry: false,
         totalCount: 0,
         truncated: false,
         error: 'Failed to load character metrics',
@@ -64,6 +66,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
 
     const matches = data?.matches ?? [];
     const snapshots = data?.snapshots ?? {};
+    const hasWeaponTelemetry = data?.weapons != null;
     const weapons = data?.weapons ?? {};
     const totalCount = data?.totalCount ?? matches.length;
     const truncated = Boolean(data?.truncated);
@@ -86,6 +89,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
       matches,
       snapshots,
       weapons,
+      hasWeaponTelemetry,
       totalCount,
       truncated,
       error: undefined,
@@ -100,6 +104,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
       matches: [] as TelemetryMatch[],
       snapshots: {} as Record<string, TelemetrySnapshotSummary>,
       weapons: {} as Record<string, TelemetryWeaponSummary>,
+      hasWeaponTelemetry: false,
       totalCount: 0,
       truncated: false,
       error: 'Failed to load character metrics',
@@ -107,11 +112,38 @@ export async function loader({ params, context }: Route.LoaderArgs) {
   }
 }
 
+export function shouldRevalidate({
+  currentParams,
+  nextParams,
+  currentUrl,
+  nextUrl,
+  formMethod,
+  defaultShouldRevalidate,
+}: ShouldRevalidateFunctionArgs) {
+  if (formMethod && formMethod !== 'GET') {
+    return defaultShouldRevalidate;
+  }
+  if (
+    currentParams.id !== nextParams.id ||
+    currentParams.characterId !== nextParams.characterId
+  ) {
+    return true;
+  }
+  if (currentUrl.pathname !== nextUrl.pathname) {
+    return true;
+  }
+  if (currentUrl.href === nextUrl.href) {
+    return defaultShouldRevalidate;
+  }
+  return false;
+}
+
 export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
   const {
     matches,
     snapshots,
     weapons = {},
+    hasWeaponTelemetry,
     totalCount,
     truncated,
     error,
@@ -210,15 +242,19 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
         highlightedWeaponHashes: [
           gearFilters.filters.kinetic,
           gearFilters.filters.energy,
+          gearFilters.filters.power,
         ],
+        hasWeaponTelemetry,
       });
     },
     [
       matchByActivityId,
       weapons,
       snapshots,
+      hasWeaponTelemetry,
       gearFilters.filters.kinetic,
       gearFilters.filters.energy,
+      gearFilters.filters.power,
     ],
   );
 
@@ -278,6 +314,9 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
               onEnergyChange={gearFilters.setEnergy}
               onEnergyTypeChange={gearFilters.setEnergyType}
               onClearEnergy={gearFilters.clearEnergy}
+              onPowerChange={gearFilters.setPower}
+              onPowerTypeChange={gearFilters.setPowerType}
+              onClearPower={gearFilters.clearPower}
               onExoticArmorChange={gearFilters.setExoticArmor}
               onClearFilters={gearFilters.clearGearFilters}
               matchedCount={matchSeries.points.length}

@@ -10,6 +10,8 @@ import {
   METRICS_EXOTIC_ARMOR_PARAM,
   METRICS_KINETIC_PARAM,
   METRICS_KINETIC_TYPE_PARAM,
+  METRICS_POWER_PARAM,
+  METRICS_POWER_TYPE_PARAM,
 } from '~/lib/query-params';
 import type { SessionKillBreakdown } from '~/lib/session-kill-share';
 
@@ -26,6 +28,8 @@ export interface MetricsGearFilterSelection {
   kineticType: string;
   energy: string;
   energyType: string;
+  power: string;
+  powerType: string;
   exoticArmor: string;
 }
 
@@ -64,12 +68,14 @@ export interface MetricsGearSlotOptions {
 export interface MetricsGearFilterOptions {
   kinetic: MetricsGearSlotOptions;
   energy: MetricsGearSlotOptions;
+  power: MetricsGearSlotOptions;
   exoticArmor: MetricsGearExoticArmorOption[];
   exoticArmorHashes: ReadonlySet<string>;
 }
 
 export interface TelemetryKillBreakdownOptions {
   highlightedWeaponHashes?: readonly string[];
+  hasWeaponTelemetry?: boolean;
   maxWeapons?: number;
 }
 
@@ -125,13 +131,31 @@ export function resolveMatchGearSnapshot(
   if (!isValidSnapshotConfidence(match.snapshotConfidence)) {
     return undefined;
   }
-  if (match.originalSnapshotId && snapshots[match.originalSnapshotId]) {
-    return snapshots[match.originalSnapshotId];
+  const primary = match.snapshotId ? snapshots[match.snapshotId] : undefined;
+  const original = match.originalSnapshotId
+    ? snapshots[match.originalSnapshotId]
+    : undefined;
+
+  if (!primary && !original) {
+    return undefined;
   }
-  if (match.snapshotId && snapshots[match.snapshotId]) {
-    return snapshots[match.snapshotId];
+  if (!original) {
+    return primary;
   }
-  return undefined;
+  if (!primary) {
+    return original;
+  }
+
+  // Merge per-slot so partial pre-merge records (Exotic Armor / Power overrides) retain unchanged Kinetic/Energy slots from snapshotId
+  return {
+    id: primary.id,
+    name: primary.name,
+    kinetic: primary.kinetic ?? original.kinetic,
+    energy: primary.energy ?? original.energy,
+    power: original.power ?? primary.power,
+    exoticArmor: original.exoticArmor ?? primary.exoticArmor,
+    subclass: primary.subclass ?? original.subclass,
+  };
 }
 
 function getSnapshotWeaponSlots(
@@ -295,12 +319,14 @@ export function extractMetricsGearFilterOptions(
 ): MetricsGearFilterOptions {
   const kineticAcc = createSlotAccumulator();
   const energyAcc = createSlotAccumulator();
+  const powerAcc = createSlotAccumulator();
   const exoticMap = new Map<string, MetricsGearExoticArmorOption>();
 
   for (const match of matches) {
     const matchWeapons = resolveMatchWeapons(match, snapshots, weapons);
     const kineticTypes = new Set<string>();
     const energyTypes = new Set<string>();
+    const powerTypes = new Set<string>();
 
     for (const item of matchWeapons) {
       const killsInMatch = Math.max(0, match.weaponKills?.[item.itemHash] ?? 0);
@@ -308,6 +334,8 @@ export function extractMetricsGearFilterOptions(
         recordWeaponInSlot(kineticAcc, item, killsInMatch, kineticTypes);
       } else if (item.slot === 'energy') {
         recordWeaponInSlot(energyAcc, item, killsInMatch, energyTypes);
+      } else if (item.slot === 'power') {
+        recordWeaponInSlot(powerAcc, item, killsInMatch, powerTypes);
       }
     }
 
@@ -321,6 +349,12 @@ export function extractMetricsGearFilterOptions(
       energyAcc.weaponTypes.set(
         typeName,
         (energyAcc.weaponTypes.get(typeName) ?? 0) + 1,
+      );
+    }
+    for (const typeName of powerTypes) {
+      powerAcc.weaponTypes.set(
+        typeName,
+        (powerAcc.weaponTypes.get(typeName) ?? 0) + 1,
       );
     }
 
@@ -355,6 +389,7 @@ export function extractMetricsGearFilterOptions(
   return {
     kinetic: finalizeSlotOptions(kineticAcc),
     energy: finalizeSlotOptions(energyAcc),
+    power: finalizeSlotOptions(powerAcc),
     exoticArmor,
     exoticArmorHashes: new Set(exoticArmor.map((item) => item.itemHash)),
   };
@@ -370,6 +405,8 @@ export function parseMetricsGearFilters(
   const rawEnergy = searchParams.get(METRICS_ENERGY_PARAM)?.trim() ?? '';
   const rawEnergyType =
     searchParams.get(METRICS_ENERGY_TYPE_PARAM)?.trim() ?? '';
+  const rawPower = searchParams.get(METRICS_POWER_PARAM)?.trim() ?? '';
+  const rawPowerType = searchParams.get(METRICS_POWER_TYPE_PARAM)?.trim() ?? '';
   const rawExotic = searchParams.get(METRICS_EXOTIC_ARMOR_PARAM)?.trim() ?? '';
 
   const kinetic = options.kinetic.weaponHashes.has(rawKinetic)
@@ -386,11 +423,19 @@ export function parseMetricsGearFilters(
       ? rawEnergyType
       : '';
 
+  const power = options.power.weaponHashes.has(rawPower) ? rawPower : '';
+  const powerType =
+    !power && options.power.weaponTypeNames.has(rawPowerType)
+      ? rawPowerType
+      : '';
+
   return {
     kinetic,
     kineticType,
     energy,
     energyType,
+    power,
+    powerType,
     exoticArmor: options.exoticArmorHashes.has(rawExotic) ? rawExotic : '',
   };
 }
@@ -403,13 +448,15 @@ export function hasActiveMetricsGearFilter(
     filters.kineticType ||
     filters.energy ||
     filters.energyType ||
+    filters.power ||
+    filters.powerType ||
     filters.exoticArmor,
   );
 }
 
 function matchesSlotWeaponFilter(
   matchWeapons: readonly ResolvedWeaponSlot[],
-  slot: 'kinetic' | 'energy',
+  slot: TelemetryWeaponSlot,
   weaponHash: string,
   weaponType: string,
 ): boolean {
@@ -441,7 +488,9 @@ export function filterTelemetryMatchesByGear(
     filters.kinetic ||
     filters.kineticType ||
     filters.energy ||
-    filters.energyType,
+    filters.energyType ||
+    filters.power ||
+    filters.powerType,
   );
 
   return matches.filter((match) => {
@@ -463,6 +512,16 @@ export function filterTelemetryMatchesByGear(
           'energy',
           filters.energy,
           filters.energyType,
+        )
+      ) {
+        return false;
+      }
+      if (
+        !matchesSlotWeaponFilter(
+          matchWeapons,
+          'power',
+          filters.power,
+          filters.powerType,
         )
       ) {
         return false;
@@ -531,18 +590,17 @@ export function getScopedMetricsGearFilterOptions(
 
   const hasKineticFilter = Boolean(filters.kinetic || filters.kineticType);
   const hasEnergyFilter = Boolean(filters.energy || filters.energyType);
+  const hasPowerFilter = Boolean(filters.power || filters.powerType);
   const hasExoticFilter = Boolean(filters.exoticArmor);
 
   const kinetic =
-    hasEnergyFilter || hasExoticFilter
+    hasEnergyFilter || hasPowerFilter || hasExoticFilter
       ? preserveSelectedSlotOption(
           extractMetricsGearFilterOptions(
             filterTelemetryMatchesByGear(matches, snapshots, weapons, {
+              ...filters,
               kinetic: '',
               kineticType: '',
-              energy: filters.energy,
-              energyType: filters.energyType,
-              exoticArmor: filters.exoticArmor,
             }),
             snapshots,
             weapons,
@@ -554,15 +612,13 @@ export function getScopedMetricsGearFilterOptions(
       : allOptions.kinetic;
 
   const energy =
-    hasKineticFilter || hasExoticFilter
+    hasKineticFilter || hasPowerFilter || hasExoticFilter
       ? preserveSelectedSlotOption(
           extractMetricsGearFilterOptions(
             filterTelemetryMatchesByGear(matches, snapshots, weapons, {
-              kinetic: filters.kinetic,
-              kineticType: filters.kineticType,
+              ...filters,
               energy: '',
               energyType: '',
-              exoticArmor: filters.exoticArmor,
             }),
             snapshots,
             weapons,
@@ -573,15 +629,30 @@ export function getScopedMetricsGearFilterOptions(
         )
       : allOptions.energy;
 
+  const power =
+    hasKineticFilter || hasEnergyFilter || hasExoticFilter
+      ? preserveSelectedSlotOption(
+          extractMetricsGearFilterOptions(
+            filterTelemetryMatchesByGear(matches, snapshots, weapons, {
+              ...filters,
+              power: '',
+              powerType: '',
+            }),
+            snapshots,
+            weapons,
+          ).power,
+          allOptions.power,
+          filters.power,
+          filters.powerType,
+        )
+      : allOptions.power;
+
   let exoticArmor = allOptions.exoticArmor;
-  if (hasKineticFilter || hasEnergyFilter) {
+  if (hasKineticFilter || hasEnergyFilter || hasPowerFilter) {
     const scopedExotics = [
       ...extractMetricsGearFilterOptions(
         filterTelemetryMatchesByGear(matches, snapshots, weapons, {
-          kinetic: filters.kinetic,
-          kineticType: filters.kineticType,
-          energy: filters.energy,
-          energyType: filters.energyType,
+          ...filters,
           exoticArmor: '',
         }),
         snapshots,
@@ -606,6 +677,7 @@ export function getScopedMetricsGearFilterOptions(
   return {
     kinetic,
     energy,
+    power,
     exoticArmor,
     exoticArmorHashes: new Set(exoticArmor.map((item) => item.itemHash)),
   };
@@ -631,7 +703,7 @@ function buildSnapshotWeaponFallbackMap(
 
 export function buildTelemetryKillBreakdown(
   matches: readonly TelemetryMatch[],
-  weapons: Record<string, TelemetryWeaponSummary>,
+  weapons: Record<string, TelemetryWeaponSummary> | undefined,
   snapshots?: Record<string, TelemetrySnapshotSummary>,
   options?: TelemetryKillBreakdownOptions,
 ): SessionKillBreakdown | undefined {
@@ -654,8 +726,10 @@ export function buildTelemetryKillBreakdown(
     return undefined;
   }
 
-  const hasWeaponDictionary = Object.keys(weapons).length > 0;
-  if (totalWeaponKills === 0 && !hasWeaponDictionary) {
+  const hasWeaponTelemetry =
+    options?.hasWeaponTelemetry ??
+    (weapons !== undefined && Object.keys(weapons).length > 0);
+  if (totalWeaponKills === 0 && !hasWeaponTelemetry) {
     return undefined;
   }
 
@@ -664,7 +738,7 @@ export function buildTelemetryKillBreakdown(
     .map(([hash, kills]) => {
       const meta = normalizeWeaponSummary(
         hash,
-        weapons[hash],
+        weapons?.[hash],
         snapshotFallback.get(hash),
       );
       return {

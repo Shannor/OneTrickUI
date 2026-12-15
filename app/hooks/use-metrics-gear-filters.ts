@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router';
 import type {
   TelemetryMatch,
@@ -20,6 +20,8 @@ import {
   METRICS_EXOTIC_ARMOR_PARAM,
   METRICS_KINETIC_PARAM,
   METRICS_KINETIC_TYPE_PARAM,
+  METRICS_POWER_PARAM,
+  METRICS_POWER_TYPE_PARAM,
 } from '~/lib/query-params';
 
 export interface UseMetricsGearFiltersOptions {
@@ -39,6 +41,9 @@ export interface MetricsGearFiltersState {
   setEnergy: (itemHash: string) => void;
   setEnergyType: (typeName: string) => void;
   clearEnergy: () => void;
+  setPower: (itemHash: string) => void;
+  setPowerType: (typeName: string) => void;
+  clearPower: () => void;
   setExoticArmor: (itemHash: string) => void;
   clearGearFilters: () => void;
 }
@@ -49,6 +54,7 @@ export function useMetricsGearFilters({
   weapons,
 }: UseMetricsGearFiltersOptions): MetricsGearFiltersState {
   const [searchParams, setSearchParams] = useSearchParams();
+  const pendingSearchRef = useRef<{ base: string; value: string } | null>(null);
 
   const allOptions = useMemo(
     () => extractMetricsGearFilterOptions(matches, snapshots, weapons),
@@ -79,23 +85,33 @@ export function useMetricsGearFilters({
     [matches, snapshots, weapons, filters],
   );
 
+  const applySearchMutation = useCallback(
+    (mutate: (next: URLSearchParams) => void) => {
+      const base = searchParams.toString();
+      const current =
+        pendingSearchRef.current && pendingSearchRef.current.base === base
+          ? pendingSearchRef.current.value
+          : base;
+      const next = new URLSearchParams(current);
+      mutate(next);
+      pendingSearchRef.current = { base, value: next.toString() };
+      setSearchParams(next, { replace: true, preventScrollReset: true });
+    },
+    [searchParams, setSearchParams],
+  );
+
   const setExclusiveParam = useCallback(
     (setKey: string, clearKey: string, value: string) => {
-      setSearchParams(
-        (prev) => {
-          const next = new URLSearchParams(prev);
-          next.delete(clearKey);
-          if (value) {
-            next.set(setKey, value);
-          } else {
-            next.delete(setKey);
-          }
-          return next;
-        },
-        { replace: true, preventScrollReset: true },
-      );
+      applySearchMutation((next) => {
+        next.delete(clearKey);
+        if (value) {
+          next.set(setKey, value);
+        } else {
+          next.delete(setKey);
+        }
+      });
     },
-    [setSearchParams],
+    [applySearchMutation],
   );
 
   const setKinetic = useCallback(
@@ -119,16 +135,11 @@ export function useMetricsGearFilters({
   );
 
   const clearKinetic = useCallback(() => {
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        next.delete(METRICS_KINETIC_PARAM);
-        next.delete(METRICS_KINETIC_TYPE_PARAM);
-        return next;
-      },
-      { replace: true, preventScrollReset: true },
-    );
-  }, [setSearchParams]);
+    applySearchMutation((next) => {
+      next.delete(METRICS_KINETIC_PARAM);
+      next.delete(METRICS_KINETIC_TYPE_PARAM);
+    });
+  }, [applySearchMutation]);
 
   const setEnergy = useCallback(
     (itemHash: string) =>
@@ -151,49 +162,63 @@ export function useMetricsGearFilters({
   );
 
   const clearEnergy = useCallback(() => {
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        next.delete(METRICS_ENERGY_PARAM);
-        next.delete(METRICS_ENERGY_TYPE_PARAM);
-        return next;
-      },
-      { replace: true, preventScrollReset: true },
-    );
-  }, [setSearchParams]);
+    applySearchMutation((next) => {
+      next.delete(METRICS_ENERGY_PARAM);
+      next.delete(METRICS_ENERGY_TYPE_PARAM);
+    });
+  }, [applySearchMutation]);
+
+  const setPower = useCallback(
+    (itemHash: string) =>
+      setExclusiveParam(
+        METRICS_POWER_PARAM,
+        METRICS_POWER_TYPE_PARAM,
+        itemHash,
+      ),
+    [setExclusiveParam],
+  );
+
+  const setPowerType = useCallback(
+    (typeName: string) =>
+      setExclusiveParam(
+        METRICS_POWER_TYPE_PARAM,
+        METRICS_POWER_PARAM,
+        typeName,
+      ),
+    [setExclusiveParam],
+  );
+
+  const clearPower = useCallback(() => {
+    applySearchMutation((next) => {
+      next.delete(METRICS_POWER_PARAM);
+      next.delete(METRICS_POWER_TYPE_PARAM);
+    });
+  }, [applySearchMutation]);
 
   const setExoticArmor = useCallback(
     (itemHash: string) => {
-      setSearchParams(
-        (prev) => {
-          const next = new URLSearchParams(prev);
-          if (itemHash) {
-            next.set(METRICS_EXOTIC_ARMOR_PARAM, itemHash);
-          } else {
-            next.delete(METRICS_EXOTIC_ARMOR_PARAM);
-          }
-          return next;
-        },
-        { replace: true, preventScrollReset: true },
-      );
+      applySearchMutation((next) => {
+        if (itemHash) {
+          next.set(METRICS_EXOTIC_ARMOR_PARAM, itemHash);
+        } else {
+          next.delete(METRICS_EXOTIC_ARMOR_PARAM);
+        }
+      });
     },
-    [setSearchParams],
+    [applySearchMutation],
   );
 
   const clearGearFilters = useCallback(() => {
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        next.delete(METRICS_KINETIC_PARAM);
-        next.delete(METRICS_KINETIC_TYPE_PARAM);
-        next.delete(METRICS_ENERGY_PARAM);
-        next.delete(METRICS_ENERGY_TYPE_PARAM);
-        next.delete(METRICS_EXOTIC_ARMOR_PARAM);
-        return next;
-      },
-      { replace: true, preventScrollReset: true },
-    );
-  }, [setSearchParams]);
+    applySearchMutation((next) => {
+      next.delete(METRICS_KINETIC_PARAM);
+      next.delete(METRICS_KINETIC_TYPE_PARAM);
+      next.delete(METRICS_ENERGY_PARAM);
+      next.delete(METRICS_ENERGY_TYPE_PARAM);
+      next.delete(METRICS_POWER_PARAM);
+      next.delete(METRICS_POWER_TYPE_PARAM);
+      next.delete(METRICS_EXOTIC_ARMOR_PARAM);
+    });
+  }, [applySearchMutation]);
 
   return useMemo(
     () => ({
@@ -207,6 +232,9 @@ export function useMetricsGearFilters({
       setEnergy,
       setEnergyType,
       clearEnergy,
+      setPower,
+      setPowerType,
+      clearPower,
       setExoticArmor,
       clearGearFilters,
     }),
@@ -221,6 +249,9 @@ export function useMetricsGearFilters({
       setEnergy,
       setEnergyType,
       clearEnergy,
+      setPower,
+      setPowerType,
+      clearPower,
       setExoticArmor,
       clearGearFilters,
     ],

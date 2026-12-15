@@ -93,8 +93,12 @@ const EMPTY_FILTER = {
   kineticType: '',
   energy: '',
   energyType: '',
+  power: '',
+  powerType: '',
   exoticArmor: '',
 };
+
+const TRUTH = weapon(1009n, 'Truth', 'Rocket Launcher', 6, 953998645n);
 
 const SNAPSHOTS: Record<string, TelemetrySnapshotSummary> = {
   'snap-scout-shotgun': {
@@ -119,6 +123,12 @@ const SNAPSHOTS: Record<string, TelemetrySnapshotSummary> = {
     kinetic: ACE_OF_SPADES,
     energy: COMPACT_DEFENDER,
     power: CATAPHRACT,
+    exoticArmor: WORMSHUSK,
+  },
+  'snap-partial-override': {
+    id: 'snap-partial-override',
+    name: 'Pre-merge Override Only',
+    power: TRUTH,
     exoticArmor: WORMSHUSK,
   },
   'snap-rat-matador': {
@@ -146,6 +156,7 @@ const WEAPONS_MAP: Record<string, TelemetryWeaponSummary> = {
   '1006': ROSE,
   '1007': RAT_KING,
   '1008': ICE_BREAKER,
+  '1009': TRUTH,
 };
 
 function makeMatch(overrides: Partial<TelemetryMatch> = {}): TelemetryMatch {
@@ -201,6 +212,29 @@ describe('metrics-gear-filters', () => {
       expect(byEnergyType.map((m) => m.activityId)).toEqual([
         'act-zero-shotgun-kills',
       ]);
+
+      // Power weapon with 0 kills still matches under "Had It Equipped"
+      const byPowerWeapon = filterTelemetryMatchesByGear(
+        matches,
+        SNAPSHOTS,
+        WEAPONS_MAP,
+        { ...EMPTY_FILTER, power: '1005' },
+      );
+      expect(byPowerWeapon.map((m) => m.activityId)).toEqual([
+        'act-zero-shotgun-kills',
+        'act-ace-only',
+      ]);
+
+      const byPowerType = filterTelemetryMatchesByGear(
+        matches,
+        SNAPSHOTS,
+        WEAPONS_MAP,
+        { ...EMPTY_FILTER, powerType: 'Grenade Launcher' },
+      );
+      expect(byPowerType.map((m) => m.activityId)).toEqual([
+        'act-zero-shotgun-kills',
+        'act-ace-only',
+      ]);
     });
 
     it('falls back to match.weaponKills for un-snapshotted matches or invalid snapshot links using bucketHash slots', () => {
@@ -209,7 +243,7 @@ describe('metrics-gear-filters', () => {
           activityId: 'act-unsnapshotted-rose',
           snapshotId: undefined,
           snapshotConfidence: undefined,
-          weaponKills: { '1006': 8, '1003': 3 },
+          weaponKills: { '1006': 8, '1003': 3, '1009': 2 },
         }),
         makeMatch({
           activityId: 'act-nomatch-confidence',
@@ -245,6 +279,51 @@ describe('metrics-gear-filters', () => {
       expect(roseWithMatador.map((m) => m.activityId)).toEqual([
         'act-unsnapshotted-rose',
       ]);
+
+      const powerFallback = filterTelemetryMatchesByGear(
+        matches,
+        SNAPSHOTS,
+        WEAPONS_MAP,
+        { ...EMPTY_FILTER, power: '1009' },
+      );
+      expect(powerFallback.map((m) => m.activityId)).toEqual([
+        'act-unsnapshotted-rose',
+      ]);
+    });
+
+    it('preserves Kinetic and Energy from snapshotId when originalSnapshotId only carries Exotic Armor and Power overrides', () => {
+      const matches = [
+        makeMatch({
+          activityId: 'act-partial-merge',
+          snapshotId: 'snap-merged-target',
+          originalSnapshotId: 'snap-partial-override',
+        }),
+      ];
+
+      // Kinetic & Energy come from snap-merged-target; Power & Exotic Armor come from snap-partial-override
+      expect(
+        filterTelemetryMatchesByGear(matches, SNAPSHOTS, WEAPONS_MAP, {
+          ...EMPTY_FILTER,
+          kinetic: '1002',
+          energy: '1001',
+          power: '1009',
+          exoticArmor: '2002',
+        }).map((m) => m.activityId),
+      ).toEqual(['act-partial-merge']);
+
+      // Should NOT match the merged target's post-merge Power (Cataphract) or Exotic (St0mp-EE5)
+      expect(
+        filterTelemetryMatchesByGear(matches, SNAPSHOTS, WEAPONS_MAP, {
+          ...EMPTY_FILTER,
+          power: '1005',
+        }),
+      ).toEqual([]);
+      expect(
+        filterTelemetryMatchesByGear(matches, SNAPSHOTS, WEAPONS_MAP, {
+          ...EMPTY_FILTER,
+          exoticArmor: '2001',
+        }),
+      ).toEqual([]);
     });
 
     it('evaluates Exotic Armor against originalSnapshotId when present and falls back to snapshotId', () => {
@@ -435,7 +514,7 @@ describe('metrics-gear-filters', () => {
       // Specific weapon takes precedence over weaponType within each slot
       const parsed = parseMetricsGearFilters(
         new URLSearchParams(
-          'kinetic=1007&kineticType=Hand+Cannon&energyType=Shotgun&exotic=2001',
+          'kinetic=1007&kineticType=Hand+Cannon&energyType=Shotgun&power=1005&powerType=Rocket+Launcher&exotic=2001',
         ),
         allOptions,
       );
@@ -444,12 +523,14 @@ describe('metrics-gear-filters', () => {
         kineticType: '',
         energy: '',
         energyType: 'Shotgun',
+        power: '1005',
+        powerType: '',
         exoticArmor: '2001',
       });
 
       const invalidParsed = parseMetricsGearFilters(
         new URLSearchParams(
-          'kinetic=9999&kineticType=Bow&energy=8888&energyType=Trace&exotic=7777',
+          'kinetic=9999&kineticType=Bow&energy=8888&energyType=Trace&power=6666&powerType=Sword&exotic=7777',
         ),
         allOptions,
       );
@@ -519,18 +600,29 @@ describe('metrics-gear-filters', () => {
       ).toBeUndefined();
     });
 
-    it('handles ability-only slices when character weapon telemetry dictionary is present', () => {
-      const breakdown = buildTelemetryKillBreakdown(
+    it('shows Abilities / Other for enriched ability-only responses (empty weapons dictionary) while hiding legacy responses without weapon telemetry', () => {
+      const enrichedAbilityOnly = buildTelemetryKillBreakdown(
         [makeMatch({ kills: 6, weaponKills: undefined })],
-        WEAPONS_MAP,
+        {},
+        undefined,
+        { hasWeaponTelemetry: true },
       );
 
-      expect(breakdown).toEqual({
+      expect(enrichedAbilityOnly).toEqual({
         totalKills: 6,
         weapons: [],
         otherWeaponKills: 0,
         abilityKills: 6,
       });
+
+      const legacyUnknownAttribution = buildTelemetryKillBreakdown(
+        [makeMatch({ kills: 6, weaponKills: undefined })],
+        {},
+        undefined,
+        { hasWeaponTelemetry: false },
+      );
+
+      expect(legacyUnknownAttribution).toBeUndefined();
     });
   });
 });

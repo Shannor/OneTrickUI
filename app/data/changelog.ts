@@ -21,7 +21,7 @@ export const CHANGELOG: ReleaseNote[] = [
     changes: [
       {
         type: 'feature',
-        text: 'Filter character Metrics by Kinetic weapon or type, Energy weapon or type, and Exotic armor to compare weapon pairings across your history, with dynamic option narrowing and shareable links.',
+        text: 'Filter character Metrics by Kinetic, Energy, or Power weapon or type and Exotic armor to compare gear pairings across your history, with dynamic option narrowing and shareable links.',
       },
       {
         type: 'feature',

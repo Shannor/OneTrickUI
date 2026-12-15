@@ -53,6 +53,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
       return {
         matches: [] as TelemetryMatch[],
         weapons: {} as Record<string, TelemetryWeaponSummary>,
+        hasWeaponTelemetry: false,
         totalCount: 0,
         truncated: false,
         error: 'Failed to load loadout metrics',
@@ -60,6 +61,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
     }
 
     const matches = data?.matches ?? [];
+    const hasWeaponTelemetry = data?.weapons != null;
     const weapons = data?.weapons ?? {};
     const totalCount = data?.totalCount ?? matches.length;
     const truncated = Boolean(data?.truncated);
@@ -81,6 +83,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
     return {
       matches,
       weapons,
+      hasWeaponTelemetry,
       totalCount,
       truncated,
       error: undefined,
@@ -94,6 +97,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
     return {
       matches: [] as TelemetryMatch[],
       weapons: {} as Record<string, TelemetryWeaponSummary>,
+      hasWeaponTelemetry: false,
       totalCount: 0,
       truncated: false,
       error: 'Failed to load loadout metrics',
@@ -102,7 +106,14 @@ export async function loader({ params, context }: Route.LoaderArgs) {
 }
 
 export function LoadoutMetrics({ loaderData }: Route.ComponentProps) {
-  const { matches, weapons = {}, totalCount, truncated, error } = loaderData;
+  const {
+    matches,
+    weapons = {},
+    hasWeaponTelemetry,
+    totalCount,
+    truncated,
+    error,
+  } = loaderData;
   const { snapshot, path } = useLoadoutData();
   const { profile } = useOptionalProfileData() ?? {};
 
@@ -169,9 +180,11 @@ export function LoadoutMetrics({ loaderData }: Route.ComponentProps) {
           visibleMatches.push(match);
         }
       }
-      return buildTelemetryKillBreakdown(visibleMatches, weapons);
+      return buildTelemetryKillBreakdown(visibleMatches, weapons, undefined, {
+        hasWeaponTelemetry,
+      });
     },
-    [matchByActivityId, weapons],
+    [matchByActivityId, weapons, hasWeaponTelemetry],
   );
 
   if (error || matches.length === 0) {

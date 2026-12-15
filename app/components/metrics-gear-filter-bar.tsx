@@ -751,6 +751,9 @@ export interface MetricsGearFilterBarProps {
   onEnergyChange: (itemHash: string) => void;
   onEnergyTypeChange: (typeName: string) => void;
   onClearEnergy: () => void;
+  onPowerChange: (itemHash: string) => void;
+  onPowerTypeChange: (typeName: string) => void;
+  onClearPower: () => void;
   onExoticArmorChange: (itemHash: string) => void;
   onClearFilters: () => void;
   matchedCount?: number;
@@ -767,6 +770,9 @@ export function MetricsGearFilterBar({
   onEnergyChange,
   onEnergyTypeChange,
   onClearEnergy,
+  onPowerChange,
+  onPowerTypeChange,
+  onClearPower,
   onExoticArmorChange,
   onClearFilters,
   matchedCount,
@@ -791,8 +797,10 @@ export function MetricsGearFilterBar({
     options.kinetic.weaponTypes.length > 0;
   const hasEnergy =
     options.energy.weapons.length > 0 || options.energy.weaponTypes.length > 0;
+  const hasPower =
+    options.power.weapons.length > 0 || options.power.weaponTypes.length > 0;
 
-  if (!hasKinetic && !hasEnergy && exoticArmorItems.length === 0) {
+  if (!hasKinetic && !hasEnergy && !hasPower && exoticArmorItems.length === 0) {
     return null;
   }
 
@@ -829,6 +837,18 @@ export function MetricsGearFilterBar({
         onWeaponChange={onEnergyChange}
         onWeaponTypeChange={onEnergyTypeChange}
         onClearSlot={onClearEnergy}
+      />
+
+      <SlotWeaponFilterPicker
+        slotLabel="Power"
+        allLabel="All Power"
+        searchPlaceholder="Search power weapons or types..."
+        weaponValue={filters.power}
+        weaponTypeValue={filters.powerType}
+        slotOptions={options.power}
+        onWeaponChange={onPowerChange}
+        onWeaponTypeChange={onPowerTypeChange}
+        onClearSlot={onClearPower}
       />
 
       <GearFacetPicker

@@ -1,7 +1,15 @@
 import '@testing-library/jest-dom';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, useLocation } from 'react-router';
+import {
+  MemoryRouter,
+  Outlet,
+  RouterProvider,
+  createMemoryRouter,
+  useLoaderData,
+  useLocation,
+  useParams,
+} from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   type GameMode,
@@ -11,7 +19,11 @@ import {
   getCharacterTelemetry,
 } from '~/api';
 
-import { CharacterMetrics, loader } from './character-metrics';
+import {
+  CharacterMetrics,
+  loader,
+  shouldRevalidate,
+} from './character-metrics';
 
 function LocationSearchProbe() {
   const location = useLocation();
@@ -127,8 +139,46 @@ describe('character-metrics route loader and component', () => {
     expect(res.matches).toHaveLength(2);
     expect(res.snapshots['snap-a']?.name).toBe('Prismatic Hand Cannon');
     expect(res.weapons['1001']?.name).toBe('Ace of Spades');
+    expect(res.hasWeaponTelemetry).toBe(true);
     expect(res.totalCount).toBe(614);
     expect(res.truncated).toBe(true);
+  });
+
+  it('distinguishes enriched empty weapons dictionary from legacy responses without weapons', async () => {
+    vi.mocked(getCharacterTelemetry).mockResolvedValueOnce({
+      data: {
+        matches: [makeTelemetryMatch('1', 'Javelin-4', 8, 4, true)],
+        snapshots: {},
+        weapons: {},
+        totalCount: 1,
+        truncated: false,
+      },
+      error: undefined,
+    } as any);
+
+    const enriched = await loader({
+      params: { id: 'user-1', characterId: 'char-1' },
+      context: new Map(),
+      request: new Request('http://localhost/profile/user-1/c/char-1/metrics'),
+    } as any);
+    expect(enriched.hasWeaponTelemetry).toBe(true);
+
+    vi.mocked(getCharacterTelemetry).mockResolvedValueOnce({
+      data: {
+        matches: [makeTelemetryMatch('1', 'Javelin-4', 8, 4, true)],
+        snapshots: {},
+        totalCount: 1,
+        truncated: false,
+      },
+      error: undefined,
+    } as any);
+
+    const legacy = await loader({
+      params: { id: 'user-1', characterId: 'char-1' },
+      context: new Map(),
+      request: new Request('http://localhost/profile/user-1/c/char-1/metrics'),
+    } as any);
+    expect(legacy.hasWeaponTelemetry).toBe(false);
   });
 
   it('returns error state when getCharacterTelemetry fails', async () => {
@@ -191,6 +241,7 @@ describe('character-metrics route loader and component', () => {
               'snap-b': { id: 'snap-b', name: 'Void SMG' },
             },
             weapons: {},
+            hasWeaponTelemetry: false,
             totalCount: 614,
             truncated: true,
             error: undefined,
@@ -236,6 +287,7 @@ describe('character-metrics route loader and component', () => {
               'snap-a': { id: 'snap-a', name: 'Prismatic HC' },
             },
             weapons: {},
+            hasWeaponTelemetry: false,
             totalCount: 2,
             truncated: false,
             error: undefined,
@@ -264,6 +316,7 @@ describe('character-metrics route loader and component', () => {
             matches: [],
             snapshots: {},
             weapons: {},
+            hasWeaponTelemetry: false,
             totalCount: 0,
             truncated: false,
             error: undefined,
@@ -418,6 +471,7 @@ describe('character-metrics route loader and component', () => {
             matches,
             snapshots,
             weapons,
+            hasWeaponTelemetry: true,
             totalCount: 4,
             truncated: false,
             error: undefined,
@@ -566,6 +620,7 @@ describe('character-metrics route loader and component', () => {
             matches,
             snapshots,
             weapons: { '1001': ace, '1004': jade },
+            hasWeaponTelemetry: true,
             totalCount: 2,
             truncated: false,
             error: undefined,
@@ -585,5 +640,170 @@ describe('character-metrics route loader and component', () => {
     expect(screen.getByTestId('location-search')).toHaveTextContent('');
     expect(screen.getAllByText('Javelin-4').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Midtown').length).toBeGreaterThan(0);
+  });
+
+  it('keeps gear filter updates client-side without revalidating telemetry and composes rapid selections under a delayed parent loader', async () => {
+    const user = userEvent.setup();
+    const ace: TelemetryWeaponSummary = {
+      itemHash: 1001n,
+      name: 'Ace of Spades',
+      bucketHash: 1498876634n,
+      itemTypeDisplayName: 'Hand Cannon',
+      tierType: 6,
+    };
+    const matador: TelemetryWeaponSummary = {
+      itemHash: 1003n,
+      name: 'Matador 64',
+      bucketHash: 2465295065n,
+      itemTypeDisplayName: 'Shotgun',
+      tierType: 5,
+    };
+    const snapshots: Record<string, TelemetrySnapshotSummary> = {
+      'snap-a': {
+        id: 'snap-a',
+        name: 'Ace + Matador',
+        kinetic: ace,
+        energy: matador,
+      },
+    };
+    const telemetryMatches = [
+      makeTelemetryMatch('1', 'Javelin-4', 18, 9, true, {
+        snapshotId: 'snap-a',
+        weaponKills: { '1001': 10, '1003': 4 },
+      }),
+    ];
+
+    vi.mocked(getCharacterTelemetry).mockResolvedValue({
+      data: {
+        matches: telemetryMatches,
+        snapshots,
+        weapons: { '1001': ace, '1003': matador },
+        totalCount: 1,
+        truncated: false,
+      },
+      error: undefined,
+    } as any);
+
+    const pendingResolvers: Array<() => void> = [];
+    let parentLoads = 0;
+
+    function MetricsRouteHarness() {
+      const data = useLoaderData<typeof loader>();
+      const params = useParams();
+      return (
+        <>
+          <LocationSearchProbe />
+          <CharacterMetrics
+            loaderData={data}
+            params={{
+              id: params.id ?? 'user-1',
+              characterId: params.characterId ?? 'char-1',
+            }}
+            matches={[] as any}
+          />
+        </>
+      );
+    }
+
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/profile/:id/c/:characterId',
+          loader: async () => {
+            parentLoads += 1;
+            if (parentLoads > 1) {
+              await new Promise<void>((resolve) => {
+                pendingResolvers.push(resolve);
+              });
+            }
+            return { ok: true };
+          },
+          Component: () => <Outlet />,
+          HydrateFallback: () => null,
+          children: [
+            {
+              path: 'metrics',
+              loader: ({ params, request }) =>
+                loader({
+                  params: {
+                    id: params.id ?? 'user-1',
+                    characterId: params.characterId ?? 'char-1',
+                  },
+                  request,
+                  context: new Map(),
+                } as any),
+              shouldRevalidate,
+              Component: MetricsRouteHarness,
+              HydrateFallback: () => null,
+            },
+          ],
+        },
+      ],
+      { initialEntries: ['/profile/user-1/c/char-1/metrics'] },
+    );
+
+    render(<RouterProvider router={router} />);
+
+    await screen.findByRole('heading', { name: 'Hunter Metrics' });
+    expect(getCharacterTelemetry).toHaveBeenCalledTimes(1);
+
+    // Trigger Kinetic selection -> parent loader delays commit
+    await user.click(screen.getByRole('button', { name: 'Filter by Kinetic' }));
+    await user.click(screen.getByRole('option', { name: /Ace of Spades/i }));
+    expect(pendingResolvers.length).toBe(1);
+
+    // Before the first navigation commits, trigger Energy selection as well
+    await user.click(screen.getByRole('button', { name: 'Filter by Energy' }));
+    await user.click(screen.getByRole('option', { name: /Matador 64/i }));
+    expect(pendingResolvers.length).toBe(2);
+
+    while (pendingResolvers.length > 0) {
+      pendingResolvers.shift()?.();
+    }
+
+    await waitFor(() => {
+      expect(screen.getByTestId('location-search')).toHaveTextContent(
+        '?kinetic=1001&energy=1003',
+      );
+    });
+    expect(getCharacterTelemetry).toHaveBeenCalledTimes(1);
+  });
+
+  it('shouldRevalidate skips query-only GET changes on the same character and revalidates on character switch or mutations', () => {
+    const baseUrl = new URL('http://localhost/profile/u1/c/c1/metrics');
+    const filteredUrl = new URL(
+      'http://localhost/profile/u1/c/c1/metrics?kinetic=1001',
+    );
+
+    expect(
+      shouldRevalidate({
+        currentParams: { id: 'u1', characterId: 'c1' },
+        nextParams: { id: 'u1', characterId: 'c1' },
+        currentUrl: baseUrl,
+        nextUrl: filteredUrl,
+        defaultShouldRevalidate: true,
+      } as any),
+    ).toBe(false);
+
+    expect(
+      shouldRevalidate({
+        currentParams: { id: 'u1', characterId: 'c1' },
+        nextParams: { id: 'u1', characterId: 'c2' },
+        currentUrl: baseUrl,
+        nextUrl: new URL('http://localhost/profile/u1/c/c2/metrics'),
+        defaultShouldRevalidate: false,
+      } as any),
+    ).toBe(true);
+
+    expect(
+      shouldRevalidate({
+        currentParams: { id: 'u1', characterId: 'c1' },
+        nextParams: { id: 'u1', characterId: 'c1' },
+        currentUrl: baseUrl,
+        nextUrl: filteredUrl,
+        formMethod: 'POST',
+        defaultShouldRevalidate: true,
+      } as any),
+    ).toBe(true);
   });
 });

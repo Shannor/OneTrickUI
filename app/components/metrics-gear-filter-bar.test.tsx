@@ -99,6 +99,23 @@ const options: MetricsGearFilterOptions = {
     weaponHashes: new Set(['2001', '2002', '2003']),
     weaponTypeNames: new Set(['Sidearm', 'Shotgun', 'Sniper Rifle']),
   },
+  power: {
+    weapons: [
+      {
+        itemHash: '4001',
+        name: 'Cataphract GL3',
+        icon: '/img/cataphract.png',
+        itemTypeDisplayName: 'Grenade Launcher',
+        tierType: 5,
+        slot: 'power',
+        matchCount: 10,
+        kills: 18,
+      },
+    ],
+    weaponTypes: [{ name: 'Grenade Launcher', matchCount: 10 }],
+    weaponHashes: new Set(['4001']),
+    weaponTypeNames: new Set(['Grenade Launcher']),
+  },
   exoticArmor: [
     {
       itemHash: '3001',
@@ -125,14 +142,17 @@ const emptyFilters = {
   kineticType: '',
   energy: '',
   energyType: '',
+  power: '',
+  powerType: '',
   exoticArmor: '',
 };
 
 describe('MetricsGearFilterBar', () => {
-  it('supports independent Kinetic and Energy searchable pickers with font-sans rarity tokens', async () => {
+  it('supports independent Kinetic, Energy, and Power searchable pickers with font-sans rarity tokens', async () => {
     const user = userEvent.setup();
     const onKineticChange = vi.fn();
     const onEnergyTypeChange = vi.fn();
+    const onPowerChange = vi.fn();
 
     render(
       <MetricsGearFilterBar
@@ -144,6 +164,9 @@ describe('MetricsGearFilterBar', () => {
         onEnergyChange={vi.fn()}
         onEnergyTypeChange={onEnergyTypeChange}
         onClearEnergy={vi.fn()}
+        onPowerChange={onPowerChange}
+        onPowerTypeChange={vi.fn()}
+        onClearPower={vi.fn()}
         onExoticArmorChange={vi.fn()}
         onClearFilters={vi.fn()}
       />,
@@ -183,6 +206,11 @@ describe('MetricsGearFilterBar', () => {
     await user.click(screen.getByRole('button', { name: /Types \(/i }));
     await user.click(screen.getByRole('option', { name: /Shotgun/i }));
     expect(onEnergyTypeChange).toHaveBeenCalledWith('Shotgun');
+
+    // Open Power picker and pick a Power weapon
+    await user.click(screen.getByRole('button', { name: 'Filter by Power' }));
+    await user.click(screen.getByRole('option', { name: /Cataphract GL3/i }));
+    expect(onPowerChange).toHaveBeenCalledWith('4001');
   });
 
   it('displays active Kinetic, Energy, and Exotic selections and supports clearing', async () => {
@@ -199,6 +227,8 @@ describe('MetricsGearFilterBar', () => {
           kineticType: '',
           energy: '2002',
           energyType: '',
+          power: '',
+          powerType: '',
           exoticArmor: '3001',
         }}
         onKineticChange={vi.fn()}
@@ -207,6 +237,9 @@ describe('MetricsGearFilterBar', () => {
         onEnergyChange={vi.fn()}
         onEnergyTypeChange={vi.fn()}
         onClearEnergy={vi.fn()}
+        onPowerChange={vi.fn()}
+        onPowerTypeChange={vi.fn()}
+        onClearPower={vi.fn()}
         onExoticArmorChange={onExoticArmorChange}
         onClearFilters={onClearFilters}
         matchedCount={8}
@@ -254,6 +287,7 @@ describe('MetricsGearFilterBar', () => {
         options={{
           kinetic: emptySlot,
           energy: emptySlot,
+          power: emptySlot,
           exoticArmor: [],
           exoticArmorHashes: new Set(),
         }}
@@ -264,6 +298,9 @@ describe('MetricsGearFilterBar', () => {
         onEnergyChange={vi.fn()}
         onEnergyTypeChange={vi.fn()}
         onClearEnergy={vi.fn()}
+        onPowerChange={vi.fn()}
+        onPowerTypeChange={vi.fn()}
+        onClearPower={vi.fn()}
         onExoticArmorChange={vi.fn()}
         onClearFilters={vi.fn()}
       />,

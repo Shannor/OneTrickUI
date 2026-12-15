@@ -99,6 +99,7 @@ describe('loadout-metrics route loader and component', () => {
     });
     expect(res.error).toBeUndefined();
     expect(res.matches).toHaveLength(1);
+    expect(res.hasWeaponTelemetry).toBe(true);
     expect(res.totalCount).toBe(1);
     expect(res.truncated).toBe(false);
     expect(cacheState).toEqual({ publicEligible: true, optOut: false });
@@ -160,6 +161,7 @@ describe('loadout-metrics route loader and component', () => {
           loaderData={{
             matches,
             weapons: {},
+            hasWeaponTelemetry: false,
             totalCount: 520,
             truncated: true,
             error: undefined,
@@ -190,6 +192,7 @@ describe('loadout-metrics route loader and component', () => {
           loaderData={{
             matches: [],
             weapons: {},
+            hasWeaponTelemetry: false,
             totalCount: 0,
             truncated: false,
             error: undefined,
