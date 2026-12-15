@@ -1,14 +1,12 @@
 import '@testing-library/jest-dom';
 import { render, screen } from '@testing-library/react';
-import {
-  RouterContextProvider,
-  RouterProvider,
-  createMemoryRouter,
-} from 'react-router';
+import { RouterProvider, createMemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getAuth, getCachedUser } from '~/.server/auth';
 import { cacheControlContext } from '~/.server/cache-control';
 import { getSessions } from '~/api';
+import { apiError, apiOk, makeOneTrickError } from '~/test/api-helpers';
+import { makeLoaderArgs, makeRouterContext } from '~/test/router-helpers';
 
 import { CommunitySessionsPage, loader } from './community-sessions';
 
@@ -79,25 +77,21 @@ describe('CommunitySessionsPage', () => {
 
   it('sanitizes amp; query params, clamps count <= 30, and normalizes invalid status in loader', async () => {
     vi.mocked(getAuth).mockResolvedValueOnce(undefined);
-    vi.mocked(getSessions).mockResolvedValueOnce({
-      data: [],
-      error: undefined,
-    } as never);
-    vi.mocked(getCachedUser).mockResolvedValue({
-      data: undefined,
-      error: undefined,
-    } as never);
+    vi.mocked(getSessions).mockResolvedValueOnce(apiOk([]));
+    vi.mocked(getCachedUser).mockResolvedValue(
+      apiError(makeOneTrickError({ message: 'Not Found' }), 404),
+    );
 
-    const context = new RouterContextProvider();
-    context.set(cacheControlContext, { publicEligible: false, optOut: false });
+    const context = makeRouterContext((ctx) => {
+      ctx.set(cacheControlContext, { publicEligible: false, optOut: false });
+    });
 
-    const result = await loader({
-      request: new Request(
-        'https://d2onetrick.com/sessions?amp;page=2&status=bogus',
-      ),
-      params: {},
-      context,
-    } as never);
+    const result = await loader(
+      makeLoaderArgs({
+        request: 'https://d2onetrick.com/sessions?amp;page=2&status=bogus',
+        context,
+      }),
+    );
 
     expect(result.page).toBe(2);
     expect(result.status).toBe('all');

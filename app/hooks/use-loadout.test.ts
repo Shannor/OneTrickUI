@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import type {
-  CharacterSnapshot,
-  GetSimilarSnapshotsResponse,
-  ItemSnapshot,
-  Loadout,
-} from '~/api';
+import type { CharacterSnapshot, ItemSnapshot, Loadout } from '~/api';
 import {
   getExoticCatalystState,
   isEnhancedWeapon,
 } from '~/lib/weapon-enhancement';
+import {
+  makeBaseItemInfo,
+  makeSnapshot as makeBaseSnapshot,
+  makeItemProperties,
+  makeItemSnapshot,
+  makeSimilarSnapshot,
+} from '~/test/loadout-fixtures';
 
 import {
   CHEST_BUCKET,
@@ -33,27 +35,27 @@ function makeItem(
   instanceId = '',
   detailsInstanceId?: string,
 ): ItemSnapshot {
-  return {
-    itemHash: BigInt(itemHash),
+  const hash = BigInt(itemHash);
+  const name = `Item ${itemHash}`;
+  return makeItemSnapshot({
+    itemHash: hash,
     instanceId,
-    name: `Item ${itemHash}`,
-    details: {
-      baseInfo: {
+    name,
+    bucketHash: 0n,
+    details: makeItemProperties({
+      baseInfo: makeBaseItemInfo({
         bucketHash: 0n,
         icon: '',
         instanceId: detailsInstanceId ?? instanceId,
-        itemHash: BigInt(itemHash),
+        itemHash: hash,
         itemTypeAndTierDisplayName: '',
         itemTypeDisplayName: '',
-        name: `Item ${itemHash}`,
+        name,
         tierType: 5,
         tierTypeName: 'Legendary',
-      },
-      stats: {},
-      perks: [],
-      sockets: [],
-    },
-  };
+      }),
+    }),
+  });
 }
 
 describe('buildDimSearchQuery', () => {
@@ -135,18 +137,12 @@ function makeSnapshot(
   loadout: Loadout,
   overrides: Partial<CharacterSnapshot> = {},
 ): CharacterSnapshot {
-  return {
-    id: 'snap-1',
+  return makeBaseSnapshot({
     name: 'Trials Precision Build',
     description: 'High impact pulse + sidearm',
-    userId: 'user-1',
-    characterId: 'char-1',
-    hash: 'hash-1',
-    createdAt: new Date('2026-01-01T00:00:00Z'),
-    updatedAt: new Date('2026-01-01T00:00:00Z'),
     loadout,
     ...overrides,
-  };
+  });
 }
 
 describe('buildDimLoadoutUrl', () => {
@@ -835,15 +831,17 @@ describe('slimSnapshotForCard & slimSimilarSnapshotPage', () => {
       },
     ];
 
-    const snapshot = {
-      id: 'snap-1',
-      name: 'Enhanced Loadout',
-      loadout: {
+    const snapshot = makeSnapshot(
+      {
         [KINETIC_BUCKET]: enhancedKinetic,
         [ENERGY_BUCKET]: baseEnergy,
         [HELMET_BUCKET]: exoticArmor,
       },
-    } as unknown as CharacterSnapshot;
+      {
+        id: 'snap-1',
+        name: 'Enhanced Loadout',
+      },
+    );
 
     const slimmed = slimSnapshotForCard(snapshot);
     const slimKinetic = slimmed.loadout?.[KINETIC_BUCKET];
@@ -872,8 +870,8 @@ describe('slimSnapshotForCard & slimSimilarSnapshotPage', () => {
 
     const similarPage = slimSimilarSnapshotPage({
       target: snapshot,
-      items: [{ snapshot, similarity: 0.95 }],
-    } as unknown as GetSimilarSnapshotsResponse);
+      items: [makeSimilarSnapshot({ snapshot })],
+    });
 
     expect(isEnhancedWeapon(similarPage.target.loadout?.[KINETIC_BUCKET])).toBe(
       true,
@@ -925,14 +923,16 @@ describe('slimSnapshotForCard & slimSimilarSnapshotPage', () => {
       },
     ];
 
-    const snapshot = {
-      id: 'snap-catalyst',
-      name: 'Exotic Catalyst Loadout',
-      loadout: {
+    const snapshot = makeSnapshot(
+      {
         [KINETIC_BUCKET]: activeCatalystExotic,
         [POWER_BUCKET]: emptyCatalystExotic,
       },
-    } as unknown as CharacterSnapshot;
+      {
+        id: 'snap-catalyst',
+        name: 'Exotic Catalyst Loadout',
+      },
+    );
 
     const slimmed = slimSnapshotForCard(snapshot);
     const slimKinetic = slimmed.loadout?.[KINETIC_BUCKET];
@@ -968,8 +968,8 @@ describe('slimSnapshotForCard & slimSimilarSnapshotPage', () => {
 
     const similarPage = slimSimilarSnapshotPage({
       target: snapshot,
-      items: [{ snapshot, similarity: 0.9 }],
-    } as unknown as GetSimilarSnapshotsResponse);
+      items: [makeSimilarSnapshot({ snapshot })],
+    });
 
     expect(
       getExoticCatalystState(similarPage.target.loadout?.[KINETIC_BUCKET]),

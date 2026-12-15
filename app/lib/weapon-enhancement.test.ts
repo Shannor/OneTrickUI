@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { ItemProperties, ItemSnapshot, Socket } from '~/api';
+import {
+  makeBaseItemInfo,
+  makeItemProperties,
+  makeItemSnapshot,
+  makeSocket,
+} from '~/test/loadout-fixtures';
 
 import {
   EMPTY_CATALYST_SOCKET_HASH,
@@ -15,20 +20,6 @@ import {
   isExoticCatalystSocket,
   toSlimEnhancedSocket,
 } from './weapon-enhancement';
-
-function makeSocket(overrides: Partial<Socket> = {}): Socket {
-  return {
-    plugHash: 1001,
-    name: 'Opening Shot',
-    description: 'Improved accuracy and range on the opening shot.',
-    icon: '/opening-shot.png',
-    isEnabled: true,
-    isVisible: true,
-    itemTypeDisplayName: 'Trait',
-    itemTypeTieredDisplayName: 'Basic Trait',
-    ...overrides,
-  };
-}
 
 describe('isEnhancedSocket', () => {
   it('returns false for null, undefined, or disabled sockets', () => {
@@ -194,12 +185,10 @@ describe('isEnhancedWeapon', () => {
     expect(isEnhancedWeapon(null)).toBe(false);
     expect(isEnhancedWeapon(undefined)).toBe(false);
 
-    const properties = {
-      baseInfo: { name: 'Rose', bucketHash: 1498876634n },
-      perks: [],
-      stats: {},
+    const properties = makeItemProperties({
+      baseInfo: makeBaseItemInfo({ name: 'Rose', bucketHash: 1498876634n }),
       sockets: [makeSocket()],
-    } as unknown as ItemProperties;
+    });
 
     expect(isEnhancedWeapon(properties)).toBe(false);
   });
@@ -213,33 +202,35 @@ describe('isEnhancedWeapon', () => {
       itemTypeTieredDisplayName: '',
     });
 
-    const properties = {
-      baseInfo: { name: 'Rose', bucketHash: 1498876634n },
-      perks: [],
-      stats: {},
+    const properties = makeItemProperties({
+      baseInfo: makeBaseItemInfo({ name: 'Rose', bucketHash: 1498876634n }),
       sockets: [makeSocket(), enhancedSocket],
-    } as unknown as ItemProperties;
+    });
 
-    const snapshot = {
+    const snapshot = makeItemSnapshot({
       itemHash: 1498876634n,
       instanceId: 'inst-1',
       name: 'Rose',
       details: properties,
-    } as unknown as ItemSnapshot;
+    });
 
     expect(isEnhancedWeapon(properties)).toBe(true);
     expect(isEnhancedWeapon(snapshot)).toBe(true);
   });
 
   it('returns false for armor and subclass buckets even if a socket matches an upgrade name', () => {
-    const armorSnapshot = {
+    const armorSnapshot = makeItemSnapshot({
       itemHash: 3448274439n,
       instanceId: 'armor-1',
       name: 'Artifice Helmet',
-      details: {
-        baseInfo: { name: 'Artifice Helmet', bucketHash: 3448274439n },
-        perks: [],
-        stats: {},
+      bucketHash: 3448274439n,
+      details: makeItemProperties({
+        baseInfo: makeBaseItemInfo({
+          name: 'Artifice Helmet',
+          itemHash: 3448274439n,
+          instanceId: 'armor-1',
+          bucketHash: 3448274439n,
+        }),
         sockets: [
           makeSocket({
             name: 'Tier 5 Upgrade',
@@ -247,8 +238,8 @@ describe('isEnhancedWeapon', () => {
             itemTypeTieredDisplayName: '',
           }),
         ],
-      },
-    } as unknown as ItemSnapshot;
+      }),
+    });
 
     expect(isEnhancedWeapon(armorSnapshot)).toBe(false);
   });
@@ -433,58 +424,53 @@ describe('findCatalystMarkerSocket & getExoticCatalystState', () => {
       findCatalystMarkerSocket([activeCatalystSocket], false),
     ).toBeUndefined();
 
-    const activeExotic = {
-      baseInfo: {
+    const activeExotic = makeItemProperties({
+      baseInfo: makeBaseItemInfo({
         name: 'Ace of Spades',
         bucketHash: 1498876634n,
         tierType: 6,
         tierTypeName: 'Exotic',
-      },
-      perks: [],
-      stats: {},
+      }),
       sockets: [makeSocket(), activeCatalystSocket],
-    } as unknown as ItemProperties;
+    });
 
-    const emptyExotic = {
-      baseInfo: {
+    const emptyExotic = makeItemProperties({
+      baseInfo: makeBaseItemInfo({
         name: 'Truth',
         bucketHash: 953998645n,
         tierType: 6,
         tierTypeName: 'Exotic',
-      },
-      perks: [],
-      stats: {},
+      }),
       sockets: [makeSocket(), emptyCatalystSocket],
-    } as unknown as ItemProperties;
+    });
 
-    const noCatalystExotic = {
-      baseInfo: {
+    const noCatalystExotic = makeItemProperties({
+      baseInfo: makeBaseItemInfo({
         name: 'Chaperone',
         bucketHash: 1498876634n,
         tierType: 6,
         tierTypeName: 'Exotic',
-      },
-      perks: [],
-      stats: {},
+      }),
       sockets: [makeSocket()],
-    } as unknown as ItemProperties;
+    });
 
-    const exoticArmor = {
+    const exoticArmor = makeItemSnapshot({
       itemHash: 3448274439n,
       instanceId: 'armor-1',
       name: 'Wormhusk Crown',
-      details: {
-        baseInfo: {
+      bucketHash: 3448274439n,
+      details: makeItemProperties({
+        baseInfo: makeBaseItemInfo({
           name: 'Wormhusk Crown',
+          itemHash: 3448274439n,
+          instanceId: 'armor-1',
           bucketHash: 3448274439n,
           tierType: 6,
           tierTypeName: 'Exotic',
-        },
-        perks: [],
-        stats: {},
+        }),
         sockets: [activeCatalystSocket],
-      },
-    } as unknown as ItemSnapshot;
+      }),
+    });
 
     expect(getExoticCatalystState(activeExotic)).toBe('active');
     expect(getExoticCatalystState(emptyExotic)).toBe('empty');

@@ -1,21 +1,27 @@
 import '@testing-library/jest-dom';
 import { act, render, screen } from '@testing-library/react';
-import { type ComponentProps, useState } from 'react';
+import { type ComponentProps, type ReactElement, useState } from 'react';
 import {
-  RouterProvider,
+  type Location,
+  Outlet,
   type ShouldRevalidateFunctionArgs,
-  createMemoryRouter,
+  createRoutesStub,
+  useLocation,
 } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cacheControlContext } from '~/.server/cache-control';
-import { type SessionDetailResponse, getSessionDetail } from '~/api';
+import { type Session as SessionModel, getSessionDetail } from '~/api';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import {
   type DocumentSubscriptionCallbacks,
   subscribeToDocument,
 } from '~/lib/firebaseConfig';
+import { apiOk } from '~/test/api-helpers';
+import { makeLoaderArgs, makeRouterContext } from '~/test/router-helpers';
 import {
+  makeSession,
   makeSessionCompanion,
+  makeSessionDetail,
   makeSessionMatch,
 } from '~/test/session-fixtures';
 
@@ -39,8 +45,8 @@ describe('session loader', () => {
     'reads one compact detail and sets cache eligibility for %s',
     async (status, compTracking, cacheable) => {
       const cache = { publicEligible: false, optOut: false };
-      const detail: SessionDetailResponse = {
-        session: {
+      const detail = makeSessionDetail({
+        session: makeSession({
           id: 'session',
           userId: 'owner',
           characterId: 'char',
@@ -48,25 +54,23 @@ describe('session loader', () => {
           compTracking,
           startedAt: new Date(),
           aggregateIds: [],
-        },
+        }),
         matches: [makeSessionMatch()],
-        loadouts: {},
-        companionLoadouts: {},
-        weaponMetadata: {},
-        participants: {},
-      };
+      });
       vi.mocked(getSessionDetail)
         .mockClear()
-        .mockResolvedValueOnce({ data: detail } as Awaited<
-          ReturnType<typeof getSessionDetail>
-        >);
-      const result = await loader({
-        request: new Request(
-          'https://d2onetrick.com/profile/owner/c/char/sessions/session',
-        ),
-        params: { id: 'owner', characterId: 'char', sessionId: 'session' },
-        context: new Map([[cacheControlContext, cache]]),
-      } as unknown as Parameters<typeof loader>[0]);
+        .mockResolvedValueOnce(apiOk(detail));
+      const context = makeRouterContext((ctx) => {
+        ctx.set(cacheControlContext, cache);
+      });
+      const result = await loader(
+        makeLoaderArgs({
+          request:
+            'https://d2onetrick.com/profile/owner/c/char/sessions/session',
+          params: { id: 'owner', characterId: 'char', sessionId: 'session' },
+          context,
+        }),
+      );
 
       expect(getSessionDetail).toHaveBeenCalledExactlyOnceWith({
         path: { sessionId: 'session' },
@@ -133,6 +137,92 @@ vi.mock('~/lib/firebaseConfig', () => ({
   subscribeToDocument: vi.fn(() => vi.fn()),
 }));
 
+type SessionLoaderData = ComponentProps<typeof Session>['loaderData'];
+type SessionLoadedData = Extract<SessionLoaderData, { error: undefined }>;
+
+function makeSessionLoaderData(
+  sessionOverrides: Partial<SessionModel>,
+  overrides: Partial<SessionLoadedData> = {},
+): SessionLoadedData {
+  return {
+    ...makeSessionDetail({
+      session: makeSession({
+        userId: 'user-1',
+        characterId: 'char-1',
+        startedAt: new Date(),
+        ...sessionOverrides,
+      }),
+    }),
+    error: undefined,
+    path: 'http://localhost/test',
+    isFireteamMember: false,
+    goals: undefined,
+    ...overrides,
+  };
+}
+
+function renderSessionRoute(
+  loaderData: SessionLoaderData,
+  options: {
+    entry?: string;
+    component?: typeof Session;
+    children?: Array<{
+      index?: true;
+      path?: string;
+      element: ReactElement;
+    }>;
+  } = {},
+) {
+  let latestLocation: Location | undefined;
+  const RouteComponent = options.component ?? Session;
+
+  function LocationTrackerLayout() {
+    latestLocation = useLocation();
+    return <Outlet />;
+  }
+
+  const childRoutes = options.children?.map((child) =>
+    child.index
+      ? { index: true as const, Component: () => child.element }
+      : { path: child.path, Component: () => child.element },
+  );
+
+  const Stub = createRoutesStub([
+    {
+      Component: LocationTrackerLayout,
+      children: [
+        {
+          id: 'session',
+          path: '/profile/:id/c/:characterId/sessions/:sessionId',
+          loader: () => loaderData,
+          Component: RouteComponent,
+          children: childRoutes,
+        },
+      ],
+    },
+  ]);
+
+  const sessionId = loaderData.session?.id ?? 'session-1';
+  const entry =
+    options.entry ?? `/profile/user-1/c/char-1/sessions/${sessionId}`;
+
+  const renderResult = render(
+    <TooltipProvider>
+      <Stub
+        initialEntries={[entry]}
+        hydrationData={{ loaderData: { session: loaderData } }}
+      />
+    </TooltipProvider>,
+  );
+
+  return {
+    ...renderResult,
+    Stub,
+    entry,
+    getLocation: () => latestLocation,
+  };
+}
+
 describe('Session Page Route Component', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -144,34 +234,13 @@ describe('Session Page Route Component', () => {
   });
 
   it('renders active recording banner with 2 hour auto-end notice when session status is pending', () => {
-    const props = {
-      loaderData: {
-        session: {
-          id: 'session-123',
-          name: 'Active Trial Session',
-          status: 'pending' as const,
-          startedAt: new Date().toISOString(),
-          aggregateIds: [],
-        },
-        matches: [],
-        loadouts: {},
-        error: undefined,
-        path: 'http://localhost/test',
-      },
-      params: { characterId: 'char-1' },
-    } as unknown as ComponentProps<typeof Session>;
-
-    const router = createMemoryRouter([
-      {
-        path: '/',
-        element: <Session {...props} />,
-      },
-    ]);
-
-    render(
-      <TooltipProvider>
-        <RouterProvider router={router} />
-      </TooltipProvider>,
+    renderSessionRoute(
+      makeSessionLoaderData({
+        id: 'session-123',
+        name: 'Active Trial Session',
+        status: 'pending',
+        aggregateIds: [],
+      }),
     );
 
     expect(screen.getByText('Session Active & Recording')).toBeInTheDocument();
@@ -184,34 +253,13 @@ describe('Session Page Route Component', () => {
   });
 
   it('hides active recording banner when 3 or more games have been recorded', () => {
-    const props = {
-      loaderData: {
-        session: {
-          id: 'session-123',
-          name: 'Active Trial Session',
-          status: 'pending' as const,
-          startedAt: new Date().toISOString(),
-          aggregateIds: ['game-1', 'game-2', 'game-3'],
-        },
-        matches: [],
-        loadouts: {},
-        error: undefined,
-        path: 'http://localhost/test',
-      },
-      params: { characterId: 'char-1' },
-    } as unknown as ComponentProps<typeof Session>;
-
-    const router = createMemoryRouter([
-      {
-        path: '/',
-        element: <Session {...props} />,
-      },
-    ]);
-
-    render(
-      <TooltipProvider>
-        <RouterProvider router={router} />
-      </TooltipProvider>,
+    renderSessionRoute(
+      makeSessionLoaderData({
+        id: 'session-123',
+        name: 'Active Trial Session',
+        status: 'pending',
+        aggregateIds: ['game-1', 'game-2', 'game-3'],
+      }),
     );
 
     expect(
@@ -220,34 +268,13 @@ describe('Session Page Route Component', () => {
   });
 
   it('subscribes to Firestore document updates when session status is pending', () => {
-    const props = {
-      loaderData: {
-        session: {
-          id: 'session-live',
-          name: 'Pending Session',
-          status: 'pending' as const,
-          startedAt: new Date().toISOString(),
-          aggregateIds: [],
-        },
-        matches: [],
-        loadouts: {},
-        error: undefined,
-        path: 'http://localhost/test',
-      },
-      params: { characterId: 'char-1' },
-    } as unknown as ComponentProps<typeof Session>;
-
-    const router = createMemoryRouter([
-      {
-        path: '/',
-        element: <Session {...props} />,
-      },
-    ]);
-
-    render(
-      <TooltipProvider>
-        <RouterProvider router={router} />
-      </TooltipProvider>,
+    renderSessionRoute(
+      makeSessionLoaderData({
+        id: 'session-live',
+        name: 'Pending Session',
+        status: 'pending',
+        aggregateIds: [],
+      }),
     );
 
     expect(subscribeToDocument).toHaveBeenCalledWith(
@@ -263,34 +290,13 @@ describe('Session Page Route Component', () => {
   });
 
   it('does not subscribe to Firestore document updates when session status is complete', () => {
-    const props = {
-      loaderData: {
-        session: {
-          id: 'session-done',
-          name: 'Completed Session',
-          status: 'complete' as const,
-          startedAt: new Date().toISOString(),
-          aggregateIds: ['game-1'],
-        },
-        matches: [],
-        loadouts: {},
-        error: undefined,
-        path: 'http://localhost/test',
-      },
-      params: { characterId: 'char-1' },
-    } as unknown as ComponentProps<typeof Session>;
-
-    const router = createMemoryRouter([
-      {
-        path: '/',
-        element: <Session {...props} />,
-      },
-    ]);
-
-    render(
-      <TooltipProvider>
-        <RouterProvider router={router} />
-      </TooltipProvider>,
+    renderSessionRoute(
+      makeSessionLoaderData({
+        id: 'session-done',
+        name: 'Completed Session',
+        status: 'complete',
+        aggregateIds: ['game-1'],
+      }),
     );
 
     expect(subscribeToDocument).not.toHaveBeenCalled();
@@ -306,42 +312,21 @@ describe('Session Page Route Component', () => {
       },
     );
 
-    const props = {
-      loaderData: {
-        session: {
-          id: 'session-comp-finalizing',
-          name: 'Comp Run',
-          status: 'complete' as const,
-          startedAt: new Date().toISOString(),
-          aggregateIds: ['game-1'],
-          compTracking: {
-            enabled: true,
-            start: {
-              divisionName: 'Platinum III',
-              points: 5820,
-              stepIndex: 21,
-            },
+    renderSessionRoute(
+      makeSessionLoaderData({
+        id: 'session-comp-finalizing',
+        name: 'Comp Run',
+        status: 'complete',
+        aggregateIds: ['game-1'],
+        compTracking: {
+          enabled: true,
+          start: {
+            divisionName: 'Platinum III',
+            points: 5820,
+            stepIndex: 21,
           },
         },
-        matches: [],
-        loadouts: {},
-        error: undefined,
-        path: 'http://localhost/test',
-      },
-      params: { characterId: 'char-1' },
-    } as unknown as ComponentProps<typeof Session>;
-
-    const router = createMemoryRouter([
-      {
-        path: '/',
-        element: <Session {...props} />,
-      },
-    ]);
-
-    render(
-      <TooltipProvider>
-        <RouterProvider router={router} />
-      </TooltipProvider>,
+      }),
     );
 
     expect(subscribeToDocument).toHaveBeenCalledTimes(1);
@@ -376,39 +361,17 @@ describe('Session Page Route Component', () => {
       },
     );
 
-    const props = {
-      loaderData: {
-        session: {
-          id: 'session-fresh',
-          name: 'Fresh Session',
-          status: 'pending' as const,
-          startedAt: new Date().toISOString(),
-          aggregateIds: [],
-        },
-        matches: [],
-        loadouts: {},
-        error: undefined,
-        path: 'http://localhost/test',
-      },
-      params: { characterId: 'char-1' },
-    } as unknown as ComponentProps<typeof Session>;
-
-    const router = createMemoryRouter([
-      {
-        path: '/',
-        element: <Session {...props} />,
-      },
-    ]);
-
-    render(
-      <TooltipProvider>
-        <RouterProvider router={router} />
-      </TooltipProvider>,
+    renderSessionRoute(
+      makeSessionLoaderData({
+        id: 'session-fresh',
+        name: 'Fresh Session',
+        status: 'pending',
+        aggregateIds: [],
+      }),
     );
 
     expect(callbacks).toBeDefined();
 
-    // First snapshot represents initial sync with identical state
     callbacks!.onData({
       id: 'session-fresh',
       status: 'pending',
@@ -419,7 +382,6 @@ describe('Session Page Route Component', () => {
     });
     expect(mockRevalidate).not.toHaveBeenCalled();
 
-    // Subsequent snapshot represents an incoming match from Firestore
     callbacks!.onData({
       id: 'session-fresh',
       status: 'pending',
@@ -442,39 +404,17 @@ describe('Session Page Route Component', () => {
       },
     );
 
-    const props = {
-      loaderData: {
-        session: {
-          id: 'session-fresh',
-          name: 'Fresh Session',
-          status: 'pending' as const,
-          startedAt: new Date().toISOString(),
-          aggregateIds: [],
-        },
-        matches: [],
-        loadouts: {},
-        error: undefined,
-        path: 'http://localhost/test',
-      },
-      params: { characterId: 'char-1' },
-    } as unknown as ComponentProps<typeof Session>;
-
-    const router = createMemoryRouter([
-      {
-        path: '/',
-        element: <Session {...props} />,
-      },
-    ]);
-
-    render(
-      <TooltipProvider>
-        <RouterProvider router={router} />
-      </TooltipProvider>,
+    renderSessionRoute(
+      makeSessionLoaderData({
+        id: 'session-fresh',
+        name: 'Fresh Session',
+        status: 'pending',
+        aggregateIds: [],
+      }),
     );
 
     expect(callbacks).toBeDefined();
 
-    // Initial snapshot arrives with already processed game
     callbacks!.onData({
       id: 'session-fresh',
       status: 'pending',
@@ -497,46 +437,23 @@ describe('Session Page Route Component', () => {
       },
     );
 
-    const props = {
-      loaderData: {
-        session: {
-          id: 'session-burst',
-          name: 'Burst Session',
-          status: 'pending' as const,
-          startedAt: new Date().toISOString(),
-          aggregateIds: [],
-        },
-        matches: [],
-        loadouts: {},
-        error: undefined,
-        path: 'http://localhost/test',
-      },
-      params: { characterId: 'char-1' },
-    } as unknown as ComponentProps<typeof Session>;
-
-    const router = createMemoryRouter([
-      {
-        path: '/',
-        element: <Session {...props} />,
-      },
-    ]);
-
-    render(
-      <TooltipProvider>
-        <RouterProvider router={router} />
-      </TooltipProvider>,
+    renderSessionRoute(
+      makeSessionLoaderData({
+        id: 'session-burst',
+        name: 'Burst Session',
+        status: 'pending',
+        aggregateIds: [],
+      }),
     );
 
     expect(callbacks).toBeDefined();
 
-    // Initial sync matches loaderData
     callbacks!.onData({
       id: 'session-burst',
       status: 'pending',
       aggregateIds: [],
     });
 
-    // Simulate 3 rapid writes within 135ms (e.g. setLastSnapshot + persistSessionProgress)
     callbacks!.onData({
       id: 'session-burst',
       status: 'pending',
@@ -584,34 +501,13 @@ describe('Session Page Route Component', () => {
       },
     );
 
-    const props = {
-      loaderData: {
-        session: {
-          id: 'session-unmount',
-          name: 'Unmount Session',
-          status: 'pending' as const,
-          startedAt: new Date().toISOString(),
-          aggregateIds: [],
-        },
-        matches: [],
-        loadouts: {},
-        error: undefined,
-        path: 'http://localhost/test',
-      },
-      params: { characterId: 'char-1' },
-    } as unknown as ComponentProps<typeof Session>;
-
-    const router = createMemoryRouter([
-      {
-        path: '/',
-        element: <Session {...props} />,
-      },
-    ]);
-
-    const { unmount } = render(
-      <TooltipProvider>
-        <RouterProvider router={router} />
-      </TooltipProvider>,
+    const { unmount } = renderSessionRoute(
+      makeSessionLoaderData({
+        id: 'session-unmount',
+        name: 'Unmount Session',
+        status: 'pending',
+        aggregateIds: [],
+      }),
     );
 
     expect(callbacks).toBeDefined();
@@ -642,41 +538,21 @@ describe('Session Page Route Component', () => {
       },
     );
 
-    const props = {
-      loaderData: {
-        session: {
-          id: 'session-busy',
-          name: 'Busy Session',
-          status: 'pending' as const,
-          startedAt: new Date().toISOString(),
-          aggregateIds: [],
-        },
-        matches: [],
-        loadouts: {},
-        error: undefined,
-        path: 'http://localhost/test',
-      },
-      params: { characterId: 'char-1' },
-    } as unknown as ComponentProps<typeof Session>;
-
     let triggerRerender!: () => void;
-    function SessionRevalidatorHarness() {
+    function SessionRevalidatorHarness(props: ComponentProps<typeof Session>) {
       const [, setTick] = useState(0);
       triggerRerender = () => setTick((t) => t + 1);
       return <Session {...props} />;
     }
 
-    const router = createMemoryRouter([
-      {
-        path: '/',
-        element: <SessionRevalidatorHarness />,
-      },
-    ]);
-
-    render(
-      <TooltipProvider>
-        <RouterProvider router={router} />
-      </TooltipProvider>,
+    renderSessionRoute(
+      makeSessionLoaderData({
+        id: 'session-busy',
+        name: 'Busy Session',
+        status: 'pending',
+        aggregateIds: [],
+      }),
+      { component: SessionRevalidatorHarness },
     );
 
     expect(callbacks).toBeDefined();
@@ -692,7 +568,6 @@ describe('Session Page Route Component', () => {
     });
     expect(mockRevalidate).not.toHaveBeenCalled();
 
-    // Once revalidator becomes idle, the deferred update flushes cleanly without re-subscribing
     mockRevalidatorState = 'idle';
     act(() => {
       triggerRerender();
@@ -714,34 +589,13 @@ describe('Session Page Route Component', () => {
       },
     );
 
-    const props = {
-      loaderData: {
-        session: {
-          id: 'session-fresh',
-          name: 'Fresh Session',
-          status: 'pending' as const,
-          startedAt: new Date().toISOString(),
-          aggregateIds: [],
-        },
-        matches: [],
-        loadouts: {},
-        error: undefined,
-        path: 'http://localhost/test',
-      },
-      params: { characterId: 'char-1' },
-    } as unknown as ComponentProps<typeof Session>;
-
-    const router = createMemoryRouter([
-      {
-        path: '/',
-        element: <Session {...props} />,
-      },
-    ]);
-
-    render(
-      <TooltipProvider>
-        <RouterProvider router={router} />
-      </TooltipProvider>,
+    renderSessionRoute(
+      makeSessionLoaderData({
+        id: 'session-fresh',
+        name: 'Fresh Session',
+        status: 'pending',
+        aggregateIds: [],
+      }),
     );
 
     expect(callbacks?.onError).toBeDefined();
@@ -751,47 +605,31 @@ describe('Session Page Route Component', () => {
   });
 
   it('does not render a parent <title> when session is loaded so child route <title> in <Outlet /> is the first title in document.head', () => {
-    const props = {
-      loaderData: {
-        session: {
+    renderSessionRoute(
+      makeSessionLoaderData(
+        {
           id: 'session-done',
           name: 'Weekend Trials',
-          status: 'complete' as const,
-          startedAt: new Date().toISOString(),
+          status: 'complete',
           aggregateIds: ['game-1'],
         },
-        matches: [],
-        loadouts: {},
-        error: undefined,
-        path: 'https://d2onetrick.com/profile/user-1/c/char-1/sessions/session-done',
-      },
-      params: { characterId: 'char-1' },
-    } as unknown as ComponentProps<typeof Session>;
-
-    const router = createMemoryRouter(
-      [
         {
-          path: '/',
-          element: <Session {...props} />,
-          children: [
-            {
-              path: 'metrics',
-              element: (
-                <div>
-                  <title>Weekend Trials - Guardian Metrics | 1 Trick</title>
-                </div>
-              ),
-            },
-          ],
+          path: 'https://d2onetrick.com/profile/user-1/c/char-1/sessions/session-done',
         },
-      ],
-      { initialEntries: ['/metrics'] },
-    );
-
-    render(
-      <TooltipProvider>
-        <RouterProvider router={router} />
-      </TooltipProvider>,
+      ),
+      {
+        entry: '/profile/user-1/c/char-1/sessions/session-done/metrics',
+        children: [
+          {
+            path: 'metrics',
+            element: (
+              <div>
+                <title>Weekend Trials - Guardian Metrics | 1 Trick</title>
+              </div>
+            ),
+          },
+        ],
+      },
     );
 
     const titles = Array.from(document.head.querySelectorAll('title')).map(
@@ -805,41 +643,23 @@ describe('Session Page Route Component', () => {
     const unsubscribe = vi.fn();
     vi.mocked(subscribeToDocument).mockReturnValueOnce(unsubscribe);
 
-    const props = {
-      loaderData: {
-        session: {
-          id: 'session-stable',
-          name: 'Pending Session',
-          status: 'pending' as const,
-          startedAt: new Date().toISOString(),
-          aggregateIds: [],
-        },
-        matches: [],
-        loadouts: {},
-        error: undefined,
-        path: 'http://localhost/test',
-      },
-      params: { characterId: 'char-1' },
-    } as unknown as ComponentProps<typeof Session>;
+    const loaderData = makeSessionLoaderData({
+      id: 'session-stable',
+      name: 'Pending Session',
+      status: 'pending',
+      aggregateIds: [],
+    });
 
-    const router = createMemoryRouter([
-      {
-        path: '/',
-        element: <Session {...props} />,
-      },
-    ]);
-
-    const { rerender } = render(
-      <TooltipProvider>
-        <RouterProvider router={router} />
-      </TooltipProvider>,
-    );
+    const { rerender, Stub, entry } = renderSessionRoute(loaderData);
 
     expect(subscribeToDocument).toHaveBeenCalledTimes(1);
 
     rerender(
       <TooltipProvider>
-        <RouterProvider router={router} />
+        <Stub
+          initialEntries={[entry]}
+          hydrationData={{ loaderData: { session: loaderData } }}
+        />
       </TooltipProvider>,
     );
 
@@ -848,38 +668,17 @@ describe('Session Page Route Component', () => {
   });
 
   it('renders solo sessions unchanged without empty fireteam companion chrome', () => {
-    const props = {
-      loaderData: {
-        session: {
-          id: 'session-solo',
-          userId: 'user-1',
-          characterId: 'char-1',
-          name: 'Solo Grind',
-          status: 'complete' as const,
-          startedAt: new Date().toISOString(),
-          aggregateIds: ['agg-1'],
-          summary: {
-            totalMatches: 1,
-            companions: [],
-          },
+    renderSessionRoute(
+      makeSessionLoaderData({
+        id: 'session-solo',
+        name: 'Solo Grind',
+        status: 'complete',
+        aggregateIds: ['agg-1'],
+        summary: {
+          totalMatches: 1,
+          companions: [],
         },
-        matches: [],
-        loadouts: {},
-        participants: {},
-        error: undefined,
-        path: 'http://localhost/test',
-      },
-      params: { characterId: 'char-1' },
-    } as unknown as ComponentProps<typeof Session>;
-
-    const router = createMemoryRouter([
-      { path: '/', element: <Session {...props} /> },
-    ]);
-
-    render(
-      <TooltipProvider>
-        <RouterProvider router={router} />
-      </TooltipProvider>,
+      }),
     );
 
     expect(
@@ -888,15 +687,12 @@ describe('Session Page Route Component', () => {
   });
 
   it('renders companion pills below tabs on Games and Metrics, supports multi-teammate AND toggling, preserves filter on Games/Metrics tabs, and links to single and multi-session character swaps', async () => {
-    const props = {
-      loaderData: {
-        session: {
+    const { getLocation } = renderSessionRoute(
+      makeSessionLoaderData(
+        {
           id: 'session-fireteam',
-          userId: 'user-1',
-          characterId: 'char-1',
           name: 'Friday Trials',
-          status: 'complete' as const,
-          startedAt: new Date().toISOString(),
+          status: 'complete',
           aggregateIds: ['g1', 'g2', 'g3'],
           summary: {
             totalMatches: 3,
@@ -941,74 +737,57 @@ describe('Session Page Route Component', () => {
             ],
           },
         },
-        matches: [
-          makeSessionMatch({
-            id: 'g1',
-            won: true,
-            companions: [
-              makeSessionCompanion('char-tragic-titan'),
-              makeSessionCompanion('char-swap-hunter'),
-            ],
-          }),
-          makeSessionMatch({
-            id: 'g2',
-            won: true,
-            companions: [makeSessionCompanion('char-tragic-titan')],
-          }),
-          makeSessionMatch({
-            id: 'g3',
-            won: false,
-            companions: [makeSessionCompanion('char-swap-warlock')],
-          }),
-        ],
-        loadouts: {},
-        participants: {
-          'char-tragic-titan': {
-            userId: 'user-tragic',
-            displayName: 'Tragic',
-            characterId: 'char-tragic-titan',
-            class: 'Titan',
-          },
-          'char-swap-hunter': {
-            userId: 'user-swap',
-            displayName: 'Swapper',
-            characterId: 'char-swap-hunter',
-            class: 'Hunter',
-          },
-          'char-swap-warlock': {
-            userId: 'user-swap',
-            displayName: 'Swapper',
-            characterId: 'char-swap-warlock',
-            class: 'Warlock',
-          },
-        },
-        error: undefined,
-        path: 'http://localhost/test',
-      },
-      params: { characterId: 'char-1' },
-    } as unknown as ComponentProps<typeof Session>;
-
-    const router = createMemoryRouter(
-      [
         {
-          path: '/profile/user-1/c/char-1/sessions/session-fireteam',
-          element: <Session {...props} />,
-          children: [
-            { index: true, element: <div>Games Tab</div> },
-            { path: 'metrics', element: <div>Metrics Tab</div> },
-            { path: 'loadouts', element: <div>Loadouts Tab</div> },
+          matches: [
+            makeSessionMatch({
+              id: 'g1',
+              won: true,
+              companions: [
+                makeSessionCompanion('char-tragic-titan'),
+                makeSessionCompanion('char-swap-hunter'),
+              ],
+            }),
+            makeSessionMatch({
+              id: 'g2',
+              won: true,
+              companions: [makeSessionCompanion('char-tragic-titan')],
+            }),
+            makeSessionMatch({
+              id: 'g3',
+              won: false,
+              companions: [makeSessionCompanion('char-swap-warlock')],
+            }),
           ],
+          participants: {
+            'char-tragic-titan': {
+              userId: 'user-tragic',
+              displayName: 'Tragic',
+              characterId: 'char-tragic-titan',
+              class: 'Titan',
+            },
+            'char-swap-hunter': {
+              userId: 'user-swap',
+              displayName: 'Swapper',
+              characterId: 'char-swap-hunter',
+              class: 'Hunter',
+            },
+            'char-swap-warlock': {
+              userId: 'user-swap',
+              displayName: 'Swapper',
+              characterId: 'char-swap-warlock',
+              class: 'Warlock',
+            },
+          },
         },
-      ],
+      ),
       {
-        initialEntries: ['/profile/user-1/c/char-1/sessions/session-fireteam'],
+        entry: '/profile/user-1/c/char-1/sessions/session-fireteam',
+        children: [
+          { index: true, element: <div>Games Tab</div> },
+          { path: 'metrics', element: <div>Metrics Tab</div> },
+          { path: 'loadouts', element: <div>Loadouts Tab</div> },
+        ],
       },
-    );
-
-    render(
-      <TooltipProvider>
-        <RouterProvider router={router} />
-      </TooltipProvider>,
     );
 
     const tragicToggle = screen.getByRole('button', { name: /tragic/i });
@@ -1029,7 +808,7 @@ describe('Session Page Route Component', () => {
       tragicToggle.click();
     });
 
-    expect(router.state.location.search).toBe('?teammate=user-tragic');
+    expect(getLocation()?.search).toBe('?teammate=user-tragic');
     expect(tragicToggle).toHaveAttribute('data-filter-state', 'include');
     expect(screen.getByText('2 of 3')).toBeInTheDocument();
 
@@ -1037,9 +816,7 @@ describe('Session Page Route Component', () => {
       swapperToggle.click();
     });
 
-    expect(router.state.location.search).toBe(
-      '?teammate=user-tragic%2Cuser-swap',
-    );
+    expect(getLocation()?.search).toBe('?teammate=user-tragic%2Cuser-swap');
     expect(swapperToggle).toHaveAttribute('data-filter-state', 'include');
     expect(screen.getByText('1 of 3')).toBeInTheDocument();
     expect(screen.getByText('Tragic & Swapper')).toBeInTheDocument();
@@ -1071,99 +848,54 @@ describe('Session Page Route Component', () => {
     await act(async () => {
       screen.getByRole('button', { name: /clear filter/i }).click();
     });
-    expect(router.state.location.search).toBe('');
+    expect(getLocation()?.search).toBe('');
   });
 
   it('shows the fireteam filter bar on Metrics and hides it on Loadouts', () => {
-    const props = {
-      loaderData: {
-        session: {
-          id: 'session-fireteam',
-          userId: 'user-1',
-          characterId: 'char-1',
-          name: 'Friday Trials',
-          status: 'complete' as const,
-          startedAt: new Date().toISOString(),
-          aggregateIds: ['g1'],
-          summary: {
-            totalMatches: 1,
-            companions: [
+    const loaderData = makeSessionLoaderData({
+      id: 'session-fireteam',
+      name: 'Friday Trials',
+      status: 'complete',
+      aggregateIds: ['g1'],
+      summary: {
+        totalMatches: 1,
+        companions: [
+          {
+            userId: 'user-tragic',
+            displayName: 'Tragic',
+            sharedMatches: 1,
+            wins: 1,
+            losses: 0,
+            sessions: [
               {
-                userId: 'user-tragic',
-                displayName: 'Tragic',
+                sessionId: 'sess-tragic-1',
+                characterId: 'char-tragic-titan',
+                class: 'Titan',
                 sharedMatches: 1,
-                wins: 1,
-                losses: 0,
-                sessions: [
-                  {
-                    sessionId: 'sess-tragic-1',
-                    characterId: 'char-tragic-titan',
-                    class: 'Titan',
-                    sharedMatches: 1,
-                  },
-                ],
               },
             ],
           },
-        },
-        matches: [],
-        loadouts: {},
-        participants: {},
-        error: undefined,
-        path: 'http://localhost/test',
-      },
-      params: { characterId: 'char-1' },
-    } as unknown as ComponentProps<typeof Session>;
-
-    const metricsRouter = createMemoryRouter(
-      [
-        {
-          path: '/profile/user-1/c/char-1/sessions/session-fireteam',
-          element: <Session {...props} />,
-          children: [
-            { path: 'metrics', element: <div>Metrics Tab</div> },
-            { path: 'loadouts', element: <div>Loadouts Tab</div> },
-          ],
-        },
-      ],
-      {
-        initialEntries: [
-          '/profile/user-1/c/char-1/sessions/session-fireteam/metrics',
         ],
       },
-    );
+    });
 
-    const { unmount } = render(
-      <TooltipProvider>
-        <RouterProvider router={metricsRouter} />
-      </TooltipProvider>,
-    );
+    const { unmount } = renderSessionRoute(loaderData, {
+      entry: '/profile/user-1/c/char-1/sessions/session-fireteam/metrics',
+      children: [
+        { path: 'metrics', element: <div>Metrics Tab</div> },
+        { path: 'loadouts', element: <div>Loadouts Tab</div> },
+      ],
+    });
 
     expect(
       screen.getByRole('region', { name: /fireteam companions/i }),
     ).toBeInTheDocument();
     unmount();
 
-    const loadoutsRouter = createMemoryRouter(
-      [
-        {
-          path: '/profile/user-1/c/char-1/sessions/session-fireteam',
-          element: <Session {...props} />,
-          children: [{ path: 'loadouts', element: <div>Loadouts Tab</div> }],
-        },
-      ],
-      {
-        initialEntries: [
-          '/profile/user-1/c/char-1/sessions/session-fireteam/loadouts',
-        ],
-      },
-    );
-
-    render(
-      <TooltipProvider>
-        <RouterProvider router={loadoutsRouter} />
-      </TooltipProvider>,
-    );
+    renderSessionRoute(loaderData, {
+      entry: '/profile/user-1/c/char-1/sessions/session-fireteam/loadouts',
+      children: [{ path: 'loadouts', element: <div>Loadouts Tab</div> }],
+    });
 
     expect(
       screen.queryByRole('region', { name: /fireteam companions/i }),
@@ -1171,15 +903,12 @@ describe('Session Page Route Component', () => {
   });
 
   it('cycles companion pills Off -> Include -> Exclude -> Off and preserves combined filters across Games and Metrics tabs', async () => {
-    const props = {
-      loaderData: {
-        session: {
+    const { getLocation } = renderSessionRoute(
+      makeSessionLoaderData(
+        {
           id: 'session-fireteam',
-          userId: 'user-1',
-          characterId: 'char-1',
           name: 'Mixed Trials',
-          status: 'complete' as const,
-          startedAt: new Date().toISOString(),
+          status: 'complete',
           aggregateIds: ['g1', 'g2', 'g3'],
           summary: {
             totalMatches: 3,
@@ -1217,83 +946,64 @@ describe('Session Page Route Component', () => {
             ],
           },
         },
-        matches: [
-          makeSessionMatch({
-            id: 'g1',
-            won: true,
-            companions: [
-              makeSessionCompanion('char-tragic-titan'),
-              makeSessionCompanion('char-swap-hunter'),
-            ],
-          }),
-          makeSessionMatch({
-            id: 'g2',
-            won: true,
-            companions: [makeSessionCompanion('char-tragic-titan')],
-          }),
-          makeSessionMatch({ id: 'g3', won: false, companions: [] }),
-        ],
-        loadouts: {},
-        participants: {
-          'char-tragic-titan': {
-            userId: 'user-tragic',
-            displayName: 'Tragic',
-            characterId: 'char-tragic-titan',
-            class: 'Titan',
-          },
-          'char-swap-hunter': {
-            userId: 'user-swap',
-            displayName: 'Swapper',
-            characterId: 'char-swap-hunter',
-            class: 'Hunter',
-          },
-        },
-        error: undefined,
-        path: 'http://localhost/test',
-      },
-      params: { characterId: 'char-1' },
-    } as unknown as ComponentProps<typeof Session>;
-
-    const router = createMemoryRouter(
-      [
         {
-          path: '/profile/user-1/c/char-1/sessions/session-fireteam',
-          element: <Session {...props} />,
-          children: [
-            { index: true, element: <div>Games Tab</div> },
-            { path: 'metrics', element: <div>Metrics Tab</div> },
+          matches: [
+            makeSessionMatch({
+              id: 'g1',
+              won: true,
+              companions: [
+                makeSessionCompanion('char-tragic-titan'),
+                makeSessionCompanion('char-swap-hunter'),
+              ],
+            }),
+            makeSessionMatch({
+              id: 'g2',
+              won: true,
+              companions: [makeSessionCompanion('char-tragic-titan')],
+            }),
+            makeSessionMatch({ id: 'g3', won: false, companions: [] }),
           ],
+          participants: {
+            'char-tragic-titan': {
+              userId: 'user-tragic',
+              displayName: 'Tragic',
+              characterId: 'char-tragic-titan',
+              class: 'Titan',
+            },
+            'char-swap-hunter': {
+              userId: 'user-swap',
+              displayName: 'Swapper',
+              characterId: 'char-swap-hunter',
+              class: 'Hunter',
+            },
+          },
         },
-      ],
+      ),
       {
-        initialEntries: ['/profile/user-1/c/char-1/sessions/session-fireteam'],
+        entry: '/profile/user-1/c/char-1/sessions/session-fireteam',
+        children: [
+          { index: true, element: <div>Games Tab</div> },
+          { path: 'metrics', element: <div>Metrics Tab</div> },
+        ],
       },
-    );
-
-    render(
-      <TooltipProvider>
-        <RouterProvider router={router} />
-      </TooltipProvider>,
     );
 
     const tragicToggle = screen.getByRole('button', { name: /tragic/i });
     const swapperToggle = screen.getByRole('button', { name: /swapper/i });
 
-    // Click Tragic once -> Include
     await act(async () => {
       tragicToggle.click();
     });
-    expect(router.state.location.search).toBe('?teammate=user-tragic');
+    expect(getLocation()?.search).toBe('?teammate=user-tragic');
     expect(tragicToggle).toHaveAttribute('data-filter-state', 'include');
 
-    // Click Swapper twice -> Exclude Swapper (with Tragic, without Swapper)
     await act(async () => {
       swapperToggle.click();
     });
     await act(async () => {
       swapperToggle.click();
     });
-    expect(router.state.location.search).toBe(
+    expect(getLocation()?.search).toBe(
       '?teammate=user-tragic&excludeTeammate=user-swap',
     );
     expect(swapperToggle).toHaveAttribute('data-filter-state', 'exclude');
@@ -1303,28 +1013,25 @@ describe('Session Page Route Component', () => {
       '/profile/user-1/c/char-1/sessions/session-fireteam/metrics?teammate=user-tragic&excludeTeammate=user-swap',
     );
 
-    // Click Tragic again -> Exclude Tragic (both excluded -> solo game g3 only)
     await act(async () => {
       tragicToggle.click();
     });
-    expect(router.state.location.search).toBe(
+    expect(getLocation()?.search).toBe(
       '?excludeTeammate=user-tragic%2Cuser-swap',
     );
     expect(tragicToggle).toHaveAttribute('data-filter-state', 'exclude');
     expect(screen.getByText('1 of 3')).toBeInTheDocument();
 
-    // Click Tragic third time -> Off
     await act(async () => {
       tragicToggle.click();
     });
-    expect(router.state.location.search).toBe('?excludeTeammate=user-swap');
+    expect(getLocation()?.search).toBe('?excludeTeammate=user-swap');
     expect(tragicToggle).toHaveAttribute('data-filter-state', 'off');
 
-    // Clear removes excludeTeammate too
     await act(async () => {
       screen.getByRole('button', { name: /clear filter/i }).click();
     });
-    expect(router.state.location.search).toBe('');
+    expect(getLocation()?.search).toBe('');
   });
 });
 

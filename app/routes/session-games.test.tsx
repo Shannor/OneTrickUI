@@ -1,22 +1,38 @@
 import '@testing-library/jest-dom';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ComponentProps } from 'react';
-import { RouterProvider, createMemoryRouter } from 'react-router';
+import { createRoutesStub, useLocation } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
+import { useSessionData } from '~/hooks/use-route-loaders';
 import {
+  makeSession,
   makeSessionCompanion,
+  makeSessionDetail,
+  makeSessionLoadout,
   makeSessionMatch,
 } from '~/test/session-fixtures';
 
 import { SessionGames } from './session-games';
 
-const mockUseSessionData = vi.fn();
-
 vi.mock('~/hooks/use-route-loaders', () => ({
-  useSessionData: () => mockUseSessionData(),
+  useSessionData: vi.fn(),
   useOptionalProfileData: () => null,
 }));
+
+type SessionLoaderData = ReturnType<typeof useSessionData>;
+
+function makeSessionRouteData(
+  overrides: Partial<SessionLoaderData> = {},
+): SessionLoaderData {
+  return {
+    ...makeSessionDetail(),
+    error: undefined,
+    path: 'https://d2onetrick.com/profile/user-1/c/char-1/sessions/session-1',
+    isFireteamMember: false,
+    goals: undefined,
+    ...overrides,
+  };
+}
 
 function makeTeamMatch(index: number, location: string, teammates: string[]) {
   return makeSessionMatch({
@@ -29,32 +45,36 @@ function makeTeamMatch(index: number, location: string, teammates: string[]) {
   });
 }
 
+function renderSessionGames(
+  entry = '/profile/user-1/c/char-1/sessions/session-1',
+) {
+  const Stub = createRoutesStub([
+    {
+      path: '/profile/:id/c/:characterId/sessions/:sessionId',
+      Component: SessionGames,
+    },
+  ]);
+
+  return render(<Stub initialEntries={[entry]} />);
+}
+
 describe('SessionGames Route Component', () => {
   it('renders "Get in the Crucible!" empty state when session has no recorded games or matches', () => {
-    mockUseSessionData.mockReturnValue({
-      session: {
-        id: 'session-1',
-        name: 'Crucible Warmup',
-        aggregateIds: [],
-        status: 'pending',
-      },
-      matches: [],
-      loadouts: {},
-      path: 'https://d2onetrick.com/profile/user-1/c/char-1/sessions/session-1',
-    });
+    vi.mocked(useSessionData).mockReturnValue(
+      makeSessionRouteData({
+        session: makeSession({
+          id: 'session-1',
+          name: 'Crucible Warmup',
+          aggregateIds: [],
+          status: 'pending',
+        }),
+        matches: [],
+        loadouts: {},
+        path: 'https://d2onetrick.com/profile/user-1/c/char-1/sessions/session-1',
+      }),
+    );
 
-    const props = {
-      params: { characterId: 'char-1', id: 'user-1' },
-    } as unknown as ComponentProps<typeof SessionGames>;
-
-    const router = createMemoryRouter([
-      {
-        path: '/',
-        element: <SessionGames {...props} />,
-      },
-    ]);
-
-    render(<RouterProvider router={router} />);
+    renderSessionGames();
 
     expect(screen.getByText('Get in the Crucible!')).toBeInTheDocument();
     expect(
@@ -69,28 +89,19 @@ describe('SessionGames Route Component', () => {
   });
 
   it('renders "Processing Match Data" empty state when game is recorded but matches are empty', () => {
-    mockUseSessionData.mockReturnValue({
-      session: {
-        id: 'session-1',
-        aggregateIds: ['game-1'],
-        status: 'pending',
-      },
-      matches: [],
-      loadouts: {},
-    });
+    vi.mocked(useSessionData).mockReturnValue(
+      makeSessionRouteData({
+        session: makeSession({
+          id: 'session-1',
+          aggregateIds: ['game-1'],
+          status: 'pending',
+        }),
+        matches: [],
+        loadouts: {},
+      }),
+    );
 
-    const props = {
-      params: { characterId: 'char-1', id: 'user-1' },
-    } as unknown as ComponentProps<typeof SessionGames>;
-
-    const router = createMemoryRouter([
-      {
-        path: '/',
-        element: <SessionGames {...props} />,
-      },
-    ]);
-
-    render(<RouterProvider router={router} />);
+    renderSessionGames();
 
     expect(screen.getByText('Processing Match Data')).toBeInTheDocument();
     expect(
@@ -99,28 +110,19 @@ describe('SessionGames Route Component', () => {
   });
 
   it('renders recorded matches without loadouts', () => {
-    mockUseSessionData.mockReturnValue({
-      session: {
-        id: 'session-1',
-        aggregateIds: ['game-1'],
-        status: 'pending',
-      },
-      matches: [makeSessionMatch()],
-      loadouts: {},
-    });
+    vi.mocked(useSessionData).mockReturnValue(
+      makeSessionRouteData({
+        session: makeSession({
+          id: 'session-1',
+          aggregateIds: ['game-1'],
+          status: 'pending',
+        }),
+        matches: [makeSessionMatch()],
+        loadouts: {},
+      }),
+    );
 
-    const props = {
-      params: { characterId: 'char-1', id: 'user-1' },
-    } as unknown as ComponentProps<typeof SessionGames>;
-
-    const router = createMemoryRouter([
-      {
-        path: '/',
-        element: <SessionGames {...props} />,
-      },
-    ]);
-
-    render(<RouterProvider router={router} />);
+    renderSessionGames();
 
     expect(
       screen.getByRole('heading', { name: 'Javelin-4' }),
@@ -128,38 +130,29 @@ describe('SessionGames Route Component', () => {
   });
 
   it('renders a 44px loadout link pill wrapping both the snapshot name and external link icon', () => {
-    mockUseSessionData.mockReturnValue({
-      session: {
-        id: 'session-1',
-        name: 'Trials Run',
-        aggregateIds: ['game-1'],
-        status: 'completed',
-      },
-      matches: [
-        makeSessionMatch({ snapshotId: 'snap-1', confidenceLevel: 'high' }),
-      ],
-      loadouts: {
-        'snap-1': {
-          id: 'snap-1',
-          name: 'Solar Ace Build',
-          weapons: [],
-          stats: [],
+    vi.mocked(useSessionData).mockReturnValue(
+      makeSessionRouteData({
+        session: makeSession({
+          id: 'session-1',
+          name: 'Trials Run',
+          aggregateIds: ['game-1'],
+          status: 'complete',
+        }),
+        matches: [
+          makeSessionMatch({ snapshotId: 'snap-1', confidenceLevel: 'high' }),
+        ],
+        loadouts: {
+          'snap-1': makeSessionLoadout({
+            id: 'snap-1',
+            name: 'Solar Ace Build',
+            weapons: [],
+            stats: [],
+          }),
         },
-      },
-    });
+      }),
+    );
 
-    const props = {
-      params: { characterId: 'char-1', id: 'user-1' },
-    } as unknown as ComponentProps<typeof SessionGames>;
-
-    const router = createMemoryRouter([
-      {
-        path: '/',
-        element: <SessionGames {...props} />,
-      },
-    ]);
-
-    render(<RouterProvider router={router} />);
+    renderSessionGames();
 
     const loadoutLink = screen.getByRole('link', { name: /solar ace build/i });
     expect(loadoutLink).toHaveAttribute(
@@ -172,52 +165,55 @@ describe('SessionGames Route Component', () => {
 
   it('navigates to the session-scoped activity URL when clicking a game card', async () => {
     const user = userEvent.setup();
-    mockUseSessionData.mockReturnValue({
-      session: {
-        id: 'session-1',
-        name: 'Trials Run',
-        aggregateIds: ['game-1'],
-        status: 'completed',
-      },
-      matches: [
-        makeSessionMatch({ snapshotId: 'snap-1', confidenceLevel: 'high' }),
-      ],
-      loadouts: {
-        'snap-1': {
-          id: 'snap-1',
-          name: 'Solar Ace Build',
-          weapons: [],
-          stats: [],
+    vi.mocked(useSessionData).mockReturnValue(
+      makeSessionRouteData({
+        session: makeSession({
+          id: 'session-1',
+          name: 'Trials Run',
+          aggregateIds: ['game-1'],
+          status: 'complete',
+        }),
+        matches: [
+          makeSessionMatch({ snapshotId: 'snap-1', confidenceLevel: 'high' }),
+        ],
+        loadouts: {
+          'snap-1': makeSessionLoadout({
+            id: 'snap-1',
+            name: 'Solar Ace Build',
+            weapons: [],
+            stats: [],
+          }),
         },
-      },
-    });
-
-    const props = {
-      params: { characterId: 'char-1', id: 'user-1', sessionId: 'session-1' },
-    } as unknown as ComponentProps<typeof SessionGames>;
-
-    const router = createMemoryRouter(
-      [
-        {
-          path: '/profile/user-1/c/char-1/sessions/session-1',
-          element: <SessionGames {...props} />,
-        },
-        {
-          path: '/profile/user-1/c/char-1/sessions/session-1/activities/inst-1',
-          element: <div>Activity Details Page</div>,
-        },
-      ],
-      { initialEntries: ['/profile/user-1/c/char-1/sessions/session-1'] },
+      }),
     );
 
-    render(<RouterProvider router={router} />);
+    let navigatedPathname = '';
+    function ActivityDestination() {
+      navigatedPathname = useLocation().pathname;
+      return <div>Activity Details Page</div>;
+    }
+
+    const Stub = createRoutesStub([
+      {
+        path: '/profile/:id/c/:characterId/sessions/:sessionId',
+        Component: SessionGames,
+      },
+      {
+        path: '/profile/:id/c/:characterId/sessions/:sessionId/activities/:instanceId',
+        Component: ActivityDestination,
+      },
+    ]);
+
+    render(
+      <Stub initialEntries={['/profile/user-1/c/char-1/sessions/session-1']} />,
+    );
 
     await user.click(screen.getByText('Javelin-4'));
 
     expect(
       await screen.findByText('Activity Details Page'),
     ).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe(
+    expect(navigatedPathname).toBe(
       '/profile/user-1/c/char-1/sessions/session-1/activities/inst-1',
     );
   });
@@ -243,97 +239,83 @@ describe('SessionGames Route Component', () => {
           : [],
       });
 
-    mockUseSessionData.mockReturnValue({
-      session: {
-        id: 'session-1',
-        userId: 'user-1',
-        characterId: 'char-1',
-        name: 'Drop-in Trials',
-        aggregateIds: ['agg-1', 'agg-2', 'agg-3', 'agg-4', 'agg-5', 'agg-6'],
-        status: 'complete',
-        summary: {
-          totalMatches: 6,
-          companions: [
-            {
-              userId: 'user-tragic',
-              displayName: 'Tragic',
-              sharedMatches: 3,
-              wins: 3,
-              losses: 0,
-              sessions: [
-                {
-                  sessionId: 'sess-tragic',
-                  characterId: 'char-tragic',
-                  class: 'Titan',
-                  emblemUrl: '/img/tragic.jpg',
-                  sharedMatches: 3,
-                },
-              ],
-            },
-          ],
-        },
-      },
-      matches: [
-        makeMatch(1, 'Javelin-4', true),
-        makeMatch(2, 'Burnout', true),
-        makeMatch(3, 'Cauldron', true),
-        makeMatch(4, 'Pacifica', false),
-        makeMatch(5, 'Wormhaven', false),
-        makeMatch(6, 'Solitude', false),
-      ],
-      participants: {
-        'char-tragic': {
-          userId: 'user-tragic',
-          displayName: 'Tragic',
-          characterId: 'char-tragic',
-          class: 'Titan',
-          emblemUrl: '/img/tragic.jpg',
-        },
-      },
-      loadouts: {
-        'snap-owner': {
-          id: 'snap-owner',
+    vi.mocked(useSessionData).mockReturnValue(
+      makeSessionRouteData({
+        session: makeSession({
+          id: 'session-1',
+          userId: 'user-1',
           characterId: 'char-1',
-          name: 'Owner Build',
-          weapons: [],
-          stats: [],
-        },
-      },
-      companionLoadouts: {
-        'snap-tragic': {
-          subclass: { name: 'Striker', icon: '/img/striker.png' },
-          weapons: [
-            {
-              itemHash: 1111n,
-              name: 'Rose',
-              icon: '/img/rose.png',
-              isEnhanced: true,
-              hasActiveCatalyst: false,
-            },
-          ],
-        },
-      },
-    });
-
-    const props = {
-      params: { characterId: 'char-1', id: 'user-1', sessionId: 'session-1' },
-    } as unknown as ComponentProps<typeof SessionGames>;
-
-    const router = createMemoryRouter(
-      [
-        {
-          path: '/profile/user-1/c/char-1/sessions/session-1',
-          element: <SessionGames {...props} />,
-        },
-      ],
-      {
-        initialEntries: [
-          '/profile/user-1/c/char-1/sessions/session-1?teammate=user-tragic',
+          name: 'Drop-in Trials',
+          aggregateIds: ['agg-1', 'agg-2', 'agg-3', 'agg-4', 'agg-5', 'agg-6'],
+          status: 'complete',
+          summary: {
+            totalMatches: 6,
+            companions: [
+              {
+                userId: 'user-tragic',
+                displayName: 'Tragic',
+                sharedMatches: 3,
+                wins: 3,
+                losses: 0,
+                sessions: [
+                  {
+                    sessionId: 'sess-tragic',
+                    characterId: 'char-tragic',
+                    class: 'Titan',
+                    emblemUrl: '/img/tragic.jpg',
+                    sharedMatches: 3,
+                  },
+                ],
+              },
+            ],
+          },
+        }),
+        matches: [
+          makeMatch(1, 'Javelin-4', true),
+          makeMatch(2, 'Burnout', true),
+          makeMatch(3, 'Cauldron', true),
+          makeMatch(4, 'Pacifica', false),
+          makeMatch(5, 'Wormhaven', false),
+          makeMatch(6, 'Solitude', false),
         ],
-      },
+        participants: {
+          'char-tragic': {
+            userId: 'user-tragic',
+            displayName: 'Tragic',
+            characterId: 'char-tragic',
+            class: 'Titan',
+            emblemUrl: '/img/tragic.jpg',
+          },
+        },
+        loadouts: {
+          'snap-owner': makeSessionLoadout({
+            id: 'snap-owner',
+            characterId: 'char-1',
+            name: 'Owner Build',
+            weapons: [],
+            stats: [],
+          }),
+        },
+        companionLoadouts: {
+          'snap-tragic': {
+            subclass: { name: 'Striker', icon: '/img/striker.png' },
+            weapons: [
+              {
+                itemHash: 1111n,
+                name: 'Rose',
+                icon: '/img/rose.png',
+                isEnhanced: true,
+                hasActiveCatalyst: false,
+              },
+            ],
+          },
+        },
+      }),
     );
 
-    render(<RouterProvider router={router} />);
+    renderSessionGames(
+      '/profile/user-1/c/char-1/sessions/session-1?teammate=user-tragic',
+    );
 
     expect(screen.getByText('Javelin-4')).toBeInTheDocument();
     expect(screen.getByText('Burnout')).toBeInTheDocument();
@@ -348,106 +330,92 @@ describe('SessionGames Route Component', () => {
   });
 
   it('filters across multiple character sessions when a companion swapped characters mid-session', () => {
-    mockUseSessionData.mockReturnValue({
-      session: {
-        id: 'session-1',
-        userId: 'user-1',
-        characterId: 'char-1',
-        name: 'Swap Night',
-        aggregateIds: ['agg-1', 'agg-2', 'agg-3'],
-        status: 'complete',
-        summary: {
-          totalMatches: 3,
-          companions: [
-            {
-              userId: 'user-swap',
-              displayName: 'Swapper',
-              sharedMatches: 2,
-              wins: 2,
-              losses: 0,
-              sessions: [
-                {
-                  sessionId: 'sess-swap-titan',
-                  characterId: 'char-swap-titan',
-                  class: 'Titan',
-                  sharedMatches: 1,
-                },
-                {
-                  sessionId: 'sess-swap-warlock',
-                  characterId: 'char-swap-warlock',
-                  class: 'Warlock',
-                  sharedMatches: 1,
-                },
-              ],
-            },
-          ],
-        },
-      },
-      matches: [
-        makeSessionMatch({
-          id: 'agg-1',
-          location: 'Javelin-4',
-          companions: [
-            makeSessionCompanion('char-swap-titan', {
-              sessionId: 'sess-swap-titan',
-            }),
-          ],
-        }),
-        makeSessionMatch({
-          id: 'agg-2',
-          location: 'Dead Cliffs',
-          companions: [
-            makeSessionCompanion('char-swap-warlock', {
-              sessionId: 'sess-swap-warlock',
-            }),
-          ],
-        }),
-        makeSessionMatch({ id: 'agg-3', location: 'Midtown' }),
-      ],
-      participants: {
-        'char-swap-titan': {
-          userId: 'user-swap',
-          displayName: 'Swapper',
-          characterId: 'char-swap-titan',
-          class: 'Titan',
-        },
-        'char-swap-warlock': {
-          userId: 'user-swap',
-          displayName: 'Swapper',
-          characterId: 'char-swap-warlock',
-          class: 'Warlock',
-        },
-      },
-      loadouts: {
-        'snap-1': {
-          id: 'snap-1',
+    vi.mocked(useSessionData).mockReturnValue(
+      makeSessionRouteData({
+        session: makeSession({
+          id: 'session-1',
+          userId: 'user-1',
           characterId: 'char-1',
-          name: 'Owner Build',
-          weapons: [],
-          stats: [],
-        },
-      },
-    });
-
-    const props = {
-      params: { characterId: 'char-1', id: 'user-1', sessionId: 'session-1' },
-    } as unknown as ComponentProps<typeof SessionGames>;
-
-    const router = createMemoryRouter(
-      [
-        {
-          path: '/profile/user-1/c/char-1/sessions/session-1',
-          element: <SessionGames {...props} />,
-        },
-      ],
-      {
-        initialEntries: [
-          '/profile/user-1/c/char-1/sessions/session-1?teammate=user-swap',
+          name: 'Swap Night',
+          aggregateIds: ['agg-1', 'agg-2', 'agg-3'],
+          status: 'complete',
+          summary: {
+            totalMatches: 3,
+            companions: [
+              {
+                userId: 'user-swap',
+                displayName: 'Swapper',
+                sharedMatches: 2,
+                wins: 2,
+                losses: 0,
+                sessions: [
+                  {
+                    sessionId: 'sess-swap-titan',
+                    characterId: 'char-swap-titan',
+                    class: 'Titan',
+                    sharedMatches: 1,
+                  },
+                  {
+                    sessionId: 'sess-swap-warlock',
+                    characterId: 'char-swap-warlock',
+                    class: 'Warlock',
+                    sharedMatches: 1,
+                  },
+                ],
+              },
+            ],
+          },
+        }),
+        matches: [
+          makeSessionMatch({
+            id: 'agg-1',
+            location: 'Javelin-4',
+            companions: [
+              makeSessionCompanion('char-swap-titan', {
+                sessionId: 'sess-swap-titan',
+              }),
+            ],
+          }),
+          makeSessionMatch({
+            id: 'agg-2',
+            location: 'Dead Cliffs',
+            companions: [
+              makeSessionCompanion('char-swap-warlock', {
+                sessionId: 'sess-swap-warlock',
+              }),
+            ],
+          }),
+          makeSessionMatch({ id: 'agg-3', location: 'Midtown' }),
         ],
-      },
+        participants: {
+          'char-swap-titan': {
+            userId: 'user-swap',
+            displayName: 'Swapper',
+            characterId: 'char-swap-titan',
+            class: 'Titan',
+          },
+          'char-swap-warlock': {
+            userId: 'user-swap',
+            displayName: 'Swapper',
+            characterId: 'char-swap-warlock',
+            class: 'Warlock',
+          },
+        },
+        loadouts: {
+          'snap-1': makeSessionLoadout({
+            id: 'snap-1',
+            characterId: 'char-1',
+            name: 'Owner Build',
+            weapons: [],
+            stats: [],
+          }),
+        },
+      }),
     );
 
-    render(<RouterProvider router={router} />);
+    renderSessionGames(
+      '/profile/user-1/c/char-1/sessions/session-1?teammate=user-swap',
+    );
 
     expect(screen.getByText('Javelin-4')).toBeInTheDocument();
     expect(screen.getByText('Dead Cliffs')).toBeInTheDocument();
@@ -458,8 +426,8 @@ describe('SessionGames Route Component', () => {
 
   it('applies AND semantics when multiple teammates are selected and clears cleanly on empty intersection', async () => {
     const user = userEvent.setup();
-    const baseSessionData = {
-      session: {
+    const baseSessionData = makeSessionRouteData({
+      session: makeSession({
         id: 'session-1',
         userId: 'user-1',
         characterId: 'char-1',
@@ -501,7 +469,7 @@ describe('SessionGames Route Component', () => {
             },
           ],
         },
-      },
+      }),
       participants: {
         'char-tragic': {
           userId: 'user-tragic',
@@ -517,17 +485,17 @@ describe('SessionGames Route Component', () => {
         },
       },
       loadouts: {
-        'snap-owner': {
+        'snap-owner': makeSessionLoadout({
           id: 'snap-owner',
           characterId: 'char-1',
           name: 'Owner Build',
           weapons: [],
           stats: [],
-        },
+        }),
       },
-    };
+    });
 
-    mockUseSessionData.mockReturnValue({
+    vi.mocked(useSessionData).mockReturnValue({
       ...baseSessionData,
       matches: [
         makeTeamMatch(1, 'Javelin-4', ['char-tragic', 'char-nova']),
@@ -536,31 +504,15 @@ describe('SessionGames Route Component', () => {
       ],
     });
 
-    const props = {
-      params: { characterId: 'char-1', id: 'user-1', sessionId: 'session-1' },
-    } as unknown as ComponentProps<typeof SessionGames>;
-
-    const overlapRouter = createMemoryRouter(
-      [
-        {
-          path: '/profile/user-1/c/char-1/sessions/session-1',
-          element: <SessionGames {...props} />,
-        },
-      ],
-      {
-        initialEntries: [
-          '/profile/user-1/c/char-1/sessions/session-1?teammate=user-tragic&teammate=user-nova',
-        ],
-      },
+    const { unmount } = renderSessionGames(
+      '/profile/user-1/c/char-1/sessions/session-1?teammate=user-tragic&teammate=user-nova',
     );
-
-    const { unmount } = render(<RouterProvider router={overlapRouter} />);
     expect(screen.getByText('Javelin-4')).toBeInTheDocument();
     expect(screen.queryByText('Burnout')).not.toBeInTheDocument();
     expect(screen.queryByText('Cauldron')).not.toBeInTheDocument();
     unmount();
 
-    mockUseSessionData.mockReturnValue({
+    vi.mocked(useSessionData).mockReturnValue({
       ...baseSessionData,
       matches: [
         makeTeamMatch(2, 'Burnout', ['char-tragic']),
@@ -568,21 +520,9 @@ describe('SessionGames Route Component', () => {
       ],
     });
 
-    const disjointRouter = createMemoryRouter(
-      [
-        {
-          path: '/profile/user-1/c/char-1/sessions/session-1',
-          element: <SessionGames {...props} />,
-        },
-      ],
-      {
-        initialEntries: [
-          '/profile/user-1/c/char-1/sessions/session-1?teammate=user-tragic&teammate=user-nova',
-        ],
-      },
+    renderSessionGames(
+      '/profile/user-1/c/char-1/sessions/session-1?teammate=user-tragic&teammate=user-nova',
     );
-
-    render(<RouterProvider router={disjointRouter} />);
 
     expect(
       screen.getByText('No Matches Found with Tragic & Nova'),
@@ -596,8 +536,8 @@ describe('SessionGames Route Component', () => {
 
   it('filters down to solo matches when excluding all companions, supports mixed with/without filters, and clears empty exclusion states', async () => {
     const user = userEvent.setup();
-    const baseData = {
-      session: {
+    const baseData = makeSessionRouteData({
+      session: makeSession({
         id: 'session-1',
         userId: 'user-1',
         characterId: 'char-1',
@@ -639,7 +579,7 @@ describe('SessionGames Route Component', () => {
             },
           ],
         },
-      },
+      }),
       participants: {
         'char-tragic': {
           userId: 'user-tragic',
@@ -655,17 +595,17 @@ describe('SessionGames Route Component', () => {
         },
       },
       loadouts: {
-        'snap-owner': {
+        'snap-owner': makeSessionLoadout({
           id: 'snap-owner',
           characterId: 'char-1',
           name: 'Owner Build',
           weapons: [],
           stats: [],
-        },
+        }),
       },
-    };
+    });
 
-    mockUseSessionData.mockReturnValue({
+    vi.mocked(useSessionData).mockReturnValue({
       ...baseData,
       matches: [
         makeTeamMatch(1, 'Javelin-4', ['char-tragic', 'char-nova']),
@@ -675,26 +615,8 @@ describe('SessionGames Route Component', () => {
       ],
     });
 
-    const props = {
-      params: { characterId: 'char-1', id: 'user-1', sessionId: 'session-1' },
-    } as unknown as ComponentProps<typeof SessionGames>;
-
-    // Exclude both companions -> solo match only
-    const soloRouter = createMemoryRouter(
-      [
-        {
-          path: '/profile/user-1/c/char-1/sessions/session-1',
-          element: <SessionGames {...props} />,
-        },
-      ],
-      {
-        initialEntries: [
-          '/profile/user-1/c/char-1/sessions/session-1?excludeTeammate=user-tragic&excludeTeammate=user-nova',
-        ],
-      },
-    );
-    const { unmount: unmountSolo } = render(
-      <RouterProvider router={soloRouter} />,
+    const { unmount: unmountSolo } = renderSessionGames(
+      '/profile/user-1/c/char-1/sessions/session-1?excludeTeammate=user-tragic&excludeTeammate=user-nova',
     );
     expect(screen.getByText('Pacifica')).toBeInTheDocument();
     expect(screen.queryByText('Javelin-4')).not.toBeInTheDocument();
@@ -702,22 +624,8 @@ describe('SessionGames Route Component', () => {
     expect(screen.queryByText('Cauldron')).not.toBeInTheDocument();
     unmountSolo();
 
-    // Mixed: with Tragic, without Nova -> Burnout only
-    const mixedRouter = createMemoryRouter(
-      [
-        {
-          path: '/profile/user-1/c/char-1/sessions/session-1',
-          element: <SessionGames {...props} />,
-        },
-      ],
-      {
-        initialEntries: [
-          '/profile/user-1/c/char-1/sessions/session-1?teammate=user-tragic&excludeTeammate=user-nova',
-        ],
-      },
-    );
-    const { unmount: unmountMixed } = render(
-      <RouterProvider router={mixedRouter} />,
+    const { unmount: unmountMixed } = renderSessionGames(
+      '/profile/user-1/c/char-1/sessions/session-1?teammate=user-tragic&excludeTeammate=user-nova',
     );
     expect(screen.getByText('Burnout')).toBeInTheDocument();
     expect(screen.queryByText('Javelin-4')).not.toBeInTheDocument();
@@ -725,25 +633,13 @@ describe('SessionGames Route Component', () => {
     expect(screen.queryByText('Pacifica')).not.toBeInTheDocument();
     unmountMixed();
 
-    // Empty exclusion state when excluded teammate was in every match
-    mockUseSessionData.mockReturnValue({
+    vi.mocked(useSessionData).mockReturnValue({
       ...baseData,
       matches: [makeTeamMatch(1, 'Javelin-4', ['char-tragic'])],
     });
-    const emptyExcludeRouter = createMemoryRouter(
-      [
-        {
-          path: '/profile/user-1/c/char-1/sessions/session-1',
-          element: <SessionGames {...props} />,
-        },
-      ],
-      {
-        initialEntries: [
-          '/profile/user-1/c/char-1/sessions/session-1?excludeTeammate=user-tragic',
-        ],
-      },
+    renderSessionGames(
+      '/profile/user-1/c/char-1/sessions/session-1?excludeTeammate=user-tragic',
     );
-    render(<RouterProvider router={emptyExcludeRouter} />);
     expect(
       screen.getByText('No Matches Found without Tragic'),
     ).toBeInTheDocument();

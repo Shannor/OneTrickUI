@@ -1,10 +1,14 @@
 import '@testing-library/jest-dom';
 import { render, screen } from '@testing-library/react';
-import type { ComponentProps } from 'react';
-import { MemoryRouter } from 'react-router';
+import { createLogger } from 'evlog';
+import { createRoutesStub } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getRequestLogger } from '~/.server/logger';
-import { getActivity, getSession } from '~/api';
+import { loggerContext } from '~/.server/logger';
+import { type GetActivityResponse, getActivity, getSession } from '~/api';
+import { apiError, apiOk, makeOneTrickError } from '~/test/api-helpers';
+import { makeSnapshot } from '~/test/loadout-fixtures';
+import { makeLoaderArgs, makeRouterContext } from '~/test/router-helpers';
+import { makeActivityHistory, makeSession } from '~/test/session-fixtures';
 
 import { Activity, loader } from './activity';
 
@@ -13,21 +17,12 @@ vi.mock('~/api', () => ({
   getSession: vi.fn(),
 }));
 
-vi.mock('~/.server/logger', () => ({
-  getRequestLogger: vi.fn(),
-}));
-
 vi.mock('~/charts/ClassStats', () => ({
   ClassStats: () => <div data-testid="class-stats" />,
 }));
 
-const mockLog = {
-  set: vi.fn(),
-  error: vi.fn(),
-};
-
-const sampleActivityResponse = {
-  activity: {
+const sampleActivityResponse: GetActivityResponse = {
+  activity: makeActivityHistory({
     instanceId: '17183272072',
     location: 'Eternity',
     activity: 'Crucible',
@@ -38,7 +33,7 @@ const sampleActivityResponse = {
     activityHash: BigInt(2),
     imageUrl: 'https://www.bungie.net/img/eternity.jpg',
     activityIcon: 'https://www.bungie.net/img/clash.png',
-  },
+  }),
   teams: [
     { id: '19', teamName: '19', score: '35', standing: 'Victory' },
     { id: '20', teamName: '20', score: '7', standing: 'Defeat' },
@@ -59,7 +54,7 @@ const sampleActivityResponse = {
       userId: 'user-1',
       sessionId: 'sess-1',
       snapshotId: 'snap-1',
-      confidenceLevel: 'high' as const,
+      confidenceLevel: 'high',
       performance: {
         playerStats: {
           kills: { value: 15 },
@@ -83,7 +78,7 @@ const sampleActivityResponse = {
       completed: true,
       userId: 'user-2',
       sessionId: 'sess-2',
-      confidenceLevel: 'noMatch' as const,
+      confidenceLevel: 'noMatch',
       performance: {
         playerStats: {
           kills: { value: 8 },
@@ -116,40 +111,74 @@ const sampleActivityResponse = {
     },
   ],
   snapshots: {
-    'char-1': {
+    'char-1': makeSnapshot({
       id: 'snap-1',
       name: 'Hunter Loadout',
       userId: 'user-1',
       characterId: 'char-1',
       createdAt: new Date('2026-11-26T00:00:00Z'),
+      updatedAt: new Date('2026-11-26T00:00:00Z'),
       hash: 'hash-1',
       loadout: {},
       stats: {},
-    },
+    }),
   },
   users: {},
 };
 
+function renderActivityRoute(
+  loaderData: Awaited<ReturnType<typeof loader>>,
+  entry: string,
+  path: string,
+) {
+  const Stub = createRoutesStub([
+    {
+      id: 'activity',
+      path,
+      Component: Activity,
+    },
+  ]);
+
+  return render(
+    <Stub
+      initialEntries={[entry]}
+      hydrationData={{ loaderData: { activity: loaderData } }}
+    />,
+  );
+}
+
 describe('Activity route loader', () => {
+  let mockLog = createLogger();
+  let logSetSpy: ReturnType<typeof vi.spyOn>;
+  let logErrorSpy: ReturnType<typeof vi.spyOn>;
+
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(getRequestLogger).mockReturnValue(mockLog as never);
+    mockLog = createLogger();
+    logSetSpy = vi.spyOn(mockLog, 'set');
+    logErrorSpy = vi.spyOn(mockLog, 'error');
   });
 
   it('sets evlog wide-event participant and tracking counts when activity loads', async () => {
-    vi.mocked(getActivity).mockResolvedValue({
-      data: sampleActivityResponse,
-      error: undefined,
-    } as never);
+    vi.mocked(getActivity).mockResolvedValue(apiOk(sampleActivityResponse));
+    const context = makeRouterContext((ctx) => {
+      ctx.set(loggerContext, mockLog);
+    });
 
-    const result = await loader({
-      params: { instanceId: '17183272072' },
-      context: {},
-    } as never);
+    const result = await loader(
+      makeLoaderArgs({
+        params: {
+          id: 'user-1',
+          characterId: 'char-1',
+          instanceId: '17183272072',
+        },
+        context,
+      }),
+    );
 
     expect(result.error).toBeUndefined();
     expect(result.activityDetails).toBe(sampleActivityResponse);
-    expect(mockLog.set).toHaveBeenCalledWith({
+    expect(logSetSpy).toHaveBeenCalledWith({
       activity: {
         instanceId: '17183272072',
         found: true,
@@ -161,39 +190,51 @@ describe('Activity route loader', () => {
   });
 
   it('returns error payload and logs when getActivity fails', async () => {
-    vi.mocked(getActivity).mockResolvedValue({
-      data: undefined,
-      error: { message: 'Boom' },
-    } as never);
+    vi.mocked(getActivity).mockResolvedValue(
+      apiError(makeOneTrickError({ message: 'Boom' })),
+    );
+    const context = makeRouterContext((ctx) => {
+      ctx.set(loggerContext, mockLog);
+    });
 
-    const result = await loader({
-      params: { instanceId: 'bad-id' },
-      context: {},
-    } as never);
+    const result = await loader(
+      makeLoaderArgs({
+        params: {
+          id: 'user-1',
+          characterId: 'char-1',
+          instanceId: 'bad-id',
+        },
+        context,
+      }),
+    );
 
     expect(result).toEqual({
       activityDetails: undefined,
       session: undefined,
       error: 'Failed to load activity',
     });
-    expect(mockLog.error).toHaveBeenCalled();
+    expect(logErrorSpy).toHaveBeenCalled();
   });
 
   it('loads originating session in parallel when sessionId param is provided', async () => {
-    const sampleSession = { id: 'sess-1', name: 'Trials Card' };
-    vi.mocked(getActivity).mockResolvedValue({
-      data: sampleActivityResponse,
-      error: undefined,
-    } as never);
-    vi.mocked(getSession).mockResolvedValue({
-      data: sampleSession,
-      error: undefined,
-    } as never);
+    const sampleSession = makeSession({ id: 'sess-1', name: 'Trials Card' });
+    vi.mocked(getActivity).mockResolvedValue(apiOk(sampleActivityResponse));
+    vi.mocked(getSession).mockResolvedValue(apiOk(sampleSession));
+    const context = makeRouterContext((ctx) => {
+      ctx.set(loggerContext, mockLog);
+    });
 
-    const result = await loader({
-      params: { instanceId: '17183272072', sessionId: 'sess-1' },
-      context: {},
-    } as never);
+    const result = await loader(
+      makeLoaderArgs({
+        params: {
+          id: 'user-1',
+          characterId: 'char-1',
+          instanceId: '17183272072',
+          sessionId: 'sess-1',
+        },
+        context,
+      }),
+    );
 
     expect(getSession).toHaveBeenCalledWith({
       path: { sessionId: 'sess-1' },
@@ -204,16 +245,23 @@ describe('Activity route loader', () => {
   });
 
   it('still loads activity when optional originating session lookup rejects', async () => {
-    vi.mocked(getActivity).mockResolvedValue({
-      data: sampleActivityResponse,
-      error: undefined,
-    } as never);
+    vi.mocked(getActivity).mockResolvedValue(apiOk(sampleActivityResponse));
     vi.mocked(getSession).mockRejectedValue(new Error('Network error'));
+    const context = makeRouterContext((ctx) => {
+      ctx.set(loggerContext, mockLog);
+    });
 
-    const result = await loader({
-      params: { instanceId: '17183272072', sessionId: 'sess-1' },
-      context: {},
-    } as never);
+    const result = await loader(
+      makeLoaderArgs({
+        params: {
+          id: 'user-1',
+          characterId: 'char-1',
+          instanceId: '17183272072',
+          sessionId: 'sess-1',
+        },
+        context,
+      }),
+    );
 
     expect(result.error).toBeUndefined();
     expect(result.activityDetails).toBe(sampleActivityResponse);
@@ -232,22 +280,14 @@ describe('Activity route component', () => {
   });
 
   it('renders full match scoreboard with all participants', () => {
-    const props = {
-      loaderData: {
+    renderActivityRoute(
+      {
         activityDetails: sampleActivityResponse,
+        session: undefined,
         error: undefined,
       },
-      params: {
-        id: 'user-1',
-        characterId: 'char-1',
-        instanceId: '17183272072',
-      },
-    } as unknown as ComponentProps<typeof Activity>;
-
-    render(
-      <MemoryRouter>
-        <Activity {...props} />
-      </MemoryRouter>,
+      '/profile/user-1/c/char-1/activities/17183272072',
+      '/profile/:id/c/:characterId/activities/:instanceId',
     );
 
     expect(screen.getByText('Eternity')).toBeInTheDocument();
@@ -260,22 +300,14 @@ describe('Activity route component', () => {
   });
 
   it('renders not-found empty state when activityDetails is missing', () => {
-    const props = {
-      loaderData: {
+    renderActivityRoute(
+      {
         activityDetails: undefined,
+        session: undefined,
         error: 'Activity Not Found',
       },
-      params: {
-        id: 'user-1',
-        characterId: 'char-1',
-        instanceId: 'missing-id',
-      },
-    } as unknown as ComponentProps<typeof Activity>;
-
-    render(
-      <MemoryRouter>
-        <Activity {...props} />
-      </MemoryRouter>,
+      '/profile/user-1/c/char-1/activities/missing-id',
+      '/profile/:id/c/:characterId/activities/:instanceId',
     );
 
     expect(screen.getByText('No Activity Found')).toBeInTheDocument();
@@ -285,24 +317,14 @@ describe('Activity route component', () => {
   });
 
   it('links back to the originating session in not-found empty state when sessionId is present', () => {
-    const props = {
-      loaderData: {
+    renderActivityRoute(
+      {
         activityDetails: undefined,
-        session: { id: 'sess-1', name: 'Trials Card' },
+        session: makeSession({ id: 'sess-1', name: 'Trials Card' }),
         error: 'Activity Not Found',
       },
-      params: {
-        id: 'user-1',
-        characterId: 'char-1',
-        sessionId: 'sess-1',
-        instanceId: 'missing-id',
-      },
-    } as unknown as ComponentProps<typeof Activity>;
-
-    render(
-      <MemoryRouter>
-        <Activity {...props} />
-      </MemoryRouter>,
+      '/profile/user-1/c/char-1/sessions/sess-1/activities/missing-id',
+      '/profile/:id/c/:characterId/sessions/:sessionId/activities/:instanceId',
     );
 
     expect(

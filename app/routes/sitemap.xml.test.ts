@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import { makeLoaderArgs } from '~/test/router-helpers';
 
 import { loader } from './sitemap.xml';
 
 describe('sitemap.xml loader', () => {
   it('returns valid XML response with correct content-type header', async () => {
-    const request = new Request('https://d2onetrick.com/sitemap.xml');
-    const response = loader({ request, params: {} } as any);
+    const response = loader(
+      makeLoaderArgs({ request: 'https://d2onetrick.com/sitemap.xml' }),
+    );
 
     expect(response.status).toBe(200);
     expect(response.headers.get('Content-Type')).toContain('application/xml');

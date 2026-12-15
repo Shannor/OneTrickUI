@@ -6,8 +6,9 @@ import { evlogMiddleware } from '~/.server/logger';
 import { prefetchGuardMiddleware } from '~/.server/prefetch-guard';
 import { queryGuardMiddleware } from '~/.server/query-guard';
 import { getUser } from '~/api';
+import { apiOk, makeAuthResponse, makeProfile } from '~/test/api-helpers';
+import { makeLoaderArgs } from '~/test/router-helpers';
 
-import type { Route } from './+types/root';
 import { loader, middleware } from './root';
 
 vi.hoisted(() => {
@@ -50,11 +51,7 @@ describe('root loader', () => {
     vi.mocked(getAuth).mockResolvedValueOnce(undefined);
 
     const request = new Request('http://d2onetrick.com/');
-    const result = await loader({
-      request,
-      params: {},
-      context: {},
-    } as unknown as Route.LoaderArgs);
+    const result = await loader(makeLoaderArgs({ request, params: {} }));
 
     expect(result).toMatchObject({
       theme: 'dark',
@@ -73,11 +70,12 @@ describe('root loader', () => {
     vi.stubEnv('PREVIEW_FIREBASE_API_KEY', 'public-web-key');
     vi.stubEnv('PREVIEW_FIREBASE_APP_ID', '1:123:web:abc');
     try {
-      const result = await loader({
-        request: new Request('https://d2onetrick.com/'),
-        params: {},
-        context: {},
-      } as unknown as Route.LoaderArgs);
+      const result = await loader(
+        makeLoaderArgs({
+          request: new Request('https://d2onetrick.com/'),
+          params: {},
+        }),
+      );
       expect(result.ENV).toEqual({
         FIRESTORE_DATABASE_ID: 'sbx-ot-76',
         PREVIEW_BRANCH: 'ot-76',
@@ -96,36 +94,31 @@ describe('root loader', () => {
   });
 
   it('returns user with profile data when signed in and getUser succeeds', async () => {
-    vi.mocked(getAuth).mockResolvedValueOnce({
-      id: 'user-123',
-      membershipId: 'mem-456',
-      primaryMembershipId: 'prim-789',
-      accessToken: 'token',
-      tokenType: 'Bearer',
-      expiresIn: 3600,
-      refreshToken: 'refresh',
-      refreshExpiresIn: 7200,
-      timestamp: new Date(),
-    });
-
-    vi.mocked(getUser).mockResolvedValueOnce({
-      data: {
+    vi.mocked(getAuth).mockResolvedValueOnce(
+      makeAuthResponse({
         id: 'user-123',
-        displayName: 'Guardian#1234',
-        uniqueName: 'Guardian#1234',
         membershipId: 'mem-456',
-        characters: [],
-      },
-      error: undefined,
-      response: { status: 200 } as Response,
-    } as never);
+        primaryMembershipId: 'prim-789',
+        accessToken: 'token',
+        refreshToken: 'refresh',
+        refreshExpiresIn: 7200,
+      }),
+    );
+
+    vi.mocked(getUser).mockResolvedValueOnce(
+      apiOk(
+        makeProfile({
+          id: 'user-123',
+          displayName: 'Guardian#1234',
+          uniqueName: 'Guardian#1234',
+          membershipId: 'mem-456',
+          characters: [],
+        }),
+      ),
+    );
 
     const request = new Request('http://d2onetrick.com/');
-    const result = await loader({
-      request,
-      params: {},
-      context: {},
-    } as unknown as Route.LoaderArgs);
+    const result = await loader(makeLoaderArgs({ request, params: {} }));
 
     expect(result).toMatchObject({
       theme: 'dark',
@@ -142,26 +135,21 @@ describe('root loader', () => {
   });
 
   it('falls back to auth session user if getUser fails or throws', async () => {
-    vi.mocked(getAuth).mockResolvedValueOnce({
-      id: 'user-123',
-      membershipId: 'mem-456',
-      primaryMembershipId: 'prim-789',
-      accessToken: 'token',
-      tokenType: 'Bearer',
-      expiresIn: 3600,
-      refreshToken: 'refresh',
-      refreshExpiresIn: 7200,
-      timestamp: new Date(),
-    });
+    vi.mocked(getAuth).mockResolvedValueOnce(
+      makeAuthResponse({
+        id: 'user-123',
+        membershipId: 'mem-456',
+        primaryMembershipId: 'prim-789',
+        accessToken: 'token',
+        refreshToken: 'refresh',
+        refreshExpiresIn: 7200,
+      }),
+    );
 
     vi.mocked(getUser).mockRejectedValueOnce(new Error('Network error'));
 
     const request = new Request('http://d2onetrick.com/');
-    const result = await loader({
-      request,
-      params: {},
-      context: {},
-    } as unknown as Route.LoaderArgs);
+    const result = await loader(makeLoaderArgs({ request, params: {} }));
 
     expect(result).toMatchObject({
       theme: 'dark',
@@ -179,11 +167,7 @@ describe('root loader', () => {
     );
 
     const request = new Request('http://d2onetrick.com/');
-    const result = await loader({
-      request,
-      params: {},
-      context: {},
-    } as unknown as Route.LoaderArgs);
+    const result = await loader(makeLoaderArgs({ request, params: {} }));
 
     expect(result).toMatchObject({
       theme: 'dark',

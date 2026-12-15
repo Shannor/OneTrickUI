@@ -4,75 +4,103 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { CharacterSnapshot } from '~/api';
 import { slimSnapshotForCard } from '~/hooks/use-loadout';
+import {
+  makeBaseItemInfo,
+  makeGunStat,
+  makeItemProperties,
+  makeItemSnapshot,
+  makeSnapshot,
+  makeSocket,
+} from '~/test/loadout-fixtures';
 
 import { LoadoutCard } from './loadout-card';
 
-const mockSnapshot = {
+const mockSnapshot: CharacterSnapshot = makeSnapshot({
   id: 'loadout-1',
   name: 'PvP Meta Loadout',
   description: 'Hand Cannon & Shotgun',
   createdAt: new Date('2024-01-01'),
   loadout: {
-    3284755031: {
+    3284755031: makeItemSnapshot({
       itemHash: 3284755031n,
+      bucketHash: 3284755031n,
       name: 'Solar Hunter',
-      details: {
-        baseInfo: {
+      details: makeItemProperties({
+        baseInfo: makeBaseItemInfo({
           name: 'Solar Hunter',
           icon: '/solar.png',
+          itemHash: 3284755031n,
+          bucketHash: 3284755031n,
+          tierType: 2,
           tierTypeName: 'Basic',
           itemTypeDisplayName: 'Subclass',
-        },
+          itemTypeAndTierDisplayName: 'Basic Subclass',
+        }),
         sockets: [
-          {
+          makeSocket({
             itemTypeDisplayName: 'Super',
             isVisible: true,
             isEnabled: true,
             name: 'Golden Gun',
             icon: '/goldengun.png',
-          },
+          }),
         ],
-      },
-    },
-    1498876634: {
+      }),
+    }),
+    1498876634: makeItemSnapshot({
       itemHash: 1498876634n,
-      details: {
-        baseInfo: {
+      bucketHash: 1498876634n,
+      name: 'Rose',
+      details: makeItemProperties({
+        baseInfo: makeBaseItemInfo({
           name: 'Rose',
           icon: '/rose.png',
+          itemHash: 1498876634n,
+          bucketHash: 1498876634n,
           tierTypeName: 'Legendary',
           itemTypeDisplayName: 'Hand Cannon',
-        },
-      },
-    },
-    2465295065: {
+        }),
+      }),
+    }),
+    2465295065: makeItemSnapshot({
       itemHash: 2465295065n,
-      details: {
-        baseInfo: {
+      bucketHash: 2465295065n,
+      name: 'Matador 64',
+      details: makeItemProperties({
+        baseInfo: makeBaseItemInfo({
           name: 'Matador 64',
           icon: '/matador.png',
+          itemHash: 2465295065n,
+          bucketHash: 2465295065n,
           tierTypeName: 'Legendary',
           itemTypeDisplayName: 'Shotgun',
-        },
-      },
-    },
-    953998645: {
+          itemTypeAndTierDisplayName: 'Legendary Shotgun',
+        }),
+      }),
+    }),
+    953998645: makeItemSnapshot({
       itemHash: 953998645n,
-      details: {
-        baseInfo: {
+      bucketHash: 953998645n,
+      name: 'Gjallarhorn',
+      details: makeItemProperties({
+        baseInfo: makeBaseItemInfo({
           name: 'Gjallarhorn',
           icon: '/gjallarhorn.png',
+          itemHash: 953998645n,
+          bucketHash: 953998645n,
+          tierType: 6,
           tierTypeName: 'Exotic',
           itemTypeDisplayName: 'Rocket Launcher',
-          styleBasicInfo: {
+          itemTypeAndTierDisplayName: 'Exotic Rocket Launcher',
+          styleBasicInfo: makeBaseItemInfo({
             name: 'Gjallarfoam',
             icon: '/gjallarfoam.png',
-          },
-        },
-      },
-    },
+          }),
+        }),
+      }),
+    }),
   },
-} as unknown as CharacterSnapshot;
+});
 
 const mockStats = {
   kd: { value: 1.85 },
@@ -187,7 +215,7 @@ describe('LoadoutCard', () => {
   it('opens weapon tooltip when tapping a gear pill without triggering card navigation', async () => {
     const user = userEvent.setup();
     const handleClick = vi.fn();
-    const snapshotWithWeaponStats = {
+    const snapshotWithWeaponStats: CharacterSnapshot = {
       ...mockSnapshot,
       loadout: {
         ...mockSnapshot.loadout,
@@ -196,12 +224,16 @@ describe('LoadoutCard', () => {
           details: {
             ...mockSnapshot.loadout[1498876634].details,
             stats: {
-              1240592695: { hash: 1240592695, name: 'Range', value: 72 },
+              1240592695: makeGunStat({
+                hash: 1240592695n,
+                name: 'Range',
+                value: 72n,
+              }),
             },
           },
         },
       },
-    } as unknown as CharacterSnapshot;
+    };
 
     render(
       <LoadoutCard
@@ -233,7 +265,7 @@ describe('LoadoutCard', () => {
   it('renders compact set bonus pills with perk detail tooltips and stops card click propagation', async () => {
     const user = userEvent.setup();
     const handleClick = vi.fn();
-    const snapshotWithBonuses = {
+    const snapshotWithBonuses: CharacterSnapshot = {
       ...mockSnapshot,
       armorSetBonuses: [
         {
@@ -272,7 +304,7 @@ describe('LoadoutCard', () => {
           ],
         },
       ],
-    } as unknown as CharacterSnapshot;
+    };
 
     render(
       <LoadoutCard
@@ -312,7 +344,7 @@ describe('LoadoutCard', () => {
   });
 
   it('displays enhanced weapon status on LoadoutCard after slimSnapshotForCard', () => {
-    const snapshotWithEnhancedWeapon = {
+    const snapshotWithEnhancedWeapon: CharacterSnapshot = {
       ...mockSnapshot,
       loadout: {
         ...mockSnapshot.loadout,
@@ -321,7 +353,7 @@ describe('LoadoutCard', () => {
           details: {
             ...mockSnapshot.loadout[1498876634].details,
             sockets: [
-              {
+              makeSocket({
                 plugHash: 1001,
                 name: 'Smallbore',
                 description: 'Dual strength barrel.',
@@ -329,8 +361,8 @@ describe('LoadoutCard', () => {
                 isEnabled: true,
                 isVisible: true,
                 itemTypeDisplayName: 'Barrel',
-              },
-              {
+              }),
+              makeSocket({
                 plugHash: 1002,
                 name: 'Slideshot',
                 description: 'Enhanced slideshot description.',
@@ -339,12 +371,12 @@ describe('LoadoutCard', () => {
                 isVisible: true,
                 itemTypeDisplayName: 'Enhanced Trait',
                 itemTypeTieredDisplayName: 'Common Enhanced Trait',
-              },
+              }),
             ],
           },
         },
       },
-    } as unknown as CharacterSnapshot;
+    };
 
     render(
       <LoadoutCard
@@ -367,7 +399,7 @@ describe('LoadoutCard', () => {
   });
 
   it('displays Exotic catalyst yellow border on LoadoutCard after slimSnapshotForCard', () => {
-    const snapshotWithCatalyst = {
+    const snapshotWithCatalyst: CharacterSnapshot = {
       ...mockSnapshot,
       loadout: {
         ...mockSnapshot.loadout,
@@ -376,7 +408,7 @@ describe('LoadoutCard', () => {
           details: {
             ...mockSnapshot.loadout[953998645].details,
             sockets: [
-              {
+              makeSocket({
                 plugHash: 1498917124,
                 name: 'Empty Catalyst Socket',
                 description: 'Insert a catalyst.',
@@ -384,7 +416,7 @@ describe('LoadoutCard', () => {
                 isEnabled: true,
                 isVisible: true,
                 itemTypeDisplayName: '',
-              },
+              }),
             ],
           },
         },
@@ -399,7 +431,7 @@ describe('LoadoutCard', () => {
               tierTypeName: 'Exotic',
             },
             sockets: [
-              {
+              makeSocket({
                 plugHash: 3947093900,
                 name: 'Ace of Spades Catalyst',
                 description: 'Upgrades Firefly.',
@@ -407,12 +439,12 @@ describe('LoadoutCard', () => {
                 isEnabled: true,
                 isVisible: true,
                 itemTypeDisplayName: '',
-              },
+              }),
             ],
           },
         },
       },
-    } as unknown as CharacterSnapshot;
+    };
 
     render(
       <LoadoutCard

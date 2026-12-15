@@ -3,17 +3,20 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
 import {
-  RouterProvider,
+  Outlet,
   type ShouldRevalidateFunctionArgs,
-  createMemoryRouter,
+  createRoutesStub,
   data,
-  useLoaderData,
+  useRevalidator,
 } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getFireteamData } from '~/.server/fireteam';
 import { setPreferences } from '~/.server/preferences';
 import type { FireteamMember } from '~/api';
 import { toast } from '~/components/ui/sonner';
+import { makeCharacter, makeFireteamMember } from '~/test/api-helpers';
+import { makeLoaderArgs } from '~/test/router-helpers';
+import { makeSession } from '~/test/session-fixtures';
 
 import { Fireteam, loader, shouldRevalidate } from './fireteam';
 
@@ -37,27 +40,24 @@ vi.mock('~/components/ui/sonner', () => ({
   },
 }));
 
-const makeCharacter = (
-  id: string,
-  cls: string,
-  title = '',
-): FireteamMember['characters'][number] => ({
-  id,
-  class: cls,
-  race: 'Awoken',
-  light: BigInt(2020),
-  emblemURL: '/logo.svg',
-  emblemBackgroundURL: '/bg.svg',
-  currentTitle: title,
-  emblemColor: { red: 0, green: 0, blue: 0, alpha: 1 },
-});
+const makeFireteamCharacter = (id: string, cls: string, title = '') =>
+  makeCharacter({
+    id,
+    class: cls,
+    race: 'Awoken',
+    light: BigInt(2020),
+    emblemURL: '/logo.svg',
+    emblemBackgroundURL: '/bg.svg',
+    currentTitle: title,
+    emblemColor: { red: 0, green: 0, blue: 0, alpha: 1 },
+  });
 
 const mixedMembers: FireteamMember[] = [
-  {
+  makeFireteamMember({
     id: 'user-1',
     membershipId: 'mem-1',
     displayName: 'ActiveHunter',
-    characters: [makeCharacter('char-1-hunter', 'Hunter', 'Flawless')],
+    characters: [makeFireteamCharacter('char-1-hunter', 'Hunter', 'Flawless')],
     activeSessions: [
       {
         sessionId: 'sess-existing-1',
@@ -66,23 +66,67 @@ const mixedMembers: FireteamMember[] = [
         trackComp: true,
       },
     ],
-  },
-  {
+  }),
+  makeFireteamMember({
     id: 'user-2',
     membershipId: 'mem-2',
     displayName: 'ReadyTitan',
     characters: [
-      makeCharacter('char-2-titan', 'Titan', 'Iron Lord'),
-      makeCharacter('char-2-warlock', 'Warlock', 'Glorious'),
+      makeFireteamCharacter('char-2-titan', 'Titan', 'Iron Lord'),
+      makeFireteamCharacter('char-2-warlock', 'Warlock', 'Glorious'),
     ],
-  },
-  {
+  }),
+  makeFireteamMember({
     id: 'user-3',
     membershipId: 'mem-3',
     displayName: 'ReadyWarlock',
-    characters: [makeCharacter('char-3-warlock', 'Warlock', 'Unbroken')],
-  },
+    characters: [
+      makeFireteamCharacter('char-3-warlock', 'Warlock', 'Unbroken'),
+    ],
+  }),
 ];
+
+type FireteamLoaderData = ComponentProps<typeof Fireteam>['loaderData'];
+
+function renderFireteamRoute(
+  loaderData: Partial<FireteamLoaderData> &
+    Pick<FireteamLoaderData, 'members' | 'fireteamMemWithCharacters'>,
+  options: {
+    action?: (args: { request: Request }) => Promise<unknown>;
+    entry?: string;
+  } = {},
+) {
+  const fullLoaderData: FireteamLoaderData = {
+    devMockScenario: undefined,
+    loadError: undefined,
+    ...loaderData,
+  };
+  const Stub = createRoutesStub([
+    {
+      id: 'fireteam',
+      path: '/profile/:id/c/:characterId/fireteam',
+      loader: () => fullLoaderData,
+      Component: Fireteam,
+    },
+    ...(options.action
+      ? [
+          {
+            path: '/action/start-fireteam-sessions',
+            action: options.action,
+          },
+        ]
+      : []),
+  ]);
+
+  return render(
+    <Stub
+      initialEntries={[
+        options.entry ?? '/profile/user-1/c/char-1-hunter/fireteam',
+      ]}
+      hydrationData={{ loaderData: { fireteam: fullLoaderData } }}
+    />,
+  );
+}
 
 describe('Fireteam Route loader', () => {
   beforeEach(() => {
@@ -96,13 +140,13 @@ describe('Fireteam Route loader', () => {
     vi.mocked(getFireteamData).mockResolvedValueOnce({
       status: 'success',
       fireteam: [
-        {
+        makeFireteamMember({
           id: 'user-1',
           membershipId: 'mem-1',
           displayName: 'ActiveHunter',
           characters: [
-            makeCharacter('char-1-titan', 'Titan'),
-            makeCharacter('char-1-hunter', 'Hunter'),
+            makeFireteamCharacter('char-1-titan', 'Titan'),
+            makeFireteamCharacter('char-1-hunter', 'Hunter'),
           ],
           activeSessions: [
             {
@@ -111,7 +155,7 @@ describe('Fireteam Route loader', () => {
               startedAt: new Date('2026-11-25T00:00:00Z'),
             },
           ],
-        },
+        }),
       ],
       selectedCharacters: undefined,
     });
@@ -119,12 +163,12 @@ describe('Fireteam Route loader', () => {
     const request = new Request(
       'http://localhost/profile/user-1/c/char-1-hunter/fireteam',
     );
-    const result = (await loader({ request } as never)) as {
-      data: {
-        members: FireteamMember[];
-        fireteamMemWithCharacters: Record<string, string>;
-      };
-    };
+    const result = await loader(
+      makeLoaderArgs({
+        request,
+        params: { id: 'user-1', characterId: 'char-1-hunter' },
+      }),
+    );
 
     expect(getFireteamData).toHaveBeenCalledTimes(1);
     expect(result.data.members).toHaveLength(1);
@@ -148,12 +192,12 @@ describe('Fireteam Route loader', () => {
     const request = new Request(
       'http://localhost/profile/user-1/c/char-1-hunter/fireteam',
     );
-    const result = (await loader({ request } as never)) as {
-      data: {
-        members: FireteamMember[];
-        fireteamMemWithCharacters: Record<string, string>;
-      };
-    };
+    const result = await loader(
+      makeLoaderArgs({
+        request,
+        params: { id: 'user-1', characterId: 'char-1-hunter' },
+      }),
+    );
 
     expect(result.data.members).toHaveLength(2);
     expect(setPreferences).toHaveBeenCalledWith(request, {
@@ -177,12 +221,12 @@ describe('Fireteam Route loader', () => {
     const request = new Request(
       'http://localhost/profile/user-1/c/char-1-hunter/fireteam',
     );
-    const result = (await loader({ request } as never)) as {
-      data: {
-        members: FireteamMember[];
-        loadError?: string;
-      };
-    };
+    const result = await loader(
+      makeLoaderArgs({
+        request,
+        params: { id: 'user-1', characterId: 'char-1-hunter' },
+      }),
+    );
 
     expect(result.data.members).toEqual([]);
     expect(result.data.loadError).toBe(
@@ -269,26 +313,10 @@ describe('Fireteam Route Component', () => {
   });
 
   it('renders offline empty state when member list is empty', () => {
-    const props = {
-      loaderData: {
-        members: [],
-        fireteamMemWithCharacters: {},
-      },
-    } as unknown as ComponentProps<typeof Fireteam>;
-
-    const router = createMemoryRouter(
-      [
-        {
-          path: '/fireteam',
-          element: <Fireteam {...props} />,
-        },
-      ],
-      {
-        initialEntries: ['/fireteam'],
-      },
-    );
-
-    render(<RouterProvider router={router} />);
+    renderFireteamRoute({
+      members: [],
+      fireteamMemWithCharacters: {},
+    });
 
     expect(screen.getByText('You are currently offline.')).toBeInTheDocument();
     expect(document.title).toBe('Fireteam | 1 Trick');
@@ -314,7 +342,7 @@ describe('Fireteam Route Component', () => {
             userId: 'user-2',
             characterId: 'char-2-warlock',
             outcome: 'started',
-            session: {
+            session: makeSession({
               id: 'sess-new-2',
               userId: 'user-2',
               characterId: 'char-2-warlock',
@@ -322,13 +350,13 @@ describe('Fireteam Route Component', () => {
               status: 'pending',
               aggregateIds: [],
               compTracking: { enabled: true },
-            },
+            }),
           },
           {
             userId: 'user-3',
             characterId: 'char-3-warlock',
             outcome: 'started',
-            session: {
+            session: makeSession({
               id: 'sess-new-3',
               userId: 'user-3',
               characterId: 'char-3-warlock',
@@ -336,14 +364,14 @@ describe('Fireteam Route Component', () => {
               status: 'pending',
               aggregateIds: [],
               compTracking: { enabled: true },
-            },
+            }),
           },
         ],
       };
     });
 
-    const props = {
-      loaderData: {
+    renderFireteamRoute(
+      {
         members: mixedMembers,
         fireteamMemWithCharacters: {
           'user-1': 'char-1-hunter',
@@ -351,25 +379,8 @@ describe('Fireteam Route Component', () => {
           'user-3': 'char-3-warlock',
         },
       },
-    } as unknown as ComponentProps<typeof Fireteam>;
-
-    const router = createMemoryRouter(
-      [
-        {
-          path: '/fireteam',
-          element: <Fireteam {...props} />,
-        },
-        {
-          path: '/action/start-fireteam-sessions',
-          action: bulkActionSpy,
-        },
-      ],
-      {
-        initialEntries: ['/fireteam'],
-      },
+      { action: bulkActionSpy },
     );
-
-    render(<RouterProvider router={router} />);
 
     expect(screen.getByText('Fireteam Overview')).toBeInTheDocument();
     expect(screen.getByText('3 Teammates')).toBeInTheDocument();
@@ -465,7 +476,7 @@ describe('Fireteam Route Component', () => {
           ...mixedMembers[0],
           characters: [
             ...mixedMembers[0].characters,
-            makeCharacter('char-1-titan', 'Titan'),
+            makeFireteamCharacter('char-1-titan', 'Titan'),
           ],
           activeSessions: [
             { ...mixedMembers[0].activeSessions![0], trackComp: false },
@@ -499,19 +510,19 @@ describe('Fireteam Route Component', () => {
               userId,
               characterId,
               outcome: upgraded ? 'comp_tracking_enabled' : 'started',
-              session: {
+              session: makeSession({
                 id: upgraded ? 'sess-existing-1' : `sess-started-${userId}`,
                 userId,
                 characterId,
                 status: 'pending',
                 compTracking: { enabled: trackComp },
-              },
+              }),
             };
           }),
         };
       });
-      const props = {
-        loaderData: {
+      renderFireteamRoute(
+        {
           members: allActive ? [members[0], members[2]] : members,
           fireteamMemWithCharacters: {
             'user-1': allActive ? 'char-1-hunter' : 'char-1-titan',
@@ -519,15 +530,8 @@ describe('Fireteam Route Component', () => {
             'user-3': 'char-3-warlock',
           },
         },
-      } as unknown as ComponentProps<typeof Fireteam>;
-      const router = createMemoryRouter(
-        [
-          { path: '/fireteam', element: <Fireteam {...props} /> },
-          { path: '/action/start-fireteam-sessions', action: bulkAction },
-        ],
-        { initialEntries: ['/fireteam'] },
+        { action: bulkAction },
       );
-      render(<RouterProvider router={router} />);
 
       if (allActive) {
         expect(
@@ -598,33 +602,33 @@ describe('Fireteam Route Component', () => {
           userId: 'user-2',
           characterId: 'char-2-titan',
           outcome: 'skipped_active',
-          session: {
+          session: makeSession({
             id: 'sess-race-2',
             userId: 'user-2',
             characterId: 'char-2-titan',
             startedAt: new Date('2026-11-25T00:08:00.000Z'),
             status: 'pending',
             aggregateIds: ['g1'],
-          },
+          }),
         },
         {
           userId: 'user-3',
           characterId: 'char-3-warlock',
           outcome: 'started',
-          session: {
+          session: makeSession({
             id: 'sess-new-3',
             userId: 'user-3',
             characterId: 'char-3-warlock',
             startedAt: new Date('2026-11-25T00:10:00.000Z'),
             status: 'pending',
             aggregateIds: [],
-          },
+          }),
         },
       ],
     }));
 
-    const props = {
-      loaderData: {
+    renderFireteamRoute(
+      {
         members: mixedMembers,
         fireteamMemWithCharacters: {
           'user-1': 'char-1-hunter',
@@ -632,25 +636,8 @@ describe('Fireteam Route Component', () => {
           'user-3': 'char-3-warlock',
         },
       },
-    } as unknown as ComponentProps<typeof Fireteam>;
-
-    const router = createMemoryRouter(
-      [
-        {
-          path: '/fireteam',
-          element: <Fireteam {...props} />,
-        },
-        {
-          path: '/action/start-fireteam-sessions',
-          action: bulkActionSpy,
-        },
-      ],
-      {
-        initialEntries: ['/fireteam'],
-      },
+      { action: bulkActionSpy },
     );
-
-    render(<RouterProvider router={router} />);
 
     await user.click(
       screen.getByRole('button', { name: /start fireteam \(2\)/i }),
@@ -676,20 +663,13 @@ describe('Fireteam Route Component', () => {
   });
 
   it('renders Fireteam Overview page header even when player is offline', () => {
-    const props = {
-      loaderData: {
+    renderFireteamRoute(
+      {
         members: [],
         fireteamMemWithCharacters: {},
       },
-      params: { id: 'user-1', characterId: 'char-1' },
-    } as unknown as ComponentProps<typeof Fireteam>;
-
-    const router = createMemoryRouter(
-      [{ path: '/fireteam', element: <Fireteam {...props} /> }],
-      { initialEntries: ['/fireteam'] },
+      { entry: '/profile/user-1/c/char-1/fireteam' },
     );
-
-    render(<RouterProvider router={router} />);
 
     expect(
       screen.getByRole('heading', { level: 1, name: 'Fireteam Overview' }),
@@ -698,21 +678,14 @@ describe('Fireteam Route Component', () => {
   });
 
   it('renders upstream load error message instead of claiming player is offline when Bungie is unavailable', () => {
-    const props = {
-      loaderData: {
+    renderFireteamRoute(
+      {
         members: [],
         fireteamMemWithCharacters: {},
         loadError: 'Destiny 2 servers are currently unavailable',
       },
-      params: { id: 'user-1', characterId: 'char-1' },
-    } as unknown as ComponentProps<typeof Fireteam>;
-
-    const router = createMemoryRouter(
-      [{ path: '/fireteam', element: <Fireteam {...props} /> }],
-      { initialEntries: ['/fireteam'] },
+      { entry: '/profile/user-1/c/char-1/fireteam' },
     );
-
-    render(<RouterProvider router={router} />);
 
     expect(screen.getByText('Unable to load Fireteam')).toBeInTheDocument();
     expect(
@@ -741,41 +714,39 @@ describe('Fireteam Route Component', () => {
   });
 
   const renderLiveFireteamRoute = (
-    routeLoader: () => Promise<unknown>,
+    routeLoader: () => Promise<FireteamLoaderData>,
     startFireteamAction: (args: { request: Request }) => Promise<unknown>,
   ) => {
-    function LiveFireteamRoute() {
-      const loaderData = useLoaderData() as ComponentProps<
-        typeof Fireteam
-      >['loaderData'];
-      return (
-        <Fireteam
-          {...({
-            loaderData,
-            params: { id: 'user-1', characterId: 'char-1-hunter' },
-          } as unknown as ComponentProps<typeof Fireteam>)}
-        />
-      );
+    let triggerRevalidate!: () => Promise<void>;
+
+    function RevalidatorLayout() {
+      const revalidator = useRevalidator();
+      triggerRevalidate = () => revalidator.revalidate();
+      return <Outlet />;
     }
 
-    const router = createMemoryRouter(
-      [
-        {
-          path: '/profile/:id/c/:characterId/fireteam',
-          loader: routeLoader,
-          shouldRevalidate,
-          Component: LiveFireteamRoute,
-        },
-        {
-          path: '/action/start-fireteam-sessions',
-          action: startFireteamAction,
-        },
-      ],
-      { initialEntries: ['/profile/user-1/c/char-1-hunter/fireteam'] },
-    );
+    const Stub = createRoutesStub([
+      {
+        Component: RevalidatorLayout,
+        children: [
+          {
+            path: '/profile/:id/c/:characterId/fireteam',
+            loader: routeLoader,
+            shouldRevalidate,
+            Component: Fireteam,
+          },
+        ],
+      },
+      {
+        path: '/action/start-fireteam-sessions',
+        action: startFireteamAction,
+      },
+    ]);
 
-    render(<RouterProvider router={router} />);
-    return router;
+    render(
+      <Stub initialEntries={['/profile/user-1/c/char-1-hunter/fireteam']} />,
+    );
+    return { revalidate: () => triggerRevalidate() };
   };
 
   it('keeps teammate in fireteam, shows error toast, and allows retry when direct session start fails transiently', async () => {
@@ -832,7 +803,7 @@ describe('Fireteam Route Component', () => {
               userId: 'user-3',
               characterId: 'char-3-warlock',
               outcome: 'started',
-              session: {
+              session: makeSession({
                 id: 'sess-direct-3',
                 userId: 'user-3',
                 characterId: 'char-3-warlock',
@@ -847,7 +818,7 @@ describe('Fireteam Route Component', () => {
                     stepIndex: 31,
                   },
                 },
-              },
+              }),
             },
           ],
         };
@@ -918,14 +889,14 @@ describe('Fireteam Route Component', () => {
               userId: target.userId,
               characterId: target.characterId,
               outcome: 'started',
-              session: {
+              session: makeSession({
                 id: `sess-started-${index + 2}`,
                 userId: target.userId,
                 characterId: target.characterId,
                 startedAt: new Date('2026-12-14T00:00:00.000Z'),
                 status: 'pending',
                 aggregateIds: [],
-              },
+              }),
             }),
           ),
         };
@@ -960,7 +931,7 @@ describe('Fireteam Route Component', () => {
             userId: target.userId,
             characterId: target.characterId,
             outcome: 'comp_tracking_enabled',
-            session: {
+            session: makeSession({
               id: target.expectedSessionId,
               userId: target.userId,
               characterId: target.characterId,
@@ -968,14 +939,14 @@ describe('Fireteam Route Component', () => {
               status: 'pending',
               aggregateIds: [],
               compTracking: { enabled: true },
-            },
+            }),
           }),
         ),
       };
     });
 
-    const props = {
-      loaderData: {
+    renderFireteamRoute(
+      {
         members: [
           withActiveSession(
             mixedMembers[0],
@@ -992,17 +963,8 @@ describe('Fireteam Route Component', () => {
           'user-3': 'char-3-warlock',
         },
       },
-    } as unknown as ComponentProps<typeof Fireteam>;
-
-    const router = createMemoryRouter(
-      [
-        { path: '/fireteam', element: <Fireteam {...props} /> },
-        { path: '/action/start-fireteam-sessions', action: bulkAction },
-      ],
-      { initialEntries: ['/fireteam'] },
+      { action: bulkAction },
     );
-
-    render(<RouterProvider router={router} />);
 
     await user.click(
       screen.getByRole('button', { name: /start fireteam \(2\)/i }),
@@ -1100,7 +1062,7 @@ describe('Fireteam Route Component', () => {
             userId: 'user-2',
             characterId: 'char-2-titan',
             outcome: 'started',
-            session: {
+            session: makeSession({
               id: 'sess-started-2',
               userId: 'user-2',
               characterId: 'char-2-titan',
@@ -1108,7 +1070,7 @@ describe('Fireteam Route Component', () => {
               status: 'pending',
               aggregateIds: [],
               compTracking: { enabled: true },
-            },
+            }),
           },
         ],
       };

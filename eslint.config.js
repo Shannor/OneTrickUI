@@ -33,4 +33,22 @@ export default defineConfig([
       'react-hooks/rules-of-hooks': 'off',
     },
   },
+  {
+    files: ['app/**/*.test.{ts,tsx}', 'app/test/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'TSAsExpression[typeAnnotation.type="TSAnyKeyword"]',
+          message:
+            'Do not use `as any` in tests. Use strictly typed OpenAPI fixture builders and router helpers from `~/test/*`.',
+        },
+        {
+          selector: 'TSAsExpression[typeAnnotation.type="TSNeverKeyword"]',
+          message:
+            'Do not use `as never` in tests. Use `makeLoaderArgs`, `makeActionArgs`, `makeRouteArgs`, `apiOk`, and `apiError` from `~/test/*`.',
+        },
+      ],
+    },
+  },
 ]);

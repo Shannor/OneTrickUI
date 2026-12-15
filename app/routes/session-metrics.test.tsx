@@ -1,16 +1,35 @@
 import '@testing-library/jest-dom';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ComponentProps } from 'react';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SessionLoadout } from '~/api';
 import { TooltipProvider } from '~/components/ui/tooltip';
+import { makeProfile } from '~/test/api-helpers';
 import {
+  makeSession,
   makeSessionCompanion,
+  makeSessionLoadout,
+  makeSessionLoadoutWeapon,
   makeSessionMatch,
 } from '~/test/session-fixtures';
 
 import { SessionMetrics } from './session-metrics';
+
+type SessionMetricsProps = ComponentProps<typeof SessionMetrics>;
+
+const DEFAULT_PARAMS: SessionMetricsProps['params'] = {
+  id: 'user-1',
+  characterId: 'char-1',
+  sessionId: 'sess-1',
+};
+
+function makeSessionMetricsProps(
+  params: SessionMetricsProps['params'] = DEFAULT_PARAMS,
+): SessionMetricsProps {
+  return { params, loaderData: undefined } as SessionMetricsProps;
+}
 
 if (typeof window !== 'undefined' && !window.ResizeObserver) {
   class ResizeObserver {
@@ -55,13 +74,11 @@ function makeMetricsMatch(
 }
 
 describe('SessionMetrics route component', () => {
-  const mockLoadout: SessionLoadout = {
+  const mockLoadout: SessionLoadout = makeSessionLoadout({
     id: 'snap-1',
     name: 'Trials Solar Hunter',
     characterId: 'char-1',
-    weapons: [],
-    stats: [],
-  };
+  });
 
   const mockMatches = [
     makeSessionMatch({
@@ -85,13 +102,13 @@ describe('SessionMetrics route component', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockUseOptionalProfileData.mockReturnValue({
-      profile: { id: 'user-1', displayName: 'Zone 6 Weegee' },
+      profile: makeProfile({ id: 'user-1', displayName: 'Zone 6 Weegee' }),
     });
   });
 
   it('renders overall Session Map Telemetry with top build and per-loadout MapTelemetryPanel', () => {
     mockUseSessionData.mockReturnValue({
-      session: { id: 'sess-1', name: 'Flawless Card' },
+      session: makeSession({ id: 'sess-1', name: 'Flawless Card' }),
       matches: mockMatches,
       loadouts: { 'snap-1': mockLoadout },
       path: 'https://d2onetrick.com/profile/user-1/c/char-1/sessions/sess-1',
@@ -99,11 +116,7 @@ describe('SessionMetrics route component', () => {
 
     render(
       <MemoryRouter>
-        <SessionMetrics
-          params={{ id: 'user-1', characterId: 'char-1', sessionId: 'sess-1' }}
-          loaderData={undefined as any}
-          matches={[] as any}
-        />
+        <SessionMetrics {...makeSessionMetricsProps()} />
       </MemoryRouter>,
     );
 
@@ -129,7 +142,7 @@ describe('SessionMetrics route component', () => {
 
   it('calculates Overall and By Loadout kill share from matches that pass both filters', async () => {
     mockUseSessionData.mockReturnValue({
-      session: { id: 'sess-1' },
+      session: makeSession({ id: 'sess-1' }),
       loadouts: { 'snap-1': mockLoadout },
       weaponMetadata: { '125': { name: 'Rose', tierType: 5 } },
       matches: [
@@ -159,11 +172,7 @@ describe('SessionMetrics route component', () => {
       <MemoryRouter
         initialEntries={['/session/metrics?mode=Control&loadout=snap-1']}
       >
-        <SessionMetrics
-          params={{ id: 'user-1', characterId: 'char-1', sessionId: 'sess-1' }}
-          loaderData={undefined}
-          matches={[] as any}
-        />
+        <SessionMetrics {...makeSessionMetricsProps()} />
       </MemoryRouter>,
     );
 
@@ -183,43 +192,34 @@ describe('SessionMetrics route component', () => {
   });
 
   it('shows the equipped item’s filtered kill share and crit rate in its icon tooltip', async () => {
-    const weaponDefaults = {
-      tierType: 5,
-      isEnhanced: false,
-      catalystState: 'none' as const,
-      sockets: [],
-    };
-    const loadout: SessionLoadout = {
+    const loadout = makeSessionLoadout({
       ...mockLoadout,
       weapons: [
-        {
-          ...weaponDefaults,
+        makeSessionLoadoutWeapon({
           itemHash: 125n,
           bucketHash: 1n,
           instanceId: 'rose',
           name: 'Rose',
           icon: '/rose.jpg',
-        },
-        {
-          ...weaponDefaults,
+        }),
+        makeSessionLoadoutWeapon({
           itemHash: 127n,
           bucketHash: 2n,
           instanceId: 'beloved',
           name: 'Beloved',
           icon: '/beloved.jpg',
-        },
-        {
-          ...weaponDefaults,
+        }),
+        makeSessionLoadoutWeapon({
           itemHash: 128n,
           bucketHash: 3n,
           instanceId: 'edge',
           name: 'Edge Transit',
           icon: '/edge.jpg',
-        },
+        }),
       ],
-    };
+    });
     mockUseSessionData.mockReturnValue({
-      session: { id: 'sess-1' },
+      session: makeSession({ id: 'sess-1' }),
       loadouts: { 'snap-1': loadout },
       weaponMetadata: {
         '125': { name: 'Rose', tierType: 5 },
@@ -247,15 +247,7 @@ describe('SessionMetrics route component', () => {
     render(
       <TooltipProvider>
         <MemoryRouter initialEntries={['/session/metrics?mode=Control']}>
-          <SessionMetrics
-            params={{
-              id: 'user-1',
-              characterId: 'char-1',
-              sessionId: 'sess-1',
-            }}
-            loaderData={undefined}
-            matches={[] as any}
-          />
+          <SessionMetrics {...makeSessionMetricsProps()} />
         </MemoryRouter>
       </TooltipProvider>,
     );
@@ -288,7 +280,7 @@ describe('SessionMetrics route component', () => {
 
   it('counts matches with performance and a valid time even when no loadout was found', () => {
     mockUseSessionData.mockReturnValue({
-      session: { id: 'sess-1' },
+      session: makeSession({ id: 'sess-1' }),
       matches: [
         makeSessionMatch({ id: 'valid', kills: 24, deaths: 0, assists: 6 }),
         makeSessionMatch({ id: 'invalid', period: new Date(NaN), kills: 100 }),
@@ -303,11 +295,7 @@ describe('SessionMetrics route component', () => {
 
     render(
       <MemoryRouter>
-        <SessionMetrics
-          params={{ id: 'user-1', characterId: 'char-1', sessionId: 'sess-1' }}
-          loaderData={undefined}
-          matches={[] as any}
-        />
+        <SessionMetrics {...makeSessionMetricsProps()} />
       </MemoryRouter>,
     );
 
@@ -318,7 +306,7 @@ describe('SessionMetrics route component', () => {
 
   it('renders Empty state when session has no matches', () => {
     mockUseSessionData.mockReturnValue({
-      session: { id: 'sess-1', name: 'Empty Session' },
+      session: makeSession({ id: 'sess-1', name: 'Empty Session' }),
       matches: [],
       loadouts: {},
       path: 'https://d2onetrick.com/profile/user-1/c/char-1/sessions/sess-1',
@@ -326,11 +314,7 @@ describe('SessionMetrics route component', () => {
 
     render(
       <MemoryRouter>
-        <SessionMetrics
-          params={{ id: 'user-1', characterId: 'char-1', sessionId: 'sess-1' }}
-          loaderData={undefined as any}
-          matches={[] as any}
-        />
+        <SessionMetrics {...makeSessionMetricsProps()} />
       </MemoryRouter>,
     );
 
@@ -339,10 +323,8 @@ describe('SessionMetrics route component', () => {
 
   it('filters metrics and map telemetry using AND semantics across selected teammates', () => {
     mockUseSessionData.mockReturnValue({
-      session: {
+      session: makeSession({
         id: 'sess-1',
-        userId: 'user-1',
-        characterId: 'char-1',
         name: 'Trio Card',
         summary: {
           totalMatches: 3,
@@ -379,7 +361,7 @@ describe('SessionMetrics route component', () => {
             },
           ],
         },
-      },
+      }),
       matches: [
         makeMetricsMatch('1', 'Javelin-4', 20, 5, true, true),
         makeMetricsMatch('2', 'Burnout', 10, 10, true, false),
@@ -409,11 +391,7 @@ describe('SessionMetrics route component', () => {
           '/profile/user-1/c/char-1/sessions/sess-1/metrics?teammate=user-tragic&teammate=user-nova',
         ]}
       >
-        <SessionMetrics
-          params={{ id: 'user-1', characterId: 'char-1', sessionId: 'sess-1' }}
-          loaderData={undefined as any}
-          matches={[] as any}
-        />
+        <SessionMetrics {...makeSessionMetricsProps()} />
       </MemoryRouter>,
     );
 
@@ -429,10 +407,8 @@ describe('SessionMetrics route component', () => {
   it('renders an empty state and clear action when no matches contain all selected teammates', async () => {
     const user = userEvent.setup();
     mockUseSessionData.mockReturnValue({
-      session: {
+      session: makeSession({
         id: 'sess-1',
-        userId: 'user-1',
-        characterId: 'char-1',
         name: 'Split Card',
         summary: {
           totalMatches: 2,
@@ -467,7 +443,7 @@ describe('SessionMetrics route component', () => {
             },
           ],
         },
-      },
+      }),
       matches: mockMatches,
       participants: {
         'char-tragic': {
@@ -491,11 +467,7 @@ describe('SessionMetrics route component', () => {
           '/profile/user-1/c/char-1/sessions/sess-1/metrics?teammate=user-tragic&teammate=user-nova',
         ]}
       >
-        <SessionMetrics
-          params={{ id: 'user-1', characterId: 'char-1', sessionId: 'sess-1' }}
-          loaderData={undefined as any}
-          matches={[] as any}
-        />
+        <SessionMetrics {...makeSessionMetricsProps()} />
       </MemoryRouter>,
     );
 
@@ -511,10 +483,8 @@ describe('SessionMetrics route component', () => {
   it('recalculates metrics for solo-only exclusions, mixed with/without filters, and empty exclusion states', async () => {
     const user = userEvent.setup();
     const baseSessionData = {
-      session: {
+      session: makeSession({
         id: 'sess-1',
-        userId: 'user-1',
-        characterId: 'char-1',
         name: 'Mixed Card',
         summary: {
           totalMatches: 4,
@@ -549,7 +519,7 @@ describe('SessionMetrics route component', () => {
             },
           ],
         },
-      },
+      }),
       participants: {
         'char-tragic': {
           userId: 'user-tragic',
@@ -576,18 +546,13 @@ describe('SessionMetrics route component', () => {
       ],
     });
 
-    // Exclude both companions -> solo Pacifica (K/D 2.00)
     const { unmount: unmountSolo } = render(
       <MemoryRouter
         initialEntries={[
           '/profile/user-1/c/char-1/sessions/sess-1/metrics?excludeTeammate=user-tragic&excludeTeammate=user-nova',
         ]}
       >
-        <SessionMetrics
-          params={{ id: 'user-1', characterId: 'char-1', sessionId: 'sess-1' }}
-          loaderData={undefined as any}
-          matches={[] as any}
-        />
+        <SessionMetrics {...makeSessionMetricsProps()} />
       </MemoryRouter>,
     );
 
@@ -599,18 +564,13 @@ describe('SessionMetrics route component', () => {
     expect(screen.getAllByText('2.00').length).toBeGreaterThan(0);
     unmountSolo();
 
-    // Mixed: with Tragic, without Nova -> Burnout (K/D 3.00)
     const { unmount: unmountMixed } = render(
       <MemoryRouter
         initialEntries={[
           '/profile/user-1/c/char-1/sessions/sess-1/metrics?teammate=user-tragic&excludeTeammate=user-nova',
         ]}
       >
-        <SessionMetrics
-          params={{ id: 'user-1', characterId: 'char-1', sessionId: 'sess-1' }}
-          loaderData={undefined as any}
-          matches={[] as any}
-        />
+        <SessionMetrics {...makeSessionMetricsProps()} />
       </MemoryRouter>,
     );
 
@@ -622,7 +582,6 @@ describe('SessionMetrics route component', () => {
     expect(screen.getAllByText('3.00').length).toBeGreaterThan(0);
     unmountMixed();
 
-    // Empty exclusion state when Tragic is in every match
     mockUseSessionData.mockReturnValue({
       ...baseSessionData,
       matches: [makeMetricsMatch('1', 'Javelin-4', 20, 5, true, false)],
@@ -634,11 +593,7 @@ describe('SessionMetrics route component', () => {
           '/profile/user-1/c/char-1/sessions/sess-1/metrics?excludeTeammate=user-tragic',
         ]}
       >
-        <SessionMetrics
-          params={{ id: 'user-1', characterId: 'char-1', sessionId: 'sess-1' }}
-          loaderData={undefined as any}
-          matches={[] as any}
-        />
+        <SessionMetrics {...makeSessionMetricsProps()} />
       </MemoryRouter>,
     );
 

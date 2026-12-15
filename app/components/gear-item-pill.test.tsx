@@ -1,42 +1,53 @@
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { ItemSnapshot } from '~/api';
 import { TooltipProvider } from '~/components/ui/tooltip';
+import {
+  makeBaseItemInfo,
+  makeGunStat,
+  makeItemProperties,
+  makeItemSnapshot,
+  makePerk,
+  makeSocket,
+} from '~/test/loadout-fixtures';
 
 import { GearItemPill } from './gear-item-pill';
 
-const mockWeapon = {
+const mockWeapon: ItemSnapshot = makeItemSnapshot({
   itemHash: 1498876634n,
   name: 'Rose',
-  details: {
-    baseInfo: {
+  details: makeItemProperties({
+    baseInfo: makeBaseItemInfo({
       name: 'Rose',
       icon: '/rose.png',
+      itemHash: 1498876634n,
       tierTypeName: 'Legendary',
       itemTypeDisplayName: 'Hand Cannon',
       itemTypeAndTierDisplayName: 'Legendary Hand Cannon',
-    },
+    }),
     perks: [
-      {
+      makePerk({
         hash: 101n,
         name: 'Slideshot',
         description: 'Sliding partially reloads this weapon.',
         iconPath: '/slideshot.png',
-      },
+      }),
     ],
     stats: {
-      1240592695: {
-        hash: 1240592695,
+      1240592695: makeGunStat({
+        hash: 1240592695n,
         name: 'Range',
-        value: 68,
-      },
+        value: 68n,
+      }),
     },
-  },
-} as unknown as ItemSnapshot;
+  }),
+});
 
 describe('GearItemPill', () => {
-  it('opens tooltip details on tap without triggering parent card click', () => {
+  it('opens tooltip details on tap without triggering parent card click', async () => {
+    const user = userEvent.setup();
     const onCardClick = vi.fn();
 
     render(
@@ -48,15 +59,13 @@ describe('GearItemPill', () => {
     );
 
     const pillButton = screen.getByRole('button', { name: /rose/i });
-    fireEvent.pointerDown(pillButton);
-    fireEvent.click(pillButton);
+    await user.click(pillButton);
 
     expect(onCardClick).not.toHaveBeenCalled();
     expect(screen.getAllByText('Primary Kinetic').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Slideshot').length).toBeGreaterThan(0);
 
-    fireEvent.pointerDown(pillButton);
-    fireEvent.click(pillButton);
+    await user.click(pillButton);
 
     expect(onCardClick).not.toHaveBeenCalled();
     expect(screen.queryByText('Primary Kinetic')).not.toBeInTheDocument();
@@ -64,12 +73,12 @@ describe('GearItemPill', () => {
   });
 
   it('applies a yellow border on the pill icon for enhanced weapons without badges', () => {
-    const enhancedWeapon = {
+    const enhancedWeapon: ItemSnapshot = {
       ...mockWeapon,
       details: {
         ...mockWeapon.details,
         sockets: [
-          {
+          makeSocket({
             plugHash: 2001,
             name: 'Slideshot',
             description: '',
@@ -78,10 +87,10 @@ describe('GearItemPill', () => {
             isVisible: true,
             itemTypeDisplayName: 'Enhanced Trait',
             itemTypeTieredDisplayName: 'Common Enhanced Trait',
-          },
+          }),
         ],
       },
-    } as unknown as ItemSnapshot;
+    };
 
     render(
       <TooltipProvider>
@@ -99,12 +108,12 @@ describe('GearItemPill', () => {
   });
 
   it('applies a yellow border when label prop is provided on enhanced weapons', () => {
-    const enhancedWeapon = {
+    const enhancedWeapon: ItemSnapshot = {
       ...mockWeapon,
       details: {
         ...mockWeapon.details,
         sockets: [
-          {
+          makeSocket({
             plugHash: 2728416798,
             name: 'Enhancement 1',
             description: '',
@@ -113,10 +122,10 @@ describe('GearItemPill', () => {
             isVisible: false,
             itemTypeDisplayName: '',
             itemTypeTieredDisplayName: '',
-          },
+          }),
         ],
       },
-    } as unknown as ItemSnapshot;
+    };
 
     render(
       <TooltipProvider>
@@ -134,7 +143,7 @@ describe('GearItemPill', () => {
   });
 
   it('applies a yellow border for Exotic weapons with an active catalyst', () => {
-    const exoticWithCatalyst = {
+    const exoticWithCatalyst: ItemSnapshot = {
       ...mockWeapon,
       name: 'Ace of Spades',
       details: {
@@ -146,7 +155,7 @@ describe('GearItemPill', () => {
           tierTypeName: 'Exotic',
         },
         sockets: [
-          {
+          makeSocket({
             plugHash: 3947093900,
             name: 'Ace of Spades Catalyst',
             description: '',
@@ -155,10 +164,10 @@ describe('GearItemPill', () => {
             isVisible: true,
             itemTypeDisplayName: '',
             itemTypeTieredDisplayName: '',
-          },
+          }),
         ],
       },
-    } as unknown as ItemSnapshot;
+    };
 
     render(
       <TooltipProvider>
@@ -180,7 +189,7 @@ describe('GearItemPill', () => {
   });
 
   it('omits yellow border for Exotic weapons with an Empty Catalyst Socket', () => {
-    const exoticWithoutCatalyst = {
+    const exoticWithoutCatalyst: ItemSnapshot = {
       ...mockWeapon,
       name: 'Truth',
       details: {
@@ -192,7 +201,7 @@ describe('GearItemPill', () => {
           tierTypeName: 'Exotic',
         },
         sockets: [
-          {
+          makeSocket({
             plugHash: 1498917124,
             name: 'Empty Catalyst Socket',
             description: '',
@@ -201,10 +210,10 @@ describe('GearItemPill', () => {
             isVisible: true,
             itemTypeDisplayName: '',
             itemTypeTieredDisplayName: '',
-          },
+          }),
         ],
       },
-    } as unknown as ItemSnapshot;
+    };
 
     render(
       <TooltipProvider>

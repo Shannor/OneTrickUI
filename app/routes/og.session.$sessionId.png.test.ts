@@ -1,23 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Session } from '~/api';
+import { getCachedUser } from '~/.server/auth';
+import { generateSessionOgPng, getFallbackOgPng } from '~/.server/og-image';
+import { getSessionDetail } from '~/api';
+import { apiError, apiOk, makeOneTrickError } from '~/test/api-helpers';
+import { makeLoaderArgs } from '~/test/router-helpers';
+import { makeSession, makeSessionDetail } from '~/test/session-fixtures';
 
 import { loader } from './og.session.$sessionId.png';
 
-const mockGetSessionDetail = vi.fn();
-const mockGetCachedUser = vi.fn();
-const mockGenerateSessionOgPng = vi.fn();
-const mockGetFallbackOgPng = vi.fn();
 const mockLogger = {
   set: vi.fn(),
   error: vi.fn(),
 };
 
 vi.mock('~/api', () => ({
-  getSessionDetail: (...args: unknown[]) => mockGetSessionDetail(...args),
+  getSessionDetail: vi.fn(),
 }));
 
 vi.mock('~/.server/auth', () => ({
-  getCachedUser: (...args: unknown[]) => mockGetCachedUser(...args),
+  getCachedUser: vi.fn(),
 }));
 
 vi.mock('~/.server/logger', () => ({
@@ -31,50 +32,49 @@ vi.mock('~/.server/og-image', async () => {
     );
   return {
     ...actual,
-    generateSessionOgPng: (...args: unknown[]) =>
-      mockGenerateSessionOgPng(...args),
-    getFallbackOgPng: (...args: unknown[]) => mockGetFallbackOgPng(...args),
+    generateSessionOgPng: vi.fn(),
+    getFallbackOgPng: vi.fn(),
   };
 });
 
 const FAKE_PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
 const FALLBACK_PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00]);
 
-function makeLoaderArgs(sessionId = 'sess-1'): Parameters<typeof loader>[0] {
-  const url = `https://d2onetrick.com/og/session/${sessionId}.png`;
-  return {
-    request: new Request(url),
+function createOgLoaderArgs(sessionId = 'sess-1') {
+  return makeLoaderArgs({
+    request: `https://d2onetrick.com/og/session/${sessionId}.png`,
     params: { sessionId },
-    context: {} as never,
-    unstable_pattern: '/og/session/:sessionId.png',
     pattern: '/og/session/:sessionId.png',
-    url: new URL(url),
-  } as unknown as Parameters<typeof loader>[0];
+  });
 }
 
 describe('og.session.$sessionId.png loader', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockGetCachedUser.mockResolvedValue({ data: undefined });
-    mockGenerateSessionOgPng.mockResolvedValue(FAKE_PNG);
-    mockGetFallbackOgPng.mockResolvedValue(FALLBACK_PNG);
+    vi.mocked(getCachedUser).mockResolvedValue(
+      apiError(makeOneTrickError({ message: 'Not Found' }), 404),
+    );
+    vi.mocked(generateSessionOgPng).mockResolvedValue(FAKE_PNG);
+    vi.mocked(getFallbackOgPng).mockResolvedValue(FALLBACK_PNG);
   });
 
   it('sets short edge cache headers for active sessions and passes bounded AbortSignals', async () => {
-    mockGetSessionDetail.mockResolvedValue({
-      data: {
-        session: {
-          id: 'sess-1',
-          userId: 'user-1',
-          characterId: 'char-1',
-          status: 'pending',
-          aggregateIds: [],
-        } satisfies Partial<Session>,
-        matches: [],
-      },
-    });
+    vi.mocked(getSessionDetail).mockResolvedValue(
+      apiOk(
+        makeSessionDetail({
+          session: makeSession({
+            id: 'sess-1',
+            userId: 'user-1',
+            characterId: 'char-1',
+            status: 'pending',
+            aggregateIds: [],
+          }),
+          matches: [],
+        }),
+      ),
+    );
 
-    const response = await loader(makeLoaderArgs('sess-1'));
+    const response = await loader(createOgLoaderArgs('sess-1'));
 
     expect(response.status).toBe(200);
     expect(response.headers.get('Content-Type')).toBe('image/png');
@@ -87,8 +87,8 @@ describe('og.session.$sessionId.png loader', () => {
     expect(response.headers.get('Cloudflare-CDN-Cache-Control')).toBe(
       'public, max-age=60',
     );
-    expect(mockGetSessionDetail).toHaveBeenCalledTimes(1);
-    expect(mockGetSessionDetail).toHaveBeenCalledWith(
+    expect(getSessionDetail).toHaveBeenCalledTimes(1);
+    expect(getSessionDetail).toHaveBeenCalledWith(
       expect.objectContaining({
         path: { sessionId: 'sess-1' },
         signal: expect.any(AbortSignal),
@@ -100,20 +100,22 @@ describe('og.session.$sessionId.png loader', () => {
   });
 
   it('sets long edge cache headers for completed sessions', async () => {
-    mockGetSessionDetail.mockResolvedValue({
-      data: {
-        session: {
-          id: 'sess-2',
-          userId: 'user-1',
-          characterId: 'char-1',
-          status: 'complete',
-          aggregateIds: ['agg-1'],
-        } satisfies Partial<Session>,
-        matches: [],
-      },
-    });
+    vi.mocked(getSessionDetail).mockResolvedValue(
+      apiOk(
+        makeSessionDetail({
+          session: makeSession({
+            id: 'sess-2',
+            userId: 'user-1',
+            characterId: 'char-1',
+            status: 'complete',
+            aggregateIds: ['agg-1'],
+          }),
+          matches: [],
+        }),
+      ),
+    );
 
-    const response = await loader(makeLoaderArgs('sess-2'));
+    const response = await loader(createOgLoaderArgs('sess-2'));
 
     expect(response.status).toBe(200);
     expect(response.headers.get('Cache-Control')).toBe(
@@ -128,13 +130,11 @@ describe('og.session.$sessionId.png loader', () => {
   });
 
   it('returns not-found cache headers (300s) without error logging when getSessionDetail returns 404', async () => {
-    mockGetSessionDetail.mockResolvedValue({
-      data: undefined,
-      error: { message: 'Not Found' },
-      response: new Response(null, { status: 404 }),
-    });
+    vi.mocked(getSessionDetail).mockResolvedValue(
+      apiError(makeOneTrickError({ message: 'Not Found' }), 404),
+    );
 
-    const response = await loader(makeLoaderArgs('missing'));
+    const response = await loader(createOgLoaderArgs('missing'));
     const body = Buffer.from(await response.arrayBuffer());
 
     expect(response.status).toBe(200);
@@ -149,13 +149,11 @@ describe('og.session.$sessionId.png loader', () => {
   });
 
   it('returns fallback headers (60s) and logs an error when getSessionDetail returns a non-404 error', async () => {
-    mockGetSessionDetail.mockResolvedValue({
-      data: undefined,
-      error: 'Internal Server Error',
-      response: new Response(null, { status: 500 }),
-    });
+    vi.mocked(getSessionDetail).mockResolvedValue(
+      apiError(makeOneTrickError({ message: 'Internal Server Error' }), 500),
+    );
 
-    const response = await loader(makeLoaderArgs('sess-500'));
+    const response = await loader(createOgLoaderArgs('sess-500'));
     const body = Buffer.from(await response.arrayBuffer());
 
     expect(response.status).toBe(200);
@@ -174,21 +172,25 @@ describe('og.session.$sessionId.png loader', () => {
   });
 
   it('returns fallback PNG with short cache headers if generation throws', async () => {
-    mockGetSessionDetail.mockResolvedValue({
-      data: {
-        session: {
-          id: 'sess-3',
-          userId: 'user-1',
-          characterId: 'char-1',
-          status: 'complete',
-          aggregateIds: [],
-        } satisfies Partial<Session>,
-        matches: [],
-      },
-    });
-    mockGenerateSessionOgPng.mockRejectedValue(new Error('render timeout'));
+    vi.mocked(getSessionDetail).mockResolvedValue(
+      apiOk(
+        makeSessionDetail({
+          session: makeSession({
+            id: 'sess-3',
+            userId: 'user-1',
+            characterId: 'char-1',
+            status: 'complete',
+            aggregateIds: [],
+          }),
+          matches: [],
+        }),
+      ),
+    );
+    vi.mocked(generateSessionOgPng).mockRejectedValue(
+      new Error('render timeout'),
+    );
 
-    const response = await loader(makeLoaderArgs('sess-3'));
+    const response = await loader(createOgLoaderArgs('sess-3'));
     const body = Buffer.from(await response.arrayBuffer());
 
     expect(response.status).toBe(200);

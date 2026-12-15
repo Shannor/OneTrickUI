@@ -1,5 +1,5 @@
-import { RouterContextProvider } from 'react-router';
 import { describe, expect, it } from 'vitest';
+import { makeRouteArgs, makeRouterContext } from '~/test/router-helpers';
 
 import {
   PRIVATE_NO_CACHE_CACHE_CONTROL,
@@ -23,7 +23,7 @@ describe('extractCookieNames', () => {
 
 describe('cacheControlMiddleware', () => {
   it('sets browser revalidation Cache-Control and public CDN-Cache-Control on unauthenticated 200 responses', async () => {
-    const context = new RouterContextProvider();
+    const context = makeRouterContext();
     const request = new Request(
       'https://d2onetrick.com/profile/u1/c/c1/loadouts',
       {
@@ -34,7 +34,7 @@ describe('cacheControlMiddleware', () => {
     );
 
     const response = (await cacheControlMiddleware(
-      { request, params: {}, context } as never,
+      makeRouteArgs({ request, params: {}, context }),
       async () => {
         markPublicCacheable(context);
         return new Response('<html>ok</html>', {
@@ -55,7 +55,7 @@ describe('cacheControlMiddleware', () => {
   it.each(['__auth_session', '__Host-preview_auth_session'])(
     'sets private, no-store without CDN-Cache-Control when %s is present',
     async (cookieName) => {
-      const context = new RouterContextProvider();
+      const context = makeRouterContext();
       const request = new Request(
         'https://d2onetrick.com/profile/u1/c/c1/loadouts',
         {
@@ -64,7 +64,7 @@ describe('cacheControlMiddleware', () => {
       );
 
       const response = (await cacheControlMiddleware(
-        { request, params: {}, context } as never,
+        makeRouteArgs({ request, params: {}, context }),
         async () => {
           markPublicCacheable(context);
           return new Response('<html>owner</html>', { status: 200 });
@@ -79,11 +79,11 @@ describe('cacheControlMiddleware', () => {
   );
 
   it('sets private, no-store without CDN-Cache-Control when response contains Set-Cookie', async () => {
-    const context = new RouterContextProvider();
+    const context = makeRouterContext();
     const request = new Request('https://d2onetrick.com/profile/u1');
 
     const response = (await cacheControlMiddleware(
-      { request, params: {}, context } as never,
+      makeRouteArgs({ request, params: {}, context }),
       async () => {
         markPublicCacheable(context);
         return new Response('<html>ok</html>', {
@@ -100,7 +100,7 @@ describe('cacheControlMiddleware', () => {
   });
 
   it('sets private, no-cache without CDN-Cache-Control when guest has personalized theme or preference cookie', async () => {
-    const context = new RouterContextProvider();
+    const context = makeRouterContext();
     const request = new Request(
       'https://d2onetrick.com/profile/u1/c/c1/loadouts',
       {
@@ -109,7 +109,7 @@ describe('cacheControlMiddleware', () => {
     );
 
     const response = (await cacheControlMiddleware(
-      { request, params: {}, context } as never,
+      makeRouteArgs({ request, params: {}, context }),
       async () => {
         markPublicCacheable(context);
         return new Response('<html>dark</html>', { status: 200 });
@@ -123,13 +123,13 @@ describe('cacheControlMiddleware', () => {
   });
 
   it('does not set public Cache-Control or CDN-Cache-Control when a child route opts out', async () => {
-    const context = new RouterContextProvider();
+    const context = makeRouterContext();
     const request = new Request(
       'https://d2onetrick.com/profile/u1/c/c1/sessions/active-1',
     );
 
     const response = (await cacheControlMiddleware(
-      { request, params: {}, context } as never,
+      makeRouteArgs({ request, params: {}, context }),
       async () => {
         markPublicCacheable(context);
         optOutPublicCache(context);
@@ -142,11 +142,11 @@ describe('cacheControlMiddleware', () => {
   });
 
   it('preserves existing Cache-Control header on responses like robots.txt or OG images', async () => {
-    const context = new RouterContextProvider();
+    const context = makeRouterContext();
     const request = new Request('https://d2onetrick.com/robots.txt');
 
     const response = (await cacheControlMiddleware(
-      { request, params: {}, context } as never,
+      makeRouteArgs({ request, params: {}, context }),
       async () => {
         markPublicCacheable(context);
         return new Response('User-agent: *', {
@@ -160,13 +160,13 @@ describe('cacheControlMiddleware', () => {
   });
 
   it('does not set public Cache-Control on non-200 or non-GET/HEAD requests', async () => {
-    const context = new RouterContextProvider();
+    const context = makeRouterContext();
     const postRequest = new Request('https://d2onetrick.com/profile/u1', {
       method: 'POST',
     });
 
     const postResponse = (await cacheControlMiddleware(
-      { request: postRequest, params: {}, context } as never,
+      makeRouteArgs({ request: postRequest, params: {}, context }),
       async () => {
         markPublicCacheable(context);
         return new Response('ok', { status: 200 });
@@ -174,13 +174,13 @@ describe('cacheControlMiddleware', () => {
     )) as Response;
     expect(postResponse.headers.get('Cache-Control')).toBeNull();
 
-    const errorContext = new RouterContextProvider();
+    const errorContext = makeRouterContext();
     const errorResponse = (await cacheControlMiddleware(
-      {
+      makeRouteArgs({
         request: new Request('https://d2onetrick.com/profile/missing'),
         params: {},
         context: errorContext,
-      } as never,
+      }),
       async () => {
         markPublicCacheable(errorContext);
         return new Response('not found', { status: 404 });

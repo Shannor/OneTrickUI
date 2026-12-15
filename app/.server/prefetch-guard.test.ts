@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { makeRouteArgs } from '~/test/router-helpers';
 
 import { prefetchGuardMiddleware } from './prefetch-guard';
 
@@ -19,7 +20,7 @@ describe('prefetchGuardMiddleware', () => {
     );
 
     const response = (await prefetchGuardMiddleware(
-      { request, params: {}, context: {} } as never,
+      makeRouteArgs({ request, params: {} }),
       next,
     )) as Response;
 
@@ -47,7 +48,7 @@ describe('prefetchGuardMiddleware', () => {
     );
 
     const response = await prefetchGuardMiddleware(
-      { request, params: {}, context: {} } as never,
+      makeRouteArgs({ request, params: {} }),
       next,
     );
 

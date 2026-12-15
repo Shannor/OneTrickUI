@@ -1,7 +1,13 @@
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { TooltipProvider } from '~/components/ui/tooltip';
+import {
+  makeBaseItemInfo,
+  makeItemProperties,
+  makeSocket,
+} from '~/test/loadout-fixtures';
 
 import { WeaponHeader } from './weapon-header';
 
@@ -16,16 +22,15 @@ if (typeof window !== 'undefined' && !window.ResizeObserver) {
 }
 
 describe('WeaponHeader', () => {
-  it('applies a yellow border to enhanced weapon icons without badges', () => {
-    const properties = {
-      baseInfo: {
+  it('applies a yellow border to enhanced weapon icons without badges', async () => {
+    const user = userEvent.setup();
+    const properties = makeItemProperties({
+      baseInfo: makeBaseItemInfo({
         name: 'Rose',
         icon: '/rose.jpg',
-      },
-      perks: [],
-      stats: {},
+      }),
       sockets: [
-        {
+        makeSocket({
           plugHash: 2728416796,
           name: 'Enhancement 3',
           description: '',
@@ -33,9 +38,9 @@ describe('WeaponHeader', () => {
           isEnabled: true,
           isVisible: false,
           itemTypeDisplayName: '',
-        },
+        }),
       ],
-    } as any;
+    });
 
     render(
       <TooltipProvider>
@@ -47,23 +52,20 @@ describe('WeaponHeader', () => {
     expect(image).toHaveClass('border', 'border-yellow-500');
 
     const trigger = screen.getByRole('button');
-    fireEvent.pointerDown(trigger);
-    fireEvent.click(trigger);
+    await user.click(trigger);
 
     expect(screen.getAllByText('Rose').length).toBeGreaterThan(0);
     expect(screen.queryByText('Enhanced')).not.toBeInTheDocument();
   });
 
   it('omits yellow border for non-enhanced weapons without active catalysts', () => {
-    const properties = {
-      baseInfo: {
+    const properties = makeItemProperties({
+      baseInfo: makeBaseItemInfo({
         name: 'Ace of Spades',
         icon: '/ace.jpg',
-      },
-      perks: [],
-      stats: {},
+      }),
       sockets: [],
-    } as any;
+    });
 
     render(
       <TooltipProvider>
@@ -78,17 +80,15 @@ describe('WeaponHeader', () => {
   });
 
   it('applies a yellow border for Exotic weapons with an active catalyst', () => {
-    const properties = {
-      baseInfo: {
+    const properties = makeItemProperties({
+      baseInfo: makeBaseItemInfo({
         name: 'Ace of Spades',
         icon: '/ace.jpg',
         tierType: 6,
         tierTypeName: 'Exotic',
-      },
-      perks: [],
-      stats: {},
+      }),
       sockets: [
-        {
+        makeSocket({
           plugHash: 3947093900,
           name: 'Ace of Spades Catalyst',
           description: '',
@@ -96,9 +96,9 @@ describe('WeaponHeader', () => {
           isEnabled: true,
           isVisible: true,
           itemTypeDisplayName: '',
-        },
+        }),
       ],
-    } as any;
+    });
 
     render(
       <TooltipProvider>
@@ -114,17 +114,15 @@ describe('WeaponHeader', () => {
   });
 
   it('omits yellow border when Exotic catalyst socket is empty', () => {
-    const properties = {
-      baseInfo: {
+    const properties = makeItemProperties({
+      baseInfo: makeBaseItemInfo({
         name: 'Truth',
         icon: '/truth.jpg',
         tierType: 6,
         tierTypeName: 'Exotic',
-      },
-      perks: [],
-      stats: {},
+      }),
       sockets: [
-        {
+        makeSocket({
           plugHash: 1498917124,
           name: 'Empty Catalyst Socket',
           description: '',
@@ -132,9 +130,9 @@ describe('WeaponHeader', () => {
           isEnabled: true,
           isVisible: true,
           itemTypeDisplayName: '',
-        },
+        }),
       ],
-    } as any;
+    });
 
     render(
       <TooltipProvider>

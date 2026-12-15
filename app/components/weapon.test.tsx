@@ -1,21 +1,26 @@
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '~/components/ui/tooltip';
+import {
+  makeBaseItemInfo,
+  makeItemProperties,
+  makeSocket,
+} from '~/test/loadout-fixtures';
 
 import { Weapon } from './weapon';
 
-const weaponProperties = {
-  baseInfo: {
+const weaponProperties = makeItemProperties({
+  baseInfo: makeBaseItemInfo({
     name: 'Ace of Spades',
     icon: '/ace.jpg',
+    tierType: 6,
     tierTypeName: 'Exotic',
     itemTypeDisplayName: 'Hand Cannon',
-  },
-  perks: [],
-  stats: {},
+  }),
   sockets: [
-    {
+    makeSocket({
       plugHash: 1,
       name: 'Memento Mori',
       description: 'Reloading after a kill loads extra-damage bullets.',
@@ -23,12 +28,13 @@ const weaponProperties = {
       isVisible: true,
       isEnabled: true,
       itemTypeDisplayName: 'Intrinsic',
-    },
+    }),
   ],
-} as any;
+});
 
 describe('Weapon (compact)', () => {
-  it('renders a single accessible button header with aria-expanded and stops propagation when expandableSockets is true', () => {
+  it('renders a single accessible button header with aria-expanded and stops propagation when expandableSockets is true', async () => {
+    const user = userEvent.setup();
     const onParentClick = vi.fn();
 
     render(
@@ -45,7 +51,7 @@ describe('Weapon (compact)', () => {
     const toggleButton = buttons[0];
     expect(toggleButton).toHaveAttribute('aria-expanded', 'false');
 
-    fireEvent.click(toggleButton);
+    await user.click(toggleButton);
     expect(onParentClick).not.toHaveBeenCalled();
     expect(toggleButton).toHaveAttribute('aria-expanded', 'true');
   });
@@ -71,17 +77,15 @@ describe('Weapon (compact)', () => {
   });
 
   it('applies a yellow border to the weapon avatar in compact mode when enhanced', () => {
-    const enhancedCompactWeapon = {
-      baseInfo: {
+    const enhancedCompactWeapon = makeItemProperties({
+      baseInfo: makeBaseItemInfo({
         name: 'Rose',
         icon: '/rose.jpg',
         tierTypeName: 'Legendary',
         itemTypeDisplayName: 'Hand Cannon',
-      },
-      perks: [],
-      stats: {},
+      }),
       sockets: [
-        {
+        makeSocket({
           plugHash: 2728416797,
           name: 'Enhancement 2',
           description: '',
@@ -89,8 +93,8 @@ describe('Weapon (compact)', () => {
           isVisible: false,
           isEnabled: true,
           itemTypeDisplayName: '',
-        },
-        {
+        }),
+        makeSocket({
           plugHash: 201,
           name: 'Slideshot',
           description: 'Enhanced slideshot.',
@@ -98,9 +102,9 @@ describe('Weapon (compact)', () => {
           isVisible: true,
           isEnabled: true,
           itemTypeDisplayName: 'Enhanced Trait',
-        },
+        }),
       ],
-    } as any;
+    });
 
     render(
       <TooltipProvider>
@@ -119,17 +123,15 @@ describe('Weapon (compact)', () => {
 
 describe('Weapon (full)', () => {
   it('applies a yellow border to enhanced weapon icons and enhanced sockets without badges', () => {
-    const enhancedFullWeapon = {
-      baseInfo: {
+    const enhancedFullWeapon = makeItemProperties({
+      baseInfo: makeBaseItemInfo({
         name: "Elsie's Rifle",
         icon: '/elsies.jpg',
         tierTypeName: 'Legendary',
         itemTypeDisplayName: 'Pulse Rifle',
-      },
-      perks: [],
-      stats: {},
+      }),
       sockets: [
-        {
+        makeSocket({
           plugHash: 101,
           name: 'High-Impact Frame',
           description: 'Slow-firing and high-damage.',
@@ -137,8 +139,8 @@ describe('Weapon (full)', () => {
           isVisible: true,
           isEnabled: true,
           itemTypeDisplayName: 'Enhanced Intrinsic',
-        },
-        {
+        }),
+        makeSocket({
           plugHash: 102,
           name: 'Zen Moment',
           description: 'Causing damage reduces recoil and flinch.',
@@ -146,8 +148,8 @@ describe('Weapon (full)', () => {
           isVisible: true,
           isEnabled: true,
           itemTypeDisplayName: 'Enhanced Trait',
-        },
-        {
+        }),
+        makeSocket({
           plugHash: 103,
           name: 'Arrowhead Brake',
           description: 'Greatly controls recoil.',
@@ -155,9 +157,9 @@ describe('Weapon (full)', () => {
           isVisible: true,
           isEnabled: true,
           itemTypeDisplayName: 'Barrel',
-        },
+        }),
       ],
-    } as any;
+    });
 
     const { container } = render(
       <TooltipProvider>
@@ -195,11 +197,11 @@ describe('Weapon (full)', () => {
   });
 
   it('applies a yellow border and renders the Exotic catalyst socket even when itemTypeDisplayName is empty', () => {
-    const exoticWithCatalyst = {
+    const exoticWithCatalyst = makeItemProperties({
       ...weaponProperties,
       sockets: [
-        ...weaponProperties.sockets,
-        {
+        ...(weaponProperties.sockets ?? []),
+        makeSocket({
           plugHash: 3947093900,
           name: 'Ace of Spades Catalyst',
           description:
@@ -208,9 +210,9 @@ describe('Weapon (full)', () => {
           isVisible: true,
           isEnabled: true,
           itemTypeDisplayName: '',
-        },
+        }),
       ],
-    } as any;
+    });
 
     const { container, unmount } = render(
       <TooltipProvider>
@@ -245,18 +247,16 @@ describe('Weapon (full)', () => {
   });
 
   it('does not apply a yellow border when an Exotic has an Empty Catalyst Socket', () => {
-    const exoticWithEmptyCatalyst = {
-      baseInfo: {
+    const exoticWithEmptyCatalyst = makeItemProperties({
+      baseInfo: makeBaseItemInfo({
         name: 'Truth',
         icon: '/truth.jpg',
         tierType: 6,
         tierTypeName: 'Exotic',
         itemTypeDisplayName: 'Rocket Launcher',
-      },
-      perks: [],
-      stats: {},
+      }),
       sockets: [
-        {
+        makeSocket({
           plugHash: 1498917124,
           name: 'Empty Catalyst Socket',
           description: '',
@@ -264,9 +264,9 @@ describe('Weapon (full)', () => {
           isVisible: true,
           isEnabled: true,
           itemTypeDisplayName: '',
-        },
+        }),
       ],
-    } as any;
+    });
 
     const { container } = render(
       <TooltipProvider>

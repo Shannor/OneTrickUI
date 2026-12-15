@@ -1,19 +1,46 @@
 import '@testing-library/jest-dom';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ComponentProps } from 'react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CharacterSnapshot, SessionLoadout } from '~/api';
 import { MergeLoadoutDialog } from '~/components/merge-loadout-dialog';
 import {
   ENERGY_BUCKET,
+  type ItemSnapshotWithLegacyProps,
   KINETIC_BUCKET,
   SUBCLASS_BUCKET,
   areSnapshotsCompatible,
   effectiveInstanceId,
 } from '~/hooks/use-loadout';
+import { makeProfile } from '~/test/api-helpers';
+import {
+  makeBaseItemInfo,
+  makeItemProperties,
+  makeItemSnapshot,
+  makeSnapshot,
+} from '~/test/loadout-fixtures';
+import {
+  makeSessionLoadout,
+  makeSessionLoadoutWeapon,
+} from '~/test/session-fixtures';
 
 import { SessionLoadouts } from './session-loadouts';
+
+type SessionLoadoutsProps = ComponentProps<typeof SessionLoadouts>;
+
+const DEFAULT_PARAMS: SessionLoadoutsProps['params'] = {
+  id: 'user-1',
+  characterId: 'char-1',
+  sessionId: 'sess-1',
+};
+
+function makeSessionLoadoutsProps(
+  params: SessionLoadoutsProps['params'] = DEFAULT_PARAMS,
+): SessionLoadoutsProps {
+  return { params, loaderData: undefined } as SessionLoadoutsProps;
+}
 
 beforeAll(() => {
   if (!Element.prototype.hasPointerCapture) {
@@ -54,7 +81,7 @@ vi.mock('~/components/condensed-loadout', () => ({
   ),
 }));
 
-function makeSnapshot({
+function makeLoadoutSnapshot({
   id,
   name,
   kineticInstanceId = '6917529000000000001',
@@ -74,103 +101,99 @@ function makeSnapshot({
   const kineticHash = 111111n;
   const energyHash = 222222n;
 
-  const kineticItem: any = {
-    itemHash: kineticHash,
-    instanceId: kineticTopInstanceId ?? kineticInstanceId,
-    name: 'Rose',
-    details: {
-      baseInfo: {
-        name: 'Rose',
-        itemHash: kineticHash,
-        instanceId: kineticUseItemProperties
-          ? String(kineticHash)
-          : kineticInstanceId,
-        tierType: 5,
-        tierTypeName: 'Legendary',
-      },
-      perks: [],
-      stats: {},
-    },
+  const kineticItem: ItemSnapshotWithLegacyProps = {
+    ...makeItemSnapshot({
+      itemHash: kineticHash,
+      instanceId: kineticTopInstanceId ?? kineticInstanceId,
+      name: 'Rose',
+      bucketHash: BigInt(KINETIC_BUCKET),
+      details: makeItemProperties({
+        baseInfo: makeBaseItemInfo({
+          name: 'Rose',
+          itemHash: kineticHash,
+          bucketHash: BigInt(KINETIC_BUCKET),
+          instanceId: kineticUseItemProperties
+            ? String(kineticHash)
+            : kineticInstanceId,
+          tierType: 5,
+          tierTypeName: 'Legendary',
+        }),
+      }),
+    }),
+    ...(kineticUseItemProperties
+      ? {
+          itemProperties: {
+            baseInfo: {
+              instanceId: kineticInstanceId,
+            },
+          },
+        }
+      : {}),
   };
 
-  if (kineticUseItemProperties) {
-    kineticItem.itemProperties = {
-      baseInfo: {
-        instanceId: kineticInstanceId,
-      },
-    };
-  }
-
-  return {
+  return makeSnapshot({
     id,
     name,
-    userId: 'user-1',
-    characterId: 'char-1',
     hash: `hash-${id}`,
     createdAt: new Date('2025-01-01T00:00:00Z'),
     updatedAt: new Date('2025-01-01T00:00:00Z'),
     loadout: {
       [KINETIC_BUCKET]: kineticItem,
-      [ENERGY_BUCKET]: {
+      [ENERGY_BUCKET]: makeItemSnapshot({
         itemHash: energyHash,
         instanceId: energyInstanceId,
         name: 'Matador 64',
-        details: {
-          baseInfo: {
+        bucketHash: BigInt(ENERGY_BUCKET),
+        details: makeItemProperties({
+          baseInfo: makeBaseItemInfo({
             name: 'Matador 64',
             itemHash: energyHash,
+            bucketHash: BigInt(ENERGY_BUCKET),
             instanceId: energyInstanceId,
             tierType: 5,
             tierTypeName: 'Legendary',
-          },
-          perks: [],
-          stats: {},
-        },
-      } as any,
-      [SUBCLASS_BUCKET]: {
+          }),
+        }),
+      }),
+      [SUBCLASS_BUCKET]: makeItemSnapshot({
         itemHash: subclassHash,
         instanceId: String(subclassHash),
         name: 'Solar Hunter',
-        details: {
-          baseInfo: {
+        bucketHash: BigInt(SUBCLASS_BUCKET),
+        details: makeItemProperties({
+          baseInfo: makeBaseItemInfo({
             name: 'Solar Hunter',
             itemHash: subclassHash,
+            bucketHash: BigInt(SUBCLASS_BUCKET),
             instanceId: String(subclassHash),
             tierType: 2,
             tierTypeName: 'Basic',
-          },
-          perks: [],
-          stats: {},
-        },
-      } as any,
+          }),
+        }),
+      }),
     },
-  };
+  });
 }
 
 function toLoadout(snapshot: CharacterSnapshot): SessionLoadout {
-  return {
+  return makeSessionLoadout({
     id: snapshot.id,
     name: snapshot.name ?? '',
     characterId: snapshot.characterId,
     weapons: [KINETIC_BUCKET, ENERGY_BUCKET].map((bucket) => {
       const weapon = snapshot.loadout[bucket];
-      return {
+      return makeSessionLoadoutWeapon({
         bucketHash: BigInt(bucket),
         itemHash: weapon.itemHash,
         instanceId: effectiveInstanceId(weapon),
         name: weapon.name,
-        tierType: 5,
-        isEnhanced: false,
-        catalystState: 'none',
-        sockets: [],
-      };
+      });
     }),
     subclass: {
       itemHash: snapshot.loadout[SUBCLASS_BUCKET].itemHash,
       name: 'Hunter',
     },
-    stats: [],
-  };
+  });
 }
 
 describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => {
@@ -178,12 +201,12 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
     vi.clearAllMocks();
     mockUseProfileData.mockReturnValue({
       type: 'owner',
-      profile: { id: 'user-1' },
+      profile: makeProfile({ id: 'user-1' }),
     });
   });
 
   it('effectiveInstanceId matches across server-tick and backend snapshot shapes', () => {
-    const serverTickSnap = makeSnapshot({
+    const serverTickSnap = makeLoadoutSnapshot({
       id: 'snap-tick',
       name: 'Server Tick Loadout',
       kineticInstanceId: '6917529999999999999',
@@ -191,7 +214,7 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
       kineticUseItemProperties: true,
     });
 
-    const backendSnap = makeSnapshot({
+    const backendSnap = makeLoadoutSnapshot({
       id: 'snap-backend',
       name: 'Backend Loadout',
       kineticInstanceId: '6917529999999999999',
@@ -208,15 +231,15 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
   });
 
   it('excludes loadouts with different Subclass or weapons and disables Merge button when none are compatible', () => {
-    const baseSnap = makeSnapshot({
+    const baseSnap = makeLoadoutSnapshot({
       id: 'snap-1',
       name: 'Solar Rose Loadout',
     });
-    const compatibleSnap = makeSnapshot({
+    const compatibleSnap = makeLoadoutSnapshot({
       id: 'snap-2',
       name: 'Solar Rose Variant',
     });
-    const differentSubclassSnap = makeSnapshot({
+    const differentSubclassSnap = makeLoadoutSnapshot({
       id: 'snap-3',
       name: 'Void Rose Loadout',
       subclassHash: 999999999n,
@@ -233,17 +256,7 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
     const router = createMemoryRouter([
       {
         path: '/',
-        element: (
-          <SessionLoadouts
-            {...({
-              params: {
-                id: 'user-1',
-                characterId: 'char-1',
-                sessionId: 'sess-1',
-              },
-            } as any)}
-          />
-        ),
+        element: <SessionLoadouts {...makeSessionLoadoutsProps()} />,
       },
     ]);
 
@@ -259,15 +272,15 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
 
   it('keeps MergeLoadoutDialog open and renders error message when merge action returns { ok: false, error }', async () => {
     const user = userEvent.setup();
-    const baseSnap = makeSnapshot({
+    const baseSnap = makeLoadoutSnapshot({
       id: 'snap-1',
       name: 'Primary Session Loadout',
     });
-    const compatibleSnap = makeSnapshot({
+    const compatibleSnap = makeLoadoutSnapshot({
       id: 'snap-2',
       name: 'Duplicate Session Loadout',
     });
-    const incompatibleWeaponSnap = makeSnapshot({
+    const incompatibleWeaponSnap = makeLoadoutSnapshot({
       id: 'snap-3',
       name: 'Different Weapon Loadout',
       kineticInstanceId: '6917529888888888888',
@@ -322,9 +335,18 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
 
   it('does not immediately auto-close when opened a second time after a successful merge', async () => {
     const user = userEvent.setup();
-    const snapA = makeSnapshot({ id: 'snap-a', name: 'Session Loadout A' });
-    const snapB = makeSnapshot({ id: 'snap-b', name: 'Session Loadout B' });
-    const snapC = makeSnapshot({ id: 'snap-c', name: 'Session Loadout C' });
+    const snapA = makeLoadoutSnapshot({
+      id: 'snap-a',
+      name: 'Session Loadout A',
+    });
+    const snapB = makeLoadoutSnapshot({
+      id: 'snap-b',
+      name: 'Session Loadout B',
+    });
+    const snapC = makeLoadoutSnapshot({
+      id: 'snap-c',
+      name: 'Session Loadout C',
+    });
 
     mockUseSessionData.mockReturnValue({
       loadouts: {
@@ -342,17 +364,7 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
     const router = createMemoryRouter([
       {
         path: '/',
-        element: (
-          <SessionLoadouts
-            {...({
-              params: {
-                id: 'user-1',
-                characterId: 'char-1',
-                sessionId: 'sess-1',
-              },
-            } as any)}
-          />
-        ),
+        element: <SessionLoadouts {...makeSessionLoadoutsProps()} />,
       },
       {
         path: '/action/merge-loadout',
@@ -429,12 +441,15 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
 
   it('waits for a fresh preview when reopening the same loadout', async () => {
     const user = userEvent.setup();
-    const base = makeSnapshot({ id: 'base', name: 'Base Loadout' });
-    const original = makeSnapshot({
+    const base = makeLoadoutSnapshot({ id: 'base', name: 'Base Loadout' });
+    const original = makeLoadoutSnapshot({
       id: 'original',
       name: 'Original Candidate',
     });
-    const updated = makeSnapshot({ id: 'updated', name: 'Updated Candidate' });
+    const updated = makeLoadoutSnapshot({
+      id: 'updated',
+      name: 'Updated Candidate',
+    });
     const updatedPreview = {
       baseSnapshot: base,
       availableSnapshots: [updated],
@@ -462,17 +477,7 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
     const router = createMemoryRouter([
       {
         path: '/',
-        element: (
-          <SessionLoadouts
-            params={{
-              id: 'user-1',
-              characterId: 'char-1',
-              sessionId: 'sess-1',
-            }}
-            loaderData={undefined}
-            matches={[] as any}
-          />
-        ),
+        element: <SessionLoadouts {...makeSessionLoadoutsProps()} />,
       },
       { path: '/action/merge-loadout', loader },
     ]);
@@ -504,9 +509,12 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
   });
 
   it('excludes hydrated fireteam companion snapshots belonging to other characters', () => {
-    const ownerSnap = makeSnapshot({ id: 'snap-owner', name: 'Owner Loadout' });
+    const ownerSnap = makeLoadoutSnapshot({
+      id: 'snap-owner',
+      name: 'Owner Loadout',
+    });
     const companionSnap: CharacterSnapshot = {
-      ...makeSnapshot({
+      ...makeLoadoutSnapshot({
         id: 'snap-companion',
         name: 'Companion Titan Loadout',
       }),
@@ -524,17 +532,7 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
     const router = createMemoryRouter([
       {
         path: '/',
-        element: (
-          <SessionLoadouts
-            {...({
-              params: {
-                id: 'user-1',
-                characterId: 'char-1',
-                sessionId: 'sess-1',
-              },
-            } as any)}
-          />
-        ),
+        element: <SessionLoadouts {...makeSessionLoadoutsProps()} />,
       },
     ]);
 

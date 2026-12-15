@@ -1,10 +1,14 @@
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
-import { MemoryRouter, RouterContextProvider } from 'react-router';
+import { createRoutesStub } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { cacheControlContext } from '~/.server/cache-control';
-import { type Session, getUserSessions } from '~/api';
+import { getUserSessions } from '~/api';
+import { apiOk } from '~/test/api-helpers';
+import { makeLoaderArgs, makeRouterContext } from '~/test/router-helpers';
+import { makeSession } from '~/test/session-fixtures';
 
 import Sessions, { loader } from './sessions';
 
@@ -46,27 +50,52 @@ vi.mock('~/hooks/use-route-loaders', () => ({
   }),
 }));
 
+type SessionsLoadedData = Extract<
+  ComponentProps<typeof Sessions>['loaderData'],
+  { characterId: string }
+>;
+
+const pendingGoals = new Promise<undefined>(() => {});
+
+function renderSessionsRoute(
+  loaderData: Omit<SessionsLoadedData, 'goals'> & {
+    goals?: SessionsLoadedData['goals'];
+  },
+  entry = '/profile/123/c/char-1/sessions',
+) {
+  const fullLoaderData: SessionsLoadedData = {
+    goals: pendingGoals,
+    ...loaderData,
+  };
+  const Stub = createRoutesStub([
+    {
+      id: 'sessions',
+      path: '/profile/:id/c/:characterId/sessions',
+      Component: Sessions,
+    },
+  ]);
+
+  return render(
+    <Stub
+      initialEntries={[entry]}
+      hydrationData={{ loaderData: { sessions: fullLoaderData } }}
+    />,
+  );
+}
+
 describe('Sessions page component', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it('renders "No Sessions" when data is empty and no active session exists', () => {
-    const props = {
-      params: { characterId: 'char-1', id: '123' },
-      loaderData: {
-        data: [],
-        current: undefined,
-        page: 0,
-        characterId: 'char-1',
-      },
-    } as unknown as ComponentProps<typeof Sessions>;
-
-    render(
-      <MemoryRouter>
-        <Sessions {...props} />
-      </MemoryRouter>,
-    );
+  it('renders "No Sessions" when data is empty and no active session exists', async () => {
+    const user = userEvent.setup();
+    renderSessionsRoute({
+      data: [],
+      current: undefined,
+      page: 0,
+      characterId: 'char-1',
+    });
 
     expect(screen.getByText('No Sessions')).toBeInTheDocument();
     expect(screen.queryByText(/undefined/i)).not.toBeInTheDocument();
@@ -76,7 +105,7 @@ describe('Sessions page component', () => {
     });
     expect(startButton).toBeInTheDocument();
 
-    fireEvent.click(startButton);
+    await user.click(startButton);
 
     const checkbox = screen.getByRole('checkbox', {
       name: /track competitive score/i,
@@ -89,7 +118,7 @@ describe('Sessions page component', () => {
   });
 
   it('renders "No Completed Sessions" when an active session exists but no completed sessions exist', () => {
-    const mockActiveSession: Session = {
+    const mockActiveSession = makeSession({
       id: 'sess-active',
       userId: '123',
       characterId: 'char-1',
@@ -97,54 +126,41 @@ describe('Sessions page component', () => {
       startedAt: new Date(),
       status: 'pending',
       aggregateIds: [],
-    };
+    });
 
-    const props = {
-      params: { characterId: 'char-1', id: '123' },
-      loaderData: {
-        data: [],
-        current: mockActiveSession,
-        page: 0,
-        characterId: 'char-1',
-      },
-    } as unknown as ComponentProps<typeof Sessions>;
-
-    render(
-      <MemoryRouter>
-        <Sessions {...props} />
-      </MemoryRouter>,
-    );
+    renderSessionsRoute({
+      data: [],
+      current: mockActiveSession,
+      page: 0,
+      characterId: 'char-1',
+    });
 
     expect(screen.getByText('No Completed Sessions')).toBeInTheDocument();
     expect(screen.queryByText(/undefined/i)).not.toBeInTheDocument();
   });
 
   it('renders clean pathname without trailing ? when paging back to page 1', () => {
-    const completedSessions: Session[] = Array.from({ length: 10 }, (_, i) => ({
-      id: `sess-${i + 1}`,
-      userId: '123',
-      characterId: 'char-1',
-      name: `Session ${i + 1}`,
-      startedAt: new Date('2026-11-29T00:00:00Z'),
-      completedAt: new Date('2026-11-29T01:00:00Z'),
-      status: 'complete',
-      aggregateIds: [],
-    }));
+    const completedSessions = Array.from({ length: 10 }, (_, i) =>
+      makeSession({
+        id: `sess-${i + 1}`,
+        userId: '123',
+        characterId: 'char-1',
+        name: `Session ${i + 1}`,
+        startedAt: new Date('2026-11-29T00:00:00Z'),
+        completedAt: new Date('2026-11-29T01:00:00Z'),
+        status: 'complete',
+        aggregateIds: [],
+      }),
+    );
 
-    const props = {
-      params: { characterId: 'char-1', id: '123' },
-      loaderData: {
+    renderSessionsRoute(
+      {
         data: completedSessions,
         current: undefined,
         page: 2,
         characterId: 'char-1',
       },
-    } as unknown as ComponentProps<typeof Sessions>;
-
-    render(
-      <MemoryRouter initialEntries={['/profile/123/c/char-1/sessions?page=2']}>
-        <Sessions {...props} />
-      </MemoryRouter>,
+      '/profile/123/c/char-1/sessions?page=2',
     );
 
     expect(screen.getByRole('link', { name: /previous/i })).toHaveAttribute(
@@ -165,19 +181,21 @@ describe('Sessions loader', () => {
 
   it('passes OpenAPI-compliant count <= 30 and safely handles non-integer and amp; page params', async () => {
     vi.mocked(getUserSessions)
-      .mockResolvedValueOnce({ data: [] } as never)
-      .mockResolvedValueOnce({ data: [] } as never);
+      .mockResolvedValueOnce(apiOk([]))
+      .mockResolvedValueOnce(apiOk([]));
 
-    const context = new RouterContextProvider();
-    context.set(cacheControlContext, { publicEligible: false, optOut: false });
+    const context = makeRouterContext((ctx) => {
+      ctx.set(cacheControlContext, { publicEligible: false, optOut: false });
+    });
 
-    const result = await loader({
-      params: { id: 'user-1', characterId: 'char-1' },
-      request: new Request(
-        'https://d2onetrick.com/profile/user-1/c/char-1/sessions?page=1.5',
-      ),
-      context,
-    } as never);
+    const result = await loader(
+      makeLoaderArgs({
+        params: { id: 'user-1', characterId: 'char-1' },
+        request:
+          'https://d2onetrick.com/profile/user-1/c/char-1/sessions?page=1.5',
+        context,
+      }),
+    );
 
     expect(result.page).toBe(1);
     expect(getUserSessions).toHaveBeenNthCalledWith(1, {
@@ -206,21 +224,23 @@ describe('Sessions loader', () => {
 
   it('opts out of public caching when an active session is present', async () => {
     vi.mocked(getUserSessions)
-      .mockResolvedValueOnce({ data: [] } as never)
-      .mockResolvedValueOnce({
-        data: [{ id: 'active-1', status: 'pending' }],
-      } as never);
+      .mockResolvedValueOnce(apiOk([]))
+      .mockResolvedValueOnce(
+        apiOk([makeSession({ id: 'active-1', status: 'pending' })]),
+      );
 
-    const context = new RouterContextProvider();
-    context.set(cacheControlContext, { publicEligible: false, optOut: false });
+    const context = makeRouterContext((ctx) => {
+      ctx.set(cacheControlContext, { publicEligible: false, optOut: false });
+    });
 
-    await loader({
-      params: { id: 'user-1', characterId: 'char-1' },
-      request: new Request(
-        'https://d2onetrick.com/profile/user-1/c/char-1/sessions?amp;page=2',
-      ),
-      context,
-    } as never);
+    await loader(
+      makeLoaderArgs({
+        params: { id: 'user-1', characterId: 'char-1' },
+        request:
+          'https://d2onetrick.com/profile/user-1/c/char-1/sessions?amp;page=2',
+        context,
+      }),
+    );
 
     expect(getUserSessions).toHaveBeenNthCalledWith(1, {
       path: { userId: 'user-1' },

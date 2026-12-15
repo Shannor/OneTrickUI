@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import { makeLoaderArgs } from '~/test/router-helpers';
 
 import { loader } from './robots.txt';
 
 describe('robots.txt loader', () => {
   it('returns valid plain text response with correct content-type header', async () => {
-    const request = new Request('https://d2onetrick.com/robots.txt');
-    const response = loader({ request, params: {} } as any);
+    const response = loader(
+      makeLoaderArgs({ request: 'https://d2onetrick.com/robots.txt' }),
+    );
 
     expect(response.status).toBe(200);
     expect(response.headers.get('Content-Type')).toContain('text/plain');

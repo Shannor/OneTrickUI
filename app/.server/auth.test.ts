@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type AuthResponse, getUser, refreshToken } from '~/api';
+import {
+  apiError,
+  apiOk,
+  makeAuthResponse,
+  makeOneTrickError,
+  makeProfile,
+} from '~/test/api-helpers';
 
 import {
   DEV_ACCESS_TOKEN,
@@ -15,17 +22,13 @@ vi.mock('~/api', () => ({
   refreshToken: vi.fn(),
 }));
 
-const standardAuth: AuthResponse = {
+const standardAuth: AuthResponse = makeAuthResponse({
   id: 'u1',
   accessToken: 'bungie-access-token',
-  tokenType: 'Bearer',
-  expiresIn: 3600,
   refreshToken: 'bungie-refresh-token',
   refreshExpiresIn: 7776000,
-  membershipId: 'mem-1',
-  primaryMembershipId: 'mem-1',
   timestamp: new Date('2026-12-01T12:00:00Z'),
-};
+});
 
 async function createSessionCookie(
   auth: AuthResponse,
@@ -118,10 +121,9 @@ describe('redirectBack', () => {
 
 describe('getCachedUser', () => {
   it('deduplicates concurrent getUser calls for the same Request and userId', async () => {
-    vi.mocked(getUser).mockResolvedValue({
-      data: { id: 'u1', displayName: 'Guardian' },
-      error: undefined,
-    } as never);
+    vi.mocked(getUser).mockResolvedValue(
+      apiOk(makeProfile({ id: 'u1', displayName: 'Guardian' })),
+    );
 
     const request = new Request('https://d2onetrick.com/profile/u1');
     const [res1, res2] = await Promise.all([
@@ -168,11 +170,7 @@ describe('getAuth token refresh', () => {
       refreshToken: 'fresh-refresh-token',
       timestamp: new Date('2026-12-01T14:00:00Z'),
     };
-    vi.mocked(refreshToken).mockResolvedValueOnce({
-      data: refreshedJwt,
-      error: undefined,
-      response: new Response(null, { status: 200 }),
-    } as Awaited<ReturnType<typeof refreshToken>>);
+    vi.mocked(refreshToken).mockResolvedValueOnce(apiOk(refreshedJwt));
 
     const cookie = await createSessionCookie(standardAuth);
     vi.setSystemTime(new Date('2026-12-01T13:00:00Z'));
@@ -195,11 +193,9 @@ describe('getAuth token refresh', () => {
   });
 
   it('returns undefined when refreshing an expired token fails with an API error', async () => {
-    vi.mocked(refreshToken).mockResolvedValueOnce({
-      data: undefined,
-      error: { message: 'invalid_grant' },
-      response: new Response(null, { status: 401 }),
-    } as Awaited<ReturnType<typeof refreshToken>>);
+    vi.mocked(refreshToken).mockResolvedValueOnce(
+      apiError(makeOneTrickError({ message: 'invalid_grant' }), 401),
+    );
 
     const cookie = await createSessionCookie(standardAuth);
     vi.setSystemTime(new Date('2026-12-01T14:00:00Z'));

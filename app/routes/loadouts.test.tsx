@@ -1,9 +1,8 @@
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
 import {
-  RouterContextProvider,
   RouterProvider,
   createMemoryRouter,
   useLoaderData,
@@ -11,8 +10,33 @@ import {
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFixtureAuth, getAuth } from '~/.server/auth';
 import { type CharacterSnapshot, getSnapshot, getSnapshots } from '~/api';
+import { apiOk, makeCharacter, makeProfile } from '~/test/api-helpers';
+import { makeSnapshot } from '~/test/loadout-fixtures';
+import { makeLoaderArgs } from '~/test/router-helpers';
 
 import { Loadouts, loader, shouldRevalidate } from './loadouts';
+
+type LoadoutsProps = ComponentProps<typeof Loadouts>;
+
+const DEFAULT_PARAMS = { id: 'user-1', characterId: 'char-1' };
+
+function makeLoadoutsProps(
+  overrides: Partial<LoadoutsProps['loaderData']> = {},
+  params: LoadoutsProps['params'] = DEFAULT_PARAMS,
+): LoadoutsProps {
+  return {
+    params,
+    loaderData: {
+      loadouts: { items: [], count: {}, stats: {}, similarCounts: {} },
+      selectedLoadouts: [],
+      gameMode: 'allGameModes',
+      minimumGames: 5,
+      sortBy: 'created_at',
+      page: 1,
+      ...overrides,
+    },
+  } as LoadoutsProps;
+}
 
 if (typeof window !== 'undefined' && !window.ResizeObserver) {
   class ResizeObserver {
@@ -48,15 +72,19 @@ vi.mock('~/api', async (importOriginal) => {
 });
 
 describe('Loadouts Route Component', () => {
+  const hunterCharacter = makeCharacter({ id: 'char-1', class: 'Hunter' });
+  const ownerProfile = makeProfile({
+    id: 'user-1',
+    displayName: 'TestGuardian',
+    characters: [hunterCharacter],
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     mockUseProfileData.mockReturnValue({
       type: 'owner',
-      profile: {
-        id: 'user-1',
-        displayName: 'TestGuardian',
-      },
-      character: { id: 'char-1', class: 'Hunter' },
+      profile: ownerProfile,
+      character: hunterCharacter,
     });
     mockUseNavigationState.mockReturnValue({
       scope: 'idle',
@@ -69,43 +97,32 @@ describe('Loadouts Route Component', () => {
     });
   });
 
-  const olderSnapshot: CharacterSnapshot = {
+  const olderSnapshot: CharacterSnapshot = makeSnapshot({
     id: 'snap-1',
     name: 'Older Loadout',
     description: 'First loadout',
-    userId: 'user-1',
-    characterId: 'char-1',
     hash: 'hash-1',
     createdAt: new Date('2024-01-01T00:00:00Z'),
     updatedAt: new Date('2024-01-01T00:00:00Z'),
-    loadout: {},
-  };
+  });
 
-  const newerSnapshot: CharacterSnapshot = {
+  const newerSnapshot: CharacterSnapshot = makeSnapshot({
     id: 'snap-2',
     name: 'Newer Loadout',
     description: 'Second loadout',
-    userId: 'user-1',
-    characterId: 'char-1',
     hash: 'hash-2',
     createdAt: new Date('2024-06-01T00:00:00Z'),
     updatedAt: new Date('2024-06-01T00:00:00Z'),
-    loadout: {},
-  };
+  });
 
   it('renders loadouts in chronological order (newest first)', () => {
-    const props = {
-      loaderData: {
-        loadouts: {
-          items: [olderSnapshot, newerSnapshot],
-          count: { 'snap-1': 5, 'snap-2': 10 },
-          stats: {},
-        },
-        gameMode: 'allGameModes' as const,
-        minimumGames: 5,
-        page: 1,
+    const props = makeLoadoutsProps({
+      loadouts: {
+        items: [olderSnapshot, newerSnapshot],
+        count: { 'snap-1': 5, 'snap-2': 10 },
+        stats: {},
       },
-    } as unknown as ComponentProps<typeof Loadouts>;
+    });
 
     const router = createMemoryRouter([
       {
@@ -133,20 +150,13 @@ describe('Loadouts Route Component', () => {
   it('renders possessive heading for viewer profiles', () => {
     mockUseProfileData.mockReturnValue({
       type: 'viewer',
-      profile: {
+      profile: makeProfile({
         id: 'user-2',
         displayName: 'ViewedGuardian',
-      },
+      }),
     });
 
-    const props = {
-      loaderData: {
-        loadouts: { items: [], count: {}, stats: {} },
-        gameMode: 'allGameModes' as const,
-        minimumGames: 5,
-        page: 1,
-      },
-    } as unknown as ComponentProps<typeof Loadouts>;
+    const props = makeLoadoutsProps();
 
     const router = createMemoryRouter([
       { path: '/', element: <Loadouts {...props} /> },
@@ -190,11 +200,13 @@ describe('Loadouts Route Component', () => {
       const items = [
         olderSnapshot,
         newerSnapshot,
-        ...Array.from({ length: 8 }, (_, i) => ({
-          ...olderSnapshot,
-          id: `extra-${i}`,
-          name: `Extra loadout ${i}`,
-        })),
+        ...Array.from({ length: 8 }, (_, i) =>
+          makeSnapshot({
+            ...olderSnapshot,
+            id: `extra-${i}`,
+            name: `Extra loadout ${i}`,
+          }),
+        ),
       ];
       const router = createMemoryRouter(
         [
@@ -208,25 +220,23 @@ describe('Loadouts Route Component', () => {
               const { page } = useLoaderData<{ page: number }>();
               return (
                 <Loadouts
-                  {...({
-                    loaderData: {
-                      loadouts: {
-                        items:
-                          page === 1
-                            ? items
-                            : [
-                                {
-                                  ...olderSnapshot,
-                                  id: 'third',
-                                  name: 'Third loadout',
-                                },
-                              ],
-                      },
-                      page,
-                      gameMode: listMode,
-                      selectedLoadouts: page === 2 ? [olderSnapshot] : [],
+                  {...makeLoadoutsProps({
+                    loadouts: {
+                      items:
+                        page === 1
+                          ? items
+                          : [
+                              makeSnapshot({
+                                ...olderSnapshot,
+                                id: 'third',
+                                name: 'Third loadout',
+                              }),
+                            ],
                     },
-                  } as ComponentProps<typeof Loadouts>)}
+                    page,
+                    gameMode: listMode,
+                    selectedLoadouts: page === 2 ? [olderSnapshot] : [],
+                  })}
                 />
               );
             },
@@ -283,36 +293,26 @@ describe('Loadouts Route Component', () => {
   );
 
   it('loads only off-page selections for the owner and keeps the current character’s snapshots', async () => {
-    const request = new Request(
-      'http://localhost/profile/user-1/c/char-1/loadouts?compare=snap-1,snap-2,foreign',
-    );
-    const args = {
-      params: { id: 'user-1', characterId: 'char-1' },
-      request,
-      url: new URL(request.url),
+    const args = makeLoaderArgs({
+      params: DEFAULT_PARAMS,
+      request:
+        'http://localhost/profile/user-1/c/char-1/loadouts?compare=snap-1,snap-2,foreign',
       pattern: '/profile/:id/c/:characterId/loadouts',
-      context: new RouterContextProvider(),
-    } satisfies Parameters<typeof loader>[0];
-    vi.mocked(getSnapshots).mockResolvedValue({
-      data: { items: [olderSnapshot] },
-      request,
-      response: new Response(),
     });
+    vi.mocked(getSnapshots).mockResolvedValue(
+      apiOk({ items: [olderSnapshot] }),
+    );
     vi.mocked(getSnapshot)
-      .mockResolvedValueOnce({
-        data: newerSnapshot,
-        request,
-        response: new Response(),
-      })
-      .mockResolvedValueOnce({
-        data: {
-          ...newerSnapshot,
-          id: 'foreign',
-          characterId: 'other-character',
-        },
-        request,
-        response: new Response(),
-      });
+      .mockResolvedValueOnce(apiOk(newerSnapshot))
+      .mockResolvedValueOnce(
+        apiOk(
+          makeSnapshot({
+            ...newerSnapshot,
+            id: 'foreign',
+            characterId: 'other-character',
+          }),
+        ),
+      );
 
     vi.mocked(getAuth).mockResolvedValueOnce(
       createFixtureAuth('viewer', '123'),
@@ -334,18 +334,7 @@ describe('Loadouts Route Component', () => {
   });
 
   it('renders minimum games note for viewing all loadouts', () => {
-    const props = {
-      loaderData: {
-        loadouts: {
-          items: [],
-          count: {},
-          stats: {},
-        },
-        gameMode: 'allGameModes' as const,
-        minimumGames: 5,
-        page: 1,
-      },
-    } as unknown as ComponentProps<typeof Loadouts>;
+    const props = makeLoadoutsProps();
 
     const router = createMemoryRouter([
       {
@@ -362,24 +351,21 @@ describe('Loadouts Route Component', () => {
   });
 
   it('renders pagination controls when there are full page items', () => {
-    const tenSnapshots = Array.from({ length: 10 }, (_, i) => ({
-      ...olderSnapshot,
-      id: `snap-${i}`,
-      name: `Loadout ${i}`,
-    }));
+    const tenSnapshots = Array.from({ length: 10 }, (_, i) =>
+      makeSnapshot({
+        ...olderSnapshot,
+        id: `snap-${i}`,
+        name: `Loadout ${i}`,
+      }),
+    );
 
-    const props = {
-      loaderData: {
-        loadouts: {
-          items: tenSnapshots,
-          count: {},
-          stats: {},
-        },
-        gameMode: 'allGameModes' as const,
-        minimumGames: 5,
-        page: 1,
+    const props = makeLoadoutsProps({
+      loadouts: {
+        items: tenSnapshots,
+        count: {},
+        stats: {},
       },
-    } as unknown as ComponentProps<typeof Loadouts>;
+    });
 
     const router = createMemoryRouter([
       {
@@ -396,18 +382,7 @@ describe('Loadouts Route Component', () => {
   });
 
   it('renders empty state when there are no loadouts', () => {
-    const props = {
-      loaderData: {
-        loadouts: {
-          items: [],
-          count: {},
-          stats: {},
-        },
-        gameMode: 'allGameModes' as const,
-        minimumGames: 5,
-        page: 1,
-      },
-    } as unknown as ComponentProps<typeof Loadouts>;
+    const props = makeLoadoutsProps();
 
     const router = createMemoryRouter([
       {
@@ -427,19 +402,14 @@ describe('Loadouts Route Component', () => {
   });
 
   it('renders "X Similar" card badges when type === "owner"', () => {
-    const props = {
-      loaderData: {
-        loadouts: {
-          items: [olderSnapshot, newerSnapshot],
-          count: { 'snap-1': 5, 'snap-2': 10 },
-          stats: {},
-          similarCounts: { 'snap-1': 3, 'snap-2': 0 },
-        },
-        gameMode: 'allGameModes' as const,
-        minimumGames: 5,
-        page: 1,
+    const props = makeLoadoutsProps({
+      loadouts: {
+        items: [olderSnapshot, newerSnapshot],
+        count: { 'snap-1': 5, 'snap-2': 10 },
+        stats: {},
+        similarCounts: { 'snap-1': 3, 'snap-2': 0 },
       },
-    } as unknown as ComponentProps<typeof Loadouts>;
+    });
 
     const router = createMemoryRouter([
       {
@@ -464,26 +434,18 @@ describe('Loadouts Route Component', () => {
   it('hides "X Similar" badges when type !== "owner"', () => {
     mockUseProfileData.mockReturnValue({
       type: 'public',
-      profile: {
-        id: 'user-1',
-        displayName: 'TestGuardian',
-      },
-      character: { id: 'char-1', class: 'Hunter' },
+      profile: ownerProfile,
+      character: hunterCharacter,
     });
 
-    const props = {
-      loaderData: {
-        loadouts: {
-          items: [olderSnapshot, newerSnapshot],
-          count: { 'snap-1': 5, 'snap-2': 10 },
-          stats: {},
-          similarCounts: { 'snap-1': 3, 'snap-2': 2 },
-        },
-        gameMode: 'allGameModes' as const,
-        minimumGames: 5,
-        page: 1,
+    const props = makeLoadoutsProps({
+      loadouts: {
+        items: [olderSnapshot, newerSnapshot],
+        count: { 'snap-1': 5, 'snap-2': 10 },
+        stats: {},
+        similarCounts: { 'snap-1': 3, 'snap-2': 2 },
       },
-    } as unknown as ComponentProps<typeof Loadouts>;
+    });
 
     const router = createMemoryRouter([
       {
@@ -500,24 +462,22 @@ describe('Loadouts Route Component', () => {
   });
 
   it('omits hasSimilar from getSnapshots query even if present in URL search params', async () => {
-    vi.mocked(getSnapshots).mockResolvedValueOnce({
-      data: {
+    vi.mocked(getSnapshots).mockResolvedValueOnce(
+      apiOk({
         items: [olderSnapshot],
         count: { 'snap-1': 5 },
         stats: {},
         similarCounts: { 'snap-1': 2 },
-      },
-      error: undefined,
-    } as any);
-
-    const request = new Request(
-      'http://localhost/profile/user-1/c/char-1/loadouts?hasSimilar=true&page=1',
+      }),
     );
-    await loader({
-      params: { id: 'user-1', characterId: 'char-1' },
-      request,
-      context: new Map(),
-    } as any);
+
+    await loader(
+      makeLoaderArgs({
+        params: DEFAULT_PARAMS,
+        request:
+          'http://localhost/profile/user-1/c/char-1/loadouts?hasSimilar=true&page=1',
+      }),
+    );
 
     expect(getSnapshots).toHaveBeenCalledWith({
       query: {
@@ -532,20 +492,16 @@ describe('Loadouts Route Component', () => {
     });
   });
 
-  it('updates URL mode query param and resets page when selecting a game mode pill', () => {
-    const props = {
-      loaderData: {
-        loadouts: {
-          items: [olderSnapshot],
-          count: { 'snap-1': 5 },
-          stats: {},
-          similarCounts: {},
-        },
-        gameMode: 'allGameModes' as const,
-        minimumGames: 5,
-        page: 2,
+  it('updates URL mode query param and resets page when selecting a game mode pill', async () => {
+    const props = makeLoadoutsProps({
+      loadouts: {
+        items: [olderSnapshot],
+        count: { 'snap-1': 5 },
+        stats: {},
+        similarCounts: {},
       },
-    } as unknown as ComponentProps<typeof Loadouts>;
+      page: 2,
+    });
 
     const router = createMemoryRouter(
       [
@@ -559,12 +515,13 @@ describe('Loadouts Route Component', () => {
       },
     );
 
+    const user = userEvent.setup();
     render(<RouterProvider router={router} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Trials' }));
+    await user.click(screen.getByRole('button', { name: 'Trials' }));
     expect(router.state.location.search).toBe('?minimum=0&mode=trials');
 
-    fireEvent.click(screen.getByRole('button', { name: 'All' }));
+    await user.click(screen.getByRole('button', { name: 'All' }));
     expect(router.state.location.search).toBe('?minimum=0');
   });
 
@@ -579,19 +536,14 @@ describe('Loadouts Route Component', () => {
       nextLocation: { pathname: '/loadouts', search: '?mode=trials' },
     });
 
-    const props = {
-      loaderData: {
-        loadouts: {
-          items: [olderSnapshot],
-          count: { 'snap-1': 5 },
-          stats: {},
-          similarCounts: {},
-        },
-        gameMode: 'allGameModes' as const,
-        minimumGames: 5,
-        page: 1,
+    const props = makeLoadoutsProps({
+      loadouts: {
+        items: [olderSnapshot],
+        count: { 'snap-1': 5 },
+        stats: {},
+        similarCounts: {},
       },
-    } as unknown as ComponentProps<typeof Loadouts>;
+    });
 
     const router = createMemoryRouter(
       [
@@ -610,26 +562,25 @@ describe('Loadouts Route Component', () => {
   });
 
   it('renders clean pagination hrefs with zero recursive &amp; growth even when current search is corrupted', () => {
-    const fullPage = Array.from({ length: 10 }, (_, idx) => ({
-      ...olderSnapshot,
-      id: `snap-${idx + 1}`,
-      name: `Loadout ${idx + 1}`,
-    }));
+    const fullPage = Array.from({ length: 10 }, (_, idx) =>
+      makeSnapshot({
+        ...olderSnapshot,
+        id: `snap-${idx + 1}`,
+        name: `Loadout ${idx + 1}`,
+      }),
+    );
 
-    const props = {
-      loaderData: {
-        loadouts: {
-          items: fullPage,
-          count: {},
-          stats: {},
-          similarCounts: {},
-        },
-        gameMode: 'allGameModes' as const,
-        minimumGames: 0 as const,
-        sortBy: 'created_at' as const,
-        page: 2,
+    const props = makeLoadoutsProps({
+      loadouts: {
+        items: fullPage,
+        count: {},
+        stats: {},
+        similarCounts: {},
       },
-    } as unknown as ComponentProps<typeof Loadouts>;
+      minimumGames: 0,
+      sortBy: 'created_at',
+      page: 2,
+    });
 
     const router = createMemoryRouter(
       [
@@ -662,24 +613,22 @@ describe('Loadouts Route Component', () => {
   });
 
   it('sanitizes malformed amp;, unsupported minimum values, and invalid enum query params before calling getSnapshots', async () => {
-    vi.mocked(getSnapshots).mockResolvedValueOnce({
-      data: {
+    vi.mocked(getSnapshots).mockResolvedValueOnce(
+      apiOk({
         items: [olderSnapshot],
         count: { 'snap-1': 5 },
         stats: {},
         similarCounts: {},
-      },
-      error: undefined,
-    } as any);
-
-    const request = new Request(
-      'http://localhost/profile/user-1/c/char-1/loadouts?minimum=1&amp;page=2&mode=bogus&sortBy=invalid',
+      }),
     );
-    await loader({
-      params: { id: 'user-1', characterId: 'char-1' },
-      request,
-      context: new Map(),
-    } as any);
+
+    await loader(
+      makeLoaderArgs({
+        params: DEFAULT_PARAMS,
+        request:
+          'http://localhost/profile/user-1/c/char-1/loadouts?minimum=1&amp;page=2&mode=bogus&sortBy=invalid',
+      }),
+    );
 
     expect(getSnapshots).toHaveBeenCalledWith({
       query: {

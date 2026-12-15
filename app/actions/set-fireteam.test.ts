@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { getPreferences, setPreferences } from '~/.server/preferences';
+import { makeActionArgs, makeFormRequest } from '~/test/router-helpers';
 
 import { action } from './set-fireteam';
 
@@ -10,14 +11,9 @@ vi.mock('~/.server/preferences', () => ({
 
 describe('set-fireteam action', () => {
   it('returns null if characterId or userId is missing', async () => {
-    const formData = new FormData();
-    const request = new Request('http://localhost/action/set-fireteam', {
-      method: 'POST',
-      body: formData,
-    });
+    const request = makeFormRequest('http://localhost/action/set-fireteam', {});
 
-    // SAFETY: Mocking action arguments for test execution
-    const result = await action({ request } as never);
+    const result = await action(makeActionArgs({ request }));
     expect(result).toBeNull();
   });
 
@@ -34,18 +30,13 @@ describe('set-fireteam action', () => {
       },
     });
 
-    const formData = new FormData();
-    formData.append('characterId', 'char-warlock');
-    formData.append('userId', 'user-2');
-    formData.append('redirect', '/profile/user-1/c/char-hunter/fireteam');
-
-    const request = new Request('http://localhost/action/set-fireteam', {
-      method: 'POST',
-      body: formData,
+    const request = makeFormRequest('http://localhost/action/set-fireteam', {
+      characterId: 'char-warlock',
+      userId: 'user-2',
+      redirect: '/profile/user-1/c/char-hunter/fireteam',
     });
 
-    // SAFETY: Mocking action arguments for test execution
-    const response = (await action({ request } as never)) as Response;
+    const response = (await action(makeActionArgs({ request }))) as Response;
 
     expect(setPreferences).toHaveBeenCalledWith(request, {
       fireteam: {
@@ -71,18 +62,13 @@ describe('set-fireteam action', () => {
       },
     });
 
-    const formData = new FormData();
-    formData.append('characterId', 'char-titan');
-    formData.append('userId', 'user-1');
-    formData.append('redirect', '/profile/user-1/c/char-hunter/fireteam');
-
-    const request = new Request('http://localhost/action/set-fireteam', {
-      method: 'POST',
-      body: formData,
+    const request = makeFormRequest('http://localhost/action/set-fireteam', {
+      characterId: 'char-titan',
+      userId: 'user-1',
+      redirect: '/profile/user-1/c/char-hunter/fireteam',
     });
 
-    // SAFETY: Mocking action arguments for test execution
-    const response = (await action({ request } as never)) as Response;
+    const response = (await action(makeActionArgs({ request }))) as Response;
 
     expect(response.status).toBe(302);
     expect(response.headers.get('Location')).toBe(

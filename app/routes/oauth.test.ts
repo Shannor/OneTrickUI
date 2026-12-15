@@ -1,8 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getAuth, setAuth } from '~/.server/auth';
 import { login } from '~/api';
+import {
+  apiError,
+  apiOk,
+  makeAuthResponse,
+  makeOneTrickError,
+} from '~/test/api-helpers';
+import { makeLoaderArgs } from '~/test/router-helpers';
 
-import type { Route } from './+types/oauth';
 import { loader } from './oauth';
 
 vi.mock('~/api', () => ({
@@ -23,26 +29,19 @@ describe('oauth loader', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
+
   it('returns error when Bungie returns an OAuth error param', async () => {
     const request = new Request(
       'http://d2onetrick.com/oauth?error=access_denied&error_description=User+cancelled',
     );
-    const result = await loader({
-      request,
-      params: {},
-      context: {},
-    } as unknown as Route.LoaderArgs);
+    const result = await loader(makeLoaderArgs({ request }));
 
     expect(result).toEqual({ error: 'User cancelled' });
   });
 
   it('returns error when authorization code is missing', async () => {
     const request = new Request('http://d2onetrick.com/oauth');
-    const result = await loader({
-      request,
-      params: {},
-      context: {},
-    } as unknown as Route.LoaderArgs);
+    const result = await loader(makeLoaderArgs({ request }));
 
     expect(result).toEqual({
       error: 'Missing authorization code from Bungie.',
@@ -50,14 +49,14 @@ describe('oauth loader', () => {
   });
 
   it('returns error when backend login API call fails', async () => {
-    vi.mocked(login).mockResolvedValueOnce({
-      error: { message: 'invalid_grant: AuthorizationCodeInvalid' },
-      data: undefined,
-      response: {
-        status: 500,
-        statusText: 'Internal Server Error',
-      } as Response,
-    } as never);
+    vi.mocked(login).mockResolvedValueOnce(
+      apiError(
+        makeOneTrickError({
+          message: 'invalid_grant: AuthorizationCodeInvalid',
+        }),
+        500,
+      ),
+    );
 
     const request = new Request(
       'http://d2onetrick.com/oauth?code=d5439663e6f6f1ff025d49d92534ed88&state=1234',
@@ -69,11 +68,7 @@ describe('oauth loader', () => {
       },
     );
 
-    const result = await loader({
-      request,
-      params: {},
-      context: {},
-    } as unknown as Route.LoaderArgs);
+    const result = await loader(makeLoaderArgs({ request }));
 
     expect(result).toEqual({
       error: 'invalid_grant: AuthorizationCodeInvalid',
@@ -84,60 +79,48 @@ describe('oauth loader', () => {
   });
 
   it('sets auth cookie and redirects on successful login', async () => {
-    const mockAuthResponse = {
+    const mockAuthResponse = makeAuthResponse({
       id: '12345',
       accessToken: 'jwt-token',
-      tokenType: 'Bearer',
-      expiresIn: 3600,
       refreshToken: 'refresh-token',
       refreshExpiresIn: 7776000,
       membershipId: '12345',
       primaryMembershipId: '12345',
-      timestamp: new Date(),
-    };
+    });
 
-    vi.mocked(login).mockResolvedValueOnce({
-      data: mockAuthResponse,
-      error: undefined,
-      response: { status: 200, statusText: 'OK' } as Response,
-    } as never);
+    vi.mocked(login).mockResolvedValueOnce(apiOk(mockAuthResponse));
 
     const request = new Request(
       'http://d2onetrick.com/oauth?code=d5439663e6f6f1ff025d49d92534ed88&state=1234',
     );
 
-    await loader({
-      request,
-      params: {},
-      context: {},
-    } as unknown as Route.LoaderArgs);
+    await loader(makeLoaderArgs({ request }));
 
     expect(setAuth).toHaveBeenCalledWith(request, mockAuthResponse);
   });
 
   it('redirects immediately if user is already authenticated', async () => {
-    vi.mocked(getAuth).mockResolvedValueOnce({
-      id: '999',
-      accessToken: 'jwt-token',
-      tokenType: 'Bearer',
-      expiresIn: 3600,
-      refreshToken: 'refresh-token',
-      refreshExpiresIn: 7776000,
-      membershipId: '999',
-      primaryMembershipId: '999',
-      timestamp: new Date(),
-    });
+    vi.mocked(getAuth).mockResolvedValueOnce(
+      makeAuthResponse({
+        id: '999',
+        accessToken: 'jwt-token',
+        refreshToken: 'refresh-token',
+        refreshExpiresIn: 7776000,
+        membershipId: '999',
+        primaryMembershipId: '999',
+      }),
+    );
 
     const request = new Request(
       'http://d2onetrick.com/oauth?code=d5439663e6f6f1ff025d49d92534ed88',
     );
 
-    const res = (await loader({
-      request,
-      params: {},
-      context: {},
-    } as unknown as Route.LoaderArgs)) as Response;
+    const res = await loader(makeLoaderArgs({ request }));
 
+    expect(res).toBeInstanceOf(Response);
+    if (!(res instanceof Response)) {
+      throw new Error('Expected redirect Response');
+    }
     expect(res.status).toBe(302);
     expect(res.headers.get('Location')).toBe('/profile/999');
     expect(login).not.toHaveBeenCalled();

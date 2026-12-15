@@ -1,23 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CharacterSnapshot } from '~/api';
+import { getCachedUser } from '~/.server/auth';
+import { generateLoadoutOgPng, getFallbackOgPng } from '~/.server/og-image';
+import { getSnapshot } from '~/api';
+import { apiError, apiOk, makeOneTrickError } from '~/test/api-helpers';
+import { makeSnapshot } from '~/test/loadout-fixtures';
+import { makeLoaderArgs } from '~/test/router-helpers';
 
 import { loader } from './og.loadout.$snapshotId.png';
 
-const mockGetSnapshot = vi.fn();
-const mockGetCachedUser = vi.fn();
-const mockGenerateLoadoutOgPng = vi.fn();
-const mockGetFallbackOgPng = vi.fn();
 const mockLogger = {
   set: vi.fn(),
   error: vi.fn(),
 };
 
 vi.mock('~/api', () => ({
-  getSnapshot: (...args: unknown[]) => mockGetSnapshot(...args),
+  getSnapshot: vi.fn(),
 }));
 
 vi.mock('~/.server/auth', () => ({
-  getCachedUser: (...args: unknown[]) => mockGetCachedUser(...args),
+  getCachedUser: vi.fn(),
 }));
 
 vi.mock('~/.server/logger', () => ({
@@ -31,46 +32,45 @@ vi.mock('~/.server/og-image', async () => {
     );
   return {
     ...actual,
-    generateLoadoutOgPng: (...args: unknown[]) =>
-      mockGenerateLoadoutOgPng(...args),
-    getFallbackOgPng: (...args: unknown[]) => mockGetFallbackOgPng(...args),
+    generateLoadoutOgPng: vi.fn(),
+    getFallbackOgPng: vi.fn(),
   };
 });
 
 const FAKE_PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
 const FALLBACK_PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00]);
 
-function makeLoaderArgs(snapshotId = 'snap-1'): Parameters<typeof loader>[0] {
-  const url = `https://d2onetrick.com/og/loadout/${snapshotId}.png`;
-  return {
-    request: new Request(url),
+function createOgLoaderArgs(snapshotId = 'snap-1') {
+  return makeLoaderArgs({
+    request: `https://d2onetrick.com/og/loadout/${snapshotId}.png`,
     params: { snapshotId },
-    context: {} as never,
-    unstable_pattern: '/og/loadout/:snapshotId.png',
     pattern: '/og/loadout/:snapshotId.png',
-    url: new URL(url),
-  } as unknown as Parameters<typeof loader>[0];
+  });
 }
 
 describe('og.loadout.$snapshotId.png loader', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockGetCachedUser.mockResolvedValue({ data: undefined });
-    mockGenerateLoadoutOgPng.mockResolvedValue(FAKE_PNG);
-    mockGetFallbackOgPng.mockResolvedValue(FALLBACK_PNG);
+    vi.mocked(getCachedUser).mockResolvedValue(
+      apiError(makeOneTrickError({ message: 'Not Found' }), 404),
+    );
+    vi.mocked(generateLoadoutOgPng).mockResolvedValue(FAKE_PNG);
+    vi.mocked(getFallbackOgPng).mockResolvedValue(FALLBACK_PNG);
   });
 
   it('returns completed cache headers and passes bounded AbortSignal on success', async () => {
-    mockGetSnapshot.mockResolvedValue({
-      data: {
-        id: 'snap-1',
-        userId: 'user-1',
-        characterId: 'char-1',
-        name: 'Solar Build',
-      } satisfies Partial<CharacterSnapshot>,
-    });
+    vi.mocked(getSnapshot).mockResolvedValue(
+      apiOk(
+        makeSnapshot({
+          id: 'snap-1',
+          userId: 'user-1',
+          characterId: 'char-1',
+          name: 'Solar Build',
+        }),
+      ),
+    );
 
-    const response = await loader(makeLoaderArgs('snap-1'));
+    const response = await loader(createOgLoaderArgs('snap-1'));
     const body = Buffer.from(await response.arrayBuffer());
 
     expect(response.status).toBe(200);
@@ -82,7 +82,7 @@ describe('og.loadout.$snapshotId.png loader', () => {
     expect(response.headers.get('Cloudflare-CDN-Cache-Control')).toBe(
       'public, max-age=86400',
     );
-    expect(mockGetSnapshot).toHaveBeenCalledWith(
+    expect(getSnapshot).toHaveBeenCalledWith(
       expect.objectContaining({
         path: { snapshotId: 'snap-1' },
         signal: expect.any(AbortSignal),
@@ -94,13 +94,11 @@ describe('og.loadout.$snapshotId.png loader', () => {
   });
 
   it('returns not-found cache headers (300s) without logging an error on 404', async () => {
-    mockGetSnapshot.mockResolvedValue({
-      data: undefined,
-      error: { message: 'Not Found' },
-      response: new Response(null, { status: 404 }),
-    });
+    vi.mocked(getSnapshot).mockResolvedValue(
+      apiError(makeOneTrickError({ message: 'Not Found' }), 404),
+    );
 
-    const response = await loader(makeLoaderArgs('missing'));
+    const response = await loader(createOgLoaderArgs('missing'));
     const body = Buffer.from(await response.arrayBuffer());
 
     expect(response.status).toBe(200);
@@ -115,13 +113,11 @@ describe('og.loadout.$snapshotId.png loader', () => {
   });
 
   it('returns fallback cache headers (60s) and logs an error on non-404 upstream failures', async () => {
-    mockGetSnapshot.mockResolvedValue({
-      data: undefined,
-      error: 'Too Many Requests',
-      response: new Response(null, { status: 429 }),
-    });
+    vi.mocked(getSnapshot).mockResolvedValue(
+      apiError(makeOneTrickError({ message: 'Too Many Requests' }), 429),
+    );
 
-    const response = await loader(makeLoaderArgs('snap-429'));
+    const response = await loader(createOgLoaderArgs('snap-429'));
     const body = Buffer.from(await response.arrayBuffer());
 
     expect(response.status).toBe(200);
@@ -140,17 +136,21 @@ describe('og.loadout.$snapshotId.png loader', () => {
   });
 
   it('returns fallback PNG with short cache headers if generation throws', async () => {
-    mockGetSnapshot.mockResolvedValue({
-      data: {
-        id: 'snap-err',
-        userId: 'user-1',
-        characterId: 'char-1',
-        name: 'Solar Build',
-      } satisfies Partial<CharacterSnapshot>,
-    });
-    mockGenerateLoadoutOgPng.mockRejectedValue(new Error('render timeout'));
+    vi.mocked(getSnapshot).mockResolvedValue(
+      apiOk(
+        makeSnapshot({
+          id: 'snap-err',
+          userId: 'user-1',
+          characterId: 'char-1',
+          name: 'Solar Build',
+        }),
+      ),
+    );
+    vi.mocked(generateLoadoutOgPng).mockRejectedValue(
+      new Error('render timeout'),
+    );
 
-    const response = await loader(makeLoaderArgs('snap-err'));
+    const response = await loader(createOgLoaderArgs('snap-err'));
     const body = Buffer.from(await response.arrayBuffer());
 
     expect(response.status).toBe(200);

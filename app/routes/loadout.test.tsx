@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom';
 import { act, render, screen, waitFor } from '@testing-library/react';
+import { createLogger, withAuditMethods } from 'evlog';
 import { type ComponentProps, startTransition, useState } from 'react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,8 +12,51 @@ import {
   getSnapshot,
 } from '~/api';
 import { TooltipProvider } from '~/components/ui/tooltip';
+import {
+  apiError,
+  apiOk,
+  makeAuthResponse,
+  makeCharacter,
+  makeOneTrickError,
+  makeProfile,
+} from '~/test/api-helpers';
+import {
+  makeBaseItemInfo,
+  makeItemProperties,
+  makeItemSnapshot,
+  makeSimilarSnapshot,
+  makeSnapshot,
+  makeSocket,
+} from '~/test/loadout-fixtures';
+import { makeLoaderArgs, makeRouterContext } from '~/test/router-helpers';
 
 import { Loadout, loader } from './loadout';
+
+type LoadoutProps = ComponentProps<typeof Loadout>;
+type LoadoutLoaderData = Exclude<Awaited<ReturnType<typeof loader>>, Response>;
+
+const DEFAULT_PARAMS = {
+  id: 'user-1',
+  characterId: 'char-1',
+  snapshotId: 'snap-archived',
+};
+
+function makeLoadoutProps(
+  loaderData: LoadoutProps['loaderData'],
+  params: LoadoutProps['params'] = DEFAULT_PARAMS,
+): LoadoutProps {
+  return { loaderData, params } as LoadoutProps;
+}
+
+function expectLoaderData(
+  result: Awaited<ReturnType<typeof loader>>,
+): LoadoutLoaderData {
+  expect(result).not.toBeInstanceOf(Response);
+  if (result instanceof Response) {
+    throw new Error('Expected loader data, received Response');
+  }
+  return result;
+}
 
 function createDeferred<T>() {
   let resolve!: (value: T) => void;
@@ -46,23 +90,26 @@ vi.mock('~/api', async (importOriginal) => {
 });
 
 describe('loadout route loader and component', () => {
-  const mockSnapshot: CharacterSnapshot = {
+  const mockSnapshot: CharacterSnapshot = makeSnapshot({
     id: 'snap-archived',
     name: 'Archived Loadout',
-    userId: 'user-1',
-    characterId: 'char-1',
-    hash: 'hash-1',
     createdAt: new Date('2025-01-01T00:00:00Z'),
     updatedAt: new Date('2025-01-01T00:00:00Z'),
-    loadout: {},
-  };
+  });
+
+  const hunterCharacter = makeCharacter({ id: 'char-1', class: 'Hunter' });
+  const ownerProfile = makeProfile({
+    id: 'user-1',
+    displayName: 'TestGuardian',
+    characters: [hunterCharacter],
+  });
 
   beforeEach(() => {
     vi.clearAllMocks();
     mockUseProfileData.mockReturnValue({
       type: 'owner',
-      profile: { id: 'user-1', displayName: 'TestGuardian' },
-      character: { id: 'char-1', class: 'Hunter' },
+      profile: ownerProfile,
+      character: hunterCharacter,
     });
     mockUseNavigationState.mockReturnValue({
       scope: 'idle',
@@ -76,29 +123,30 @@ describe('loadout route loader and component', () => {
   });
 
   it('redirects synchronously to target loadout route when snapshot.mergedIntoId is present without calling getSimilarSnapshots even for owners', async () => {
-    vi.mocked(getAuth).mockResolvedValueOnce({ id: 'user-1' } as any);
-    vi.mocked(getSnapshot).mockResolvedValueOnce({
-      data: {
-        ...mockSnapshot,
-        mergedIntoId: 'snap-target-999',
-      },
-      error: undefined,
-    } as any);
-
-    const request = new Request(
-      'http://localhost/profile/user-1/c/char-1/loadouts/snap-archived',
+    vi.mocked(getAuth).mockResolvedValueOnce(
+      makeAuthResponse({ id: 'user-1' }),
     );
-    const response = (await loader({
-      request,
-      params: {
-        id: 'user-1',
-        characterId: 'char-1',
-        snapshotId: 'snap-archived',
-      },
-      context: new Map(),
-    } as any)) as Response;
+    vi.mocked(getSnapshot).mockResolvedValueOnce(
+      apiOk(
+        makeSnapshot({
+          ...mockSnapshot,
+          mergedIntoId: 'snap-target-999',
+        }),
+      ),
+    );
+
+    const response = await loader(
+      makeLoaderArgs({
+        request:
+          'http://localhost/profile/user-1/c/char-1/loadouts/snap-archived',
+        params: DEFAULT_PARAMS,
+      }),
+    );
 
     expect(response).toBeInstanceOf(Response);
+    if (!(response instanceof Response)) {
+      throw new Error('Expected redirect Response');
+    }
     expect(response.status).toBe(302);
     expect(response.headers.get('Location')).toBe(
       '/profile/user-1/c/char-1/loadouts/snap-target-999',
@@ -107,26 +155,23 @@ describe('loadout route loader and component', () => {
   });
 
   it('returns immediately on non-/similar routes while getSimilarSnapshots is pending with includeStats: false, and skips for non-owners', async () => {
-    const similarDeferred = createDeferred<any>();
-    vi.mocked(getAuth).mockResolvedValueOnce({ id: 'user-1' } as any);
-    vi.mocked(getSnapshot).mockResolvedValueOnce({
-      data: mockSnapshot,
-      error: undefined,
-    } as any);
+    const similarDeferred =
+      createDeferred<Awaited<ReturnType<typeof getSimilarSnapshots<false>>>>();
+    vi.mocked(getAuth).mockResolvedValueOnce(
+      makeAuthResponse({ id: 'user-1' }),
+    );
+    vi.mocked(getSnapshot).mockResolvedValueOnce(apiOk(mockSnapshot));
     vi.mocked(getSimilarSnapshots).mockReturnValueOnce(similarDeferred.promise);
 
-    const ownerReq = new Request(
-      'http://localhost/profile/user-1/c/char-1/loadouts/snap-archived',
+    const result = expectLoaderData(
+      await loader(
+        makeLoaderArgs({
+          request:
+            'http://localhost/profile/user-1/c/char-1/loadouts/snap-archived',
+          params: DEFAULT_PARAMS,
+        }),
+      ),
     );
-    const result = (await loader({
-      request: ownerReq,
-      params: {
-        id: 'user-1',
-        characterId: 'char-1',
-        snapshotId: 'snap-archived',
-      },
-      context: new Map(),
-    } as any)) as any;
 
     expect(result.snapshot).toEqual(mockSnapshot);
     expect(result.similarCount).toBeInstanceOf(Promise);
@@ -136,121 +181,113 @@ describe('loadout route loader and component', () => {
       query: { includeStats: false },
     });
 
-    similarDeferred.resolve({
-      data: {
+    similarDeferred.resolve(
+      apiOk({
         target: mockSnapshot,
-        items: [{ snapshot: { ...mockSnapshot, id: 'sim-1' }, tier: 'high' }],
-      },
-      error: undefined,
-    });
+        items: [
+          makeSimilarSnapshot({
+            snapshot: makeSnapshot({ ...mockSnapshot, id: 'sim-1' }),
+            tier: 'high',
+          }),
+        ],
+      }),
+    );
     expect(await result.similarCount).toBe(1);
 
-    vi.mocked(getAuth).mockResolvedValueOnce({ id: 'other-viewer' } as any);
-    vi.mocked(getSnapshot).mockResolvedValueOnce({
-      data: mockSnapshot,
-      error: undefined,
-    } as any);
-
-    const viewerReq = new Request(
-      'http://localhost/profile/user-1/c/char-1/loadouts/snap-archived',
+    vi.mocked(getAuth).mockResolvedValueOnce(
+      makeAuthResponse({ id: 'other-viewer' }),
     );
-    const viewerResult = (await loader({
-      request: viewerReq,
-      params: {
-        id: 'user-1',
-        characterId: 'char-1',
-        snapshotId: 'snap-archived',
-      },
-      context: new Map(),
-    } as any)) as any;
+    vi.mocked(getSnapshot).mockResolvedValueOnce(apiOk(mockSnapshot));
+
+    const viewerResult = expectLoaderData(
+      await loader(
+        makeLoaderArgs({
+          request:
+            'http://localhost/profile/user-1/c/char-1/loadouts/snap-archived',
+          params: DEFAULT_PARAMS,
+        }),
+      ),
+    );
 
     expect(viewerResult.similarCount).toBe(0);
     expect(getSimilarSnapshots).toHaveBeenCalledTimes(1);
   });
 
   it('streams similarCount without blocking on /metrics route and resolves safely to 0 on API errors or rejections', async () => {
-    vi.mocked(getAuth).mockResolvedValueOnce({ id: 'user-1' } as any);
-    vi.mocked(getSnapshot).mockResolvedValueOnce({
-      data: mockSnapshot,
-      error: undefined,
-    } as any);
-    vi.mocked(getSimilarSnapshots).mockResolvedValueOnce({
-      data: undefined,
-      error: { message: 'timeout' },
-    } as any);
-
-    const metricsReq = new Request(
-      'http://localhost/profile/user-1/c/char-1/loadouts/snap-archived/metrics',
+    vi.mocked(getAuth).mockResolvedValueOnce(
+      makeAuthResponse({ id: 'user-1' }),
     );
-    const errorResult = (await loader({
-      request: metricsReq,
-      params: {
-        id: 'user-1',
-        characterId: 'char-1',
-        snapshotId: 'snap-archived',
-      },
-      context: new Map(),
-    } as any)) as any;
+    vi.mocked(getSnapshot).mockResolvedValueOnce(apiOk(mockSnapshot));
+    vi.mocked(getSimilarSnapshots).mockResolvedValueOnce(
+      apiError(makeOneTrickError({ message: 'timeout' })),
+    );
+
+    const errorResult = expectLoaderData(
+      await loader(
+        makeLoaderArgs({
+          request:
+            'http://localhost/profile/user-1/c/char-1/loadouts/snap-archived/metrics',
+          params: DEFAULT_PARAMS,
+        }),
+      ),
+    );
 
     expect(errorResult.snapshot).toEqual(mockSnapshot);
     expect(errorResult.similarCount).toBeInstanceOf(Promise);
     expect(await errorResult.similarCount).toBe(0);
 
-    vi.mocked(getAuth).mockResolvedValueOnce({ id: 'user-1' } as any);
-    vi.mocked(getSnapshot).mockResolvedValueOnce({
-      data: mockSnapshot,
-      error: undefined,
-    } as any);
+    vi.mocked(getAuth).mockResolvedValueOnce(
+      makeAuthResponse({ id: 'user-1' }),
+    );
+    vi.mocked(getSnapshot).mockResolvedValueOnce(apiOk(mockSnapshot));
     vi.mocked(getSimilarSnapshots).mockRejectedValueOnce(
       new Error('backend down'),
     );
 
-    const rejectReq = new Request(
-      'http://localhost/profile/user-1/c/char-1/loadouts/snap-archived',
+    const rejectResult = expectLoaderData(
+      await loader(
+        makeLoaderArgs({
+          request:
+            'http://localhost/profile/user-1/c/char-1/loadouts/snap-archived',
+          params: DEFAULT_PARAMS,
+        }),
+      ),
     );
-    const rejectResult = (await loader({
-      request: rejectReq,
-      params: {
-        id: 'user-1',
-        characterId: 'char-1',
-        snapshotId: 'snap-archived',
-      },
-      context: new Map(),
-    } as any)) as any;
 
     expect(rejectResult.snapshot).toEqual(mockSnapshot);
     expect(await rejectResult.similarCount).toBe(0);
   });
 
   it('awaits resolved similarCount immediately when targeting /similar route', async () => {
-    vi.mocked(getAuth).mockResolvedValueOnce({ id: 'user-1' } as any);
-    vi.mocked(getSnapshot).mockResolvedValueOnce({
-      data: mockSnapshot,
-      error: undefined,
-    } as any);
-    vi.mocked(getSimilarSnapshots).mockResolvedValueOnce({
-      data: {
+    vi.mocked(getAuth).mockResolvedValueOnce(
+      makeAuthResponse({ id: 'user-1' }),
+    );
+    vi.mocked(getSnapshot).mockResolvedValueOnce(apiOk(mockSnapshot));
+    vi.mocked(getSimilarSnapshots).mockResolvedValueOnce(
+      apiOk({
         target: mockSnapshot,
         items: [
-          { snapshot: { ...mockSnapshot, id: 'sim-1' }, tier: 'high' },
-          { snapshot: { ...mockSnapshot, id: 'sim-2' }, tier: 'medium' },
+          makeSimilarSnapshot({
+            snapshot: makeSnapshot({ ...mockSnapshot, id: 'sim-1' }),
+            tier: 'high',
+          }),
+          makeSimilarSnapshot({
+            snapshot: makeSnapshot({ ...mockSnapshot, id: 'sim-2' }),
+            tier: 'base',
+          }),
         ],
-      },
-      error: undefined,
-    } as any);
-
-    const similarReq = new Request(
-      'http://localhost/profile/user-1/c/char-1/loadouts/snap-archived/similar',
+      }),
     );
-    const result = (await loader({
-      request: similarReq,
-      params: {
-        id: 'user-1',
-        characterId: 'char-1',
-        snapshotId: 'snap-archived',
-      },
-      context: new Map(),
-    } as any)) as any;
+
+    const result = expectLoaderData(
+      await loader(
+        makeLoaderArgs({
+          request:
+            'http://localhost/profile/user-1/c/char-1/loadouts/snap-archived/similar',
+          params: DEFAULT_PARAMS,
+        }),
+      ),
+    );
 
     expect(result.similarCount).toBe(2);
     expect(getSimilarSnapshots).toHaveBeenCalledWith({
@@ -261,14 +298,12 @@ describe('loadout route loader and component', () => {
 
   it('renders "Similar" tab immediately while similarCount is pending and streams the count badge once resolved', async () => {
     const deferredCount = createDeferred<number>();
-    const props = {
-      loaderData: {
-        snapshot: mockSnapshot,
-        error: undefined,
-        path: 'https://d2onetrick.com/profile/user-1/c/char-1/loadouts/snap-archived',
-        similarCount: deferredCount.promise,
-      },
-    } as unknown as ComponentProps<typeof Loadout>;
+    const props = makeLoadoutProps({
+      snapshot: mockSnapshot,
+      error: undefined,
+      path: 'https://d2onetrick.com/profile/user-1/c/char-1/loadouts/snap-archived',
+      similarCount: deferredCount.promise,
+    });
 
     const router = createMemoryRouter(
       [
@@ -310,14 +345,12 @@ describe('loadout route loader and component', () => {
       .spyOn(console, 'error')
       .mockImplementation(() => {});
     const deferredCount = createDeferred<number>();
-    const props = {
-      loaderData: {
-        snapshot: mockSnapshot,
-        error: undefined,
-        path: 'https://d2onetrick.com/profile/user-1/c/char-1/loadouts/snap-archived',
-        similarCount: deferredCount.promise,
-      },
-    } as unknown as ComponentProps<typeof Loadout>;
+    const props = makeLoadoutProps({
+      snapshot: mockSnapshot,
+      error: undefined,
+      path: 'https://d2onetrick.com/profile/user-1/c/char-1/loadouts/snap-archived',
+      similarCount: deferredCount.promise,
+    });
 
     const router = createMemoryRouter(
       [
@@ -350,14 +383,12 @@ describe('loadout route loader and component', () => {
   });
 
   it('renders "Similar" tab with synchronous count for owner and hides for non-owner', () => {
-    const props = {
-      loaderData: {
-        snapshot: mockSnapshot,
-        error: undefined,
-        path: 'https://d2onetrick.com/profile/user-1/c/char-1/loadouts/snap-archived',
-        similarCount: 4,
-      },
-    } as unknown as ComponentProps<typeof Loadout>;
+    const props = makeLoadoutProps({
+      snapshot: mockSnapshot,
+      error: undefined,
+      path: 'https://d2onetrick.com/profile/user-1/c/char-1/loadouts/snap-archived',
+      similarCount: 4,
+    });
 
     const router = createMemoryRouter(
       [
@@ -383,8 +414,8 @@ describe('loadout route loader and component', () => {
 
     mockUseProfileData.mockReturnValue({
       type: 'public',
-      profile: { id: 'user-1', displayName: 'TestGuardian' },
-      character: { id: 'char-1', class: 'Hunter' },
+      profile: ownerProfile,
+      character: hunterCharacter,
     });
 
     const publicRouter = createMemoryRouter(
@@ -415,39 +446,36 @@ describe('loadout route loader and component', () => {
         await fn();
       },
     );
-    const mockLog = {
-      set: vi.fn(),
-      error: vi.fn(),
-      fork: forkSpy,
-    };
-    const context = {
-      get: vi.fn((key) => (key === loggerContext ? mockLog : undefined)),
-    };
+    const mockLog = withAuditMethods(createLogger());
+    mockLog.fork = forkSpy;
+    const context = makeRouterContext((ctx) => {
+      ctx.set(loggerContext, mockLog);
+    });
 
-    vi.mocked(getAuth).mockResolvedValue({ id: 'user-1' } as any);
-    vi.mocked(getSnapshot).mockResolvedValue({
-      data: mockSnapshot,
-      error: undefined,
-    } as any);
-    vi.mocked(getSimilarSnapshots).mockResolvedValue({
-      data: {
+    vi.mocked(getAuth).mockResolvedValue(makeAuthResponse({ id: 'user-1' }));
+    vi.mocked(getSnapshot).mockResolvedValue(apiOk(mockSnapshot));
+    vi.mocked(getSimilarSnapshots).mockResolvedValue(
+      apiOk({
         target: mockSnapshot,
-        items: [{ snapshot: { ...mockSnapshot, id: 'sim-1' }, tier: 'high' }],
-      },
-      error: undefined,
-    } as any);
+        items: [
+          makeSimilarSnapshot({
+            snapshot: makeSnapshot({ ...mockSnapshot, id: 'sim-1' }),
+            tier: 'high',
+          }),
+        ],
+      }),
+    );
 
-    const detailsRes = (await loader({
-      request: new Request(
-        'http://localhost/profile/user-1/c/char-1/loadouts/snap-archived',
+    const detailsRes = expectLoaderData(
+      await loader(
+        makeLoaderArgs({
+          request:
+            'http://localhost/profile/user-1/c/char-1/loadouts/snap-archived',
+          params: DEFAULT_PARAMS,
+          context,
+        }),
       ),
-      params: {
-        id: 'user-1',
-        characterId: 'char-1',
-        snapshotId: 'snap-archived',
-      },
-      context,
-    } as any)) as any;
+    );
 
     expect(forkSpy).toHaveBeenCalledTimes(1);
     expect(forkSpy).toHaveBeenCalledWith(
@@ -458,28 +486,27 @@ describe('loadout route loader and component', () => {
 
     forkSpy.mockClear();
 
-    const similarRes = (await loader({
-      request: new Request(
-        'http://localhost/profile/user-1/c/char-1/loadouts/snap-archived/similar',
+    const similarRes = expectLoaderData(
+      await loader(
+        makeLoaderArgs({
+          request:
+            'http://localhost/profile/user-1/c/char-1/loadouts/snap-archived/similar',
+          params: DEFAULT_PARAMS,
+          context,
+        }),
       ),
-      params: {
-        id: 'user-1',
-        characterId: 'char-1',
-        snapshotId: 'snap-archived',
-      },
-      context,
-    } as any)) as any;
+    );
 
     expect(forkSpy).not.toHaveBeenCalled();
     expect(similarRes.similarCount).toBe(1);
   });
 
   it('resets SimilarCountBadge Suspense boundary when navigating between loadouts inside startTransition', async () => {
-    const snap2: CharacterSnapshot = {
+    const snap2: CharacterSnapshot = makeSnapshot({
       ...mockSnapshot,
       id: 'snap-second',
       name: 'Second Loadout',
-    };
+    });
     const snap2CountDeferred = createDeferred<number>();
     let switchToSnap2!: () => void;
 
@@ -501,14 +528,12 @@ describe('loadout route loader and component', () => {
         });
       };
 
-      const props = {
-        loaderData: {
-          snapshot: state.snapshot,
-          error: undefined,
-          path: `https://d2onetrick.com/profile/user-1/c/char-1/loadouts/${state.snapshot.id}`,
-          similarCount: state.similarCount,
-        },
-      } as unknown as ComponentProps<typeof Loadout>;
+      const props = makeLoadoutProps({
+        snapshot: state.snapshot,
+        error: undefined,
+        path: `https://d2onetrick.com/profile/user-1/c/char-1/loadouts/${state.snapshot.id}`,
+        similarCount: state.similarCount,
+      });
 
       return (
         <TooltipProvider>
@@ -569,14 +594,12 @@ describe('loadout route loader and component', () => {
       },
     });
 
-    const props = {
-      loaderData: {
-        snapshot: mockSnapshot,
-        error: undefined,
-        path: 'https://d2onetrick.com/profile/user-1/c/char-1/loadouts/snap-archived',
-        similarCount: 3,
-      },
-    } as unknown as ComponentProps<typeof Loadout>;
+    const props = makeLoadoutProps({
+      snapshot: mockSnapshot,
+      error: undefined,
+      path: 'https://d2onetrick.com/profile/user-1/c/char-1/loadouts/snap-archived',
+      similarCount: 3,
+    });
 
     const router = createMemoryRouter(
       [
@@ -601,7 +624,7 @@ describe('loadout route loader and component', () => {
   });
 
   it('exports exact gear for owners and a DIM template for public viewers', () => {
-    const populatedSnapshot: CharacterSnapshot = {
+    const populatedSnapshot: CharacterSnapshot = makeSnapshot({
       ...mockSnapshot,
       name: 'Trials Solar Hunter',
       description: 'Precision build',
@@ -614,12 +637,13 @@ describe('loadout route loader and component', () => {
         },
       ],
       loadout: {
-        1498876634: {
+        1498876634: makeItemSnapshot({
           itemHash: 1432682459n,
           instanceId: '6917530208470402506',
           name: 'Fang of Ir Yut',
-          details: {
-            baseInfo: {
+          bucketHash: 1498876634n,
+          details: makeItemProperties({
+            baseInfo: makeBaseItemInfo({
               bucketHash: 1498876634n,
               icon: '',
               instanceId: '6917530208470402506',
@@ -629,18 +653,16 @@ describe('loadout route loader and component', () => {
               name: 'Fang of Ir Yut',
               tierType: 5,
               tierTypeName: 'Legendary',
-            },
-            stats: {},
-            perks: [],
-            sockets: [],
-          },
-        },
-        3448274439: {
+            }),
+          }),
+        }),
+        3448274439: makeItemSnapshot({
           itemHash: 123n,
           instanceId: '6917530208470402507',
           name: 'Legendary Helmet',
-          details: {
-            baseInfo: {
+          bucketHash: 3448274439n,
+          details: makeItemProperties({
+            baseInfo: makeBaseItemInfo({
               bucketHash: 3448274439n,
               icon: '',
               instanceId: '6917530208470402507',
@@ -650,18 +672,16 @@ describe('loadout route loader and component', () => {
               name: 'Legendary Helmet',
               tierType: 5,
               tierTypeName: 'Legendary',
-            },
-            stats: {},
-            perks: [],
-            sockets: [],
-          },
-        },
-        14239492: {
+            }),
+          }),
+        }),
+        14239492: makeItemSnapshot({
           itemHash: 368733541n,
           instanceId: '6917530208470402508',
           name: "The Dragon's Shadow",
-          details: {
-            baseInfo: {
+          bucketHash: 14239492n,
+          details: makeItemProperties({
+            baseInfo: makeBaseItemInfo({
               bucketHash: 14239492n,
               instanceId: '6917530208470402508',
               itemHash: 368733541n,
@@ -670,27 +690,24 @@ describe('loadout route loader and component', () => {
               name: "The Dragon's Shadow",
               tierType: 6,
               tierTypeName: 'Exotic',
-            },
-            stats: {},
-            perks: [],
+            }),
             sockets: [
-              {
+              makeSocket({
                 plugHash: 1180408010,
                 name: 'Health Mod',
                 description: '',
                 itemTypeDisplayName: 'General Armor Mod',
-                isVisible: true,
-                isEnabled: true,
-              },
+              }),
             ],
-          },
-        },
-        3284755031: {
+          }),
+        }),
+        3284755031: makeItemSnapshot({
           itemHash: 2240888816n,
           instanceId: '6917529759372517206',
           name: 'Gunslinger',
-          details: {
-            baseInfo: {
+          bucketHash: 3284755031n,
+          details: makeItemProperties({
+            baseInfo: makeBaseItemInfo({
               bucketHash: 3284755031n,
               icon: '',
               instanceId: '6917529759372517206',
@@ -700,32 +717,26 @@ describe('loadout route loader and component', () => {
               name: 'Gunslinger',
               tierType: 2,
               tierTypeName: 'Common',
-            },
-            stats: {},
-            perks: [],
+            }),
             sockets: [
-              {
+              makeSocket({
                 plugHash: 2946990961,
                 name: 'Tripmine Grenade',
                 description: '',
                 itemTypeDisplayName: 'Grenade Ability',
-                isVisible: true,
-                isEnabled: true,
-              },
+              }),
             ],
-          },
-        },
+          }),
+        }),
       },
-    };
+    });
 
-    const props = {
-      loaderData: {
-        snapshot: populatedSnapshot,
-        error: undefined,
-        path: 'https://d2onetrick.com/profile/user-1/c/char-1/loadouts/snap-archived',
-        similarCount: 0,
-      },
-    } as unknown as ComponentProps<typeof Loadout>;
+    const props = makeLoadoutProps({
+      snapshot: populatedSnapshot,
+      error: undefined,
+      path: 'https://d2onetrick.com/profile/user-1/c/char-1/loadouts/snap-archived',
+      similarCount: 0,
+    });
 
     const ownerRouter = createMemoryRouter(
       [
@@ -763,8 +774,8 @@ describe('loadout route loader and component', () => {
 
     mockUseProfileData.mockReturnValue({
       type: 'public',
-      profile: { id: 'user-1', displayName: 'TestGuardian' },
-      character: { id: 'char-1', class: 'Hunter' },
+      profile: ownerProfile,
+      character: hunterCharacter,
     });
 
     const publicRouter = createMemoryRouter(

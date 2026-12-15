@@ -2,6 +2,7 @@ import '@testing-library/jest-dom';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { subDays } from 'date-fns';
+import type { ComponentProps } from 'react';
 import {
   MemoryRouter,
   Outlet,
@@ -13,18 +14,45 @@ import {
 } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  type CharacterTelemetryResponse,
   type GameMode,
+  type TelemetryExoticArmorSummary,
   type TelemetryMatch,
   type TelemetrySnapshotSummary,
   type TelemetryWeaponSummary,
   getCharacterTelemetry,
 } from '~/api';
+import {
+  apiError,
+  apiOk,
+  makeCharacter,
+  makeOneTrickError,
+  makeProfile,
+} from '~/test/api-helpers';
+import { makeLoaderArgs } from '~/test/router-helpers';
+import {
+  makeCharacterTelemetry,
+  makeTelemetryMatch,
+  makeTelemetrySnapshotSummary,
+  makeTelemetryWeaponSummary,
+} from '~/test/telemetry-fixtures';
 
 import {
   CharacterMetrics,
   loader,
   shouldRevalidate,
 } from './character-metrics';
+
+type CharacterMetricsProps = ComponentProps<typeof CharacterMetrics>;
+
+const DEFAULT_PARAMS = { id: 'user-1', characterId: 'char-1' };
+
+function makeCharacterMetricsProps(
+  loaderData: CharacterMetricsProps['loaderData'],
+  params: CharacterMetricsProps['params'] = DEFAULT_PARAMS,
+): CharacterMetricsProps {
+  return { loaderData, params } as CharacterMetricsProps;
+}
 
 function LocationSearchProbe() {
   const location = useLocation();
@@ -55,7 +83,7 @@ vi.mock('~/api', async (importOriginal) => {
   };
 });
 
-function makeTelemetryMatch(
+function makeCharacterMatch(
   id: string,
   location: string,
   kills: number,
@@ -68,7 +96,7 @@ function makeTelemetryMatch(
     weaponKills?: Record<string, number>;
   },
 ): TelemetryMatch {
-  return {
+  return makeTelemetryMatch({
     activityId: `act-${id}`,
     period: new Date(`2026-10-0${id.slice(-1)}T12:00:00Z`),
     location,
@@ -82,7 +110,7 @@ function makeTelemetryMatch(
     originalSnapshotId: options?.originalSnapshotId,
     snapshotConfidence: options?.snapshotId ? 'high' : undefined,
     weaponKills: options?.weaponKills,
-  };
+  });
 }
 
 describe('character-metrics route loader and component', () => {
@@ -90,47 +118,52 @@ describe('character-metrics route loader and component', () => {
     vi.clearAllMocks();
     mockUseOptionalProfileData.mockReturnValue({
       type: 'owner',
-      profile: {
+      profile: makeProfile({
         id: 'user-1',
         displayName: 'Zone 6 Weegee',
-        characters: [{ id: 'char-1', class: 'Hunter' }],
-      },
+        characters: [makeCharacter({ id: 'char-1', class: 'Hunter' })],
+      }),
     });
   });
 
   it('fetches character telemetry in a single request and returns matches, snapshots, totalCount, and truncated', async () => {
     const matches = [
-      makeTelemetryMatch('1', 'Javelin-4', 18, 9, true, {
+      makeCharacterMatch('1', 'Javelin-4', 18, 9, true, {
         snapshotId: 'snap-a',
       }),
-      makeTelemetryMatch('2', 'Burnout', 16, 10, true),
+      makeCharacterMatch('2', 'Burnout', 16, 10, true),
     ];
 
-    vi.mocked(getCharacterTelemetry).mockResolvedValueOnce({
-      data: {
-        matches,
-        snapshots: {
-          'snap-a': { id: 'snap-a', name: 'Prismatic Hand Cannon' },
-        },
-        weapons: {
-          '1001': {
-            itemHash: 1001n,
-            name: 'Ace of Spades',
-            itemTypeDisplayName: 'Hand Cannon',
-            tierType: 6,
+    vi.mocked(getCharacterTelemetry).mockResolvedValueOnce(
+      apiOk(
+        makeCharacterTelemetry({
+          matches,
+          snapshots: {
+            'snap-a': makeTelemetrySnapshotSummary({
+              id: 'snap-a',
+              name: 'Prismatic Hand Cannon',
+            }),
           },
-        },
-        totalCount: 614,
-        truncated: true,
-      },
-      error: undefined,
-    } as any);
+          weapons: {
+            '1001': makeTelemetryWeaponSummary({
+              itemHash: 1001n,
+              name: 'Ace of Spades',
+              itemTypeDisplayName: 'Hand Cannon',
+              tierType: 6,
+            }),
+          },
+          totalCount: 614,
+          truncated: true,
+        }),
+      ),
+    );
 
-    const res = await loader({
-      params: { id: 'user-1', characterId: 'char-1' },
-      context: new Map(),
-      request: new Request('http://localhost/profile/user-1/c/char-1/metrics'),
-    } as any);
+    const res = await loader(
+      makeLoaderArgs({
+        params: DEFAULT_PARAMS,
+        request: 'http://localhost/profile/user-1/c/char-1/metrics',
+      }),
+    );
 
     expect(getCharacterTelemetry).toHaveBeenCalledTimes(1);
     expect(getCharacterTelemetry).toHaveBeenCalledWith({
@@ -146,53 +179,58 @@ describe('character-metrics route loader and component', () => {
   });
 
   it('distinguishes enriched empty weapons dictionary from legacy responses without weapons', async () => {
-    vi.mocked(getCharacterTelemetry).mockResolvedValueOnce({
-      data: {
-        matches: [makeTelemetryMatch('1', 'Javelin-4', 8, 4, true)],
-        snapshots: {},
-        weapons: {},
-        totalCount: 1,
-        truncated: false,
-      },
-      error: undefined,
-    } as any);
+    vi.mocked(getCharacterTelemetry).mockResolvedValueOnce(
+      apiOk(
+        makeCharacterTelemetry({
+          matches: [makeCharacterMatch('1', 'Javelin-4', 8, 4, true)],
+          snapshots: {},
+          weapons: {},
+          totalCount: 1,
+          truncated: false,
+        }),
+      ),
+    );
 
-    const enriched = await loader({
-      params: { id: 'user-1', characterId: 'char-1' },
-      context: new Map(),
-      request: new Request('http://localhost/profile/user-1/c/char-1/metrics'),
-    } as any);
+    const enriched = await loader(
+      makeLoaderArgs({
+        params: DEFAULT_PARAMS,
+        request: 'http://localhost/profile/user-1/c/char-1/metrics',
+      }),
+    );
     expect(enriched.hasWeaponTelemetry).toBe(true);
 
-    vi.mocked(getCharacterTelemetry).mockResolvedValueOnce({
-      data: {
-        matches: [makeTelemetryMatch('1', 'Javelin-4', 8, 4, true)],
-        snapshots: {},
-        totalCount: 1,
-        truncated: false,
-      },
-      error: undefined,
-    } as any);
+    const legacyTelemetry: CharacterTelemetryResponse = makeCharacterTelemetry({
+      matches: [makeCharacterMatch('1', 'Javelin-4', 8, 4, true)],
+      snapshots: {},
+      totalCount: 1,
+      truncated: false,
+    });
+    delete (legacyTelemetry as Partial<CharacterTelemetryResponse>).weapons;
 
-    const legacy = await loader({
-      params: { id: 'user-1', characterId: 'char-1' },
-      context: new Map(),
-      request: new Request('http://localhost/profile/user-1/c/char-1/metrics'),
-    } as any);
+    vi.mocked(getCharacterTelemetry).mockResolvedValueOnce(
+      apiOk(legacyTelemetry),
+    );
+
+    const legacy = await loader(
+      makeLoaderArgs({
+        params: DEFAULT_PARAMS,
+        request: 'http://localhost/profile/user-1/c/char-1/metrics',
+      }),
+    );
     expect(legacy.hasWeaponTelemetry).toBe(false);
   });
 
   it('returns error state when getCharacterTelemetry fails', async () => {
-    vi.mocked(getCharacterTelemetry).mockResolvedValueOnce({
-      data: undefined,
-      error: { message: 'Internal Server Error' },
-    } as any);
+    vi.mocked(getCharacterTelemetry).mockResolvedValueOnce(
+      apiError(makeOneTrickError({ message: 'Internal Server Error' })),
+    );
 
-    const res = await loader({
-      params: { id: 'user-1', characterId: 'char-1' },
-      context: new Map(),
-      request: new Request('http://localhost/profile/user-1/c/char-1/metrics'),
-    } as any);
+    const res = await loader(
+      makeLoaderArgs({
+        params: DEFAULT_PARAMS,
+        request: 'http://localhost/profile/user-1/c/char-1/metrics',
+      }),
+    );
 
     expect(res.error).toBe('Failed to load character metrics');
     expect(res.matches).toEqual([]);
@@ -205,11 +243,12 @@ describe('character-metrics route loader and component', () => {
       new Error('connect ECONNREFUSED'),
     );
 
-    const res = await loader({
-      params: { id: 'user-1', characterId: 'char-1' },
-      context: new Map(),
-      request: new Request('http://localhost/profile/user-1/c/char-1/metrics'),
-    } as any);
+    const res = await loader(
+      makeLoaderArgs({
+        params: DEFAULT_PARAMS,
+        request: 'http://localhost/profile/user-1/c/char-1/metrics',
+      }),
+    );
 
     expect(res.error).toBe('Failed to load character metrics');
     expect(res.matches).toEqual([]);
@@ -220,35 +259,39 @@ describe('character-metrics route loader and component', () => {
 
   it('renders CharacterMetrics trend panel, all-loadout map telemetry, unmatched matches, and truncation notice', () => {
     const matches = [
-      makeTelemetryMatch('1', 'Javelin-4', 18, 9, true, {
+      makeCharacterMatch('1', 'Javelin-4', 18, 9, true, {
         snapshotId: 'snap-a',
       }),
-      makeTelemetryMatch('2', 'Javelin-4', 16, 8, true, {
+      makeCharacterMatch('2', 'Javelin-4', 16, 8, true, {
         snapshotId: 'snap-a',
       }),
-      makeTelemetryMatch('3', 'Cirrus Plaza', 6, 14, false, {
+      makeCharacterMatch('3', 'Cirrus Plaza', 6, 14, false, {
         snapshotId: 'snap-b',
       }),
-      makeTelemetryMatch('4', 'Cirrus Plaza', 7, 13, false),
+      makeCharacterMatch('4', 'Cirrus Plaza', 7, 13, false),
     ];
 
     render(
       <MemoryRouter>
         <CharacterMetrics
-          loaderData={{
+          {...makeCharacterMetricsProps({
             matches,
             snapshots: {
-              'snap-a': { id: 'snap-a', name: 'Prismatic HC' },
-              'snap-b': { id: 'snap-b', name: 'Void SMG' },
+              'snap-a': makeTelemetrySnapshotSummary({
+                id: 'snap-a',
+                name: 'Prismatic HC',
+              }),
+              'snap-b': makeTelemetrySnapshotSummary({
+                id: 'snap-b',
+                name: 'Void SMG',
+              }),
             },
             weapons: {},
             hasWeaponTelemetry: false,
             totalCount: 614,
             truncated: true,
             error: undefined,
-          }}
-          params={{ id: 'user-1', characterId: 'char-1' }}
-          matches={[] as any}
+          })}
         />
       </MemoryRouter>,
     );
@@ -269,11 +312,11 @@ describe('character-metrics route loader and component', () => {
   it('omits truncation notice when history is not truncated and filters client-side by estimatedGameMode', async () => {
     const user = userEvent.setup();
     const matches = [
-      makeTelemetryMatch('1', 'Javelin-4', 18, 9, true, {
+      makeCharacterMatch('1', 'Javelin-4', 18, 9, true, {
         snapshotId: 'snap-a',
         estimatedGameMode: 'trials',
       }),
-      makeTelemetryMatch('2', 'Midtown', 20, 10, true, {
+      makeCharacterMatch('2', 'Midtown', 20, 10, true, {
         snapshotId: 'snap-a',
         estimatedGameMode: 'quickplay',
       }),
@@ -282,19 +325,20 @@ describe('character-metrics route loader and component', () => {
     render(
       <MemoryRouter>
         <CharacterMetrics
-          loaderData={{
+          {...makeCharacterMetricsProps({
             matches,
             snapshots: {
-              'snap-a': { id: 'snap-a', name: 'Prismatic HC' },
+              'snap-a': makeTelemetrySnapshotSummary({
+                id: 'snap-a',
+                name: 'Prismatic HC',
+              }),
             },
             weapons: {},
             hasWeaponTelemetry: false,
             totalCount: 2,
             truncated: false,
             error: undefined,
-          }}
-          params={{ id: 'user-1', characterId: 'char-1' }}
-          matches={[] as any}
+          })}
         />
       </MemoryRouter>,
     );
@@ -313,7 +357,7 @@ describe('character-metrics route loader and component', () => {
     render(
       <MemoryRouter>
         <CharacterMetrics
-          loaderData={{
+          {...makeCharacterMetricsProps({
             matches: [],
             snapshots: {},
             weapons: {},
@@ -321,9 +365,7 @@ describe('character-metrics route loader and component', () => {
             totalCount: 0,
             truncated: false,
             error: undefined,
-          }}
-          params={{ id: 'user-1', characterId: 'char-1' }}
-          matches={[] as any}
+          })}
         />
       </MemoryRouter>,
     );
@@ -334,104 +376,92 @@ describe('character-metrics route loader and component', () => {
   it('filters by Kinetic, Energy, and pre-merge Exotic Armor with cross-facet narrowing, URL sync, and Metrics Kills weapon kill share', async () => {
     const user = userEvent.setup();
 
-    const ace: TelemetryWeaponSummary = {
+    const ace = makeTelemetryWeaponSummary({
       itemHash: 1001n,
       name: 'Ace of Spades',
       icon: '/img/ace.png',
       bucketHash: 1498876634n,
       itemTypeDisplayName: 'Hand Cannon',
       tierType: 6,
-    };
-    const compact: TelemetryWeaponSummary = {
+    });
+    const compact = makeTelemetryWeaponSummary({
       itemHash: 1002n,
       name: 'Compact Defender',
       icon: '/img/compact.png',
       bucketHash: 2465295065n,
       itemTypeDisplayName: 'Sidearm',
       tierType: 5,
-    };
-    const matador: TelemetryWeaponSummary = {
+    });
+    const matador = makeTelemetryWeaponSummary({
       itemHash: 1003n,
       name: 'Matador 64',
       icon: '/img/matador.png',
       bucketHash: 2465295065n,
       itemTypeDisplayName: 'Shotgun',
       tierType: 5,
-    };
-    const jade: TelemetryWeaponSummary = {
+    });
+    const jade = makeTelemetryWeaponSummary({
       itemHash: 1004n,
       name: 'The Jade Rabbit',
       icon: '/img/jade.png',
       bucketHash: 1498876634n,
       itemTypeDisplayName: 'Scout Rifle',
       tierType: 6,
-    };
-    const iceBreaker: TelemetryWeaponSummary = {
+    });
+    const iceBreaker = makeTelemetryWeaponSummary({
       itemHash: 1005n,
       name: 'Ice Breaker',
       icon: '/img/icebreaker.png',
       bucketHash: 2465295065n,
       itemTypeDisplayName: 'Sniper Rifle',
       tierType: 6,
+    });
+    const stompees: TelemetryExoticArmorSummary = {
+      itemHash: 2001n,
+      name: 'St0mp-EE5',
+      icon: '/img/stompees.png',
+      bucketHash: 20886954n,
+      itemTypeDisplayName: 'Leg Armor',
+      tierType: 6,
+    };
+    const wormhusk: TelemetryExoticArmorSummary = {
+      itemHash: 2002n,
+      name: 'Wormhusk Crown',
+      icon: '/img/wormhusk.png',
+      bucketHash: 3448274439n,
+      itemTypeDisplayName: 'Helmet',
+      tierType: 6,
     };
 
     const snapshots: Record<string, TelemetrySnapshotSummary> = {
-      'snap-merged': {
+      'snap-merged': makeTelemetrySnapshotSummary({
         id: 'snap-merged',
         name: 'Ace + Compact',
         kinetic: ace,
         energy: compact,
-        exoticArmor: {
-          itemHash: 2001n,
-          name: 'St0mp-EE5',
-          icon: '/img/stompees.png',
-          bucketHash: 20886954n,
-          itemTypeDisplayName: 'Leg Armor',
-          tierType: 6,
-        },
-      },
-      'snap-premerge': {
+        exoticArmor: stompees,
+      }),
+      'snap-premerge': makeTelemetrySnapshotSummary({
         id: 'snap-premerge',
         name: 'Ace + Compact (Wormhusk)',
         kinetic: ace,
         energy: compact,
-        exoticArmor: {
-          itemHash: 2002n,
-          name: 'Wormhusk Crown',
-          icon: '/img/wormhusk.png',
-          bucketHash: 3448274439n,
-          itemTypeDisplayName: 'Helmet',
-          tierType: 6,
-        },
-      },
-      'snap-ace-icebreaker': {
+        exoticArmor: wormhusk,
+      }),
+      'snap-ace-icebreaker': makeTelemetrySnapshotSummary({
         id: 'snap-ace-icebreaker',
         name: 'Ace + Ice Breaker',
         kinetic: ace,
         energy: iceBreaker,
-        exoticArmor: {
-          itemHash: 2001n,
-          name: 'St0mp-EE5',
-          icon: '/img/stompees.png',
-          bucketHash: 20886954n,
-          itemTypeDisplayName: 'Leg Armor',
-          tierType: 6,
-        },
-      },
-      'snap-scout': {
+        exoticArmor: stompees,
+      }),
+      'snap-scout': makeTelemetrySnapshotSummary({
         id: 'snap-scout',
         name: 'Jade + Matador',
         kinetic: jade,
         energy: matador,
-        exoticArmor: {
-          itemHash: 2001n,
-          name: 'St0mp-EE5',
-          icon: '/img/stompees.png',
-          bucketHash: 20886954n,
-          itemTypeDisplayName: 'Leg Armor',
-          tierType: 6,
-        },
-      },
+        exoticArmor: stompees,
+      }),
     };
 
     const weapons: Record<string, TelemetryWeaponSummary> = {
@@ -443,22 +473,19 @@ describe('character-metrics route loader and component', () => {
     };
 
     const matches: TelemetryMatch[] = [
-      makeTelemetryMatch('1', 'Javelin-4', 20, 10, true, {
+      makeCharacterMatch('1', 'Javelin-4', 20, 10, true, {
         snapshotId: 'snap-merged',
         originalSnapshotId: 'snap-premerge',
         weaponKills: { '1001': 12, '1002': 4 },
       }),
-      // Matador 64 equipped with 0 kills (Had It Equipped rule)
-      makeTelemetryMatch('2', 'Eternity', 10, 10, false, {
+      makeCharacterMatch('2', 'Eternity', 10, 10, false, {
         snapshotId: 'snap-scout',
         weaponKills: { '1004': 7 },
       }),
-      // Un-snapshotted match included via weaponKills fallback
-      makeTelemetryMatch('3', 'Burnout', 10, 5, true, {
+      makeCharacterMatch('3', 'Burnout', 10, 5, true, {
         weaponKills: { '1002': 6 },
       }),
-      // Ace paired with Ice Breaker to verify Kinetic + different Energy pairings
-      makeTelemetryMatch('4', 'Midtown', 15, 7, true, {
+      makeCharacterMatch('4', 'Midtown', 15, 7, true, {
         snapshotId: 'snap-ace-icebreaker',
         weaponKills: { '1001': 9, '1005': 4 },
       }),
@@ -468,7 +495,7 @@ describe('character-metrics route loader and component', () => {
       <MemoryRouter initialEntries={['/profile/user-1/c/char-1/metrics']}>
         <LocationSearchProbe />
         <CharacterMetrics
-          loaderData={{
+          {...makeCharacterMetricsProps({
             matches,
             snapshots,
             weapons,
@@ -476,14 +503,11 @@ describe('character-metrics route loader and component', () => {
             totalCount: 4,
             truncated: false,
             error: undefined,
-          }}
-          params={{ id: 'user-1', characterId: 'char-1' }}
-          matches={[] as any}
+          })}
         />
       </MemoryRouter>,
     );
 
-    // Filter by Energy Type: Shotgun -> includes Eternity match where Matador 64 had 0 kills
     await user.click(screen.getByRole('button', { name: 'Filter by Energy' }));
     await user.click(screen.getByRole('button', { name: /Types \(/i }));
     await user.click(screen.getByRole('option', { name: /Shotgun/i }));
@@ -495,7 +519,6 @@ describe('character-metrics route loader and component', () => {
     expect(screen.queryByText('Javelin-4')).not.toBeInTheDocument();
     expect(screen.queryByText('Burnout')).not.toBeInTheDocument();
 
-    // Open Metrics Kills weapon kill-share popover on the filtered slice
     const totalsStrip = screen.getByLabelText('Combat totals');
     await user.click(
       within(totalsStrip).getByRole('button', {
@@ -516,7 +539,6 @@ describe('character-metrics route loader and component', () => {
     await user.keyboard('{Escape}');
     await user.click(screen.getByRole('button', { name: /Clear gear/i }));
 
-    // Pick Kinetic: Ace of Spades -> Energy narrows to Compact Defender & Ice Breaker (not Matador 64)
     await user.click(screen.getByRole('button', { name: 'Filter by Kinetic' }));
     await user.click(screen.getByRole('option', { name: /Ace of Spades/i }));
     expect(screen.getByTestId('location-search')).toHaveTextContent(
@@ -541,7 +563,6 @@ describe('character-metrics route loader and component', () => {
     expect(screen.getAllByText('Javelin-4').length).toBeGreaterThan(0);
     expect(screen.queryByText('Midtown')).not.toBeInTheDocument();
 
-    // Exotic Armor dropdown is narrowed to only Wormhusk Crown (via originalSnapshotId on snap-merged)
     await user.click(
       screen.getByRole('button', { name: 'Filter by Exotic Armor' }),
     );
@@ -562,22 +583,22 @@ describe('character-metrics route loader and component', () => {
 
   it('hydrates bookmarked gear filter URL parameters on initial render and recovers from empty intersection', async () => {
     const user = userEvent.setup();
-    const ace: TelemetryWeaponSummary = {
+    const ace = makeTelemetryWeaponSummary({
       itemHash: 1001n,
       name: 'Ace of Spades',
       bucketHash: 1498876634n,
       itemTypeDisplayName: 'Hand Cannon',
       tierType: 6,
-    };
-    const jade: TelemetryWeaponSummary = {
+    });
+    const jade = makeTelemetryWeaponSummary({
       itemHash: 1004n,
       name: 'The Jade Rabbit',
       bucketHash: 1498876634n,
       itemTypeDisplayName: 'Scout Rifle',
       tierType: 6,
-    };
+    });
     const snapshots: Record<string, TelemetrySnapshotSummary> = {
-      'snap-a': {
+      'snap-a': makeTelemetrySnapshotSummary({
         id: 'snap-a',
         name: 'Ace Build',
         kinetic: ace,
@@ -587,8 +608,8 @@ describe('character-metrics route loader and component', () => {
           bucketHash: 20886954n,
           tierType: 6,
         },
-      },
-      'snap-b': {
+      }),
+      'snap-b': makeTelemetrySnapshotSummary({
         id: 'snap-b',
         name: 'Jade Build',
         kinetic: jade,
@@ -598,13 +619,13 @@ describe('character-metrics route loader and component', () => {
           bucketHash: 3448274439n,
           tierType: 6,
         },
-      },
+      }),
     };
     const matches = [
-      makeTelemetryMatch('1', 'Javelin-4', 18, 9, true, {
+      makeCharacterMatch('1', 'Javelin-4', 18, 9, true, {
         snapshotId: 'snap-a',
       }),
-      makeTelemetryMatch('2', 'Midtown', 14, 10, false, {
+      makeCharacterMatch('2', 'Midtown', 14, 10, false, {
         snapshotId: 'snap-b',
       }),
     ];
@@ -617,7 +638,7 @@ describe('character-metrics route loader and component', () => {
       >
         <LocationSearchProbe />
         <CharacterMetrics
-          loaderData={{
+          {...makeCharacterMetricsProps({
             matches,
             snapshots,
             weapons: { '1001': ace, '1004': jade },
@@ -625,9 +646,7 @@ describe('character-metrics route loader and component', () => {
             totalCount: 2,
             truncated: false,
             error: undefined,
-          }}
-          params={{ id: 'user-1', characterId: 'char-1' }}
-          matches={[] as any}
+          })}
         />
       </MemoryRouter>,
     );
@@ -645,45 +664,46 @@ describe('character-metrics route loader and component', () => {
 
   it('keeps gear filter updates client-side without revalidating telemetry and composes rapid selections under a delayed parent loader', async () => {
     const user = userEvent.setup();
-    const ace: TelemetryWeaponSummary = {
+    const ace = makeTelemetryWeaponSummary({
       itemHash: 1001n,
       name: 'Ace of Spades',
       bucketHash: 1498876634n,
       itemTypeDisplayName: 'Hand Cannon',
       tierType: 6,
-    };
-    const matador: TelemetryWeaponSummary = {
+    });
+    const matador = makeTelemetryWeaponSummary({
       itemHash: 1003n,
       name: 'Matador 64',
       bucketHash: 2465295065n,
       itemTypeDisplayName: 'Shotgun',
       tierType: 5,
-    };
+    });
     const snapshots: Record<string, TelemetrySnapshotSummary> = {
-      'snap-a': {
+      'snap-a': makeTelemetrySnapshotSummary({
         id: 'snap-a',
         name: 'Ace + Matador',
         kinetic: ace,
         energy: matador,
-      },
+      }),
     };
     const telemetryMatches = [
-      makeTelemetryMatch('1', 'Javelin-4', 18, 9, true, {
+      makeCharacterMatch('1', 'Javelin-4', 18, 9, true, {
         snapshotId: 'snap-a',
         weaponKills: { '1001': 10, '1003': 4 },
       }),
     ];
 
-    vi.mocked(getCharacterTelemetry).mockResolvedValue({
-      data: {
-        matches: telemetryMatches,
-        snapshots,
-        weapons: { '1001': ace, '1003': matador },
-        totalCount: 1,
-        truncated: false,
-      },
-      error: undefined,
-    } as any);
+    vi.mocked(getCharacterTelemetry).mockResolvedValue(
+      apiOk(
+        makeCharacterTelemetry({
+          matches: telemetryMatches,
+          snapshots,
+          weapons: { '1001': ace, '1003': matador },
+          totalCount: 1,
+          truncated: false,
+        }),
+      ),
+    );
 
     const pendingResolvers: Array<() => void> = [];
     let parentLoads = 0;
@@ -695,12 +715,10 @@ describe('character-metrics route loader and component', () => {
         <>
           <LocationSearchProbe />
           <CharacterMetrics
-            loaderData={data}
-            params={{
+            {...makeCharacterMetricsProps(data, {
               id: params.id ?? 'user-1',
               characterId: params.characterId ?? 'char-1',
-            }}
-            matches={[] as any}
+            })}
           />
         </>
       );
@@ -725,14 +743,15 @@ describe('character-metrics route loader and component', () => {
             {
               path: 'metrics',
               loader: ({ params, request }) =>
-                loader({
-                  params: {
-                    id: params.id ?? 'user-1',
-                    characterId: params.characterId ?? 'char-1',
-                  },
-                  request,
-                  context: new Map(),
-                } as any),
+                loader(
+                  makeLoaderArgs({
+                    params: {
+                      id: params.id ?? 'user-1',
+                      characterId: params.characterId ?? 'char-1',
+                    },
+                    request,
+                  }),
+                ),
               shouldRevalidate,
               Component: MetricsRouteHarness,
               HydrateFallback: () => null,
@@ -748,12 +767,10 @@ describe('character-metrics route loader and component', () => {
     await screen.findByRole('heading', { name: 'Hunter Metrics' });
     expect(getCharacterTelemetry).toHaveBeenCalledTimes(1);
 
-    // Trigger Kinetic selection -> parent loader delays commit
     await user.click(screen.getByRole('button', { name: 'Filter by Kinetic' }));
     await user.click(screen.getByRole('option', { name: /Ace of Spades/i }));
     expect(pendingResolvers.length).toBe(1);
 
-    // Before the first navigation commits, trigger Energy selection as well
     await user.click(screen.getByRole('button', { name: 'Filter by Energy' }));
     await user.click(screen.getByRole('option', { name: /Matador 64/i }));
     expect(pendingResolvers.length).toBe(2);
@@ -783,7 +800,7 @@ describe('character-metrics route loader and component', () => {
         currentUrl: baseUrl,
         nextUrl: filteredUrl,
         defaultShouldRevalidate: true,
-      } as any),
+      }),
     ).toBe(false);
 
     expect(
@@ -793,7 +810,7 @@ describe('character-metrics route loader and component', () => {
         currentUrl: baseUrl,
         nextUrl: new URL('http://localhost/profile/u1/c/c2/metrics'),
         defaultShouldRevalidate: false,
-      } as any),
+      }),
     ).toBe(true);
 
     expect(
@@ -804,7 +821,7 @@ describe('character-metrics route loader and component', () => {
         nextUrl: filteredUrl,
         formMethod: 'POST',
         defaultShouldRevalidate: true,
-      } as any),
+      }),
     ).toBe(true);
   });
 
@@ -880,21 +897,21 @@ describe('character-metrics route loader and component', () => {
     const matches: TelemetryMatch[] = [
       // 5 strong Ace + Matador + St0mp-EE5 matches on Javelin-4
       ...Array.from({ length: 5 }, (_, idx) =>
-        makeTelemetryMatch(`1${idx + 1}`, 'Javelin-4', 20, 10, idx < 4, {
+        makeCharacterMatch(`1${idx + 1}`, 'Javelin-4', 20, 10, idx < 4, {
           snapshotId: 'snap-ace-matador-stomp',
           weaponKills: { '1001': 12, '2001': 6 },
         }),
       ),
       // 5 weaker Ace + Beloved + Wormhusk matches on The Anomaly
       ...Array.from({ length: 5 }, (_, idx) =>
-        makeTelemetryMatch(`2${idx + 1}`, 'The Anomaly', 8, 10, idx < 1, {
+        makeCharacterMatch(`2${idx + 1}`, 'The Anomaly', 8, 10, idx < 1, {
           snapshotId: 'snap-ace-beloved-worm',
           weaponKills: { '1001': 3, '2002': 3 },
         }),
       ),
       // 3 strong Multimach matches on The Anomaly to create map-fit pivot
       ...Array.from({ length: 3 }, (_, idx) =>
-        makeTelemetryMatch(`3${idx + 1}`, 'The Anomaly', 19, 10, true, {
+        makeCharacterMatch(`3${idx + 1}`, 'The Anomaly', 19, 10, true, {
           snapshotId: 'snap-multimach-matador-stomp',
           weaponKills: { '1004': 12, '2001': 5 },
         }),
@@ -905,7 +922,7 @@ describe('character-metrics route loader and component', () => {
       <MemoryRouter initialEntries={['/profile/user-1/c/char-1/metrics']}>
         <LocationSearchProbe />
         <CharacterMetrics
-          loaderData={{
+          {...makeCharacterMetricsProps({
             matches,
             snapshots,
             weapons: {
@@ -918,9 +935,7 @@ describe('character-metrics route loader and component', () => {
             totalCount: matches.length,
             truncated: false,
             error: undefined,
-          }}
-          params={{ id: 'user-1', characterId: 'char-1' }}
-          matches={[] as any}
+          })}
         />
       </MemoryRouter>,
     );
@@ -1011,19 +1026,19 @@ describe('character-metrics route loader and component', () => {
 
     const now = new Date();
     const recentMatch: TelemetryMatch = {
-      ...makeTelemetryMatch('1', 'Javelin-4', 18, 9, true, {
+      ...makeCharacterMatch('1', 'Javelin-4', 18, 9, true, {
         snapshotId: 'snap-ace',
       }),
       period: subDays(now, 2),
     };
     const oldAceMatch: TelemetryMatch = {
-      ...makeTelemetryMatch('2', 'Burnout', 15, 10, true, {
+      ...makeCharacterMatch('2', 'Burnout', 15, 10, true, {
         snapshotId: 'snap-ace',
       }),
       period: subDays(now, 90),
     };
     const oldRoseMatch: TelemetryMatch = {
-      ...makeTelemetryMatch('3', 'Midtown', 12, 10, false, {
+      ...makeCharacterMatch('3', 'Midtown', 12, 10, false, {
         snapshotId: 'snap-rose',
       }),
       period: subDays(now, 90),
@@ -1034,7 +1049,7 @@ describe('character-metrics route loader and component', () => {
         initialEntries={['/profile/user-1/c/char-1/metrics?kinetic=1001']}
       >
         <CharacterMetrics
-          loaderData={{
+          {...makeCharacterMetricsProps({
             matches: [recentMatch, oldAceMatch, oldRoseMatch],
             snapshots,
             weapons: { '1001': ace, '1005': rose },
@@ -1042,9 +1057,7 @@ describe('character-metrics route loader and component', () => {
             totalCount: 3,
             truncated: false,
             error: undefined,
-          }}
-          params={{ id: 'user-1', characterId: 'char-1' }}
-          matches={[] as any}
+          })}
         />
       </MemoryRouter>,
     );
@@ -1061,7 +1074,9 @@ describe('character-metrics route loader and component', () => {
     await user.click(screen.getByRole('button', { name: 'Filter by Kinetic' }));
     const kineticList = screen.getByRole('listbox', { name: 'Kinetic' });
     expect(
-      within(kineticList).getByRole('option', { name: /Ace of Spades.*1 match/i }),
+      within(kineticList).getByRole('option', {
+        name: /Ace of Spades.*1 match/i,
+      }),
     ).toBeInTheDocument();
     expect(
       within(kineticList).queryByRole('option', { name: /Rose/i }),
@@ -1132,14 +1147,14 @@ describe('character-metrics route loader and component', () => {
 
     const matches: TelemetryMatch[] = [
       ...Array.from({ length: 3 }, (_, idx) =>
-        makeTelemetryMatch(`1${idx + 1}`, 'The Anomaly', 7, 10, false, {
+        makeCharacterMatch(`1${idx + 1}`, 'The Anomaly', 7, 10, false, {
           snapshotId: 'snap-ace-stomp',
         }),
       ),
-      makeTelemetryMatch('21', 'The Anomaly', 19, 10, true, {
+      makeCharacterMatch('21', 'The Anomaly', 19, 10, true, {
         snapshotId: 'snap-multi-worm-a',
       }),
-      makeTelemetryMatch('22', 'The Anomaly', 18, 10, true, {
+      makeCharacterMatch('22', 'The Anomaly', 18, 10, true, {
         snapshotId: 'snap-multi-worm-b',
       }),
     ];
@@ -1152,7 +1167,7 @@ describe('character-metrics route loader and component', () => {
       >
         <LocationSearchProbe />
         <CharacterMetrics
-          loaderData={{
+          {...makeCharacterMetricsProps({
             matches,
             snapshots,
             weapons: { '1001': ace, '1004': multimach, '2001': matador },
@@ -1160,9 +1175,7 @@ describe('character-metrics route loader and component', () => {
             totalCount: matches.length,
             truncated: false,
             error: undefined,
-          }}
-          params={{ id: 'user-1', characterId: 'char-1' }}
-          matches={[] as any}
+          })}
         />
       </MemoryRouter>,
     );
@@ -1174,6 +1187,8 @@ describe('character-metrics route loader and component', () => {
     expect(screen.getByTestId('location-search')).toHaveTextContent(
       '?kinetic=1004',
     );
-    expect(screen.queryByText('No Matches in Selected Filter')).not.toBeInTheDocument();
+    expect(
+      screen.queryByText('No Matches in Selected Filter'),
+    ).not.toBeInTheDocument();
   });
 });

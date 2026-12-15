@@ -1,14 +1,9 @@
 import '@testing-library/jest-dom';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { type ComponentProps, startTransition, useState } from 'react';
-import {
-  type RouteObject,
-  RouterContextProvider,
-  RouterProvider,
-  createMemoryRouter,
-  useLoaderData,
-} from 'react-router';
+import { createLogger } from 'evlog';
+import { type ComponentProps, startTransition } from 'react';
+import { Outlet, createRoutesStub, useNavigate } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { cacheControlContext } from '~/.server/cache-control';
 import { loggerContext } from '~/.server/logger';
@@ -22,6 +17,24 @@ import {
   type TopLoadoutsResult,
 } from '~/components/top-loadouts-section';
 import * as homeContext from '~/lib/home-context';
+import {
+  apiError,
+  apiOk,
+  makeCharacter,
+  makeOneTrickError,
+  makeProfile,
+} from '~/test/api-helpers';
+import {
+  makeBaseItemInfo,
+  makeClassStat,
+  makeItemProperties,
+  makeItemSnapshot,
+  makeSnapshot,
+  makeSocket,
+} from '~/test/loadout-fixtures';
+import { makeLoaderArgs, makeRouterContext } from '~/test/router-helpers';
+import { makeSession } from '~/test/session-fixtures';
+import { makeCharacterGoals } from '~/test/telemetry-fixtures';
 
 import Home, { loader } from './home';
 
@@ -50,19 +63,38 @@ vi.mock('~/api', async (importOriginal) => {
   };
 });
 
-function createHomeRouter(
-  routes: RouteObject[],
-  options?: Parameters<typeof createMemoryRouter>[1],
+type HomeLoaderData = ComponentProps<typeof Home>['loaderData'];
+type HomeLoadedData = Extract<HomeLoaderData, { error: undefined }>;
+
+const pendingGoals = new Promise<undefined>(() => {});
+
+function renderHomeRoute(
+  loaderData: Omit<HomeLoadedData, 'goals'> & {
+    goals?: HomeLoadedData['goals'];
+  },
+  entry = '/profile/user-1/c/char-1',
 ) {
-  return createMemoryRouter(
-    [
-      ...routes,
-      {
-        path: '/resources/home/:userId/:characterId/:section',
-        loader: () => ({ section: 'unavailable' }),
-      },
-    ],
-    options,
+  const fullLoaderData: HomeLoadedData = {
+    goals: pendingGoals,
+    ...loaderData,
+  };
+  const Stub = createRoutesStub([
+    {
+      id: 'home',
+      path: '/profile/:id/c/:characterId',
+      Component: Home,
+    },
+    {
+      path: '/resources/home/:userId/:characterId/:section',
+      loader: () => ({ section: 'unavailable' }),
+    },
+  ]);
+
+  return render(
+    <Stub
+      initialEntries={[entry]}
+      hydrationData={{ loaderData: { home: fullLoaderData } }}
+    />,
   );
 }
 
@@ -71,7 +103,7 @@ const emptyLoadoutsResult: TopLoadoutsResult = {
   error: undefined,
 };
 
-const mockTopSnapshot: CharacterSnapshot = {
+const mockTopSnapshot: CharacterSnapshot = makeSnapshot({
   id: 'snap-top-1',
   name: 'Void Rose Hunter',
   userId: 'user-1',
@@ -80,7 +112,7 @@ const mockTopSnapshot: CharacterSnapshot = {
   createdAt: new Date('2025-02-01T00:00:00Z'),
   updatedAt: new Date('2025-02-01T00:00:00Z'),
   loadout: {},
-};
+});
 
 describe('Home Page Route Loader', () => {
   beforeEach(() => {
@@ -88,21 +120,22 @@ describe('Home Page Route Loader', () => {
   });
 
   it('starts getBestPerformingLoadouts in parallel and returns immediately once getUserSessions resolves', async () => {
-    const loadoutsDeferred = createDeferred<any>();
-    const sessions = [{ id: 'session-1', name: 'Trials Run 1' }];
+    const loadoutsDeferred =
+      createDeferred<
+        Awaited<ReturnType<typeof getBestPerformingLoadouts<false>>>
+      >();
+    const sessions = [makeSession({ id: 'session-1', name: 'Trials Run 1' })];
 
     vi.mocked(getBestPerformingLoadouts).mockReturnValueOnce(
       loadoutsDeferred.promise,
     );
-    vi.mocked(getUserSessions).mockResolvedValueOnce({
-      data: sessions,
-      error: undefined,
-    } as any);
+    vi.mocked(getUserSessions).mockResolvedValueOnce(apiOk(sessions));
 
-    const result = await loader({
-      params: { id: 'user-1', characterId: 'char-1' },
-      context: new Map(),
-    } as any);
+    const result = await loader(
+      makeLoaderArgs({
+        params: { id: 'user-1', characterId: 'char-1' },
+      }),
+    );
 
     expect(getBestPerformingLoadouts).toHaveBeenCalledTimes(1);
     expect(getUserSessions).toHaveBeenCalledTimes(1);
@@ -110,14 +143,13 @@ describe('Home Page Route Loader', () => {
     expect(result.sessions).toEqual(sessions);
     expect(result.loadouts).toBeInstanceOf(Promise);
 
-    loadoutsDeferred.resolve({
-      data: {
+    loadoutsDeferred.resolve(
+      apiOk({
         items: [mockTopSnapshot],
         count: { 'snap-top-1': 12 },
         stats: {},
-      },
-      error: undefined,
-    });
+      }),
+    );
 
     const resolvedLoadouts = await result.loadouts;
     expect(resolvedLoadouts.error).toBeUndefined();
@@ -125,21 +157,18 @@ describe('Home Page Route Loader', () => {
   });
 
   it('degrades only loadouts when getBestPerformingLoadouts returns an error or rejects', async () => {
-    const sessions = [{ id: 'session-1', name: 'Trials Run 1' }];
+    const sessions = [makeSession({ id: 'session-1', name: 'Trials Run 1' })];
 
-    vi.mocked(getBestPerformingLoadouts).mockResolvedValueOnce({
-      data: undefined,
-      error: { message: 'firestore timeout' },
-    } as any);
-    vi.mocked(getUserSessions).mockResolvedValueOnce({
-      data: sessions,
-      error: undefined,
-    } as any);
+    vi.mocked(getBestPerformingLoadouts).mockResolvedValueOnce(
+      apiError(makeOneTrickError({ message: 'firestore timeout' })),
+    );
+    vi.mocked(getUserSessions).mockResolvedValueOnce(apiOk(sessions));
 
-    const apiErrorRes = await loader({
-      params: { id: 'user-1', characterId: 'char-1' },
-      context: new Map(),
-    } as any);
+    const apiErrorRes = await loader(
+      makeLoaderArgs({
+        params: { id: 'user-1', characterId: 'char-1' },
+      }),
+    );
 
     expect(apiErrorRes.error).toBeUndefined();
     expect(apiErrorRes.sessions).toEqual(sessions);
@@ -151,15 +180,13 @@ describe('Home Page Route Loader', () => {
     vi.mocked(getBestPerformingLoadouts).mockRejectedValueOnce(
       new Error('network error'),
     );
-    vi.mocked(getUserSessions).mockResolvedValueOnce({
-      data: sessions,
-      error: undefined,
-    } as any);
+    vi.mocked(getUserSessions).mockResolvedValueOnce(apiOk(sessions));
 
-    const rejectRes = await loader({
-      params: { id: 'user-1', characterId: 'char-1' },
-      context: new Map(),
-    } as any);
+    const rejectRes = await loader(
+      makeLoaderArgs({
+        params: { id: 'user-1', characterId: 'char-1' },
+      }),
+    );
 
     expect(rejectRes.error).toBeUndefined();
     expect(rejectRes.sessions).toEqual(sessions);
@@ -177,52 +204,55 @@ describe('Home Page Route Loader', () => {
       new Error('sessions failure'),
     );
 
-    const result = await loader({
-      params: { id: 'user-1', characterId: 'char-1' },
-      context: new Map(),
-    } as any);
+    const result = await loader(
+      makeLoaderArgs({
+        params: { id: 'user-1', characterId: 'char-1' },
+      }),
+    );
 
     expect(result.error).toBe('Failed to load home page data');
     expect(result.sessions).toEqual([]);
   });
 
   it('opts out of public cache when an active pending session exists and marks cacheable otherwise', async () => {
-    vi.mocked(getBestPerformingLoadouts).mockResolvedValueOnce({
-      data: EMPTY_TOP_LOADOUTS,
-      error: undefined,
-    } as any);
-    vi.mocked(getUserSessions).mockResolvedValueOnce({
-      data: [{ id: 'session-live', status: 'pending' }],
-      error: undefined,
-    } as any);
+    vi.mocked(getBestPerformingLoadouts).mockResolvedValueOnce(
+      apiOk(EMPTY_TOP_LOADOUTS),
+    );
+    vi.mocked(getUserSessions).mockResolvedValueOnce(
+      apiOk([makeSession({ id: 'session-live', status: 'pending' })]),
+    );
 
-    const activeContext = new RouterContextProvider();
     const activeCacheState = { publicEligible: true, optOut: false };
-    activeContext.set(cacheControlContext, activeCacheState);
+    const activeContext = makeRouterContext((ctx) => {
+      ctx.set(cacheControlContext, activeCacheState);
+    });
 
-    await loader({
-      params: { id: 'user-1', characterId: 'char-1' },
-      context: activeContext,
-    } as any);
+    await loader(
+      makeLoaderArgs({
+        params: { id: 'user-1', characterId: 'char-1' },
+        context: activeContext,
+      }),
+    );
     expect(activeCacheState.optOut).toBe(true);
 
-    vi.mocked(getBestPerformingLoadouts).mockResolvedValueOnce({
-      data: EMPTY_TOP_LOADOUTS,
-      error: undefined,
-    } as any);
-    vi.mocked(getUserSessions).mockResolvedValueOnce({
-      data: [{ id: 'session-done', status: 'complete' }],
-      error: undefined,
-    } as any);
+    vi.mocked(getBestPerformingLoadouts).mockResolvedValueOnce(
+      apiOk(EMPTY_TOP_LOADOUTS),
+    );
+    vi.mocked(getUserSessions).mockResolvedValueOnce(
+      apiOk([makeSession({ id: 'session-done', status: 'complete' })]),
+    );
 
-    const completeContext = new RouterContextProvider();
     const completeCacheState = { publicEligible: false, optOut: false };
-    completeContext.set(cacheControlContext, completeCacheState);
+    const completeContext = makeRouterContext((ctx) => {
+      ctx.set(cacheControlContext, completeCacheState);
+    });
 
-    await loader({
-      params: { id: 'user-1', characterId: 'char-1' },
-      context: completeContext,
-    } as any);
+    await loader(
+      makeLoaderArgs({
+        params: { id: 'user-1', characterId: 'char-1' },
+        context: completeContext,
+      }),
+    );
     expect(completeCacheState).toEqual({
       publicEligible: true,
       optOut: false,
@@ -235,81 +265,87 @@ describe('Home Page Route Loader', () => {
         await fn();
       },
     );
-    const mockLog = {
-      set: vi.fn(),
-      error: vi.fn(),
-      fork: forkSpy,
-    };
-    const context = {
-      get: vi.fn((key) => (key === loggerContext ? mockLog : undefined)),
-    };
+    const mockLog = createLogger();
+    mockLog.fork = forkSpy;
+    const context = makeRouterContext((ctx) => {
+      ctx.set(loggerContext, mockLog);
+    });
 
-    const verboseSnapshot = {
+    const verboseSnapshot: CharacterSnapshot = makeSnapshot({
       ...mockTopSnapshot,
       stats: {
-        mobility: {
+        mobility: makeClassStat({
           name: 'Mobility',
           value: 100,
           description: 'Verbose mobility description',
-        },
-        power: {
+        }),
+        power: makeClassStat({
           name: 'Power',
           value: 2010,
           description: 'Power level',
-        },
+        }),
       },
       loadout: {
-        // Kinetic weapon (kept, sockets stripped)
-        '1498876634': {
-          itemHash: 1001,
-          details: {
-            baseInfo: {
+        '1498876634': makeItemSnapshot({
+          itemHash: 1001n,
+          name: 'Rose',
+          bucketHash: 1498876634n,
+          details: makeItemProperties({
+            baseInfo: makeBaseItemInfo({
               name: 'Rose',
+              itemHash: 1001n,
+              bucketHash: 1498876634n,
               tierType: 5,
-            },
-            sockets: [{ plugHash: 999 }],
-          },
-        },
-        // Legendary helmet (stripped by slimSnapshotForCard)
-        '3448274439': {
-          itemHash: 2002,
-          details: {
-            baseInfo: {
+            }),
+            sockets: [makeSocket({ plugHash: 999 })],
+          }),
+        }),
+        '3448274439': makeItemSnapshot({
+          itemHash: 2002n,
+          name: 'Legendary Helmet',
+          bucketHash: 3448274439n,
+          details: makeItemProperties({
+            baseInfo: makeBaseItemInfo({
               name: 'Legendary Helmet',
+              itemHash: 2002n,
+              bucketHash: 3448274439n,
               tierType: 5,
-            },
-          },
-        },
-        // Exotic legs (kept)
-        '20886954': {
-          itemHash: 3003,
-          details: {
-            baseInfo: {
+            }),
+          }),
+        }),
+        '20886954': makeItemSnapshot({
+          itemHash: 3003n,
+          name: 'St0mp-EE5',
+          bucketHash: 20886954n,
+          details: makeItemProperties({
+            baseInfo: makeBaseItemInfo({
               name: 'St0mp-EE5',
+              itemHash: 3003n,
+              bucketHash: 20886954n,
               tierType: 6,
-            },
-          },
-        },
+            }),
+          }),
+        }),
       },
-    } as unknown as CharacterSnapshot;
+    });
 
-    vi.mocked(getBestPerformingLoadouts).mockResolvedValueOnce({
-      data: {
+    vi.mocked(getBestPerformingLoadouts).mockResolvedValueOnce(
+      apiOk({
         items: [verboseSnapshot],
         count: { 'snap-top-1': 12 },
         stats: {},
-      },
-      error: undefined,
-    } as any);
-    vi.mocked(getUserSessions).mockResolvedValueOnce({
-      data: [{ id: 'session-1', name: 'Trials Run 1' }],
-      error: undefined,
-    } as any);
+      }),
+    );
+    vi.mocked(getUserSessions).mockResolvedValueOnce(
+      apiOk([makeSession({ id: 'session-1', name: 'Trials Run 1' })]),
+    );
 
-    const result = await loader({
-      params: { id: 'user-1', characterId: 'char-1' },
-      context,
-    } as any);
+    const result = await loader(
+      makeLoaderArgs({
+        params: { id: 'user-1', characterId: 'char-1' },
+        context,
+      }),
+    );
 
     expect(forkSpy).toHaveBeenCalledWith(
       'home.top_loadouts',
@@ -334,14 +370,15 @@ describe('Home Page Route Loader', () => {
 describe('Home Page Route Component', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    const hunter = makeCharacter({ id: 'char-1', class: 'Hunter' });
     mockUseProfileData.mockReturnValue({
       type: 'owner',
-      profile: {
+      profile: makeProfile({
         id: 'user-1',
         displayName: 'TestGuardian',
-        characters: [{ id: 'char-1', class: 'Hunter' }],
-      },
-      character: { id: 'char-1', class: 'Hunter' },
+        characters: [hunter],
+      }),
+      character: hunter,
     });
   });
 
@@ -355,42 +392,52 @@ describe('Home Page Route Component', () => {
           : Promise.resolve({ section: 'unavailable' }),
       );
     const pageLoader = vi
-      .fn()
+      .fn<() => HomeLoaderData>()
       .mockReturnValueOnce({
         sessions: [],
         loadouts: emptyLoadoutsResult,
-        goals: Promise.resolve({
-          goals: [],
-          suggestions: [],
-          needsTrackedMatches: true,
-        }),
+        goals: Promise.resolve(
+          makeCharacterGoals({
+            goals: [],
+            suggestions: [],
+            needsTrackedMatches: true,
+          }),
+        ),
+        error: undefined,
       })
       .mockReturnValue({
         sessions: [],
         loadouts: emptyLoadoutsResult,
-        goals: Promise.resolve({
-          goals: [],
-          suggestions: [
-            { type: 'rolling_kd', target: 1, window: 20, baselineValue: 0.88 },
-          ],
-          needsTrackedMatches: false,
-        }),
+        goals: Promise.resolve(
+          makeCharacterGoals({
+            goals: [],
+            suggestions: [
+              {
+                type: 'rolling_kd',
+                target: 1,
+                window: 20,
+                baselineValue: 0.88,
+              },
+            ],
+            needsTrackedMatches: false,
+          }),
+        ),
+        error: undefined,
       });
 
-    function HomeWithLoader() {
-      const loaderData = useLoaderData<typeof loader>();
-      const props = {
-        loaderData,
-        params: { id: 'user-1', characterId: 'char-1' },
-      } as ComponentProps<typeof Home>;
-      return <Home {...props} />;
-    }
-
     try {
-      const router = createHomeRouter([
-        { path: '/', Component: HomeWithLoader, loader: pageLoader },
+      const Stub = createRoutesStub([
+        {
+          path: '/profile/:id/c/:characterId',
+          Component: Home,
+          loader: pageLoader,
+        },
+        {
+          path: '/resources/home/:userId/:characterId/:section',
+          loader: () => ({ section: 'unavailable' }),
+        },
       ]);
-      render(<RouterProvider router={router} />);
+      render(<Stub initialEntries={['/profile/user-1/c/char-1']} />);
 
       expect(
         await screen.findByRole('button', {
@@ -427,40 +474,28 @@ describe('Home Page Route Component', () => {
 
   it('renders RecentFormPulse immediately with Top Loadouts skeleton while loadouts promise is pending, then streams cards on resolve', async () => {
     const loadoutsDeferred = createDeferred<TopLoadoutsResult>();
-    const mockSession = {
+    const mockSession = makeSession({
       id: 'session-1',
       name: 'Trials Run 1',
       userId: 'user-1',
       characterId: 'char-1',
-      startedAt: new Date().toISOString(),
-      completedAt: new Date().toISOString(),
+      startedAt: new Date(),
+      completedAt: new Date(),
       aggregateIds: ['agg-1', 'agg-2'],
-      status: 'complete' as const,
+      status: 'complete',
       summary: {
         totalMatches: 2,
         wins: 2,
         losses: 0,
         kdRatio: 1.75,
       },
-    };
+    });
 
-    const props = {
-      loaderData: {
-        sessions: [mockSession],
-        loadouts: loadoutsDeferred.promise,
-        error: undefined,
-      },
-      params: { id: 'user-1', characterId: 'char-1' },
-    } as unknown as ComponentProps<typeof Home>;
-
-    const router = createHomeRouter([
-      {
-        path: '/',
-        element: <Home {...props} />,
-      },
-    ]);
-
-    render(<RouterProvider router={router} />);
+    renderHomeRoute({
+      sessions: [mockSession],
+      loadouts: loadoutsDeferred.promise,
+      error: undefined,
+    });
 
     expect(screen.getByText(/welcome testguardian/i)).toBeInTheDocument();
     expect(screen.getByText(/recent form \(1 session\)/i)).toBeInTheDocument();
@@ -506,40 +541,28 @@ describe('Home Page Route Component', () => {
 
   it('degrades only Top Loadouts section when loadouts stream fails while keeping OverviewHeader and RecentFormPulse rendered', async () => {
     const loadoutsDeferred = createDeferred<TopLoadoutsResult>();
-    const mockSession = {
+    const mockSession = makeSession({
       id: 'session-1',
       name: 'Trials Run 1',
       userId: 'user-1',
       characterId: 'char-1',
-      startedAt: new Date().toISOString(),
-      completedAt: new Date().toISOString(),
+      startedAt: new Date(),
+      completedAt: new Date(),
       aggregateIds: ['agg-1', 'agg-2'],
-      status: 'complete' as const,
+      status: 'complete',
       summary: {
         totalMatches: 2,
         wins: 2,
         losses: 0,
         kdRatio: 1.75,
       },
-    };
+    });
 
-    const props = {
-      loaderData: {
-        sessions: [mockSession],
-        loadouts: loadoutsDeferred.promise,
-        error: undefined,
-      },
-      params: { id: 'user-1', characterId: 'char-1' },
-    } as unknown as ComponentProps<typeof Home>;
-
-    const router = createHomeRouter([
-      {
-        path: '/',
-        element: <Home {...props} />,
-      },
-    ]);
-
-    render(<RouterProvider router={router} />);
+    renderHomeRoute({
+      sessions: [mockSession],
+      loadouts: loadoutsDeferred.promise,
+      error: undefined,
+    });
 
     await act(async () => {
       loadoutsDeferred.resolve({
@@ -560,40 +583,28 @@ describe('Home Page Route Component', () => {
   });
 
   it('renders RecentFormPulse with session pill, Start a session CTA, and hides completed SessionCard when only completed sessions exist', () => {
-    const mockSession = {
+    const mockSession = makeSession({
       id: 'session-1',
       name: 'Trials Run 1',
       userId: 'user-1',
       characterId: 'char-1',
-      startedAt: new Date().toISOString(),
-      completedAt: new Date().toISOString(),
+      startedAt: new Date(),
+      completedAt: new Date(),
       aggregateIds: ['agg-1', 'agg-2'],
-      status: 'complete' as const,
+      status: 'complete',
       summary: {
         totalMatches: 2,
         wins: 2,
         losses: 0,
         kdRatio: 1.75,
       },
-    };
+    });
 
-    const props = {
-      loaderData: {
-        sessions: [mockSession],
-        loadouts: emptyLoadoutsResult,
-        error: undefined,
-      },
-      params: { id: 'user-1', characterId: 'char-1' },
-    } as unknown as ComponentProps<typeof Home>;
-
-    const router = createHomeRouter([
-      {
-        path: '/',
-        element: <Home {...props} />,
-      },
-    ]);
-
-    render(<RouterProvider router={router} />);
+    renderHomeRoute({
+      sessions: [mockSession],
+      loadouts: emptyLoadoutsResult,
+      error: undefined,
+    });
 
     expect(screen.getByText(/welcome testguardian/i)).toBeInTheDocument();
     expect(screen.getByText(/recent form \(1 session\)/i)).toBeInTheDocument();
@@ -611,57 +622,45 @@ describe('Home Page Route Component', () => {
 
   it('renders RecentFormPulse with all recent sessions up to 5 when multiple sessions exist', () => {
     const mockSessions = [
-      {
+      makeSession({
         id: 'session-1',
         name: 'Trials Run 1',
         userId: 'user-1',
         characterId: 'char-1',
-        startedAt: new Date().toISOString(),
-        completedAt: new Date().toISOString(),
+        startedAt: new Date(),
+        completedAt: new Date(),
         aggregateIds: ['agg-1', 'agg-2'],
-        status: 'complete' as const,
+        status: 'complete',
         summary: {
           totalMatches: 4,
           wins: 3,
           losses: 1,
           kdRatio: 1.5,
         },
-      },
-      {
+      }),
+      makeSession({
         id: 'session-2',
         name: 'Control Warmup',
         userId: 'user-1',
         characterId: 'char-1',
-        startedAt: new Date().toISOString(),
-        completedAt: new Date().toISOString(),
+        startedAt: new Date(),
+        completedAt: new Date(),
         aggregateIds: ['agg-3', 'agg-4'],
-        status: 'complete' as const,
+        status: 'complete',
         summary: {
           totalMatches: 4,
           wins: 2,
           losses: 2,
           kdRatio: 1.1,
         },
-      },
+      }),
     ];
 
-    const props = {
-      loaderData: {
-        sessions: mockSessions,
-        loadouts: emptyLoadoutsResult,
-        error: undefined,
-      },
-      params: { id: 'user-1', characterId: 'char-1' },
-    } as unknown as ComponentProps<typeof Home>;
-
-    const router = createHomeRouter([
-      {
-        path: '/',
-        element: <Home {...props} />,
-      },
-    ]);
-
-    render(<RouterProvider router={router} />);
+    renderHomeRoute({
+      sessions: mockSessions,
+      loadouts: emptyLoadoutsResult,
+      error: undefined,
+    });
 
     expect(screen.getByText(/recent form \(2 sessions\)/i)).toBeInTheDocument();
     expect(
@@ -673,23 +672,11 @@ describe('Home Page Route Component', () => {
   });
 
   it('gives an owner with no sessions a single Start a session action', async () => {
-    const props = {
-      loaderData: {
-        sessions: [],
-        loadouts: emptyLoadoutsResult,
-        error: undefined,
-      },
-      params: { id: 'user-1', characterId: 'char-1' },
-    } as unknown as ComponentProps<typeof Home>;
-
-    const router = createHomeRouter([
-      {
-        path: '/',
-        element: <Home {...props} />,
-      },
-    ]);
-
-    render(<RouterProvider router={router} />);
+    renderHomeRoute({
+      sessions: [],
+      loadouts: emptyLoadoutsResult,
+      error: undefined,
+    });
 
     expect(
       screen.getByRole('heading', { name: 'Equipped Loadout' }),
@@ -708,32 +695,20 @@ describe('Home Page Route Component', () => {
   });
 
   it('renders Stop Session CTA when owner has an active pending session', () => {
-    const activeSession = {
+    const activeSession = makeSession({
       id: 'session-live',
       name: 'Live Crucible',
       userId: 'user-1',
       characterId: 'char-1',
-      startedAt: new Date().toISOString(),
-      status: 'pending' as const,
-    };
+      startedAt: new Date(),
+      status: 'pending',
+    });
 
-    const props = {
-      loaderData: {
-        sessions: [activeSession],
-        loadouts: emptyLoadoutsResult,
-        error: undefined,
-      },
-      params: { id: 'user-1', characterId: 'char-1' },
-    } as unknown as ComponentProps<typeof Home>;
-
-    const router = createHomeRouter([
-      {
-        path: '/',
-        element: <Home {...props} />,
-      },
-    ]);
-
-    const { container } = render(<RouterProvider router={router} />);
+    const { container } = renderHomeRoute({
+      sessions: [activeSession],
+      loadouts: emptyLoadoutsResult,
+      error: undefined,
+    });
 
     expect(
       screen.getByRole('button', { name: /stop session/i }),
@@ -750,33 +725,22 @@ describe('Home Page Route Component', () => {
   });
 
   it('does not render session start or stop forms when viewer inspects profile', () => {
+    const hunter = makeCharacter({ id: 'char-1', class: 'Hunter' });
     mockUseProfileData.mockReturnValue({
       type: 'viewer',
-      profile: {
+      profile: makeProfile({
         id: 'user-1',
         displayName: 'TestGuardian',
-        characters: [{ id: 'char-1', class: 'Hunter' }],
-      },
-      character: { id: 'char-1', class: 'Hunter' },
+        characters: [hunter],
+      }),
+      character: hunter,
     });
 
-    const props = {
-      loaderData: {
-        sessions: [],
-        loadouts: emptyLoadoutsResult,
-        error: undefined,
-      },
-      params: { id: 'user-1', characterId: 'char-1' },
-    } as unknown as ComponentProps<typeof Home>;
-
-    const router = createHomeRouter([
-      {
-        path: '/',
-        element: <Home {...props} />,
-      },
-    ]);
-
-    const { container } = render(<RouterProvider router={router} />);
+    const { container } = renderHomeRoute({
+      sessions: [],
+      loadouts: emptyLoadoutsResult,
+      error: undefined,
+    });
 
     expect(
       screen.queryByRole('heading', { name: 'Equipped Loadout' }),
@@ -792,97 +756,106 @@ describe('Home Page Route Component', () => {
   });
 
   it('updates RecentFormPulse and resets Top Loadouts to skeleton immediately when switching characters inside startTransition', async () => {
-    const char1Session = {
+    const char1Session = makeSession({
       id: 'session-char-1',
       name: 'Hunter Trials',
       userId: 'user-1',
       characterId: 'char-1',
-      startedAt: new Date().toISOString(),
-      completedAt: new Date().toISOString(),
+      startedAt: new Date(),
+      completedAt: new Date(),
       aggregateIds: ['agg-1'],
-      status: 'complete' as const,
+      status: 'complete',
       summary: { totalMatches: 2, wins: 2, losses: 0, kdRatio: 1.8 },
-    };
-    const char2Session = {
+    });
+    const char2Session = makeSession({
       id: 'session-char-2',
       name: 'Titan Control',
       userId: 'user-1',
       characterId: 'char-2',
-      startedAt: new Date().toISOString(),
-      completedAt: new Date().toISOString(),
+      startedAt: new Date(),
+      completedAt: new Date(),
       aggregateIds: ['agg-2'],
-      status: 'complete' as const,
+      status: 'complete',
       summary: { totalMatches: 3, wins: 2, losses: 1, kdRatio: 1.4 },
-    };
-    const char2Snapshot: CharacterSnapshot = {
+    });
+    const char2Snapshot = makeSnapshot({
       ...mockTopSnapshot,
       id: 'snap-top-2',
       name: 'Arc Titan Build',
       characterId: 'char-2',
-    };
+    });
     const char2LoadoutsDeferred = createDeferred<TopLoadoutsResult>();
     let switchToChar2!: () => void;
 
-    function OverviewCharacterSwitchHarness() {
-      const [state, setState] = useState<{
-        characterId: string;
-        sessions: (typeof char1Session)[];
-        loadouts: TopLoadoutsResult | Promise<TopLoadoutsResult>;
-      }>({
-        characterId: 'char-1',
-        sessions: [char1Session],
-        loadouts: {
-          data: {
-            items: [mockTopSnapshot],
-            count: { 'snap-top-1': 15 },
-            stats: {},
-          },
-          error: undefined,
+    const char1LoaderData: HomeLoaderData = {
+      sessions: [char1Session],
+      loadouts: {
+        data: {
+          items: [mockTopSnapshot],
+          count: { 'snap-top-1': 15 },
+          stats: {},
         },
-      });
+        error: undefined,
+      },
+      goals: pendingGoals,
+      error: undefined,
+    };
 
+    const char2LoaderData: HomeLoaderData = {
+      sessions: [char2Session],
+      loadouts: char2LoadoutsDeferred.promise,
+      goals: pendingGoals,
+      error: undefined,
+    };
+
+    function SwitchLayout() {
+      const navigate = useNavigate();
       switchToChar2 = () => {
+        const hunter = makeCharacter({ id: 'char-1', class: 'Hunter' });
+        const titan = makeCharacter({ id: 'char-2', class: 'Titan' });
         mockUseProfileData.mockReturnValue({
           type: 'owner',
-          profile: {
+          profile: makeProfile({
             id: 'user-1',
             displayName: 'TestGuardian',
-            characters: [
-              { id: 'char-1', class: 'Hunter' },
-              { id: 'char-2', class: 'Titan' },
-            ],
-          },
-          character: { id: 'char-2', class: 'Titan' },
+            characters: [hunter, titan],
+          }),
+          character: titan,
         });
         startTransition(() => {
-          setState({
-            characterId: 'char-2',
-            sessions: [char2Session],
-            loadouts: char2LoadoutsDeferred.promise,
-          });
+          navigate('/profile/user-1/c/char-2');
         });
       };
-
-      const props = {
-        loaderData: {
-          sessions: state.sessions,
-          loadouts: state.loadouts,
-          error: undefined,
-        },
-        params: { id: 'user-1', characterId: state.characterId },
-      } as unknown as ComponentProps<typeof Home>;
-
-      return <Home {...props} />;
+      return <Outlet />;
     }
 
-    const router = createHomeRouter([
+    const Stub = createRoutesStub([
       {
-        path: '/',
-        element: <OverviewCharacterSwitchHarness />,
+        Component: SwitchLayout,
+        children: [
+          {
+            id: 'home',
+            path: '/profile/:id/c/:characterId',
+            loader: ({ params }) =>
+              params.characterId === 'char-2'
+                ? char2LoaderData
+                : char1LoaderData,
+            Component: Home,
+          },
+        ],
+      },
+      {
+        path: '/resources/home/:userId/:characterId/:section',
+        loader: () => ({ section: 'unavailable' }),
       },
     ]);
 
-    render(<RouterProvider router={router} />);
+    render(
+      <Stub
+        initialEntries={['/profile/user-1/c/char-1']}
+        hydrationData={{ loaderData: { home: char1LoaderData } }}
+      />,
+    );
 
     expect(
       screen.getByRole('button', { name: /hunter trials/i }),
