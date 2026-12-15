@@ -7,7 +7,7 @@ import type {
 
 import { AnchorInsightsEmptyNotice } from './anchor-insights-empty-notice';
 import { CompanionPairingCard } from './companion-pairing-card';
-import { ExoticSynergyCard } from './exotic-synergy-card';
+import { ExoticPairingCard } from './exotic-pairing-card';
 import { getInsightGridClassName } from './insight-formatters';
 import { MapFitCard } from './map-fit-card';
 
@@ -36,7 +36,7 @@ export function MetricsAnchorInsights({
 
   const cardCount =
     Number(Boolean(insights.companionPairing)) +
-    Number(Boolean(insights.exoticSynergy)) +
+    Number(Boolean(insights.exoticPairing)) +
     Number(Boolean(insights.mapFit));
 
   if (cardCount === 0) {
@@ -63,9 +63,9 @@ export function MetricsAnchorInsights({
             onSelectPartner={onSelectPartner}
           />
         )}
-        {insights.exoticSynergy && (
-          <ExoticSynergyCard
-            insight={insights.exoticSynergy}
+        {insights.exoticPairing && (
+          <ExoticPairingCard
+            insight={insights.exoticPairing}
             onSelectExoticArmor={onSelectExoticArmor}
           />
         )}

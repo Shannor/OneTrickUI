@@ -15,16 +15,17 @@ import {
 import { EXOTIC_TIER_TYPE } from '~/lib/weapon-rarity';
 
 export const MIN_PAIRING_GAMES = 5;
-export const MIN_PAIRING_CANDIDATES = 2;
-export const MIN_EXOTIC_SYNERGY_GAMES = 5;
-export const MIN_EXOTIC_SYNERGY_CANDIDATES = 2;
-export const MAX_COMPARISON_ALTERNATIVES = 3;
+export const MIN_EXOTIC_PAIRING_GAMES = 5;
 export const MIN_MAP_FIT_GEAR_GAMES = 3;
-export const MIN_MAP_FIT_BASELINE_OTHER_GAMES = 2;
-export const MIN_MAP_PIVOT_GAMES = 2;
-export const MAP_UNDERPERFORM_KD_DELTA = 0.2;
-export const MAP_UNDERPERFORM_WIN_PCT_DELTA = 15;
 export const MAX_MAP_FIT_INSIGHTS = 3;
+
+const MIN_PAIRING_CANDIDATES = 2;
+const MIN_EXOTIC_PAIRING_CANDIDATES = 2;
+const MAX_COMPARISON_ALTERNATIVES = 3;
+const MIN_MAP_FIT_BASELINE_OTHER_GAMES = 2;
+const MIN_MAP_PIVOT_GAMES = 2;
+const MAP_UNDERPERFORM_KD_DELTA = 0.2;
+const MAP_UNDERPERFORM_WIN_PCT_DELTA = 15;
 
 const FALLBACK_WEAPON_NAME = 'Unknown Weapon';
 const FALLBACK_EXOTIC_ARMOR_NAME = 'Unknown Exotic Armor';
@@ -45,14 +46,12 @@ export interface WeaponPairingCandidate {
   losses: number;
   winPct: number;
   kd: number;
-  loadoutCount: number;
   anchorKillSharePct: number | null;
   partnerKillSharePct: number | null;
 }
 
 export interface CompanionWeaponPairingInsight {
   anchorLabel: string;
-  anchorSlot: AnchorWeaponSlot;
   partnerSlot: AnchorWeaponSlot;
   qualifyingCount: number;
   loadoutCount: number;
@@ -62,7 +61,7 @@ export interface CompanionWeaponPairingInsight {
   kdDelta: number;
 }
 
-export interface ExoticSynergyCandidate {
+export interface ExoticPairingCandidate {
   itemHash: string;
   name: string;
   icon?: string;
@@ -75,11 +74,11 @@ export interface ExoticSynergyCandidate {
   kd: number;
 }
 
-export interface ExoticArmorSynergyInsight {
+export interface ExoticArmorPairingInsight {
   anchorLabel: string;
   qualifyingCount: number;
-  top: ExoticSynergyCandidate;
-  alternatives: ExoticSynergyCandidate[];
+  top: ExoticPairingCandidate;
+  alternatives: ExoticPairingCandidate[];
   winPctDelta: number;
   kdDelta: number;
 }
@@ -90,17 +89,12 @@ export interface MapFitPivotSuggestion {
   kind: MapFitPivotKind;
   id: string;
   name: string;
-  subtitle?: string;
   icon?: string;
   tierType?: number;
   slot?: TelemetryWeaponSlot;
   games: number;
-  wins: number;
-  losses: number;
   winPct: number;
   kd: number;
-  kdGain: number;
-  winPctGain: number;
 }
 
 export interface MapFitIssue {
@@ -133,7 +127,7 @@ export interface MetricsAnchorGearInsights {
   anchorLabel: string;
   matchCount: number;
   companionPairing?: CompanionWeaponPairingInsight;
-  exoticSynergy?: ExoticArmorSynergyInsight;
+  exoticPairing?: ExoticArmorPairingInsight;
   mapFit?: GearMapFitInsight;
   unmetReasons: AnchorInsightGapReason[];
 }
@@ -195,7 +189,6 @@ interface PivotAccumulator extends PerformanceAccumulator {
   kind: MapFitPivotKind;
   id: string;
   name: string;
-  subtitle?: string;
   icon?: string;
   tierType?: number;
   slot?: TelemetryWeaponSlot;
@@ -313,7 +306,7 @@ function resolveExoticArmorName(
   return FALLBACK_EXOTIC_ARMOR_NAME;
 }
 
-export function resolveActiveAnchorLabel(
+function resolveActiveAnchorLabel(
   filters: MetricsGearFilterSelection,
   weapons: Record<string, TelemetryWeaponSummary>,
   snapshots: Record<string, TelemetrySnapshotSummary>,
@@ -584,7 +577,6 @@ function evaluateCompanionWeaponPairing(
         losses: summary.losses,
         winPct: summary.winPct,
         kd: summary.kd,
-        loadoutCount: entry.snapshotIds.size,
         anchorKillSharePct: hasKillShare
           ? Math.round(
               calculatePercentage(entry.anchorKills, entry.killShareTotalKills),
@@ -619,7 +611,6 @@ function evaluateCompanionWeaponPairing(
   return {
     insight: {
       anchorLabel: anchor.anchorLabel,
-      anchorSlot: anchor.anchorSlot,
       partnerSlot: anchor.partnerSlot,
       qualifyingCount: ranked.length,
       loadoutCount: allLoadoutIds.size,
@@ -659,34 +650,34 @@ function buildExoticUnmetReason(
       detail: 'No Exotic armor snapshots recorded across these matches.',
     };
   }
-  if (exoticGameCounts.length < MIN_EXOTIC_SYNERGY_CANDIDATES) {
+  if (exoticGameCounts.length < MIN_EXOTIC_PAIRING_CANDIDATES) {
     return {
       kind: 'exotic',
       label: 'Best Exotic Pairing',
-      detail: `Only 1 Exotic armor worn with ${anchorLabel} — needs ${MIN_EXOTIC_SYNERGY_CANDIDATES}+ Exotics with ${MIN_EXOTIC_SYNERGY_GAMES}+ matches each.`,
+      detail: `Only 1 Exotic armor worn with ${anchorLabel} — needs ${MIN_EXOTIC_PAIRING_CANDIDATES}+ Exotics with ${MIN_EXOTIC_PAIRING_GAMES}+ matches each.`,
     };
   }
   if (qualifyingCount === 1) {
     return {
       kind: 'exotic',
       label: 'Best Exotic Pairing',
-      detail: `Only 1 Exotic armor has ${MIN_EXOTIC_SYNERGY_GAMES}+ matches (next closest has ${exoticGameCounts[1]}/${MIN_EXOTIC_SYNERGY_GAMES}).`,
+      detail: `Only 1 Exotic armor has ${MIN_EXOTIC_PAIRING_GAMES}+ matches (next closest has ${exoticGameCounts[1]}/${MIN_EXOTIC_PAIRING_GAMES}).`,
     };
   }
   return {
     kind: 'exotic',
     label: 'Best Exotic Pairing',
-    detail: `Needs ${MIN_EXOTIC_SYNERGY_GAMES}+ matches on ${MIN_EXOTIC_SYNERGY_CANDIDATES}+ Exotics (most played has ${exoticGameCounts[0]}/${MIN_EXOTIC_SYNERGY_GAMES}).`,
+    detail: `Needs ${MIN_EXOTIC_PAIRING_GAMES}+ matches on ${MIN_EXOTIC_PAIRING_CANDIDATES}+ Exotics (most played has ${exoticGameCounts[0]}/${MIN_EXOTIC_PAIRING_GAMES}).`,
   };
 }
 
-function evaluateExoticArmorSynergy(
+function evaluateExoticArmorPairing(
   scopedGearMatches: readonly TelemetryMatch[],
   snapshots: Record<string, TelemetrySnapshotSummary>,
   weapons: Record<string, TelemetryWeaponSummary>,
   filters: MetricsGearFilterSelection,
 ): {
-  insight?: ExoticArmorSynergyInsight;
+  insight?: ExoticArmorPairingInsight;
   unmetReason?: AnchorInsightGapReason;
 } {
   if (filters.exoticArmor) {
@@ -743,9 +734,9 @@ function evaluateExoticArmorSynergy(
   const anchorLabel = resolveActiveAnchorLabel(filters, weapons, snapshots);
   const allEntries = [...byExotic.values()];
   const qualifying = allEntries.filter(
-    (entry) => entry.games >= MIN_EXOTIC_SYNERGY_GAMES,
+    (entry) => entry.games >= MIN_EXOTIC_PAIRING_GAMES,
   );
-  if (qualifying.length < MIN_EXOTIC_SYNERGY_CANDIDATES) {
+  if (qualifying.length < MIN_EXOTIC_PAIRING_CANDIDATES) {
     const sortedCounts = allEntries
       .map((entry) => entry.games)
       .sort((a, b) => b - a);
@@ -761,7 +752,7 @@ function evaluateExoticArmorSynergy(
   const ranked = qualifying
     .map((entry) => {
       const summary = summarizeAccumulator(entry);
-      const candidate: ExoticSynergyCandidate = {
+      const candidate: ExoticPairingCandidate = {
         itemHash: entry.itemHash,
         name: entry.name,
         icon: entry.icon,
@@ -797,13 +788,13 @@ function evaluateExoticArmorSynergy(
   };
 }
 
-export function deriveExoticArmorSynergyInsight(
+export function deriveExoticArmorPairingInsight(
   scopedGearMatches: readonly TelemetryMatch[],
   snapshots: Record<string, TelemetrySnapshotSummary>,
   weapons: Record<string, TelemetryWeaponSummary>,
   filters: MetricsGearFilterSelection,
-): ExoticArmorSynergyInsight | undefined {
-  return evaluateExoticArmorSynergy(
+): ExoticArmorPairingInsight | undefined {
+  return evaluateExoticArmorPairing(
     scopedGearMatches,
     snapshots,
     weapons,
@@ -833,17 +824,12 @@ function pickBestPivotCandidate(
       kind: acc.kind,
       id: acc.id,
       name: acc.name,
-      subtitle: acc.subtitle,
       icon: acc.icon,
       tierType: acc.tierType,
       slot: acc.slot,
       games: summary.games,
-      wins: summary.wins,
-      losses: summary.losses,
       winPct: summary.winPct,
       kd: summary.kd,
-      kdGain: roundTwoDecimals(summary.kd - gearStats.kd),
-      winPctGain: summary.winPct - gearStats.winPct,
     });
   }
 
@@ -876,7 +862,6 @@ function collectSlotWeaponPivots(
           kind: 'weapon',
           id: weapon.itemHash,
           name: weapon.name,
-          subtitle: weapon.itemTypeDisplayName,
           icon: weapon.icon,
           tierType: weapon.tierType,
           slot,
@@ -932,7 +917,6 @@ function collectExoticArmorPivots(
         kind: 'exoticArmor',
         id: hash,
         name: exotic.name?.trim() || FALLBACK_EXOTIC_ARMOR_NAME,
-        subtitle: exotic.itemTypeDisplayName?.trim() || undefined,
         icon: exotic.icon,
         tierType: exotic.tierType || EXOTIC_TIER_TYPE,
       };
@@ -1226,7 +1210,7 @@ export function deriveMetricsAnchorGearInsights({
     weapons,
     filters,
   );
-  const exotic = evaluateExoticArmorSynergy(
+  const exotic = evaluateExoticArmorPairing(
     scopedGearMatches,
     snapshots,
     weapons,
@@ -1249,7 +1233,7 @@ export function deriveMetricsAnchorGearInsights({
     anchorLabel: resolveActiveAnchorLabel(filters, weapons, snapshots),
     matchCount: scopedGearMatches.length,
     companionPairing: pairing.insight,
-    exoticSynergy: exotic.insight,
+    exoticPairing: exotic.insight,
     mapFit: mapFit.insight,
     unmetReasons,
   };

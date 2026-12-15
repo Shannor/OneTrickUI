@@ -1,7 +1,7 @@
 import type { SessionWeaponSummary } from '~/api';
 
 export const EXOTIC_TIER_TYPE = 6;
-export const LEGENDARY_TIER_TYPE = 5;
+const LEGENDARY_TIER_TYPE = 5;
 
 export function getWeaponRarityClass({
   tierType,

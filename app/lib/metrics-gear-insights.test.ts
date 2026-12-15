@@ -8,10 +8,10 @@ import { EnergyBucket, KineticBucket } from '~/constants/hashes';
 import type { MetricsGearFilterSelection } from '~/lib/metrics-gear-filters';
 import {
   MAX_MAP_FIT_INSIGHTS,
-  MIN_EXOTIC_SYNERGY_GAMES,
+  MIN_EXOTIC_PAIRING_GAMES,
   MIN_PAIRING_GAMES,
   deriveCompanionWeaponPairingInsight,
-  deriveExoticArmorSynergyInsight,
+  deriveExoticArmorPairingInsight,
   deriveGearMapFitInsight,
   deriveMetricsAnchorGearInsights,
 } from '~/lib/metrics-gear-insights';
@@ -231,7 +231,6 @@ describe('deriveCompanionWeaponPairingInsight', () => {
 
     expect(insight).toBeDefined();
     expect(insight?.anchorLabel).toBe('Ace of Spades');
-    expect(insight?.anchorSlot).toBe('kinetic');
     expect(insight?.partnerSlot).toBe('energy');
     expect(insight?.qualifyingCount).toBe(3);
     expect(insight?.loadoutCount).toBe(3);
@@ -479,7 +478,7 @@ describe('deriveCompanionWeaponPairingInsight', () => {
   });
 });
 
-describe('deriveExoticArmorSynergyInsight', () => {
+describe('deriveExoticArmorPairingInsight', () => {
   it('uses pre-merge originalSnapshotId attribution and computes Win % and K/D deltas', () => {
     // 5 matches merged into snap-ace-matador-stomp (St0mp-EE5), but originally played on Wormhusk
     const wormhuskMergedMatches = makeBatch(5, (idx) => ({
@@ -497,7 +496,7 @@ describe('deriveExoticArmorSynergyInsight', () => {
       won: idx < 2, // 40% W
     }));
 
-    const insight = deriveExoticArmorSynergyInsight(
+    const insight = deriveExoticArmorPairingInsight(
       [...stompeesMatches, ...wormhuskMergedMatches],
       SNAPSHOTS,
       WEAPONS,
@@ -518,16 +517,16 @@ describe('deriveExoticArmorSynergyInsight', () => {
 
   it('hides when sample threshold is unmet, exotic armor filter is already active, or no weapon filter is active', () => {
     const underThreshold = [
-      ...makeBatch(MIN_EXOTIC_SYNERGY_GAMES, () => ({
+      ...makeBatch(MIN_EXOTIC_PAIRING_GAMES, () => ({
         snapshotId: 'snap-ace-matador-stomp',
       })),
-      ...makeBatch(MIN_EXOTIC_SYNERGY_GAMES - 1, () => ({
+      ...makeBatch(MIN_EXOTIC_PAIRING_GAMES - 1, () => ({
         snapshotId: 'snap-ace-sidearm-worm',
       })),
     ];
 
     expect(
-      deriveExoticArmorSynergyInsight(underThreshold, SNAPSHOTS, WEAPONS, {
+      deriveExoticArmorPairingInsight(underThreshold, SNAPSHOTS, WEAPONS, {
         ...EMPTY_FILTERS,
         kinetic: '1001',
       }),
@@ -539,7 +538,7 @@ describe('deriveExoticArmorSynergyInsight', () => {
     ];
 
     expect(
-      deriveExoticArmorSynergyInsight(enoughMatches, SNAPSHOTS, WEAPONS, {
+      deriveExoticArmorPairingInsight(enoughMatches, SNAPSHOTS, WEAPONS, {
         ...EMPTY_FILTERS,
         kinetic: '1001',
         exoticArmor: '9001',
@@ -547,7 +546,7 @@ describe('deriveExoticArmorSynergyInsight', () => {
     ).toBeUndefined();
 
     expect(
-      deriveExoticArmorSynergyInsight(enoughMatches, SNAPSHOTS, WEAPONS, {
+      deriveExoticArmorPairingInsight(enoughMatches, SNAPSHOTS, WEAPONS, {
         ...EMPTY_FILTERS,
         exoticArmor: '9001',
       }),
@@ -623,7 +622,6 @@ describe('deriveGearMapFitInsight', () => {
       kind: 'weapon',
       id: '1002',
       name: 'Multimach CCX',
-      subtitle: 'Submachine Gun',
       slot: 'kinetic',
       games: 3,
       kd: 1.8,
@@ -864,7 +862,7 @@ describe('deriveMetricsAnchorGearInsights', () => {
 
     expect(insights).toBeDefined();
     expect(insights?.companionPairing).toBeUndefined();
-    expect(insights?.exoticSynergy).toBeUndefined();
+    expect(insights?.exoticPairing).toBeUndefined();
     expect(insights?.mapFit).toBeUndefined();
     expect(insights?.matchCount).toBe(7);
     expect(insights?.unmetReasons).toEqual([
@@ -927,7 +925,7 @@ describe('deriveMetricsAnchorGearInsights', () => {
 
     expect(insights).toBeDefined();
     expect(insights?.companionPairing?.top.name).toBe('Matador 64');
-    expect(insights?.exoticSynergy?.top.name).toBe('St0mp-EE5');
+    expect(insights?.exoticPairing?.top.name).toBe('St0mp-EE5');
     expect(insights?.mapFit?.maps[0]?.location).toBe('The Anomaly');
     expect(insights?.mapFit?.maps[0]?.pivot?.name).toBe('Multimach CCX');
   });

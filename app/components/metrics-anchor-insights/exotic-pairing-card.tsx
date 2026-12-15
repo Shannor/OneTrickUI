@@ -1,9 +1,9 @@
 import { ArrowRight, Shield } from 'lucide-react';
 import { WinLossRecord } from '~/components/win-loss-record';
 import {
-  type ExoticArmorSynergyInsight,
-  type ExoticSynergyCandidate,
-  MIN_EXOTIC_SYNERGY_GAMES,
+  type ExoticArmorPairingInsight,
+  type ExoticPairingCandidate,
+  MIN_EXOTIC_PAIRING_GAMES,
 } from '~/lib/metrics-gear-insights';
 import { cn, setBungieUrl } from '~/lib/utils';
 import { EXOTIC_TIER_TYPE, getWeaponRarityClass } from '~/lib/weapon-rarity';
@@ -16,10 +16,12 @@ import {
   getSemanticDeltaClassName,
 } from './insight-formatters';
 
-const EXOTIC_RARITY_CLASS = getWeaponRarityClass({ tierType: EXOTIC_TIER_TYPE });
+const EXOTIC_RARITY_CLASS = getWeaponRarityClass({
+  tierType: EXOTIC_TIER_TYPE,
+});
 
-export interface ExoticSynergyCardProps {
-  insight: ExoticArmorSynergyInsight;
+export interface ExoticPairingCardProps {
+  insight: ExoticArmorPairingInsight;
   onSelectExoticArmor?: (itemHash: string) => void;
 }
 
@@ -27,7 +29,7 @@ function AlternativeExoticRow({
   candidate,
   onSelectExoticArmor,
 }: {
-  candidate: ExoticSynergyCandidate;
+  candidate: ExoticPairingCandidate;
   onSelectExoticArmor?: (itemHash: string) => void;
 }) {
   const iconUrl = setBungieUrl(candidate.icon);
@@ -78,10 +80,10 @@ function AlternativeExoticRow({
   );
 }
 
-export function ExoticSynergyCard({
+export function ExoticPairingCard({
   insight,
   onSelectExoticArmor,
-}: ExoticSynergyCardProps) {
+}: ExoticPairingCardProps) {
   const { top, alternatives } = insight;
   const topIconUrl = setBungieUrl(top.icon);
 
@@ -89,7 +91,7 @@ export function ExoticSynergyCard({
     <AnchorInsightCardFrame
       title="Best Exotic Pairing"
       subtitle={`Top Exotic across ${insight.qualifyingCount} builds with ${insight.anchorLabel}`}
-      tooltip={`Compares Exotic Armor pieces worn alongside ${insight.anchorLabel} in at least ${MIN_EXOTIC_SYNERGY_GAMES} matches, preserving pre-merge loadout attribution.`}
+      tooltip={`Compares Exotic Armor pieces worn alongside ${insight.anchorLabel} in at least ${MIN_EXOTIC_PAIRING_GAMES} matches, preserving pre-merge loadout attribution.`}
       icon={Shield}
       tone="neutral"
       action={

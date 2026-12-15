@@ -14,12 +14,12 @@ import {
   METRICS_POWER_TYPE_PARAM,
 } from '~/lib/query-params';
 import type { SessionKillBreakdown } from '~/lib/session-kill-share';
+import { EXOTIC_TIER_TYPE } from '~/lib/weapon-rarity';
 
 export const MAX_TELEMETRY_KILL_SHARE_WEAPONS = 8;
 
 const FALLBACK_WEAPON_NAME = 'Unknown Weapon';
 const FALLBACK_EXOTIC_ARMOR_NAME = 'Unknown Exotic Armor';
-const EXOTIC_TIER_TYPE = 6;
 
 export type TelemetryWeaponSlot = 'kinetic' | 'energy' | 'power';
 
