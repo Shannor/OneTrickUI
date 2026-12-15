@@ -16,7 +16,7 @@ import { MapTelemetryPanel } from '~/charts/map-telemetry';
 import { MetricsTrendPanel } from '~/charts/metrics-trend';
 import { Empty } from '~/components/empty';
 import { MetricsFilterBar } from '~/components/metrics-filter-bar';
-import { MetricsGearFilterBar } from '~/components/metrics-gear-filter-bar';
+import { MetricsGearFilterBar } from '~/components/metrics-gear-filters';
 import { TelemetryTruncationNotice } from '~/components/telemetry-truncation-notice';
 import { Button } from '~/components/ui/button';
 import { useMetricsGearFilters } from '~/hooks/use-metrics-gear-filters';
