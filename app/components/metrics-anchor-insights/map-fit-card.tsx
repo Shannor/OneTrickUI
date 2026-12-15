@@ -8,7 +8,7 @@ import {
   type MapFitPivotSuggestion,
 } from '~/lib/metrics-gear-insights';
 import { cn, setBungieUrl } from '~/lib/utils';
-import { getWeaponRarityClass } from '~/lib/weapon-rarity';
+import { EXOTIC_TIER_TYPE, getWeaponRarityClass } from '~/lib/weapon-rarity';
 
 import { AnchorInsightCardFrame } from './anchor-insight-card-frame';
 import {
@@ -27,7 +27,7 @@ function getPivotRarityClassName(
   pivot: MapFitPivotSuggestion,
 ): string | undefined {
   if (pivot.kind === 'exoticArmor') {
-    return getWeaponRarityClass({ tierType: 6 });
+    return getWeaponRarityClass({ tierType: EXOTIC_TIER_TYPE });
   }
   if (pivot.kind === 'weapon' && pivot.tierType) {
     return getWeaponRarityClass({ tierType: pivot.tierType });
@@ -77,7 +77,7 @@ function MapPivotRecommendation({
             className="h-4 w-4 shrink-0 rounded object-cover"
           />
         )}
-        {onApplyPivot ? (
+        {onApplyPivot && pivot.kind !== 'loadout' ? (
           <button
             type="button"
             onClick={() => onApplyPivot(pivot)}

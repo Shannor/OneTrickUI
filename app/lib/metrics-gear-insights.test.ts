@@ -417,6 +417,42 @@ describe('deriveCompanionWeaponPairingInsight', () => {
     expect(insight?.top.partnerKillSharePct).toBe(60);
   });
 
+  it('does not dilute Kill Share % when older matches lack weaponKills telemetry', () => {
+    const matadorEnriched = makeBatch(3, () => ({
+      snapshotId: 'snap-ace-matador-stomp',
+      kills: 20,
+      deaths: 10,
+      won: true,
+      weaponKills: { '1001': 12, '2002': 6 }, // 60% anchor, 30% partner
+    }));
+    const matadorLegacy = makeBatch(3, () => ({
+      snapshotId: 'snap-ace-matador-stomp',
+      kills: 20,
+      deaths: 10,
+      won: true,
+      weaponKills: undefined,
+    }));
+    const belovedMatches = makeBatch(5, (idx) => ({
+      snapshotId: 'snap-ace-beloved-stomp',
+      kills: 10,
+      deaths: 10,
+      won: idx < 2,
+      weaponKills: { '1001': 5, '2003': 3 },
+    }));
+
+    const insight = deriveCompanionWeaponPairingInsight(
+      [...matadorEnriched, ...matadorLegacy, ...belovedMatches],
+      SNAPSHOTS,
+      WEAPONS,
+      { ...EMPTY_FILTERS, kinetic: '1001' },
+    );
+
+    expect(insight?.top.itemHash).toBe('2002');
+    expect(insight?.top.games).toBe(6);
+    expect(insight?.top.anchorKillSharePct).toBe(60);
+    expect(insight?.top.partnerKillSharePct).toBe(30);
+  });
+
   it('breaks Win % ties by K/D and then by higher game count', () => {
     const belovedMatches = makeBatch(5, (idx) => ({
       snapshotId: 'snap-ace-beloved-stomp',

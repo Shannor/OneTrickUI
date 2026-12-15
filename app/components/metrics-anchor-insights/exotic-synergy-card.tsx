@@ -6,7 +6,7 @@ import {
   MIN_EXOTIC_SYNERGY_GAMES,
 } from '~/lib/metrics-gear-insights';
 import { cn, setBungieUrl } from '~/lib/utils';
-import { getWeaponRarityClass } from '~/lib/weapon-rarity';
+import { EXOTIC_TIER_TYPE, getWeaponRarityClass } from '~/lib/weapon-rarity';
 
 import { AnchorInsightCardFrame } from './anchor-insight-card-frame';
 import {
@@ -16,7 +16,7 @@ import {
   getSemanticDeltaClassName,
 } from './insight-formatters';
 
-const EXOTIC_RARITY_CLASS = getWeaponRarityClass({ tierType: 6 });
+const EXOTIC_RARITY_CLASS = getWeaponRarityClass({ tierType: EXOTIC_TIER_TYPE });
 
 export interface ExoticSynergyCardProps {
   insight: ExoticArmorSynergyInsight;

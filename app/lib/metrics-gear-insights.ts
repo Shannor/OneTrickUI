@@ -12,6 +12,7 @@ import {
   resolveMatchGearSnapshot,
   resolveMatchWeapons,
 } from '~/lib/metrics-gear-filters';
+import { EXOTIC_TIER_TYPE } from '~/lib/weapon-rarity';
 
 export const MIN_PAIRING_GAMES = 5;
 export const MIN_PAIRING_CANDIDATES = 2;
@@ -28,7 +29,6 @@ export const MAX_MAP_FIT_INSIGHTS = 3;
 const FALLBACK_WEAPON_NAME = 'Unknown Weapon';
 const FALLBACK_EXOTIC_ARMOR_NAME = 'Unknown Exotic Armor';
 const FALLBACK_LOADOUT_NAME = 'Loadout';
-const EXOTIC_TIER_TYPE = 6;
 const PIVOT_KD_TOLERANCE = 0.1;
 
 export type AnchorWeaponSlot = 'kinetic' | 'energy';
@@ -178,6 +178,7 @@ interface PairingAccumulator extends PerformanceAccumulator {
   slot: AnchorWeaponSlot;
   anchorKills: number;
   partnerKills: number;
+  killShareTotalKills: number;
   hasWeaponKillTelemetry: boolean;
   snapshotIds: Set<string>;
 }
@@ -520,6 +521,7 @@ function evaluateCompanionWeaponPairing(
         slot: anchor.partnerSlot,
         anchorKills: 0,
         partnerKills: 0,
+        killShareTotalKills: 0,
         hasWeaponKillTelemetry: false,
         snapshotIds: new Set<string>(),
       };
@@ -531,6 +533,7 @@ function evaluateCompanionWeaponPairing(
     entry.partnerKills += partnerKillsInMatch;
     if (hasWeaponKills || anchorKillsInMatch > 0 || partnerKillsInMatch > 0) {
       entry.hasWeaponKillTelemetry = true;
+      entry.killShareTotalKills += match.kills;
     }
     if (!entry.icon && partner.icon) {
       entry.icon = partner.icon;
@@ -567,7 +570,8 @@ function evaluateCompanionWeaponPairing(
   const ranked = qualifying
     .map((entry) => {
       const summary = summarizeAccumulator(entry);
-      const hasKillShare = entry.kills > 0 && entry.hasWeaponKillTelemetry;
+      const hasKillShare =
+        entry.killShareTotalKills > 0 && entry.hasWeaponKillTelemetry;
       const candidate: WeaponPairingCandidate = {
         itemHash: entry.itemHash,
         name: entry.name,
@@ -582,10 +586,17 @@ function evaluateCompanionWeaponPairing(
         kd: summary.kd,
         loadoutCount: entry.snapshotIds.size,
         anchorKillSharePct: hasKillShare
-          ? Math.round(calculatePercentage(entry.anchorKills, entry.kills))
+          ? Math.round(
+              calculatePercentage(entry.anchorKills, entry.killShareTotalKills),
+            )
           : null,
         partnerKillSharePct: hasKillShare
-          ? Math.round(calculatePercentage(entry.partnerKills, entry.kills))
+          ? Math.round(
+              calculatePercentage(
+                entry.partnerKills,
+                entry.killShareTotalKills,
+              ),
+            )
           : null,
       };
       return { candidate, raw: entry };
