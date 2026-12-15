@@ -1,0 +1,598 @@
+import http from 'node:http';
+
+const USER_ID = 'smoke-user';
+const HUNTER_ID = 'char-hunter';
+const WARLOCK_ID = 'char-warlock';
+const SESSION_ID = 'sess-smoke-1';
+const SNAPSHOT_ID = 'snap-smoke-1';
+
+const KINETIC_BUCKET = '1498876634';
+const ENERGY_BUCKET = '2465295065';
+const POWER_BUCKET = '953998645';
+const HELMET_BUCKET = '3448274439';
+const GAUNTLETS_BUCKET = '3551918588';
+const CHEST_BUCKET = '14239492';
+const LEG_BUCKET = '20886954';
+const CLASS_ITEM_BUCKET = '1585787867';
+const SUBCLASS_BUCKET = '3284755031';
+
+const profile = {
+  id: USER_ID,
+  displayName: 'Smoke Guardian',
+  uniqueName: 'Smoke Guardian#1234',
+  membershipId: '4611686018467200001',
+  characters: [
+    {
+      id: HUNTER_ID,
+      class: 'Hunter',
+      race: 'Human',
+      light: 2010,
+      emblemURL: '/logo.svg',
+      emblemBackgroundURL: '/logo.svg',
+      currentTitle: 'Flawless',
+      emblemColor: { red: 20, green: 24, blue: 32, alpha: 255 },
+    },
+    {
+      id: WARLOCK_ID,
+      class: 'Warlock',
+      race: 'Awoken',
+      light: 2005,
+      emblemURL: '/logo.svg',
+      emblemBackgroundURL: '/logo.svg',
+      currentTitle: 'Glorious',
+      emblemColor: { red: 24, green: 20, blue: 36, alpha: 255 },
+    },
+  ],
+};
+
+function makeWeaponItem({
+  itemHash,
+  instanceId,
+  name,
+  itemType,
+  tierType,
+  tierTypeName,
+}) {
+  return {
+    itemHash,
+    instanceId,
+    name,
+    stats: {
+      4043523819: { name: 'Impact', value: 84 },
+      1240592695: { name: 'Range', value: 76 },
+      155624089: { name: 'Stability', value: 68 },
+    },
+    details: {
+      baseInfo: {
+        name,
+        itemHash,
+        instanceId,
+        icon: '/logo.svg',
+        tierType,
+        tierTypeName,
+        itemTypeDisplayName: itemType,
+      },
+      perks: [],
+      stats: {
+        4043523819: { name: 'Impact', value: 84 },
+        1240592695: { name: 'Range', value: 76 },
+      },
+      sockets: [
+        {
+          plugHash: itemHash + 1,
+          name: 'Slideshot',
+          description:
+            'Sliding partially reloads this weapon and boosts range.',
+          icon: '/logo.svg',
+          isVisible: true,
+          isEnabled: true,
+          itemTypeDisplayName: 'Trait',
+        },
+      ],
+    },
+  };
+}
+
+function makeArmorItem({ itemHash, instanceId, name, tierType, tierTypeName }) {
+  return {
+    itemHash,
+    instanceId,
+    name,
+    stats: {
+      2996146975: { name: 'Mobility', value: 22 },
+      392767087: { name: 'Resilience', value: 14 },
+      1943323491: { name: 'Recovery', value: 24 },
+    },
+    details: {
+      baseInfo: {
+        name,
+        itemHash,
+        instanceId,
+        icon: '/logo.svg',
+        tierType,
+        tierTypeName,
+        itemTypeDisplayName: 'Armor',
+      },
+      perks: [],
+      stats: {
+        2996146975: { name: 'Mobility', value: 22 },
+        392767087: { name: 'Resilience', value: 14 },
+        1943323491: { name: 'Recovery', value: 24 },
+      },
+      sockets: [
+        {
+          plugHash: itemHash + 10,
+          name: 'Solar Targeting',
+          description: 'Improved target acquisition, accuracy, and ADS speed.',
+          icon: '/logo.svg',
+          isVisible: true,
+          isEnabled: true,
+          itemTypeDisplayName: 'Helmet Armor Mod',
+        },
+      ],
+    },
+  };
+}
+
+const snapshot = {
+  id: SNAPSHOT_ID,
+  name: 'Solar Rose Hunter',
+  description: 'Trials smoke fixture build',
+  userId: USER_ID,
+  characterId: HUNTER_ID,
+  hash: 'smoke-hash-1',
+  createdAt: '2026-12-01T18:00:00Z',
+  updatedAt: '2026-12-10T18:00:00Z',
+  loadout: {
+    [KINETIC_BUCKET]: makeWeaponItem({
+      itemHash: 882778888,
+      instanceId: 'inst-rose',
+      name: 'Rose',
+      itemType: 'Hand Cannon',
+      tierType: 5,
+      tierTypeName: 'Legendary',
+    }),
+    [ENERGY_BUCKET]: makeWeaponItem({
+      itemHash: 2563012876,
+      instanceId: 'inst-matador',
+      name: 'Matador 64',
+      itemType: 'Shotgun',
+      tierType: 5,
+      tierTypeName: 'Legendary',
+    }),
+    [POWER_BUCKET]: makeWeaponItem({
+      itemHash: 300123456,
+      instanceId: 'inst-hammerhead',
+      name: 'Hammerhead',
+      itemType: 'Machine Gun',
+      tierType: 5,
+      tierTypeName: 'Legendary',
+    }),
+    [HELMET_BUCKET]: makeArmorItem({
+      itemHash: 4001,
+      instanceId: 'inst-helm',
+      name: 'Wormhusk Crown',
+      tierType: 6,
+      tierTypeName: 'Exotic',
+    }),
+    [GAUNTLETS_BUCKET]: makeArmorItem({
+      itemHash: 4002,
+      instanceId: 'inst-arms',
+      name: 'Atavistic Idol Grips',
+      tierType: 5,
+      tierTypeName: 'Legendary',
+    }),
+    [CHEST_BUCKET]: makeArmorItem({
+      itemHash: 4003,
+      instanceId: 'inst-chest',
+      name: 'Atavistic Idol Vest',
+      tierType: 5,
+      tierTypeName: 'Legendary',
+    }),
+    [LEG_BUCKET]: makeArmorItem({
+      itemHash: 4004,
+      instanceId: 'inst-legs',
+      name: 'Atavistic Idol Strides',
+      tierType: 5,
+      tierTypeName: 'Legendary',
+    }),
+    [CLASS_ITEM_BUCKET]: makeArmorItem({
+      itemHash: 4005,
+      instanceId: 'inst-cloak',
+      name: 'Atavistic Idol Cloak',
+      tierType: 5,
+      tierTypeName: 'Legendary',
+    }),
+    [SUBCLASS_BUCKET]: {
+      itemHash: 2240888816,
+      instanceId: 'inst-solar',
+      name: 'Gunslinger',
+      stats: {},
+      details: {
+        baseInfo: {
+          name: 'Gunslinger',
+          itemHash: 2240888816,
+          instanceId: 'inst-solar',
+          icon: '/logo.svg',
+          tierType: 2,
+          tierTypeName: 'Basic',
+          itemTypeDisplayName: 'Solar Subclass',
+        },
+        perks: [],
+        stats: {},
+        sockets: [
+          {
+            plugHash: 5001,
+            name: 'Blade Barrage',
+            description: 'Vault into the air and unleash Solar knives.',
+            icon: '/logo.svg',
+            isVisible: true,
+            isEnabled: true,
+            itemTypeDisplayName: 'Super Ability',
+          },
+          {
+            plugHash: 5002,
+            name: 'On Your Mark',
+            description:
+              'Precision final blows grant handling and reload speed.',
+            icon: '/logo.svg',
+            isVisible: true,
+            isEnabled: true,
+            itemTypeDisplayName: 'Solar Aspect',
+          },
+          {
+            plugHash: 5003,
+            name: 'Ember of Mercy',
+            description: 'Reviving an ally grants Restoration.',
+            icon: '/logo.svg',
+            isVisible: true,
+            isEnabled: true,
+            itemTypeDisplayName: 'Solar Fragment',
+          },
+        ],
+      },
+    },
+  },
+};
+
+const completedSession = {
+  id: SESSION_ID,
+  name: 'Friday Trials Card',
+  description: 'Smoke fixture session',
+  userId: USER_ID,
+  characterId: HUNTER_ID,
+  status: 'complete',
+  startedAt: '2026-12-10T18:00:00Z',
+  completedAt: '2026-12-10T19:30:00Z',
+  aggregateIds: ['agg-1', 'agg-2'],
+  summary: {
+    games: 2,
+    wins: 2,
+    losses: 0,
+    kills: 28,
+    deaths: 12,
+    assists: 10,
+    topWeapons: [
+      {
+        referenceId: 882778888,
+        name: 'Rose',
+        tierType: 5,
+        tierTypeName: 'Legendary',
+        kills: 18,
+      },
+      {
+        referenceId: 2563012876,
+        name: 'Matador 64',
+        tierType: 5,
+        tierTypeName: 'Legendary',
+        kills: 10,
+      },
+    ],
+  },
+};
+
+const sessionDetail = {
+  session: completedSession,
+  matches: [
+    {
+      id: 'agg-1',
+      activityId: 'inst-match-1',
+      period: '2026-12-10T18:15:00Z',
+      activity: 'Trials of Osiris',
+      location: 'Javelin-4',
+      imageUrl: '/logo.svg',
+      activityIcon: '/logo.svg',
+      isPrivate: false,
+      hasPerformance: true,
+      kills: 15,
+      deaths: 6,
+      assists: 5,
+      won: true,
+      snapshotId: SNAPSHOT_ID,
+      weaponKills: { 882778888: 10, 2563012876: 5 },
+      precisionKills: { 882778888: 7, 2563012876: 0 },
+      companions: [],
+    },
+    {
+      id: 'agg-2',
+      activityId: 'inst-match-2',
+      period: '2026-12-10T18:45:00Z',
+      activity: 'Trials of Osiris',
+      location: 'Burnout',
+      imageUrl: '/logo.svg',
+      activityIcon: '/logo.svg',
+      isPrivate: false,
+      hasPerformance: true,
+      kills: 13,
+      deaths: 6,
+      assists: 5,
+      won: true,
+      snapshotId: SNAPSHOT_ID,
+      weaponKills: { 882778888: 8, 2563012876: 5 },
+      precisionKills: { 882778888: 5, 2563012876: 0 },
+      companions: [],
+    },
+  ],
+  loadouts: {
+    [SNAPSHOT_ID]: {
+      id: SNAPSHOT_ID,
+      name: snapshot.name,
+      characterId: HUNTER_ID,
+      subclass: {
+        itemHash: 2240888816,
+        name: 'Gunslinger',
+        icon: '/logo.svg',
+      },
+      weapons: [
+        {
+          bucketHash: Number(KINETIC_BUCKET),
+          itemHash: 882778888,
+          instanceId: 'inst-rose',
+          name: 'Rose',
+          icon: '/logo.svg',
+          tierType: 5,
+          tierTypeName: 'Legendary',
+          itemTypeDisplayName: 'Hand Cannon',
+          isEnhanced: false,
+          hasActiveCatalyst: false,
+        },
+        {
+          bucketHash: Number(ENERGY_BUCKET),
+          itemHash: 2563012876,
+          instanceId: 'inst-matador',
+          name: 'Matador 64',
+          icon: '/logo.svg',
+          tierType: 5,
+          tierTypeName: 'Legendary',
+          itemTypeDisplayName: 'Shotgun',
+          isEnhanced: false,
+          hasActiveCatalyst: false,
+        },
+      ],
+      stats: [
+        { name: 'Health', value: 160, tier: 16 },
+        { name: 'Super', value: 80, tier: 8 },
+      ],
+    },
+  },
+  companionLoadouts: {},
+  weaponMetadata: {
+    882778888: {
+      name: 'Rose',
+      icon: '/logo.svg',
+      itemTypeDisplayName: 'Hand Cannon',
+      tierType: 5,
+      tierTypeName: 'Legendary',
+    },
+    2563012876: {
+      name: 'Matador 64',
+      icon: '/logo.svg',
+      itemTypeDisplayName: 'Shotgun',
+      tierType: 5,
+      tierTypeName: 'Legendary',
+    },
+  },
+  participants: {},
+};
+
+const telemetry = {
+  totalCount: 4,
+  truncated: false,
+  matches: [
+    {
+      activityId: 'tel-1',
+      period: '2026-12-07T18:00:00Z',
+      location: 'Javelin-4',
+      activity: 'Trials of Osiris',
+      estimatedGameMode: 'trials',
+      kills: 14,
+      deaths: 7,
+      assists: 4,
+      won: true,
+      snapshotId: SNAPSHOT_ID,
+      snapshotConfidence: 'high',
+      weaponKills: { 882778888: 9, 2563012876: 5 },
+    },
+    {
+      activityId: 'tel-2',
+      period: '2026-12-08T18:00:00Z',
+      location: 'Burnout',
+      activity: 'Trials of Osiris',
+      estimatedGameMode: 'trials',
+      kills: 11,
+      deaths: 8,
+      assists: 5,
+      won: false,
+      snapshotId: SNAPSHOT_ID,
+      snapshotConfidence: 'high',
+      weaponKills: { 882778888: 7, 2563012876: 4 },
+    },
+    {
+      activityId: 'tel-3',
+      period: '2026-12-09T18:00:00Z',
+      location: 'Javelin-4',
+      activity: 'Trials of Osiris',
+      estimatedGameMode: 'trials',
+      kills: 16,
+      deaths: 6,
+      assists: 6,
+      won: true,
+      snapshotId: SNAPSHOT_ID,
+      snapshotConfidence: 'high',
+      weaponKills: { 882778888: 11, 2563012876: 5 },
+    },
+    {
+      activityId: 'tel-4',
+      period: '2026-12-10T18:00:00Z',
+      location: 'Endless Vale',
+      activity: 'Control',
+      estimatedGameMode: 'control',
+      kills: 20,
+      deaths: 10,
+      assists: 8,
+      won: true,
+      snapshotId: SNAPSHOT_ID,
+      snapshotConfidence: 'high',
+      weaponKills: { 882778888: 14, 2563012876: 6 },
+    },
+  ],
+  snapshots: {
+    [SNAPSHOT_ID]: {
+      id: SNAPSHOT_ID,
+      name: snapshot.name,
+      kinetic: {
+        itemHash: 882778888,
+        name: 'Rose',
+        icon: '/logo.svg',
+        bucketHash: Number(KINETIC_BUCKET),
+        itemTypeDisplayName: 'Hand Cannon',
+        tierType: 5,
+      },
+      energy: {
+        itemHash: 2563012876,
+        name: 'Matador 64',
+        icon: '/logo.svg',
+        bucketHash: Number(ENERGY_BUCKET),
+        itemTypeDisplayName: 'Shotgun',
+        tierType: 5,
+      },
+      exoticArmor: {
+        itemHash: 4001,
+        name: 'Wormhusk Crown',
+        icon: '/logo.svg',
+        bucketHash: Number(HELMET_BUCKET),
+        itemTypeDisplayName: 'Helmet',
+        tierType: 6,
+      },
+      subclass: {
+        itemHash: 2240888816,
+        name: 'Gunslinger',
+        icon: '/logo.svg',
+      },
+    },
+  },
+  weapons: {
+    882778888: {
+      itemHash: 882778888,
+      name: 'Rose',
+      icon: '/logo.svg',
+      bucketHash: Number(KINETIC_BUCKET),
+      itemTypeDisplayName: 'Hand Cannon',
+      tierType: 5,
+    },
+    2563012876: {
+      itemHash: 2563012876,
+      name: 'Matador 64',
+      icon: '/logo.svg',
+      bucketHash: Number(ENERGY_BUCKET),
+      itemTypeDisplayName: 'Shotgun',
+      tierType: 5,
+    },
+  },
+};
+
+function sendJson(res, status, payload) {
+  const body = JSON.stringify(payload);
+  res.writeHead(status, {
+    'Content-Type': 'application/json',
+    'Content-Length': Buffer.byteLength(body),
+  });
+  res.end(body);
+}
+
+export function createFixtureApiServer() {
+  return http.createServer((req, res) => {
+    const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+    const pathname = url.pathname;
+
+    if (pathname === '/ping') {
+      return sendJson(res, 200, { ok: true });
+    }
+
+    if (pathname === '/sessions') {
+      const status = url.searchParams.get('status');
+      if (status === 'pending') {
+        return sendJson(res, 200, []);
+      }
+      return sendJson(res, 200, [completedSession]);
+    }
+
+    if (pathname === `/users/${USER_ID}`) {
+      return sendJson(res, 200, profile);
+    }
+
+    if (pathname === `/users/${USER_ID}/sessions`) {
+      return sendJson(res, 200, [completedSession]);
+    }
+
+    if (pathname === '/metrics/best-performing-loadouts') {
+      return sendJson(res, 200, {
+        items: [snapshot],
+        count: { [SNAPSHOT_ID]: 12 },
+        stats: {
+          [SNAPSHOT_ID]: {
+            kills: 180,
+            deaths: 90,
+            assists: 60,
+            wins: 9,
+            losses: 3,
+          },
+        },
+      });
+    }
+
+    if (pathname === `/sessions/${SESSION_ID}/detail`) {
+      return sendJson(res, 200, sessionDetail);
+    }
+
+    if (pathname === `/snapshots/${SNAPSHOT_ID}`) {
+      return sendJson(res, 200, snapshot);
+    }
+
+    if (pathname === `/snapshots/${SNAPSHOT_ID}/similar`) {
+      return sendJson(res, 200, {
+        target: snapshot,
+        items: [],
+        stats: {},
+        count: {},
+      });
+    }
+
+    if (pathname === `/users/${USER_ID}/characters/${HUNTER_ID}/telemetry`) {
+      return sendJson(res, 200, telemetry);
+    }
+
+    if (pathname === `/users/${USER_ID}/characters/${HUNTER_ID}/baseline`) {
+      return sendJson(res, 200, {
+        matchesPlayed: 4,
+        kd: 1.97,
+        winRate: 0.75,
+      });
+    }
+
+    console.error(`[fixture-api] 404 ${pathname}`);
+    return sendJson(res, 404, {
+      message: `Unhandled smoke fixture path: ${pathname}`,
+    });
+  });
+}

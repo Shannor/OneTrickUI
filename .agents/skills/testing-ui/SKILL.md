@@ -36,6 +36,7 @@ Never stub `/action/*` routes with hand-written inline fakes in dialog or form t
 ## What to Avoid
 
 - **Compliance-only render smoke tests:** Do not add a test file for a trivial presentational wrapper just to raise file count; cover it through the route or parent flow that uses it.
+- **Tailwind utility class assertions:** Do not assert Tailwind utility classes (`toHaveClass('font-bold', 'tabular-nums', 'grid-cols-2', 'min-h-11', ...)`) in Vitest unit tests. Assert semantic roles, `aria-*` attributes, `data-*` states, and visible text in Vitest, and verify real layout/overflow/hydration invariants in Playwright (`e2e/ssr-smoke.spec.ts`).
 - **Over-mocking:** Avoid mocking child components, `localStorage`, or React Router primitives unless an external boundary (network `~/api`, OAuth/IAP, Firebase subscriptions) requires isolation.
 - **`fireEvent` for user interactions:** Prefer `@testing-library/user-event` over `fireEvent` for clicks, typing, selects, menus, and keyboard flows so focus, disabled states, and pointer behavior are genuinely exercised.
 - **Unwrapped router updates:** Wrap direct `router.navigate(...)` calls in `await act(async () => ...)` and provide `HydrateFallback: () => null` on memory routes with async loaders so test output stays warning-free.
@@ -47,6 +48,14 @@ Never stub `/action/*` routes with hand-written inline fakes in dialog or form t
 - **Production-only server imports:** `server.js` must only import Node builtins, relative modules, or declared `package.json` `dependencies`. Emitted JS chunks under `build/server/` may additionally import direct non-dev dependencies lifted from packages listed in `vite.config.ts`'s `ssr.noExternal`. When adding server-side imports, verify locally with `npm run build && npm run verify:server-bundle`.
 - **Keep `app/entry.server.tsx` covered:** Any change to streaming readiness (`onShellReady` vs `onAllReady`), `HEAD` handling, timeout aborts, or `evlog` stream error logging must be covered in `app/entry.server.test.tsx`.
 
+## Playwright SSR Smoke Suite (`e2e/`)
+
+Use `e2e/ssr-smoke.spec.ts` (backed by `e2e/fixture-api-server.mjs` and `e2e/start-smoke-servers.mjs`) to verify real production SSR + client hydration invariants that `jsdom` cannot detect:
+
+- Runs against the real production build (`npm run build && npm run test:e2e`) on desktop (`1440x900`) and mobile (`390x844`) Chromium viewports.
+- Enforces HTTP 200 SSR responses, zero console errors, zero uncaught page errors, zero React hydration warnings, zero failed local requests, and zero horizontal overflow (`scrollWidth <= innerWidth + 1`).
+- Keep the CI smoke suite lean (core routes and critical post-hydration interactions) and offline-deterministic via `e2e/fixture-api-server.mjs` (local `/logo.svg` assets, no external CDN calls).
+
 ## Verification
 
 Run targeted tests while iterating, then verify the full suite before handoff:
@@ -56,5 +65,5 @@ npx vitest run <path/to/file.test.ts>
 npm test
 npm run typecheck
 npm run lint
-npm run build && npm run verify:server-bundle
+npm run build && npm run verify:server-bundle && npm run test:e2e
 ```

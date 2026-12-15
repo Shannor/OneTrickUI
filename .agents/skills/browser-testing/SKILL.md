@@ -176,3 +176,21 @@ Uses the local `@playwright/cli` package installed in `package.json`. Writes ful
 ./node_modules/.bin/playwright-cli close
 rm -rf .playwright-cli
 ```
+
+---
+
+## 7. Automated Playwright CI Smoke Suite (`npm run test:e2e`)
+
+For repeatable CI and pre-PR regression checks across desktop (`1440x900`) and mobile (`390x844`) viewports, run the production-build Playwright SSR smoke suite:
+
+```bash
+# First time on a fresh machine (Chromium only):
+npx playwright install chromium
+
+# Build production SSR bundle and run the 5-route desktop + mobile smoke suite:
+npm run build && npm run test:e2e
+```
+
+- **How it works:** `playwright.config.ts` launches `e2e/start-smoke-servers.mjs`, which boots the deterministic local fixture API (`e2e/fixture-api-server.mjs`) and the real built `node ./server.js` Express/React Router SSR server pointed at `API_URL`.
+- **What it guards:** `e2e/ssr-smoke.spec.ts` covers Landing, Profile/Home, Session detail, Loadout detail, and Character Metrics, asserting HTTP 200 SSR responses, zero console/page errors, zero React hydration warnings, zero failed local requests, and no horizontal overflow (`scrollWidth <= innerWidth + 1`).
+- **Extending the suite:** Add new fixture routes to `e2e/fixture-api-server.mjs` using local `/logo.svg` image URLs (never external Bungie CDN URLs) and keep specs fast and deterministic. Never write Tailwind utility class assertions in Vitest unit tests to substitute for real browser layout verification—verify layout and hydration invariants here instead.

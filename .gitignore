@@ -22,6 +22,8 @@
 .env.test.local
 .env.production.local
 /coverage/
+/playwright-report/
+/test-results/
 /public/.cache/
 # Miscellaneous
 *.lock

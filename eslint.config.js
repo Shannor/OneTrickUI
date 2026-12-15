@@ -9,6 +9,8 @@ export default defineConfig([
     '.react-router/**',
     '.worktrees/**',
     'coverage/**',
+    'playwright-report/**',
+    'test-results/**',
     'public/**',
     'app/api/**',
   ]),

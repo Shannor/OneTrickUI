@@ -1,0 +1,246 @@
+import { type Page, expect, test } from '@playwright/test';
+
+const HYDRATION_WARNING_RE =
+  /hydration|did not match|tree hydrated|server rendered html/i;
+
+const KNOWN_EXTERNAL_IMAGE_HOSTS = new Set(['www.bungie.net', 'bungie.net']);
+const KNOWN_EXTERNAL_FONT_HOSTS = new Set([
+  'fonts.googleapis.com',
+  'fonts.gstatic.com',
+]);
+const KNOWN_EXTERNAL_ANALYTICS_HOSTS = new Set([
+  'www.googletagmanager.com',
+  'www.google-analytics.com',
+  'region1.google-analytics.com',
+  'cdn.logr-in.com',
+]);
+
+const PLACEHOLDER_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"></svg>';
+
+async function attachRuntimeGuards(page: Page) {
+  const consoleErrors: string[] = [];
+  const hydrationWarnings: string[] = [];
+  const pageErrors: string[] = [];
+  const failedRequests: string[] = [];
+  const unexpectedExternalRequests: string[] = [];
+
+  await page.route('**/*', async (route) => {
+    const rawUrl = route.request().url();
+    if (rawUrl.startsWith('data:') || rawUrl.startsWith('blob:')) {
+      await route.continue();
+      return;
+    }
+
+    const parsed = new URL(rawUrl);
+    if (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost') {
+      await route.continue();
+      return;
+    }
+
+    if (KNOWN_EXTERNAL_IMAGE_HOSTS.has(parsed.hostname)) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'image/svg+xml',
+        body: PLACEHOLDER_SVG,
+      });
+      return;
+    }
+
+    if (KNOWN_EXTERNAL_FONT_HOSTS.has(parsed.hostname)) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'text/css',
+        body: '',
+      });
+      return;
+    }
+
+    if (KNOWN_EXTERNAL_ANALYTICS_HOSTS.has(parsed.hostname)) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/javascript',
+        body: '',
+      });
+      return;
+    }
+
+    unexpectedExternalRequests.push(`${route.request().method()} ${rawUrl}`);
+    await route.abort();
+  });
+
+  page.on('console', (msg) => {
+    const text = msg.text();
+    if (HYDRATION_WARNING_RE.test(text)) {
+      hydrationWarnings.push(`[${msg.type()}] ${text}`);
+    }
+    if (msg.type() === 'error') {
+      consoleErrors.push(text);
+    }
+  });
+
+  page.on('pageerror', (err) => {
+    pageErrors.push(err.message || String(err));
+  });
+
+  page.on('response', (response) => {
+    const url = response.url();
+    if (url.startsWith('http://127.0.0.1') && response.status() >= 400) {
+      failedRequests.push(`${response.status()} ${url}`);
+    }
+  });
+
+  return {
+    assertClean: async () => {
+      const overflow = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      }));
+      expect(
+        overflow.scrollWidth,
+        `Unexpected horizontal overflow (scrollWidth=${overflow.scrollWidth}, innerWidth=${overflow.innerWidth})`,
+      ).toBeLessThanOrEqual(overflow.innerWidth + 1);
+      expect(
+        unexpectedExternalRequests,
+        'Unexpected third-party network requests',
+      ).toEqual([]);
+      expect(pageErrors, 'Uncaught page errors').toEqual([]);
+      expect(hydrationWarnings, 'React hydration warnings').toEqual([]);
+      expect(consoleErrors, 'Console errors').toEqual([]);
+      expect(failedRequests, 'Failed local HTTP responses').toEqual([]);
+    },
+  };
+}
+
+test.describe('SSR smoke journeys', () => {
+  test('Landing page renders SSR content and hydrates interactive chrome without errors or overflow', async ({
+    page,
+  }) => {
+    const guards = await attachRuntimeGuards(page);
+
+    const response = await page.goto('/', { waitUntil: 'networkidle' });
+    expect(response?.status()).toBe(200);
+    const ssrHtml = await response!.text();
+    expect(ssrHtml).toContain('Track active Destiny 2 PvP sessions');
+    expect(ssrHtml).toContain('Friday Trials Card');
+
+    await expect(
+      page.getByText(/track active destiny 2 pvp sessions/i),
+    ).toBeVisible();
+    await expect(page.getByText('Friday Trials Card')).toBeVisible();
+
+    await page.getByRole('button', { name: "What's New" }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toBeHidden();
+
+    await guards.assertClean();
+  });
+
+  test('Profile / Home route SSRs and hydrates character layout, top loadouts, and sessions', async ({
+    page,
+  }) => {
+    const guards = await attachRuntimeGuards(page);
+
+    const response = await page.goto('/profile/smoke-user/c/char-hunter', {
+      waitUntil: 'networkidle',
+    });
+    expect(response?.status()).toBe(200);
+    const ssrHtml = await response!.text();
+    expect(ssrHtml).toContain('Hunter');
+    expect(ssrHtml).toContain('Friday Trials Card');
+
+    await expect(
+      page.getByRole('heading', { name: 'Hunter', exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Solar Rose Hunter' }),
+    ).toBeVisible();
+    await expect(page.getByText('Friday Trials Card')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Swap Guardian' }).click();
+    await expect(page.getByText('Warlock')).toBeVisible();
+
+    await guards.assertClean();
+  });
+
+  test('Session detail route SSRs matches and switches sub-tabs after hydration', async ({
+    page,
+  }) => {
+    const guards = await attachRuntimeGuards(page);
+
+    const response = await page.goto(
+      '/profile/smoke-user/c/char-hunter/sessions/sess-smoke-1',
+      { waitUntil: 'networkidle' },
+    );
+    expect(response?.status()).toBe(200);
+    const ssrHtml = await response!.text();
+    expect(ssrHtml).toContain('Friday Trials Card');
+    expect(ssrHtml).toContain('Javelin-4');
+
+    await expect(
+      page.getByRole('heading', { name: 'Friday Trials Card' }),
+    ).toBeVisible();
+    await expect(page.getByText('Javelin-4').first()).toBeVisible();
+
+    await page.getByRole('tab', { name: /loadouts/i }).click();
+    await expect(page).toHaveURL(/\/sessions\/sess-smoke-1\/loadouts$/);
+    await expect(page.getByText('Solar Rose Hunter').first()).toBeVisible();
+
+    await guards.assertClean();
+  });
+
+  test('Loadout detail route SSRs subclass, weapons, and armor set and hydrates tab navigation', async ({
+    page,
+  }) => {
+    const guards = await attachRuntimeGuards(page);
+
+    const response = await page.goto(
+      '/profile/smoke-user/c/char-hunter/loadouts/snap-smoke-1',
+      { waitUntil: 'networkidle' },
+    );
+    expect(response?.status()).toBe(200);
+    const ssrHtml = await response!.text();
+    expect(ssrHtml).toContain('Solar Rose Hunter');
+    expect(ssrHtml).toContain('Matador 64');
+    expect(ssrHtml).toContain('Wormhusk Crown');
+
+    await expect(
+      page.getByRole('heading', { name: 'Solar Rose Hunter' }),
+    ).toBeVisible();
+    await expect(page.getByText('Rose', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('Matador 64').first()).toBeVisible();
+    await expect(page.getByText('Wormhusk Crown').first()).toBeVisible();
+
+    await page.getByRole('tab', { name: /metrics/i }).click();
+    await expect(page).toHaveURL(/\/loadouts\/snap-smoke-1\/metrics$/);
+    await expect(
+      page.getByRole('tab', { name: /eff(iciency)?/i }),
+    ).toBeVisible();
+
+    await guards.assertClean();
+  });
+
+  test('Character metrics route SSRs and hydrates KPI tabs, trend panel, and map telemetry', async ({
+    page,
+  }) => {
+    const guards = await attachRuntimeGuards(page);
+
+    const response = await page.goto(
+      '/profile/smoke-user/c/char-hunter/metrics',
+      { waitUntil: 'networkidle' },
+    );
+    expect(response?.status()).toBe(200);
+    const ssrHtml = await response!.text();
+    expect(ssrHtml).toContain('Performance metric selector');
+    expect(ssrHtml).toContain('Javelin-4');
+
+    const efficiencyTab = page.getByRole('tab', { name: /eff(iciency)?/i });
+    await expect(efficiencyTab).toBeVisible();
+    await efficiencyTab.click();
+    await expect(efficiencyTab).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByText('Javelin-4').first()).toBeVisible();
+
+    await guards.assertClean();
+  });
+});

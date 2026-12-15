@@ -1,9 +1,10 @@
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { MatchPoint, TelemetrySummary } from '~/lib/metrics';
 
-import { TrendKpiTabs } from './trend-kpi-tabs';
+import { TrendKpiTabs, buildKpiItems } from './trend-kpi-tabs';
 
 const summary: TelemetrySummary = {
   games: 10,
@@ -75,7 +76,8 @@ const sparkPoints: MatchPoint[] = [
 ];
 
 describe('TrendKpiTabs', () => {
-  it('renders interactive KPI tabs and fires onSelectMetric', () => {
+  it('renders interactive KPI tabs with aria-selected state, formatted metrics, and selects clicked metrics', async () => {
+    const user = userEvent.setup();
     const onSelectMetric = vi.fn();
 
     render(
@@ -88,24 +90,35 @@ describe('TrendKpiTabs', () => {
       />,
     );
 
-    expect(screen.getByText('1.50')).toHaveClass(
-      'font-bold',
-      'tabular-nums',
-      'tracking-tight',
-    );
-    expect(screen.getByText('1.50')).not.toHaveClass('font-heading');
-    expect(screen.getByText('+0.2')).toBeInTheDocument();
-    expect(screen.getByText('6W–4L (+10%)')).toBeInTheDocument();
-    expect(screen.getByText('2.00')).toHaveClass('tabular-nums', 'text-sky-600');
-    expect(screen.getByText('2.00')).not.toHaveClass('font-heading');
-    expect(screen.getByText('2.00')).not.toHaveClass('text-amber-600');
-    expect(screen.getByText('Win Rate')).toBeInTheDocument();
-    expect(screen.getByText('Avg Combat / Match')).toBeInTheDocument();
-    expect(screen.getByText('Combat')).toBeInTheDocument();
+    expect(
+      screen.getByRole('tablist', { name: 'Performance metric selector' }),
+    ).toBeInTheDocument();
 
+    const kdTab = screen.getByRole('tab', { name: /K\/D/i });
+    const efficiencyTab = screen.getByRole('tab', { name: /Efficiency/i });
+    const winRateTab = screen.getByRole('tab', { name: /Win Rate/i });
+    const combatTab = screen.getByRole('tab', { name: /Combat/i });
+
+    expect(kdTab).toHaveAttribute('aria-selected', 'true');
+    expect(efficiencyTab).toHaveAttribute('aria-selected', 'false');
+    expect(winRateTab).toHaveAttribute('aria-selected', 'false');
+    expect(combatTab).toHaveAttribute('aria-selected', 'false');
+
+    expect(screen.getByText('1.50')).toBeInTheDocument();
+    expect(screen.getByText('+0.2')).toBeInTheDocument();
+    expect(screen.getByText('2.00')).toBeInTheDocument();
+    expect(screen.getByText('6W–4L (+10%)')).toBeInTheDocument();
+    expect(screen.getByText('15.0 / 10.0 / 5.0')).toBeInTheDocument();
     expect(screen.getAllByTestId('kpi-sparkline')).toHaveLength(4);
-    fireEvent.click(screen.getByRole('tab', { name: /Efficiency/i }));
+
+    await user.click(efficiencyTab);
     expect(onSelectMetric).toHaveBeenCalledWith('kda');
+
+    await user.click(winRateTab);
+    expect(onSelectMetric).toHaveBeenCalledWith('winPct');
+
+    await user.click(combatTab);
+    expect(onSelectMetric).toHaveBeenCalledWith('combat');
   });
 
   it('renders non-interactive summary cells without sparklines when isSummaryOnly is true', () => {
@@ -126,34 +139,24 @@ describe('TrendKpiTabs', () => {
     expect(screen.queryAllByTestId('kpi-sparkline')).toHaveLength(0);
   });
 
-  it('uses a 2-column mobile grid with accessible touch targets and prevents combat value wrapping', () => {
-    render(
-      <TrendKpiTabs
-        summary={summary}
-        sparkPoints={sparkPoints}
-        activeMetric="winPct"
-        onSelectMetric={vi.fn()}
-        isSummaryOnly={false}
-      />,
+  it('singularizes match count and omits win-rate delta suffix when delta is undefined', () => {
+    const items = buildKpiItems(
+      {
+        ...summary,
+        games: 1,
+        wins: 1,
+        losses: 0,
+        winPct: 100,
+        kdDelta: null,
+        kdaDelta: null,
+        winPctDelta: null,
+      },
+      sparkPoints,
     );
 
-    const tablist = screen.getByRole('tablist');
-    expect(tablist).toHaveClass('grid-cols-2', 'sm:grid-cols-4');
-    expect(tablist).not.toHaveClass('md:divide-border/60');
-
-    const kdTab = screen.getByRole('tab', { name: /K\/D/i });
-    const winTab = screen.getByRole('tab', { name: /Win Rate/i });
-    expect(kdTab).toHaveClass('min-h-11');
-    expect(kdTab).not.toHaveClass('sm:border-l-border/60');
-    expect(winTab).toHaveClass(
-      'min-h-11',
-      'sm:border-l',
-      'sm:border-l-border/60',
-      'border-b-emerald-500',
-    );
-
-    expect(screen.getByText('15.0 / 10.0 / 5.0')).toHaveClass(
-      'whitespace-nowrap',
+    expect(items.find((item) => item.key === 'winPct')?.subText).toBe('1W–0L');
+    expect(items.find((item) => item.key === 'combat')?.subText).toBe(
+      '1 Match',
     );
   });
 });
