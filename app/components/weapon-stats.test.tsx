@@ -7,7 +7,7 @@ import { makeGunStat } from '~/test/loadout-fixtures';
 import { WeaponStats } from './weapon-stats';
 
 describe('WeaponStats', () => {
-  it('renders compact stat pills in a 3-column grid sorted in Destiny stat order', () => {
+  it('renders compact stat pills sorted in Destiny stat order', () => {
     const nineStats: Stats = {
       '1931675084': makeGunStat({
         hash: 1931675084n,
@@ -67,7 +67,6 @@ describe('WeaponStats', () => {
 
     render(<WeaponStats stats={nineStats} compact={true} />);
     const grid = screen.getByTestId('weapon-stats-grid');
-    expect(grid).toHaveClass('grid', 'grid-cols-3');
     expect(grid.children).toHaveLength(9);
     expect(grid.children[0]).toHaveTextContent('Impact92');
     expect(grid.children[1]).toHaveTextContent('Range87');

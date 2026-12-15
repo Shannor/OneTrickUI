@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import type { Character } from '~/api';
@@ -64,8 +65,6 @@ describe('CharacterSwitcher', () => {
 
     const heading = screen.getByRole('heading', { name: 'Hunter' });
     expect(heading).toBeInTheDocument();
-    expect(heading).toHaveClass('truncate', 'font-sans');
-    expect(heading).not.toHaveClass('shrink-0');
     expect(screen.getByText('545')).toBeInTheDocument();
 
     const warlockTab = screen.getByRole('link', {
@@ -79,7 +78,8 @@ describe('CharacterSwitcher', () => {
     expect(titanTab).toHaveAttribute('href', '/profile/u1/c/char-3/loadouts');
   });
 
-  it('opens the Guardian swap popover when clicking Swap Guardian', () => {
+  it('opens the Guardian swap popover when clicking Swap Guardian', async () => {
+    const user = userEvent.setup();
     render(
       <MemoryRouter>
         <CharacterSwitcher
@@ -90,7 +90,7 @@ describe('CharacterSwitcher', () => {
       </MemoryRouter>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Swap Guardian' }));
+    await user.click(screen.getByRole('button', { name: 'Swap Guardian' }));
 
     expect(screen.getByText('Switch Guardian')).toBeInTheDocument();
     expect(screen.getByText('3 Guardians')).toBeInTheDocument();

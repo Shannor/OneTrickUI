@@ -97,8 +97,7 @@ describe('MatchOutcomeDot, TrendTooltipRow, and TrendTooltipContent', () => {
         activeMetric="kda"
       />,
     );
-    expect(screen.getByText('2.15')).toHaveClass('text-sky-600');
-    expect(screen.getByText('2.15')).not.toHaveClass('text-amber-600');
+    expect(screen.getByText('2.15')).toBeInTheDocument();
 
     rerender(
       <TrendTooltipContent
@@ -108,5 +107,15 @@ describe('MatchOutcomeDot, TrendTooltipRow, and TrendTooltipContent', () => {
       />,
     );
     expect(screen.getByText('80%')).toBeInTheDocument();
+
+    rerender(
+      <TrendTooltipContent
+        active
+        payload={[{ payload: samplePoint }]}
+        activeMetric="combat"
+      />,
+    );
+    expect(screen.getByText('20K / 10D / 5A')).toBeInTheDocument();
+    expect(screen.getByText('18.0K / 10.0D / 6.0A')).toBeInTheDocument();
   });
 });

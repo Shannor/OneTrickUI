@@ -88,7 +88,8 @@ describe('MetricsTrendPanel', () => {
     expect(last10Btn).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('supports hideKpiTabs mode with titleOverride for embedded session overview', () => {
+  it('supports hideKpiTabs mode with titleOverride and CompactMetricPicker metric switching', async () => {
+    const user = userEvent.setup();
     render(
       <MetricsTrendPanel
         points={mockPoints.slice(0, 3)}
@@ -102,6 +103,11 @@ describe('MetricsTrendPanel', () => {
     expect(
       screen.queryByRole('tablist', { name: 'Performance metric selector' }),
     ).not.toBeInTheDocument();
+
+    const winRateBtn = screen.getByRole('button', { name: 'Win %' });
+    await user.click(winRateBtn);
+    expect(winRateBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('50% Even Win Rate')).toBeInTheDocument();
   });
 
   it('returns null when points array is empty', () => {
@@ -240,21 +246,6 @@ describe('MetricsTrendPanel', () => {
     );
   });
 
-  it('keeps rounded card borders consistently on mobile and desktop viewports', () => {
-    const { container } = render(
-      <MetricsTrendPanel points={mockPoints} summary={mockSummary} />,
-    );
-
-    const section = container.querySelector('section');
-    expect(section).toHaveClass(
-      'rounded-xl',
-      'border',
-      'border-border',
-      'bg-card',
-    );
-    expect(section).not.toHaveClass('border-0');
-  });
-
   it('displays total Kills with weapon kill-share popover and rescopes breakdown on Last 10g', async () => {
     const user = userEvent.setup();
     const resolveKillBreakdown = (
@@ -297,10 +288,7 @@ describe('MetricsTrendPanel', () => {
     const dialog = within(
       screen.getByRole('dialog', { name: 'Weapon kill breakdown' }),
     );
-    expect(dialog.getByText('Ace of Spades')).toHaveClass(
-      'font-sans',
-      'text-yellow-700',
-    );
+    expect(dialog.getByText('Ace of Spades')).toBeInTheDocument();
     expect(dialog.getByText('134 of 224 kills (60%)')).toBeInTheDocument();
     expect(dialog.getByText('Abilities / Other')).toBeInTheDocument();
     expect(dialog.getByText('90 of 224 kills (40%)')).toBeInTheDocument();

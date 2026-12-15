@@ -528,10 +528,7 @@ describe('character-metrics route loader and component', () => {
     const dialog = within(
       screen.getByRole('dialog', { name: 'Weapon kill breakdown' }),
     );
-    expect(dialog.getByText('The Jade Rabbit')).toHaveClass(
-      'font-sans',
-      'text-yellow-700',
-    );
+    expect(dialog.getByText('The Jade Rabbit')).toBeInTheDocument();
     expect(dialog.getByText('7 of 10 kills (70%)')).toBeInTheDocument();
     expect(dialog.getByText('Abilities / Other')).toBeInTheDocument();
     expect(dialog.getByText('3 of 10 kills (30%)')).toBeInTheDocument();

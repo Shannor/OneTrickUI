@@ -47,9 +47,9 @@ describe('Loadout overall results', () => {
       legend.getAllByRole('listitem').map((item) => item.textContent),
     ).toEqual(labels);
     const row = within(kd.getByText('First build').closest('li')!);
-    for (const label of labels) {
-      expect(row.getByText(label)).toHaveClass('sr-only');
-    }
+    expect(row.getAllByRole('term').map((item) => item.textContent)).toEqual(
+      labels,
+    );
     expect(
       row.getAllByRole('definition').map((item) => item.textContent),
     ).toEqual(['0', '0', '1']);

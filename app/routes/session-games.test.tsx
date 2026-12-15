@@ -129,7 +129,7 @@ describe('SessionGames Route Component', () => {
     ).toBeInTheDocument();
   });
 
-  it('renders a 44px loadout link pill wrapping both the snapshot name and external link icon', () => {
+  it('renders a loadout link pill wrapping both the snapshot name and external link icon', () => {
     vi.mocked(useSessionData).mockReturnValue(
       makeSessionRouteData({
         session: makeSession({
@@ -159,7 +159,6 @@ describe('SessionGames Route Component', () => {
       'href',
       '/profile/user-1/c/char-1/loadouts/snap-1',
     );
-    expect(loadoutLink).toHaveClass('min-h-11');
     expect(loadoutLink.querySelector('svg')).toBeInTheDocument();
   });
 

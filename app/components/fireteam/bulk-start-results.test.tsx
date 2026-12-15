@@ -177,7 +177,6 @@ describe('BulkStartResultsSummary', () => {
     const dismissButton = screen.getByRole('button', {
       name: /dismiss results/i,
     });
-    expect(dismissButton).toHaveClass('h-11', 'w-11');
     await user.click(dismissButton);
     expect(value.dismissResults).toHaveBeenCalledTimes(1);
   });

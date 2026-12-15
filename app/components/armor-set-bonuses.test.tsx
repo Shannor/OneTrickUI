@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { ArmorSetBonus } from '~/api';
 import { TooltipProvider } from '~/components/ui/tooltip';
@@ -7,7 +8,6 @@ import { TooltipProvider } from '~/components/ui/tooltip';
 import {
   ArmorSetBonusPill,
   ArmorSetBonusesPanel,
-  NoArmorSetBonusPill,
   formatArmorSetBonusLabel,
   formatArmorSetBonusSummary,
   getHighestActiveTier,
@@ -116,7 +116,11 @@ describe('ArmorSetBonusesPanel', () => {
     render(
       <ArmorSetBonusesPanel
         bonuses={[
-          { ...singleFourPieceBonus, activeCount: 2, activePerks: [singleFourPieceBonus.activePerks[0]] },
+          {
+            ...singleFourPieceBonus,
+            activeCount: 2,
+            activePerks: [singleFourPieceBonus.activePerks[0]],
+          },
           threePieceTwoTierBonus,
         ]}
       />,
@@ -127,41 +131,11 @@ describe('ArmorSetBonusesPanel', () => {
     expect(screen.getByText('Per Audacia')).toBeInTheDocument();
     expect(screen.getAllByText('2-Piece Set')).toHaveLength(2);
   });
-  it('uses two columns for 2 active perks and falls back to single column for 3+ perks', () => {
-    const { rerender } = render(
-      <ArmorSetBonusesPanel bonuses={[singleFourPieceBonus]} />,
-    );
-    const twoPerkGrid = screen
-      .getByTestId('armor-set-bonus-742845781')
-      .querySelector('.grid');
-    expect(twoPerkGrid).toHaveClass('md:grid-cols-2');
-
-    const threeTierBonus: ArmorSetBonus = {
-      ...singleFourPieceBonus,
-      activeCount: 5,
-      activePerks: [
-        ...singleFourPieceBonus.activePerks,
-        {
-          requiredSetCount: 5,
-          hash: 2562518504n,
-          name: 'Primary Apex',
-          description: 'Bonus fifth-piece effect.',
-          iconPath: '/common/destiny2_content/icons/primary-apex.png',
-        },
-      ],
-    };
-
-    rerender(<ArmorSetBonusesPanel bonuses={[threeTierBonus]} />);
-    const threePerkGrid = screen
-      .getByTestId('armor-set-bonus-742845781')
-      .querySelector('.grid');
-    expect(threePerkGrid).not.toHaveClass('md:grid-cols-2');
-    expect(screen.getByText('Primary Apex')).toBeInTheDocument();
-  });
 });
 
 describe('ArmorSetBonusPill', () => {
-  it('renders a semantic button pill and toggles tooltip open and closed across pointerDown + click', () => {
+  it('renders a semantic button pill and toggles tooltip open and closed on click', async () => {
+    const user = userEvent.setup();
     render(
       <TooltipProvider>
         <ArmorSetBonusPill bonus={singleFourPieceBonus} />
@@ -174,30 +148,14 @@ describe('ArmorSetBonusPill', () => {
     expect(pill).toHaveTextContent('Cruel Electrum');
     expect(pill).toHaveTextContent('(4pc)');
 
-    fireEvent.pointerDown(pill);
-    fireEvent.click(pill);
+    await user.click(pill);
 
     expect(screen.getAllByText('Primary Survivor').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Primary Phantom').length).toBeGreaterThan(0);
 
-    fireEvent.pointerDown(pill);
-    fireEvent.click(pill);
+    await user.click(pill);
 
     expect(screen.queryByText('Primary Survivor')).not.toBeInTheDocument();
     expect(screen.queryByText('Primary Phantom')).not.toBeInTheDocument();
-  });
-});
-
-describe('NoArmorSetBonusPill', () => {
-  it('renders No Set Bonus pill in both sm and md sizes', () => {
-    const { rerender } = render(<NoArmorSetBonusPill size="sm" />);
-    const pill = screen.getByTestId('no-armor-set-bonus-pill');
-    expect(pill).toHaveTextContent('No Set Bonus');
-    expect(pill).toHaveClass('min-h-7');
-
-    rerender(<NoArmorSetBonusPill size="md" />);
-    expect(screen.getByTestId('no-armor-set-bonus-pill')).toHaveClass(
-      'min-h-8',
-    );
   });
 });

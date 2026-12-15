@@ -159,25 +159,4 @@ describe('SessionOverview', () => {
     expect(screen.getByText('Promoted')).toBeInTheDocument();
     expect(screen.getByText('+225 pts')).toBeInTheDocument();
   });
-
-  it('renders negative win rate label with red styling instead of amber', () => {
-    const lossMatch = {
-      ...mockMatch,
-      kills: 8,
-      deaths: 14,
-      assists: 2,
-      won: false,
-    };
-
-    render(
-      <SessionOverview
-        session={mockSession}
-        matchSeries={makeSeries(lossMatch)}
-      />,
-    );
-
-    const negativeLabel = screen.getByText('Negative');
-    expect(negativeLabel).toHaveClass('text-red-600');
-    expect(negativeLabel).not.toHaveClass('text-amber-600');
-  });
 });

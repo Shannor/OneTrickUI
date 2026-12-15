@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { Theme, ThemeProvider } from 'remix-themes';
@@ -23,14 +23,6 @@ vi.mock('~/hooks/use-route-loaders', () => ({
     isScopedPending: false,
     nextLocation: undefined,
   }),
-}));
-
-vi.mock('~/components/breadcrumbs', () => ({
-  AppBreadcrumbs: () => <nav aria-label="Breadcrumb" />,
-}));
-
-vi.mock('~/components/changelog-modal', () => ({
-  ChangelogModal: () => null,
 }));
 
 function renderSidebar({
@@ -80,8 +72,14 @@ function renderSidebar({
     { initialEntries: [initialEntry] },
   );
 
-  render(<RouterProvider router={router} />);
-  return { router };
+  const view = render(<RouterProvider router={router} />);
+  const sidebar = view.container.querySelector<HTMLElement>(
+    '[data-sidebar="sidebar"]',
+  );
+  if (!sidebar) {
+    throw new Error('Expected sidebar container to render');
+  }
+  return { router, sidebar };
 }
 
 describe('Sidebar layout', () => {
@@ -116,6 +114,12 @@ describe('Sidebar layout', () => {
       '/login',
     );
     expect(
+      screen.getByRole('button', { name: /what's new/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('navigation', { name: 'breadcrumb' }),
+    ).not.toBeInTheDocument();
+    expect(
       screen.queryByRole('link', { name: 'My Sessions' }),
     ).not.toBeInTheDocument();
     expect(
@@ -142,7 +146,7 @@ describe('Sidebar layout', () => {
       auth: { id: 'owner-1' },
     });
 
-    const { router } = renderSidebar({
+    const { router, sidebar } = renderSidebar({
       initialEntry: '/profile/owner-1/c/char-hunter',
     });
 
@@ -152,36 +156,39 @@ describe('Sidebar layout', () => {
       );
     });
 
-    expect(screen.getByRole('link', { name: 'Overview' })).toHaveAttribute(
-      'href',
-      '/profile/owner-1/c/char-hunter',
+    const breadcrumbs = screen.getByRole('navigation', { name: 'breadcrumb' });
+    expect(
+      within(breadcrumbs).getByRole('link', { name: 'Zone 6 Weegee' }),
+    ).toHaveAttribute('href', '/profile/owner-1/c/char-hunter');
+    expect(within(breadcrumbs).getByText('Overview')).toHaveAttribute(
+      'aria-current',
+      'page',
     );
-    expect(screen.getByRole('link', { name: 'My Sessions' })).toHaveAttribute(
-      'href',
-      '/profile/owner-1/c/char-hunter/sessions',
-    );
-    expect(screen.getByRole('link', { name: 'Loadouts' })).toHaveAttribute(
-      'href',
-      '/profile/owner-1/c/char-hunter/loadouts',
-    );
-    expect(screen.getByRole('link', { name: 'Metrics' })).toHaveAttribute(
-      'href',
-      '/profile/owner-1/c/char-hunter/metrics',
-    );
-    expect(screen.getByRole('link', { name: 'Fireteam' })).toHaveAttribute(
-      'href',
-      '/profile/owner-1/c/char-hunter/fireteam',
-    );
+
+    expect(
+      within(sidebar).getByRole('link', { name: 'Overview' }),
+    ).toHaveAttribute('href', '/profile/owner-1/c/char-hunter');
+    expect(
+      within(sidebar).getByRole('link', { name: 'My Sessions' }),
+    ).toHaveAttribute('href', '/profile/owner-1/c/char-hunter/sessions');
+    expect(
+      within(sidebar).getByRole('link', { name: 'Loadouts' }),
+    ).toHaveAttribute('href', '/profile/owner-1/c/char-hunter/loadouts');
+    expect(
+      within(sidebar).getByRole('link', { name: 'Metrics' }),
+    ).toHaveAttribute('href', '/profile/owner-1/c/char-hunter/metrics');
+    expect(
+      within(sidebar).getByRole('link', { name: 'Fireteam' }),
+    ).toHaveAttribute('href', '/profile/owner-1/c/char-hunter/fireteam');
 
     mockUseOptionalProfileData.mockReturnValue(undefined);
     await act(async () => {
       await router.navigate('/sessions');
     });
 
-    expect(screen.getByRole('link', { name: 'My Sessions' })).toHaveAttribute(
-      'href',
-      '/profile/owner-1/c/char-hunter/sessions',
-    );
+    expect(
+      within(sidebar).getByRole('link', { name: 'My Sessions' }),
+    ).toHaveAttribute('href', '/profile/owner-1/c/char-hunter/sessions');
   });
 
   it('falls back to /profile/:id when a signed-in user has no cached or profile characters', () => {

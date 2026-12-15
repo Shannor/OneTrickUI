@@ -17,10 +17,6 @@ vi.mock('~/api', () => ({
   getSession: vi.fn(),
 }));
 
-vi.mock('~/charts/ClassStats', () => ({
-  ClassStats: () => <div data-testid="class-stats" />,
-}));
-
 const sampleActivityResponse: GetActivityResponse = {
   activity: makeActivityHistory({
     instanceId: '17183272072',

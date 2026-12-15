@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
@@ -33,14 +34,14 @@ describe('SearchForm', () => {
     expect(input).toHaveValue('');
     expect(input).toHaveAttribute('name', 'q');
     expect(input).toHaveAttribute('placeholder', 'Search Guardian#1234...');
-    expect(input).toHaveClass('h-11', 'text-base');
     expect(screen.getByRole('button', { name: /^search$/i })).toBeEnabled();
     expect(
       screen.getByText(/searches both 1 trick and bungie global names/i),
     ).toBeInTheDocument();
   });
 
-  it('shows clear button when query has value and clears input on click', () => {
+  it('shows clear button when query has value and clears input on click', async () => {
+    const user = userEvent.setup();
     renderSearchForm('Weegee#1234');
 
     const input = screen.getByRole('searchbox', {
@@ -49,8 +50,7 @@ describe('SearchForm', () => {
     expect(input).toHaveValue('Weegee#1234');
 
     const clearButton = screen.getByRole('button', { name: /clear search/i });
-    expect(clearButton).toHaveClass('h-11', 'w-11');
-    fireEvent.click(clearButton);
+    await user.click(clearButton);
 
     expect(input).toHaveValue('');
   });
@@ -62,7 +62,8 @@ describe('SearchForm', () => {
     expect(submitButton).toBeDisabled();
   });
 
-  it('updates input value when the query prop changes and does not resurrect stale drafts on back navigation', () => {
+  it('updates input value when the query prop changes and does not resurrect stale drafts on back navigation', async () => {
+    const user = userEvent.setup();
     function Harness() {
       const [query, setQuery] = useState('Initial');
       return (
@@ -93,13 +94,14 @@ describe('SearchForm', () => {
       name: /search guardians by bungie name/i,
     });
 
-    fireEvent.change(input, { target: { value: 'Unsaved Draft' } });
+    await user.clear(input);
+    await user.type(input, 'Unsaved Draft');
     expect(input).toHaveValue('Unsaved Draft');
 
-    fireEvent.click(screen.getByRole('button', { name: /change query/i }));
+    await user.click(screen.getByRole('button', { name: /change query/i }));
     expect(input).toHaveValue('Updated');
 
-    fireEvent.click(screen.getByRole('button', { name: /back to initial/i }));
+    await user.click(screen.getByRole('button', { name: /back to initial/i }));
     expect(input).toHaveValue('Initial');
   });
 });

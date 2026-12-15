@@ -591,9 +591,10 @@ describe('MergeLoadoutDialog', () => {
       ]);
 
       const { unmount } = render(<RouterProvider router={mobileRouter} />);
-      const mobileDialog = screen.getByRole('dialog');
-      expect(mobileDialog).toHaveClass('bottom-0', 'rounded-t-2xl');
-      expect(mobileDialog).not.toHaveClass('top-[50%]');
+      expect(screen.getByRole('dialog')).toHaveAttribute(
+        'data-presentation',
+        'bottom-sheet',
+      );
       unmount();
 
       Object.defineProperty(window, 'innerWidth', {
@@ -617,9 +618,10 @@ describe('MergeLoadoutDialog', () => {
       ]);
 
       render(<RouterProvider router={desktopRouter} />);
-      const desktopDialog = screen.getByRole('dialog');
-      expect(desktopDialog).toHaveClass('top-[50%]');
-      expect(desktopDialog).not.toHaveClass('rounded-t-2xl');
+      expect(screen.getByRole('dialog')).toHaveAttribute(
+        'data-presentation',
+        'dialog',
+      );
     } finally {
       Object.defineProperty(window, 'innerWidth', {
         configurable: true,

@@ -57,7 +57,7 @@ describe('Weapon (compact)', () => {
   });
 
   it('renders a non-interactive header container when expandableSockets is false', () => {
-    render(
+    const { container } = render(
       <TooltipProvider>
         <Weapon
           compact
@@ -71,12 +71,10 @@ describe('Weapon (compact)', () => {
       screen.queryByRole('button', { name: /ace of spades/i }),
     ).not.toBeInTheDocument();
     expect(screen.getByText('Ace of Spades')).toBeInTheDocument();
-    expect(screen.getByTestId('weapon-avatar')).not.toHaveClass(
-      'border-yellow-500',
-    );
+    expect(container.firstElementChild).not.toHaveAttribute('data-enhanced');
   });
 
-  it('applies a yellow border to the weapon avatar in compact mode when enhanced', () => {
+  it('marks enhanced weapon state in compact mode without rendering an Enhanced badge', () => {
     const enhancedCompactWeapon = makeItemProperties({
       baseInfo: makeBaseItemInfo({
         name: 'Rose',
@@ -106,23 +104,23 @@ describe('Weapon (compact)', () => {
       ],
     });
 
-    render(
+    const { container } = render(
       <TooltipProvider>
         <Weapon compact properties={enhancedCompactWeapon} />
       </TooltipProvider>,
     );
 
     expect(screen.getByText('Rose')).toBeInTheDocument();
-    expect(screen.getByTestId('weapon-avatar')).toHaveClass(
-      'border',
-      'border-yellow-500',
+    expect(container.firstElementChild).toHaveAttribute(
+      'data-enhanced',
+      'true',
     );
     expect(screen.queryByText('Enhanced')).not.toBeInTheDocument();
   });
 });
 
 describe('Weapon (full)', () => {
-  it('applies a yellow border to enhanced weapon icons and enhanced sockets without badges', () => {
+  it('marks enhanced weapons and enhanced sockets without rendering badges', () => {
     const enhancedFullWeapon = makeItemProperties({
       baseInfo: makeBaseItemInfo({
         name: "Elsie's Rifle",
@@ -168,16 +166,17 @@ describe('Weapon (full)', () => {
     );
 
     expect(screen.getByText("Elsie's Rifle")).toBeInTheDocument();
-    const avatar = screen.getByTestId('weapon-avatar');
-    expect(avatar).toHaveClass('border', 'border-yellow-500');
-    expect(avatar).not.toHaveClass('border-2', 'p-0.5');
+    expect(container.firstElementChild).toHaveAttribute(
+      'data-enhanced',
+      'true',
+    );
     expect(
       container.querySelectorAll('button[data-enhanced="true"]'),
     ).toHaveLength(2);
     expect(screen.queryByText('Enhanced')).not.toBeInTheDocument();
   });
 
-  it('does not apply a yellow border for a non-enhanced weapon without an active catalyst', () => {
+  it('does not mark enhanced or catalyst state for a plain weapon', () => {
     const { container } = render(
       <TooltipProvider>
         <Weapon properties={weaponProperties} />
@@ -185,9 +184,8 @@ describe('Weapon (full)', () => {
     );
 
     expect(screen.getByText('Ace of Spades')).toBeInTheDocument();
-    expect(screen.getByTestId('weapon-avatar')).not.toHaveClass(
-      'border-yellow-500',
-    );
+    expect(container.firstElementChild).not.toHaveAttribute('data-enhanced');
+    expect(container.firstElementChild).not.toHaveAttribute('data-catalyst');
     expect(
       container.querySelectorAll('button[data-enhanced="true"]'),
     ).toHaveLength(0);
@@ -196,7 +194,7 @@ describe('Weapon (full)', () => {
     ).toHaveLength(0);
   });
 
-  it('applies a yellow border and renders the Exotic catalyst socket even when itemTypeDisplayName is empty', () => {
+  it('marks active catalyst state and renders the Exotic catalyst socket even when itemTypeDisplayName is empty', () => {
     const exoticWithCatalyst = makeItemProperties({
       ...weaponProperties,
       sockets: [
@@ -220,9 +218,9 @@ describe('Weapon (full)', () => {
       </TooltipProvider>,
     );
 
-    expect(screen.getByTestId('weapon-avatar')).toHaveClass(
-      'border',
-      'border-yellow-500',
+    expect(container.firstElementChild).toHaveAttribute(
+      'data-catalyst',
+      'active',
     );
     expect(
       container.querySelectorAll('button[data-catalyst="true"]'),
@@ -237,16 +235,16 @@ describe('Weapon (full)', () => {
       </TooltipProvider>,
     );
 
-    expect(screen.getByTestId('weapon-avatar')).toHaveClass(
-      'border',
-      'border-yellow-500',
+    expect(compactRender.container.firstElementChild).toHaveAttribute(
+      'data-catalyst',
+      'active',
     );
     expect(
       compactRender.container.querySelectorAll('button[data-catalyst="true"]'),
     ).toHaveLength(1);
   });
 
-  it('does not apply a yellow border when an Exotic has an Empty Catalyst Socket', () => {
+  it('marks empty catalyst state when an Exotic has an Empty Catalyst Socket', () => {
     const exoticWithEmptyCatalyst = makeItemProperties({
       baseInfo: makeBaseItemInfo({
         name: 'Truth',
@@ -274,9 +272,6 @@ describe('Weapon (full)', () => {
       </TooltipProvider>,
     );
 
-    expect(screen.getByTestId('weapon-avatar')).not.toHaveClass(
-      'border-yellow-500',
-    );
     expect(
       container.querySelector('[data-catalyst="empty"]'),
     ).toBeInTheDocument();
