@@ -19,6 +19,7 @@ import {
   type TelemetrySummary,
   summarizeMatchSamples,
 } from '~/lib/metrics';
+import type { SessionKillBreakdown } from '~/lib/session-kill-share';
 import { cn } from '~/lib/utils';
 
 import {
@@ -35,6 +36,7 @@ import {
   slicePointsForWindow,
 } from './metrics-trend-config';
 import { TrendChartHeader } from './trend-chart-header';
+import { TrendCombatTotalsStrip } from './trend-combat-totals-strip';
 import { TrendKpiTabs } from './trend-kpi-tabs';
 import { MatchOutcomeDot, TrendTooltipContent } from './trend-tooltip';
 import { HighVolumeSummaryBar } from './window-preset-pills';
@@ -42,6 +44,9 @@ import { HighVolumeSummaryBar } from './window-preset-pills';
 export interface MetricsTrendPanelProps {
   points: MatchPoint[];
   summary: TelemetrySummary;
+  resolveKillBreakdown?: (
+    visiblePoints: readonly MatchPoint[],
+  ) => SessionKillBreakdown | undefined;
   hideKpiTabs?: boolean;
   titleOverride?: string;
   syncId?: string;
@@ -51,6 +56,7 @@ export interface MetricsTrendPanelProps {
 export function MetricsTrendPanel({
   points,
   summary,
+  resolveKillBreakdown,
   hideKpiTabs = false,
   titleOverride,
   syncId,
@@ -96,12 +102,13 @@ export function MetricsTrendPanel({
     });
   }
 
+  const isRecentWindowSlice =
+    (windowPreset === '10' || windowPreset === '25') &&
+    visibleData.length > 0 &&
+    visibleData.length < points.length;
+
   const displayedSummary = useMemo(() => {
-    if (
-      (windowPreset === '10' || windowPreset === '25') &&
-      visibleData.length > 0 &&
-      visibleData.length < points.length
-    ) {
+    if (isRecentWindowSlice) {
       const cutoff = points.length - visibleData.length;
       const priorSlice = points.slice(
         Math.max(0, cutoff - visibleData.length),
@@ -110,7 +117,15 @@ export function MetricsTrendPanel({
       return summarizeMatchSamples(visibleData, priorSlice);
     }
     return summary;
-  }, [points, summary, visibleData, windowPreset]);
+  }, [isRecentWindowSlice, points, summary, visibleData]);
+
+  const displayedKillBreakdown = useMemo(() => {
+    if (!resolveKillBreakdown) {
+      return undefined;
+    }
+    const summaryPoints = isRecentWindowSlice ? visibleData : points;
+    return resolveKillBreakdown(summaryPoints);
+  }, [isRecentWindowSlice, points, resolveKillBreakdown, visibleData]);
 
   if (points.length === 0) {
     return null;
@@ -138,6 +153,11 @@ export function MetricsTrendPanel({
             sparkPoints={visibleData}
             activeMetric={activeMetric}
             onSelectMetric={setActiveMetric}
+            isSummaryOnly={isSummaryOnly}
+          />
+          <TrendCombatTotalsStrip
+            summary={displayedSummary}
+            killBreakdown={displayedKillBreakdown}
             isSummaryOnly={isSummaryOnly}
           />
         </div>

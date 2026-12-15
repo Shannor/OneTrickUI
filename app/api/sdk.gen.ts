@@ -404,6 +404,80 @@ export const getCharacterBaseline = <ThrowOnError extends boolean = false>(
   });
 
 /**
+ * List the authenticated owner's goals, rolling progress, and starter suggestions.
+ */
+export const listCharacterGoals = <ThrowOnError extends boolean = false>(
+  options: Options<ListCharacterGoalsData, ThrowOnError>,
+) =>
+  (options.client ?? client).get<
+    ListCharacterGoalsResponses,
+    ListCharacterGoalsErrors,
+    ThrowOnError
+  >({
+    responseTransformer: listCharacterGoalsResponseTransformer,
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/users/{userId}/characters/{characterId}/goals',
+    ...options,
+  });
+
+/**
+ * Create a rolling goal or adopt a system suggestion.
+ */
+export const createCharacterGoal = <ThrowOnError extends boolean = false>(
+  options: Options<CreateCharacterGoalData, ThrowOnError>,
+) =>
+  (options.client ?? client).post<
+    CreateCharacterGoalResponses,
+    CreateCharacterGoalErrors,
+    ThrowOnError
+  >({
+    responseTransformer: createCharacterGoalResponseTransformer,
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/users/{userId}/characters/{characterId}/goals',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  });
+
+/**
+ * Permanently delete one goal.
+ */
+export const deleteCharacterGoal = <ThrowOnError extends boolean = false>(
+  options: Options<DeleteCharacterGoalData, ThrowOnError>,
+) =>
+  (options.client ?? client).delete<
+    DeleteCharacterGoalResponses,
+    DeleteCharacterGoalErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/users/{userId}/characters/{characterId}/goals/{goalId}',
+    ...options,
+  });
+
+/**
+ * Change the target of an active goal or abandon it.
+ */
+export const updateCharacterGoal = <ThrowOnError extends boolean = false>(
+  options: Options<UpdateCharacterGoalData, ThrowOnError>,
+) =>
+  (options.client ?? client).patch<
+    UpdateCharacterGoalResponses,
+    UpdateCharacterGoalErrors,
+    ThrowOnError
+  >({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/users/{userId}/characters/{characterId}/goals/{goalId}',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  });
+
+/**
  * Returns a paginated list of snapshots in the system for a user and character, with optional metrics, sorting, and gameMode filtering
  */
 export const getSnapshots = <ThrowOnError extends boolean = false>(
@@ -748,80 +822,6 @@ export const getFeaturedLoadouts = <ThrowOnError extends boolean = false>(
     responseTransformer: getFeaturedLoadoutsResponseTransformer,
     url: '/metrics/featured-loadouts',
     ...options,
-  });
-
-/**
- * List the authenticated owner's goals, rolling progress, and starter suggestions.
- */
-export const listCharacterGoals = <ThrowOnError extends boolean = false>(
-  options: Options<ListCharacterGoalsData, ThrowOnError>,
-) =>
-  (options.client ?? client).get<
-    ListCharacterGoalsResponses,
-    ListCharacterGoalsErrors,
-    ThrowOnError
-  >({
-    responseTransformer: listCharacterGoalsResponseTransformer,
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/users/{userId}/characters/{characterId}/goals',
-    ...options,
-  });
-
-/**
- * Create a rolling goal or adopt a system suggestion.
- */
-export const createCharacterGoal = <ThrowOnError extends boolean = false>(
-  options: Options<CreateCharacterGoalData, ThrowOnError>,
-) =>
-  (options.client ?? client).post<
-    CreateCharacterGoalResponses,
-    CreateCharacterGoalErrors,
-    ThrowOnError
-  >({
-    responseTransformer: createCharacterGoalResponseTransformer,
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/users/{userId}/characters/{characterId}/goals',
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...options.headers,
-    },
-  });
-
-/**
- * Permanently delete one goal.
- */
-export const deleteCharacterGoal = <ThrowOnError extends boolean = false>(
-  options: Options<DeleteCharacterGoalData, ThrowOnError>,
-) =>
-  (options.client ?? client).delete<
-    DeleteCharacterGoalResponses,
-    DeleteCharacterGoalErrors,
-    ThrowOnError
-  >({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/users/{userId}/characters/{characterId}/goals/{goalId}',
-    ...options,
-  });
-
-/**
- * Change the target of an active goal or abandon it.
- */
-export const updateCharacterGoal = <ThrowOnError extends boolean = false>(
-  options: Options<UpdateCharacterGoalData, ThrowOnError>,
-) =>
-  (options.client ?? client).patch<
-    UpdateCharacterGoalResponses,
-    UpdateCharacterGoalErrors,
-    ThrowOnError
-  >({
-    security: [{ scheme: 'bearer', type: 'http' }],
-    url: '/users/{userId}/characters/{characterId}/goals/{goalId}',
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...options.headers,
-    },
   });
 
 /**

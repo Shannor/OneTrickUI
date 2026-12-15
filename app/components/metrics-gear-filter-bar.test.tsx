@@ -1,0 +1,274 @@
+import '@testing-library/jest-dom';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import type { MetricsGearFilterOptions } from '~/lib/metrics-gear-filters';
+
+import { MetricsGearFilterBar } from './metrics-gear-filter-bar';
+
+const options: MetricsGearFilterOptions = {
+  kinetic: {
+    weapons: [
+      {
+        itemHash: '1001',
+        name: 'Rat King',
+        icon: '/img/ratking.png',
+        itemTypeDisplayName: 'Sidearm',
+        tierType: 6,
+        slot: 'kinetic',
+        matchCount: 14,
+        kills: 160,
+      },
+      {
+        itemHash: '1002',
+        name: 'Ace of Spades',
+        icon: '/img/ace.png',
+        itemTypeDisplayName: 'Hand Cannon',
+        tierType: 6,
+        slot: 'kinetic',
+        matchCount: 11,
+        kills: 130,
+      },
+      {
+        itemHash: '1003',
+        name: 'Rose',
+        icon: '/img/rose.png',
+        itemTypeDisplayName: 'Hand Cannon',
+        tierType: 5,
+        slot: 'kinetic',
+        matchCount: 8,
+        kills: 70,
+      },
+      {
+        itemHash: '1004',
+        name: 'The Jade Rabbit',
+        icon: '/img/jade.png',
+        itemTypeDisplayName: 'Scout Rifle',
+        tierType: 6,
+        slot: 'kinetic',
+        matchCount: 5,
+        kills: 55,
+      },
+    ],
+    weaponTypes: [
+      { name: 'Hand Cannon', matchCount: 19 },
+      { name: 'Sidearm', matchCount: 14 },
+      { name: 'Scout Rifle', matchCount: 5 },
+    ],
+    weaponHashes: new Set(['1001', '1002', '1003', '1004']),
+    weaponTypeNames: new Set(['Hand Cannon', 'Sidearm', 'Scout Rifle']),
+  },
+  energy: {
+    weapons: [
+      {
+        itemHash: '2001',
+        name: 'Compact Defender',
+        icon: '/img/compact.png',
+        itemTypeDisplayName: 'Sidearm',
+        tierType: 5,
+        slot: 'energy',
+        matchCount: 9,
+        kills: 82,
+      },
+      {
+        itemHash: '2002',
+        name: 'Matador 64',
+        icon: '/img/matador.png',
+        itemTypeDisplayName: 'Shotgun',
+        tierType: 5,
+        slot: 'energy',
+        matchCount: 7,
+        kills: 40,
+      },
+      {
+        itemHash: '2003',
+        name: 'Ice Breaker',
+        icon: '/img/icebreaker.png',
+        itemTypeDisplayName: 'Sniper Rifle',
+        tierType: 6,
+        slot: 'energy',
+        matchCount: 6,
+        kills: 45,
+      },
+    ],
+    weaponTypes: [
+      { name: 'Sidearm', matchCount: 9 },
+      { name: 'Shotgun', matchCount: 7 },
+      { name: 'Sniper Rifle', matchCount: 6 },
+    ],
+    weaponHashes: new Set(['2001', '2002', '2003']),
+    weaponTypeNames: new Set(['Sidearm', 'Shotgun', 'Sniper Rifle']),
+  },
+  exoticArmor: [
+    {
+      itemHash: '3001',
+      name: 'St0mp-EE5',
+      icon: '/img/stompees.png',
+      itemTypeDisplayName: 'Leg Armor',
+      tierType: 6,
+      matchCount: 12,
+    },
+    {
+      itemHash: '3002',
+      name: 'Ophidian Aspect',
+      icon: '/img/ophidian.png',
+      itemTypeDisplayName: 'Gauntlets',
+      tierType: 6,
+      matchCount: 6,
+    },
+  ],
+  exoticArmorHashes: new Set(['3001', '3002']),
+};
+
+const emptyFilters = {
+  kinetic: '',
+  kineticType: '',
+  energy: '',
+  energyType: '',
+  exoticArmor: '',
+};
+
+describe('MetricsGearFilterBar', () => {
+  it('supports independent Kinetic and Energy searchable pickers with font-sans rarity tokens', async () => {
+    const user = userEvent.setup();
+    const onKineticChange = vi.fn();
+    const onEnergyTypeChange = vi.fn();
+
+    render(
+      <MetricsGearFilterBar
+        options={options}
+        filters={emptyFilters}
+        onKineticChange={onKineticChange}
+        onKineticTypeChange={vi.fn()}
+        onClearKinetic={vi.fn()}
+        onEnergyChange={vi.fn()}
+        onEnergyTypeChange={onEnergyTypeChange}
+        onClearEnergy={vi.fn()}
+        onExoticArmorChange={vi.fn()}
+        onClearFilters={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Filter by Kinetic' }));
+
+    const kineticList = screen.getByRole('listbox', { name: 'Kinetic' });
+    expect(within(kineticList).getByText('Rat King')).toHaveClass(
+      'font-sans',
+      'text-yellow-700',
+    );
+    expect(within(kineticList).getByText('Rose')).toHaveClass(
+      'font-sans',
+      'text-purple-700',
+    );
+
+    await user.type(
+      screen.getByRole('searchbox', {
+        name: 'Search kinetic weapons or types...',
+      }),
+      'sidearm',
+    );
+    expect(
+      within(kineticList).getByRole('group', { name: 'Weapon Types' }),
+    ).toBeInTheDocument();
+    expect(
+      within(kineticList).getByRole('group', { name: 'Weapons' }),
+    ).toBeInTheDocument();
+    await user.click(
+      within(kineticList).getByRole('option', { name: /Rat King/i }),
+    );
+    expect(onKineticChange).toHaveBeenCalledWith('1001');
+
+    // Open Energy picker and pick a weapon type via the Types tab
+    await user.click(screen.getByRole('button', { name: 'Filter by Energy' }));
+    await user.click(screen.getByRole('button', { name: /Types \(/i }));
+    await user.click(screen.getByRole('option', { name: /Shotgun/i }));
+    expect(onEnergyTypeChange).toHaveBeenCalledWith('Shotgun');
+  });
+
+  it('displays active Kinetic, Energy, and Exotic selections and supports clearing', async () => {
+    const user = userEvent.setup();
+    const onClearKinetic = vi.fn();
+    const onExoticArmorChange = vi.fn();
+    const onClearFilters = vi.fn();
+
+    render(
+      <MetricsGearFilterBar
+        options={options}
+        filters={{
+          kinetic: '1001',
+          kineticType: '',
+          energy: '2002',
+          energyType: '',
+          exoticArmor: '3001',
+        }}
+        onKineticChange={vi.fn()}
+        onKineticTypeChange={vi.fn()}
+        onClearKinetic={onClearKinetic}
+        onEnergyChange={vi.fn()}
+        onEnergyTypeChange={vi.fn()}
+        onClearEnergy={vi.fn()}
+        onExoticArmorChange={onExoticArmorChange}
+        onClearFilters={onClearFilters}
+        matchedCount={8}
+        totalCount={24}
+      />,
+    );
+
+    expect(screen.getByText('8 of 24 matches')).toBeInTheDocument();
+    expect(screen.getByText('Rat King')).toHaveClass(
+      'font-sans',
+      'text-yellow-700',
+    );
+    expect(screen.getByText('Matador 64')).toHaveClass(
+      'font-sans',
+      'text-purple-700',
+    );
+    expect(screen.getByText('St0mp-EE5')).toHaveClass(
+      'font-sans',
+      'text-yellow-700',
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Filter by Kinetic' }));
+    await user.click(screen.getByRole('option', { name: 'All Kinetic' }));
+    expect(onClearKinetic).toHaveBeenCalledTimes(1);
+
+    await user.click(
+      screen.getByRole('button', { name: 'Filter by Exotic Armor' }),
+    );
+    await user.click(screen.getByRole('option', { name: /Ophidian Aspect/i }));
+    expect(onExoticArmorChange).toHaveBeenCalledWith('3002');
+
+    await user.click(screen.getByRole('button', { name: /Clear gear/i }));
+    expect(onClearFilters).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders nothing when no gear options exist in telemetry', () => {
+    const emptySlot = {
+      weapons: [],
+      weaponTypes: [],
+      weaponHashes: new Set<string>(),
+      weaponTypeNames: new Set<string>(),
+    };
+    const { container } = render(
+      <MetricsGearFilterBar
+        options={{
+          kinetic: emptySlot,
+          energy: emptySlot,
+          exoticArmor: [],
+          exoticArmorHashes: new Set(),
+        }}
+        filters={emptyFilters}
+        onKineticChange={vi.fn()}
+        onKineticTypeChange={vi.fn()}
+        onClearKinetic={vi.fn()}
+        onEnergyChange={vi.fn()}
+        onEnergyTypeChange={vi.fn()}
+        onClearEnergy={vi.fn()}
+        onExoticArmorChange={vi.fn()}
+        onClearFilters={vi.fn()}
+      />,
+    );
+
+    expect(container.firstChild).toBeNull();
+  });
+});

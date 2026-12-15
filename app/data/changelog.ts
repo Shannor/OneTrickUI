@@ -21,6 +21,14 @@ export const CHANGELOG: ReleaseNote[] = [
     changes: [
       {
         type: 'feature',
+        text: 'Filter character Metrics by Kinetic weapon or type, Energy weapon or type, and Exotic armor to compare weapon pairings across your history, with dynamic option narrowing and shareable links.',
+      },
+      {
+        type: 'feature',
+        text: 'Hover or tap total kills on Metrics to see a weapon kill-share breakdown alongside Abilities / Other kills for your active filter window.',
+      },
+      {
+        type: 'feature',
         text: 'Compare up to three loadouts by map, mode, and fireteam status. See overall win rates and per-match K/D, switch between stacked bars and compact columns, and open gear details when you need them.',
       },
       {

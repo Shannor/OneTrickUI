@@ -73,6 +73,7 @@ describe('loadout-metrics route loader and component', () => {
       data: {
         matches,
         snapshots: { 'snap-1': { id: 'snap-1', name: 'Ace + Matador' } },
+        weapons: {},
         totalCount: 1,
         truncated: false,
       },
@@ -158,6 +159,7 @@ describe('loadout-metrics route loader and component', () => {
         <LoadoutMetrics
           loaderData={{
             matches,
+            weapons: {},
             totalCount: 520,
             truncated: true,
             error: undefined,
@@ -187,6 +189,7 @@ describe('loadout-metrics route loader and component', () => {
         <LoadoutMetrics
           loaderData={{
             matches: [],
+            weapons: {},
             totalCount: 0,
             truncated: false,
             error: undefined,

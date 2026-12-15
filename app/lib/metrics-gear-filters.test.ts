@@ -1,0 +1,536 @@
+import { describe, expect, it } from 'vitest';
+import type {
+  TelemetryMatch,
+  TelemetrySnapshotSummary,
+  TelemetryWeaponSummary,
+} from '~/api';
+
+import {
+  buildTelemetryKillBreakdown,
+  extractMetricsGearFilterOptions,
+  filterTelemetryMatchesByGear,
+  getScopedMetricsGearFilterOptions,
+  parseMetricsGearFilters,
+} from './metrics-gear-filters';
+
+function weapon(
+  itemHash: bigint,
+  name: string,
+  itemTypeDisplayName: string,
+  tierType: number,
+  bucketHash?: bigint,
+  icon = `/img/${String(itemHash)}.png`,
+): TelemetryWeaponSummary {
+  return {
+    itemHash,
+    name,
+    icon,
+    bucketHash,
+    itemTypeDisplayName,
+    tierType,
+  };
+}
+
+const COMPACT_DEFENDER = weapon(
+  1001n,
+  'Compact Defender',
+  'Sidearm',
+  5,
+  2465295065n,
+);
+const ACE_OF_SPADES = weapon(
+  1002n,
+  'Ace of Spades',
+  'Hand Cannon',
+  6,
+  1498876634n,
+);
+const MATADOR_64 = weapon(1003n, 'Matador 64', 'Shotgun', 5, 2465295065n);
+const JADE_RABBIT = weapon(
+  1004n,
+  'The Jade Rabbit',
+  'Scout Rifle',
+  6,
+  1498876634n,
+);
+const CATAPHRACT = weapon(
+  1005n,
+  'Cataphract GL3',
+  'Grenade Launcher',
+  5,
+  953998645n,
+);
+const ROSE = weapon(1006n, 'Rose', 'Hand Cannon', 5, 1498876634n);
+const RAT_KING = weapon(1007n, 'Rat King', 'Sidearm', 6, 1498876634n);
+const ICE_BREAKER = weapon(
+  1008n,
+  'Ice Breaker',
+  'Sniper Rifle',
+  6,
+  2465295065n,
+);
+
+const STOMPEES = {
+  itemHash: 2001n,
+  name: 'St0mp-EE5',
+  icon: '/img/stompees.png',
+  bucketHash: 20886954n,
+  itemTypeDisplayName: 'Leg Armor',
+  tierType: 6,
+};
+
+const WORMSHUSK = {
+  itemHash: 2002n,
+  name: 'Wormhusk Crown',
+  icon: '/img/wormhusk.png',
+  bucketHash: 3448274439n,
+  itemTypeDisplayName: 'Helmet',
+  tierType: 6,
+};
+
+const EMPTY_FILTER = {
+  kinetic: '',
+  kineticType: '',
+  energy: '',
+  energyType: '',
+  exoticArmor: '',
+};
+
+const SNAPSHOTS: Record<string, TelemetrySnapshotSummary> = {
+  'snap-scout-shotgun': {
+    id: 'snap-scout-shotgun',
+    name: 'Jade + Matador',
+    kinetic: JADE_RABBIT,
+    energy: MATADOR_64,
+    power: CATAPHRACT,
+    exoticArmor: STOMPEES,
+  },
+  'snap-merged-target': {
+    id: 'snap-merged-target',
+    name: 'Ace + Compact',
+    kinetic: ACE_OF_SPADES,
+    energy: COMPACT_DEFENDER,
+    power: CATAPHRACT,
+    exoticArmor: STOMPEES,
+  },
+  'snap-pre-merge-wormhusk': {
+    id: 'snap-pre-merge-wormhusk',
+    name: 'Ace + Compact (Wormhusk)',
+    kinetic: ACE_OF_SPADES,
+    energy: COMPACT_DEFENDER,
+    power: CATAPHRACT,
+    exoticArmor: WORMSHUSK,
+  },
+  'snap-rat-matador': {
+    id: 'snap-rat-matador',
+    name: 'Rat King + Matador',
+    kinetic: RAT_KING,
+    energy: MATADOR_64,
+    exoticArmor: STOMPEES,
+  },
+  'snap-rat-icebreaker': {
+    id: 'snap-rat-icebreaker',
+    name: 'Rat King + Ice Breaker',
+    kinetic: RAT_KING,
+    energy: ICE_BREAKER,
+    exoticArmor: WORMSHUSK,
+  },
+};
+
+const WEAPONS_MAP: Record<string, TelemetryWeaponSummary> = {
+  '1001': COMPACT_DEFENDER,
+  '1002': ACE_OF_SPADES,
+  '1003': MATADOR_64,
+  '1004': JADE_RABBIT,
+  '1005': CATAPHRACT,
+  '1006': ROSE,
+  '1007': RAT_KING,
+  '1008': ICE_BREAKER,
+};
+
+function makeMatch(overrides: Partial<TelemetryMatch> = {}): TelemetryMatch {
+  return {
+    activityId: 'act-1',
+    period: new Date('2026-10-01T12:00:00Z'),
+    location: 'Javelin-4',
+    activity: 'Trials of Osiris',
+    estimatedGameMode: 'trials',
+    kills: 15,
+    deaths: 8,
+    assists: 4,
+    won: true,
+    snapshotConfidence: 'high',
+    ...overrides,
+  };
+}
+
+describe('metrics-gear-filters', () => {
+  describe('filterTelemetryMatchesByGear', () => {
+    it('includes a match under the "Had It Equipped" rule even when the selected weapon recorded 0 kills', () => {
+      const matches = [
+        makeMatch({
+          activityId: 'act-zero-shotgun-kills',
+          snapshotId: 'snap-scout-shotgun',
+          kills: 14,
+          weaponKills: { '1004': 11 }, // Only Jade Rabbit got kills; Matador 64 had 0 kills
+        }),
+        makeMatch({
+          activityId: 'act-ace-only',
+          snapshotId: 'snap-merged-target',
+          kills: 12,
+          weaponKills: { '1002': 9 },
+        }),
+      ];
+
+      const byEnergyWeapon = filterTelemetryMatchesByGear(
+        matches,
+        SNAPSHOTS,
+        WEAPONS_MAP,
+        { ...EMPTY_FILTER, energy: '1003' },
+      );
+      expect(byEnergyWeapon.map((m) => m.activityId)).toEqual([
+        'act-zero-shotgun-kills',
+      ]);
+
+      const byEnergyType = filterTelemetryMatchesByGear(
+        matches,
+        SNAPSHOTS,
+        WEAPONS_MAP,
+        { ...EMPTY_FILTER, energyType: 'Shotgun' },
+      );
+      expect(byEnergyType.map((m) => m.activityId)).toEqual([
+        'act-zero-shotgun-kills',
+      ]);
+    });
+
+    it('falls back to match.weaponKills for un-snapshotted matches or invalid snapshot links using bucketHash slots', () => {
+      const matches = [
+        makeMatch({
+          activityId: 'act-unsnapshotted-rose',
+          snapshotId: undefined,
+          snapshotConfidence: undefined,
+          weaponKills: { '1006': 8, '1003': 3 },
+        }),
+        makeMatch({
+          activityId: 'act-nomatch-confidence',
+          snapshotId: 'snap-scout-shotgun',
+          snapshotConfidence: 'noMatch',
+          weaponKills: { '1006': 5 },
+        }),
+        makeMatch({
+          activityId: 'act-unsnapshotted-empty',
+          snapshotId: undefined,
+          snapshotConfidence: undefined,
+          weaponKills: undefined,
+        }),
+      ];
+
+      const roseMatches = filterTelemetryMatchesByGear(
+        matches,
+        SNAPSHOTS,
+        WEAPONS_MAP,
+        { ...EMPTY_FILTER, kinetic: '1006' },
+      );
+      expect(roseMatches.map((m) => m.activityId)).toEqual([
+        'act-unsnapshotted-rose',
+        'act-nomatch-confidence',
+      ]);
+
+      const roseWithMatador = filterTelemetryMatchesByGear(
+        matches,
+        SNAPSHOTS,
+        WEAPONS_MAP,
+        { ...EMPTY_FILTER, kineticType: 'Hand Cannon', energy: '1003' },
+      );
+      expect(roseWithMatador.map((m) => m.activityId)).toEqual([
+        'act-unsnapshotted-rose',
+      ]);
+    });
+
+    it('evaluates Exotic Armor against originalSnapshotId when present and falls back to snapshotId', () => {
+      const matches = [
+        makeMatch({
+          activityId: 'act-merged-wormhusk',
+          snapshotId: 'snap-merged-target',
+          originalSnapshotId: 'snap-pre-merge-wormhusk',
+        }),
+        makeMatch({
+          activityId: 'act-direct-stompees',
+          snapshotId: 'snap-merged-target',
+        }),
+        makeMatch({
+          activityId: 'act-missing-original',
+          snapshotId: 'snap-merged-target',
+          originalSnapshotId: 'snap-deleted',
+        }),
+      ];
+
+      const wormhuskMatches = filterTelemetryMatchesByGear(
+        matches,
+        SNAPSHOTS,
+        WEAPONS_MAP,
+        { ...EMPTY_FILTER, exoticArmor: '2002' },
+      );
+      expect(wormhuskMatches.map((m) => m.activityId)).toEqual([
+        'act-merged-wormhusk',
+      ]);
+
+      const stompeesMatches = filterTelemetryMatchesByGear(
+        matches,
+        SNAPSHOTS,
+        WEAPONS_MAP,
+        { ...EMPTY_FILTER, exoticArmor: '2001' },
+      );
+      expect(stompeesMatches.map((m) => m.activityId)).toEqual([
+        'act-direct-stompees',
+        'act-missing-original',
+      ]);
+    });
+
+    it('pairs a Kinetic weapon with different Energy weapons and Exotic Armor independently', () => {
+      const matches = [
+        makeMatch({
+          activityId: 'act-rat-matador',
+          snapshotId: 'snap-rat-matador',
+        }),
+        makeMatch({
+          activityId: 'act-rat-icebreaker',
+          snapshotId: 'snap-rat-icebreaker',
+        }),
+        makeMatch({
+          activityId: 'act-ace-compact',
+          snapshotId: 'snap-merged-target',
+        }),
+      ];
+
+      expect(
+        filterTelemetryMatchesByGear(matches, SNAPSHOTS, WEAPONS_MAP, {
+          ...EMPTY_FILTER,
+          kinetic: '1007',
+          energy: '1008',
+        }).map((m) => m.activityId),
+      ).toEqual(['act-rat-icebreaker']);
+
+      expect(
+        filterTelemetryMatchesByGear(matches, SNAPSHOTS, WEAPONS_MAP, {
+          ...EMPTY_FILTER,
+          kinetic: '1007',
+          energyType: 'Shotgun',
+          exoticArmor: '2001',
+        }).map((m) => m.activityId),
+      ).toEqual(['act-rat-matador']);
+    });
+  });
+
+  describe('extractMetricsGearFilterOptions, getScopedMetricsGearFilterOptions, and parseMetricsGearFilters', () => {
+    it('separates Kinetic and Energy options, enforces per-slot exclusivity, and cross-narrows paired facets', () => {
+      const matches = [
+        makeMatch({
+          activityId: 'm1',
+          snapshotId: 'snap-rat-matador',
+        }),
+        makeMatch({
+          activityId: 'm2',
+          snapshotId: 'snap-rat-icebreaker',
+        }),
+        makeMatch({
+          activityId: 'm3',
+          snapshotId: 'snap-merged-target',
+          originalSnapshotId: 'snap-pre-merge-wormhusk',
+        }),
+        makeMatch({
+          activityId: 'm4',
+          snapshotId: undefined,
+          snapshotConfidence: undefined,
+          weaponKills: { '1006': 12 },
+        }),
+      ];
+
+      const allOptions = extractMetricsGearFilterOptions(
+        matches,
+        SNAPSHOTS,
+        WEAPONS_MAP,
+      );
+
+      expect(
+        allOptions.kinetic.weapons.map((w) => ({
+          hash: w.itemHash,
+          count: w.matchCount,
+        })),
+      ).toEqual([
+        { hash: '1007', count: 2 }, // Rat King
+        { hash: '1006', count: 1 }, // Rose (unsnapshotted fallback)
+        { hash: '1002', count: 1 }, // Ace of Spades
+      ]);
+
+      expect(allOptions.energy.weapons.map((w) => w.itemHash).sort()).toEqual([
+        '1001',
+        '1003',
+        '1008',
+      ]);
+
+      // Selecting Kinetic: Rat King narrows Energy to Matador + Ice Breaker (not Compact Defender)
+      // and keeps Kinetic options un-narrowed so the user can still switch Kinetic weapons
+      const scopedToRatKing = getScopedMetricsGearFilterOptions(
+        matches,
+        SNAPSHOTS,
+        WEAPONS_MAP,
+        { ...EMPTY_FILTER, kinetic: '1007' },
+        allOptions,
+      );
+      expect(
+        scopedToRatKing.energy.weapons.map((w) => w.itemHash).sort(),
+      ).toEqual(['1003', '1008']);
+      expect(
+        scopedToRatKing.exoticArmor
+          .map((e) => ({ hash: e.itemHash, count: e.matchCount }))
+          .sort((a, b) => a.hash.localeCompare(b.hash)),
+      ).toEqual([
+        { hash: '2001', count: 1 },
+        { hash: '2002', count: 1 },
+      ]);
+
+      // Selecting Rat King + Ice Breaker narrows Exotic Armor strictly to Wormhusk Crown
+      const scopedToRatAndIce = getScopedMetricsGearFilterOptions(
+        matches,
+        SNAPSHOTS,
+        WEAPONS_MAP,
+        { ...EMPTY_FILTER, kinetic: '1007', energy: '1008' },
+        allOptions,
+      );
+      expect(
+        scopedToRatAndIce.exoticArmor.map((e) => ({
+          hash: e.itemHash,
+          count: e.matchCount,
+        })),
+      ).toEqual([{ hash: '2002', count: 1 }]);
+      // Energy dropdown still lists both Matador and Ice Breaker (narrowed only by Kinetic, not Energy itself)
+      expect(
+        scopedToRatAndIce.energy.weapons.map((w) => w.itemHash).sort(),
+      ).toEqual(['1003', '1008']);
+
+      // Preserves a selected 0-match bookmarked Exotic Armor so the trigger stays visible
+      const scopedWithZeroMatchExotic = getScopedMetricsGearFilterOptions(
+        matches,
+        SNAPSHOTS,
+        WEAPONS_MAP,
+        {
+          ...EMPTY_FILTER,
+          kinetic: '1007',
+          energy: '1008',
+          exoticArmor: '2001',
+        },
+        allOptions,
+      );
+      expect(
+        scopedWithZeroMatchExotic.exoticArmor.map((e) => ({
+          hash: e.itemHash,
+          count: e.matchCount,
+        })),
+      ).toEqual([
+        { hash: '2002', count: 1 },
+        { hash: '2001', count: 0 },
+      ]);
+
+      // Specific weapon takes precedence over weaponType within each slot
+      const parsed = parseMetricsGearFilters(
+        new URLSearchParams(
+          'kinetic=1007&kineticType=Hand+Cannon&energyType=Shotgun&exotic=2001',
+        ),
+        allOptions,
+      );
+      expect(parsed).toEqual({
+        kinetic: '1007',
+        kineticType: '',
+        energy: '',
+        energyType: 'Shotgun',
+        exoticArmor: '2001',
+      });
+
+      const invalidParsed = parseMetricsGearFilters(
+        new URLSearchParams(
+          'kinetic=9999&kineticType=Bow&energy=8888&energyType=Trace&exotic=7777',
+        ),
+        allOptions,
+      );
+      expect(invalidParsed).toEqual(EMPTY_FILTER);
+    });
+  });
+
+  describe('buildTelemetryKillBreakdown', () => {
+    it('computes weapon kill counts, Abilities / Other, and caps overflow into Other Weapons while preserving highlighted weapons', () => {
+      const manyWeapons: Record<string, TelemetryWeaponSummary> = {};
+      const weaponKills: Record<string, number> = {};
+      for (let i = 1; i <= 10; i++) {
+        const hash = String(3000 + i);
+        manyWeapons[hash] = weapon(
+          BigInt(3000 + i),
+          `Weapon ${String(i).padStart(2, '0')}`,
+          'Hand Cannon',
+          i === 1 ? 6 : 5,
+          1498876634n,
+        );
+        weaponKills[hash] = 20 - i; // 19, 18, ..., 10 => sum = 145
+      }
+
+      const matches = [
+        makeMatch({
+          activityId: 'm-many',
+          kills: 180,
+          weaponKills,
+        }),
+      ];
+
+      const breakdown = buildTelemetryKillBreakdown(
+        matches,
+        manyWeapons,
+        undefined,
+        { highlightedWeaponHashes: ['3009', '3010'], maxWeapons: 5 },
+      );
+
+      expect(breakdown).toBeDefined();
+      expect(breakdown?.totalKills).toBe(180);
+      expect(breakdown?.weapons).toHaveLength(5);
+      // Top 3 (19, 18, 17) + highlighted 3010 (10) & 3009 (11) = 75 visible weapon kills
+      expect(breakdown?.weapons.map((w) => w.itemHash)).toEqual([
+        '3001',
+        '3002',
+        '3003',
+        '3010',
+        '3009',
+      ]);
+      expect(breakdown?.otherWeaponKills).toBe(145 - 75);
+      expect(breakdown?.abilityKills).toBe(180 - 145);
+    });
+
+    it('returns undefined when total kills are 0 or weapon telemetry is absent', () => {
+      expect(
+        buildTelemetryKillBreakdown(
+          [makeMatch({ kills: 0, weaponKills: undefined })],
+          WEAPONS_MAP,
+        ),
+      ).toBeUndefined();
+
+      expect(
+        buildTelemetryKillBreakdown(
+          [makeMatch({ kills: 12, weaponKills: undefined })],
+          {},
+        ),
+      ).toBeUndefined();
+    });
+
+    it('handles ability-only slices when character weapon telemetry dictionary is present', () => {
+      const breakdown = buildTelemetryKillBreakdown(
+        [makeMatch({ kills: 6, weaponKills: undefined })],
+        WEAPONS_MAP,
+      );
+
+      expect(breakdown).toEqual({
+        totalKills: 6,
+        weapons: [],
+        otherWeaponKills: 0,
+        abilityKills: 6,
+      });
+    });
+  });
+});

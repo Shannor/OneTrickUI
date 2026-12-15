@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
   markPublicCacheable,
   optOutPublicCache,
@@ -8,21 +8,27 @@ import {
   type GameMode,
   type TelemetryMatch,
   type TelemetrySnapshotSummary,
+  type TelemetryWeaponSummary,
   getCharacterTelemetry,
 } from '~/api';
 import { MapTelemetryPanel } from '~/charts/map-telemetry';
 import { MetricsTrendPanel } from '~/charts/metrics-trend';
 import { Empty } from '~/components/empty';
 import { MetricsFilterBar } from '~/components/metrics-filter-bar';
+import { MetricsGearFilterBar } from '~/components/metrics-gear-filter-bar';
 import { TelemetryTruncationNotice } from '~/components/telemetry-truncation-notice';
+import { Button } from '~/components/ui/button';
+import { useMetricsGearFilters } from '~/hooks/use-metrics-gear-filters';
 import { useOptionalProfileData } from '~/hooks/use-route-loaders';
 import {
   type CustomTimeWindow,
+  type MatchPoint,
   type TimeWindow,
   generateMapTelemetry,
   generateMatchSeries,
   timeWindowToCustom,
 } from '~/lib/metrics';
+import { buildTelemetryKillBreakdown } from '~/lib/metrics-gear-filters';
 import { getSiteOrigin } from '~/lib/utils';
 
 import type { Route } from './+types/character-metrics';
@@ -49,6 +55,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
       return {
         matches: [] as TelemetryMatch[],
         snapshots: {} as Record<string, TelemetrySnapshotSummary>,
+        weapons: {} as Record<string, TelemetryWeaponSummary>,
         totalCount: 0,
         truncated: false,
         error: 'Failed to load character metrics',
@@ -57,6 +64,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
 
     const matches = data?.matches ?? [];
     const snapshots = data?.snapshots ?? {};
+    const weapons = data?.weapons ?? {};
     const totalCount = data?.totalCount ?? matches.length;
     const truncated = Boolean(data?.truncated);
 
@@ -66,6 +74,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
         characterId,
         matchCount: matches.length,
         snapshotCount: Object.keys(snapshots).length,
+        weaponCount: Object.keys(weapons).length,
         totalCount,
         truncated,
       },
@@ -76,6 +85,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
     return {
       matches,
       snapshots,
+      weapons,
       totalCount,
       truncated,
       error: undefined,
@@ -89,6 +99,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
     return {
       matches: [] as TelemetryMatch[],
       snapshots: {} as Record<string, TelemetrySnapshotSummary>,
+      weapons: {} as Record<string, TelemetryWeaponSummary>,
       totalCount: 0,
       truncated: false,
       error: 'Failed to load character metrics',
@@ -97,7 +108,14 @@ export async function loader({ params, context }: Route.LoaderArgs) {
 }
 
 export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
-  const { matches, snapshots, totalCount, truncated, error } = loaderData;
+  const {
+    matches,
+    snapshots,
+    weapons = {},
+    totalCount,
+    truncated,
+    error,
+  } = loaderData;
   const { id: userId, characterId } = params;
   const profileData = useOptionalProfileData();
   const profile = profileData?.profile;
@@ -148,19 +166,69 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
   const [time, setTime] = useState<TimeWindow | CustomTimeWindow>('all-time');
   const [gameMode, setGameMode] = useState<GameMode>('allGameModes');
 
+  const gearFilters = useMetricsGearFilters({ matches, snapshots, weapons });
+
   const customTime = useMemo(() => {
     return timeWindowToCustom(time, matches);
   }, [time, matches]);
 
   const matchSeries = useMemo(() => {
-    return generateMatchSeries(matches, customTime, gameMode);
-  }, [matches, customTime, gameMode]);
+    return generateMatchSeries(
+      gearFilters.filteredMatches,
+      customTime,
+      gameMode,
+    );
+  }, [gearFilters.filteredMatches, customTime, gameMode]);
 
   const mapData = useMemo(() => {
-    return generateMapTelemetry(matches, customTime, gameMode, snapshots);
-  }, [matches, customTime, gameMode, snapshots]);
+    return generateMapTelemetry(
+      gearFilters.filteredMatches,
+      customTime,
+      gameMode,
+      snapshots,
+    );
+  }, [gearFilters.filteredMatches, customTime, gameMode, snapshots]);
+
+  const matchByActivityId = useMemo(
+    () =>
+      new Map(
+        gearFilters.filteredMatches.map((match) => [match.activityId, match]),
+      ),
+    [gearFilters.filteredMatches],
+  );
+
+  const resolveKillBreakdown = useCallback(
+    (visiblePoints: readonly MatchPoint[]) => {
+      const visibleMatches: TelemetryMatch[] = [];
+      for (const point of visiblePoints) {
+        const match = matchByActivityId.get(point.activityId);
+        if (match) {
+          visibleMatches.push(match);
+        }
+      }
+      return buildTelemetryKillBreakdown(visibleMatches, weapons, snapshots, {
+        highlightedWeaponHashes: [
+          gearFilters.filters.kinetic,
+          gearFilters.filters.energy,
+        ],
+      });
+    },
+    [
+      matchByActivityId,
+      weapons,
+      snapshots,
+      gearFilters.filters.kinetic,
+      gearFilters.filters.energy,
+    ],
+  );
 
   const loadoutBasePath = `/profile/${userId}/c/${characterId}/loadouts`;
+  const emptyFilterDescription = gearFilters.hasActiveFilter
+    ? 'Try clearing your gear filters, expanding the date range, or switching back to All Modes to view telemetry across your loadouts.'
+    : 'Try expanding the date range or switching back to All Modes to view telemetry across your loadouts.';
+  const mapDescription = gearFilters.hasActiveFilter
+    ? 'Strong vs. swap-candidate maps for your active gear filter, paired with your top-performing build on each map.'
+    : 'Strong vs. swap-candidate maps across all recorded loadouts, paired with your top-performing build on each map.';
 
   return (
     <div className="flex w-full max-w-full flex-col gap-6 overflow-hidden">
@@ -194,29 +262,58 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
             />
           )}
 
-          <MetricsFilterBar
-            time={time}
-            onTimeChange={setTime}
-            gameMode={gameMode}
-            onGameModeChange={setGameMode}
-          />
+          <div className="flex flex-col gap-3">
+            <MetricsFilterBar
+              time={time}
+              onTimeChange={setTime}
+              gameMode={gameMode}
+              onGameModeChange={setGameMode}
+            />
+            <MetricsGearFilterBar
+              options={gearFilters.options}
+              filters={gearFilters.filters}
+              onKineticChange={gearFilters.setKinetic}
+              onKineticTypeChange={gearFilters.setKineticType}
+              onClearKinetic={gearFilters.clearKinetic}
+              onEnergyChange={gearFilters.setEnergy}
+              onEnergyTypeChange={gearFilters.setEnergyType}
+              onClearEnergy={gearFilters.clearEnergy}
+              onExoticArmorChange={gearFilters.setExoticArmor}
+              onClearFilters={gearFilters.clearGearFilters}
+              matchedCount={matchSeries.points.length}
+              totalCount={matches.length}
+            />
+          </div>
 
           {matchSeries.points.length === 0 ? (
             <Empty
               title="No Matches in Selected Filter"
-              description="Try expanding the date range or switching back to All Modes to view telemetry across your loadouts."
-            />
+              description={emptyFilterDescription}
+            >
+              {gearFilters.hasActiveFilter && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="self-center"
+                  onClick={gearFilters.clearGearFilters}
+                >
+                  Clear gear filters
+                </Button>
+              )}
+            </Empty>
           ) : (
             <div className="flex flex-col gap-6">
               <MetricsTrendPanel
                 points={matchSeries.points}
                 summary={matchSeries.summary}
+                resolveKillBreakdown={resolveKillBreakdown}
                 syncId="character-performance"
               />
               <MapTelemetryPanel
                 data={mapData}
                 title="All-Loadout Map Telemetry"
-                description="Strong vs. swap-candidate maps across all recorded loadouts, paired with your top-performing build on each map."
+                description={mapDescription}
                 showBestLoadout
                 loadoutBasePath={loadoutBasePath}
               />
