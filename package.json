@@ -10,6 +10,7 @@
     "lint": "eslint .",
     "gen-api": "openapi-ts",
     "test": "vitest run",
+    "verify:server-bundle": "REQUIRE_SERVER_BUILD_AUDIT=true vitest run server.test.ts",
     "worktree-ports": "node ./scripts/worktree-ports.mjs"
   },
   "engines": {
