@@ -34,7 +34,7 @@ export default defineConfig({
   webServer: {
     command: 'node ./e2e/start-smoke-servers.mjs',
     url: `${baseURL}/healthz`,
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: false,
     timeout: 30_000,
   },
 });

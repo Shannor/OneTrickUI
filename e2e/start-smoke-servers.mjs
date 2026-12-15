@@ -33,19 +33,25 @@ const uiChild = spawn(process.execPath, ['./server.js'], {
   },
 });
 
-function shutdown(exitCode = 0) {
-  if (!uiChild.killed) {
-    uiChild.kill('SIGTERM');
-  }
+let shuttingDown = false;
+
+function closeApiAndExit(exitCode) {
   apiServer.close(() => {
     process.exit(exitCode);
   });
+  apiServer.closeAllConnections?.();
+}
+
+function shutdown(exitCode = 0) {
+  shuttingDown = true;
+  if (!uiChild.killed) {
+    uiChild.kill('SIGTERM');
+  }
+  closeApiAndExit(exitCode);
 }
 
 process.once('SIGINT', () => shutdown(0));
 process.once('SIGTERM', () => shutdown(0));
 uiChild.once('exit', (code) => {
-  apiServer.close(() => {
-    process.exit(code ?? 0);
-  });
+  closeApiAndExit(code ?? (shuttingDown ? 0 : 1));
 });

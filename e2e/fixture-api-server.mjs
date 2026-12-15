@@ -590,6 +590,7 @@ export function createFixtureApiServer() {
       });
     }
 
+    console.error(`[fixture-api] 404 ${pathname}`);
     return sendJson(res, 404, {
       message: `Unhandled smoke fixture path: ${pathname}`,
     });
