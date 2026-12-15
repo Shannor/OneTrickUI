@@ -1,0 +1,779 @@
+import type {
+  TelemetryMatch,
+  TelemetrySnapshotSummary,
+  TelemetryWeaponSummary,
+} from '~/api';
+import { EnergyBucket, KineticBucket, PowerBucket } from '~/constants/hashes';
+import {
+  METRICS_ENERGY_PARAM,
+  METRICS_ENERGY_TYPE_PARAM,
+  METRICS_EXOTIC_ARMOR_PARAM,
+  METRICS_KINETIC_PARAM,
+  METRICS_KINETIC_TYPE_PARAM,
+  METRICS_POWER_PARAM,
+  METRICS_POWER_TYPE_PARAM,
+} from '~/lib/query-params';
+import type { SessionKillBreakdown } from '~/lib/session-kill-share';
+
+export const MAX_TELEMETRY_KILL_SHARE_WEAPONS = 8;
+
+const FALLBACK_WEAPON_NAME = 'Unknown Weapon';
+const FALLBACK_EXOTIC_ARMOR_NAME = 'Unknown Exotic Armor';
+const EXOTIC_TIER_TYPE = 6;
+
+export type TelemetryWeaponSlot = 'kinetic' | 'energy' | 'power';
+
+const WEAPON_SLOTS: readonly TelemetryWeaponSlot[] = [
+  'kinetic',
+  'energy',
+  'power',
+];
+
+const BUCKET_HASH_TO_SLOT: ReadonlyMap<number, TelemetryWeaponSlot> = new Map([
+  [KineticBucket, 'kinetic'],
+  [EnergyBucket, 'energy'],
+  [PowerBucket, 'power'],
+]);
+
+export interface MetricsGearFilterSelection {
+  kinetic: string;
+  kineticType: string;
+  energy: string;
+  energyType: string;
+  power: string;
+  powerType: string;
+  exoticArmor: string;
+}
+
+export interface MetricsGearWeaponOption {
+  itemHash: string;
+  name: string;
+  icon?: string;
+  itemTypeDisplayName?: string;
+  tierType: number;
+  slot?: TelemetryWeaponSlot;
+  matchCount: number;
+  kills: number;
+}
+
+export interface MetricsGearWeaponTypeOption {
+  name: string;
+  matchCount: number;
+}
+
+export interface MetricsGearExoticArmorOption {
+  itemHash: string;
+  name: string;
+  icon?: string;
+  itemTypeDisplayName?: string;
+  tierType: number;
+  matchCount: number;
+}
+
+export interface MetricsGearSlotOptions {
+  weapons: MetricsGearWeaponOption[];
+  weaponTypes: MetricsGearWeaponTypeOption[];
+  weaponHashes: ReadonlySet<string>;
+  weaponTypeNames: ReadonlySet<string>;
+}
+
+export interface MetricsGearFilterOptions {
+  kinetic: MetricsGearSlotOptions;
+  energy: MetricsGearSlotOptions;
+  power: MetricsGearSlotOptions;
+  exoticArmor: MetricsGearExoticArmorOption[];
+  exoticArmorHashes: ReadonlySet<string>;
+}
+
+export interface TelemetryKillBreakdownOptions {
+  highlightedWeaponHashes?: readonly string[];
+  hasWeaponTelemetry?: boolean;
+  maxWeapons?: number;
+}
+
+interface ResolvedWeaponSlot {
+  itemHash: string;
+  name: string;
+  icon?: string;
+  itemTypeDisplayName?: string;
+  tierType: number;
+  slot?: TelemetryWeaponSlot;
+}
+
+interface SlotAccumulator {
+  weapons: Map<string, MetricsGearWeaponOption>;
+  weaponTypes: Map<string, number>;
+}
+
+interface SlotFilterPair {
+  weapon: string;
+  weaponType: string;
+}
+
+function isValidHash(hash: string): boolean {
+  return Boolean(hash && hash !== '0');
+}
+
+function resolveBucketWeaponSlot(
+  bucketHash?: bigint | number,
+): TelemetryWeaponSlot | undefined {
+  return bucketHash == null
+    ? undefined
+    : BUCKET_HASH_TO_SLOT.get(Number(bucketHash));
+}
+
+function getSlotFilterPair(
+  filters: MetricsGearFilterSelection,
+  slot: TelemetryWeaponSlot,
+): SlotFilterPair {
+  if (slot === 'kinetic') {
+    return { weapon: filters.kinetic, weaponType: filters.kineticType };
+  }
+  if (slot === 'energy') {
+    return { weapon: filters.energy, weaponType: filters.energyType };
+  }
+  return { weapon: filters.power, weaponType: filters.powerType };
+}
+
+function clearSlotFilter(
+  filters: MetricsGearFilterSelection,
+  slot: TelemetryWeaponSlot,
+): MetricsGearFilterSelection {
+  if (slot === 'kinetic') {
+    return { ...filters, kinetic: '', kineticType: '' };
+  }
+  if (slot === 'energy') {
+    return { ...filters, energy: '', energyType: '' };
+  }
+  return { ...filters, power: '', powerType: '' };
+}
+
+function compareByMatchCountAndName(
+  a: { matchCount: number; name: string },
+  b: { matchCount: number; name: string },
+): number {
+  return b.matchCount - a.matchCount || a.name.localeCompare(b.name);
+}
+
+export function resolveMatchGearSnapshot(
+  match: TelemetryMatch,
+  snapshots: Record<string, TelemetrySnapshotSummary>,
+): TelemetrySnapshotSummary | undefined {
+  if (
+    match.snapshotConfidence === 'noMatch' ||
+    match.snapshotConfidence === 'notFound'
+  ) {
+    return undefined;
+  }
+
+  const primary = match.snapshotId ? snapshots[match.snapshotId] : undefined;
+  const original = match.originalSnapshotId
+    ? snapshots[match.originalSnapshotId]
+    : undefined;
+
+  if (!original) return primary;
+  if (!primary) return original;
+
+  // Merge per-slot so partial pre-merge records (Exotic Armor / Power overrides) retain unchanged Kinetic/Energy slots from snapshotId
+  return {
+    id: primary.id,
+    name: primary.name,
+    kinetic: primary.kinetic ?? original.kinetic,
+    energy: primary.energy ?? original.energy,
+    power: original.power ?? primary.power,
+    exoticArmor: original.exoticArmor ?? primary.exoticArmor,
+    subclass: primary.subclass ?? original.subclass,
+  };
+}
+
+function getSnapshotWeaponSlots(
+  snapshot?: TelemetrySnapshotSummary,
+): Array<{ slot: TelemetryWeaponSlot; weapon: TelemetryWeaponSummary }> {
+  if (!snapshot) {
+    return [];
+  }
+  const entries: Array<{
+    slot: TelemetryWeaponSlot;
+    weapon: TelemetryWeaponSummary;
+  }> = [];
+  for (const slot of WEAPON_SLOTS) {
+    const weapon = snapshot[slot];
+    if (weapon) {
+      entries.push({ slot, weapon });
+    }
+  }
+  return entries;
+}
+
+function normalizeWeaponSummary(
+  hash: string,
+  primary?: TelemetryWeaponSummary,
+  secondary?: TelemetryWeaponSummary,
+  slotHint?: TelemetryWeaponSlot,
+): ResolvedWeaponSlot {
+  return {
+    itemHash: hash,
+    name:
+      primary?.name?.trim() || secondary?.name?.trim() || FALLBACK_WEAPON_NAME,
+    icon: primary?.icon || secondary?.icon,
+    itemTypeDisplayName:
+      primary?.itemTypeDisplayName?.trim() ||
+      secondary?.itemTypeDisplayName?.trim() ||
+      undefined,
+    tierType: primary?.tierType || secondary?.tierType || 0,
+    slot:
+      slotHint ??
+      resolveBucketWeaponSlot(primary?.bucketHash) ??
+      resolveBucketWeaponSlot(secondary?.bucketHash),
+  };
+}
+
+function resolveMatchWeapons(
+  match: TelemetryMatch,
+  snapshots: Record<string, TelemetrySnapshotSummary>,
+  weapons: Record<string, TelemetryWeaponSummary>,
+): ResolvedWeaponSlot[] {
+  const snapshotSlots = getSnapshotWeaponSlots(
+    resolveMatchGearSnapshot(match, snapshots),
+  );
+
+  if (snapshotSlots.length > 0) {
+    const seen = new Set<string>();
+    const resolved: ResolvedWeaponSlot[] = [];
+    for (const { slot, weapon } of snapshotSlots) {
+      const hash = String(weapon.itemHash);
+      if (!isValidHash(hash) || seen.has(hash)) {
+        continue;
+      }
+      seen.add(hash);
+      resolved.push(normalizeWeaponSummary(hash, weapon, weapons[hash], slot));
+    }
+    return resolved;
+  }
+
+  const resolved: ResolvedWeaponSlot[] = [];
+  for (const [hash, kills] of Object.entries(match.weaponKills ?? {})) {
+    const meta = kills > 0 && isValidHash(hash) ? weapons[hash] : undefined;
+    if (meta) {
+      resolved.push(normalizeWeaponSummary(hash, meta));
+    }
+  }
+  return resolved;
+}
+
+function recordWeaponInSlot(
+  accumulator: SlotAccumulator,
+  item: ResolvedWeaponSlot,
+  killsInMatch: number,
+  seenTypes: Set<string>,
+): void {
+  const existing = accumulator.weapons.get(item.itemHash);
+  if (existing) {
+    existing.matchCount += 1;
+    existing.kills += killsInMatch;
+    existing.icon ||= item.icon;
+    existing.itemTypeDisplayName ||= item.itemTypeDisplayName;
+    if (existing.tierType === 0 && item.tierType > 0) {
+      existing.tierType = item.tierType;
+    }
+  } else {
+    accumulator.weapons.set(item.itemHash, {
+      ...item,
+      matchCount: 1,
+      kills: killsInMatch,
+    });
+  }
+
+  if (item.itemTypeDisplayName) {
+    seenTypes.add(item.itemTypeDisplayName);
+  }
+}
+
+function recordExoticArmor(
+  exoticMap: Map<string, MetricsGearExoticArmorOption>,
+  exotic: TelemetrySnapshotSummary['exoticArmor'],
+): void {
+  if (!exotic) {
+    return;
+  }
+  const hash = String(exotic.itemHash);
+  if (!isValidHash(hash)) {
+    return;
+  }
+  const existing = exoticMap.get(hash);
+  if (existing) {
+    existing.matchCount += 1;
+    return;
+  }
+  exoticMap.set(hash, {
+    itemHash: hash,
+    name: exotic.name?.trim() || FALLBACK_EXOTIC_ARMOR_NAME,
+    icon: exotic.icon,
+    itemTypeDisplayName: exotic.itemTypeDisplayName?.trim() || undefined,
+    tierType: exotic.tierType || EXOTIC_TIER_TYPE,
+    matchCount: 1,
+  });
+}
+
+function finalizeSlotOptions(
+  accumulator: SlotAccumulator,
+): MetricsGearSlotOptions {
+  const weapons = [...accumulator.weapons.values()].sort(
+    (a, b) =>
+      b.matchCount - a.matchCount ||
+      b.kills - a.kills ||
+      a.name.localeCompare(b.name),
+  );
+  const weaponTypes = [...accumulator.weaponTypes.entries()]
+    .map(([name, matchCount]) => ({ name, matchCount }))
+    .sort(compareByMatchCountAndName);
+
+  return {
+    weapons,
+    weaponTypes,
+    weaponHashes: new Set(weapons.map((item) => item.itemHash)),
+    weaponTypeNames: new Set(weaponTypes.map((item) => item.name)),
+  };
+}
+
+export function extractMetricsGearFilterOptions(
+  matches: readonly TelemetryMatch[],
+  snapshots: Record<string, TelemetrySnapshotSummary>,
+  weapons: Record<string, TelemetryWeaponSummary>,
+): MetricsGearFilterOptions {
+  const accumulators: Record<TelemetryWeaponSlot, SlotAccumulator> = {
+    kinetic: { weapons: new Map(), weaponTypes: new Map() },
+    energy: { weapons: new Map(), weaponTypes: new Map() },
+    power: { weapons: new Map(), weaponTypes: new Map() },
+  };
+  const exoticMap = new Map<string, MetricsGearExoticArmorOption>();
+
+  for (const match of matches) {
+    const seenTypesBySlot: Record<TelemetryWeaponSlot, Set<string>> = {
+      kinetic: new Set(),
+      energy: new Set(),
+      power: new Set(),
+    };
+
+    for (const item of resolveMatchWeapons(match, snapshots, weapons)) {
+      if (!item.slot) {
+        continue;
+      }
+      const killsInMatch = Math.max(0, match.weaponKills?.[item.itemHash] ?? 0);
+      recordWeaponInSlot(
+        accumulators[item.slot],
+        item,
+        killsInMatch,
+        seenTypesBySlot[item.slot],
+      );
+    }
+
+    for (const slot of WEAPON_SLOTS) {
+      for (const typeName of seenTypesBySlot[slot]) {
+        const counts = accumulators[slot].weaponTypes;
+        counts.set(typeName, (counts.get(typeName) ?? 0) + 1);
+      }
+    }
+
+    recordExoticArmor(
+      exoticMap,
+      resolveMatchGearSnapshot(match, snapshots)?.exoticArmor,
+    );
+  }
+
+  const exoticArmor = [...exoticMap.values()].sort(compareByMatchCountAndName);
+
+  return {
+    kinetic: finalizeSlotOptions(accumulators.kinetic),
+    energy: finalizeSlotOptions(accumulators.energy),
+    power: finalizeSlotOptions(accumulators.power),
+    exoticArmor,
+    exoticArmorHashes: new Set(exoticArmor.map((item) => item.itemHash)),
+  };
+}
+
+function parseSlotFilter(
+  searchParams: URLSearchParams,
+  weaponParam: string,
+  typeParam: string,
+  slotOptions: MetricsGearSlotOptions,
+): SlotFilterPair {
+  const rawWeapon = searchParams.get(weaponParam)?.trim() ?? '';
+  const rawType = searchParams.get(typeParam)?.trim() ?? '';
+
+  if (slotOptions.weaponHashes.has(rawWeapon)) {
+    return { weapon: rawWeapon, weaponType: '' };
+  }
+  if (slotOptions.weaponTypeNames.has(rawType)) {
+    return { weapon: '', weaponType: rawType };
+  }
+  return { weapon: '', weaponType: '' };
+}
+
+export function parseMetricsGearFilters(
+  searchParams: URLSearchParams,
+  options: MetricsGearFilterOptions,
+): MetricsGearFilterSelection {
+  const kinetic = parseSlotFilter(
+    searchParams,
+    METRICS_KINETIC_PARAM,
+    METRICS_KINETIC_TYPE_PARAM,
+    options.kinetic,
+  );
+  const energy = parseSlotFilter(
+    searchParams,
+    METRICS_ENERGY_PARAM,
+    METRICS_ENERGY_TYPE_PARAM,
+    options.energy,
+  );
+  const power = parseSlotFilter(
+    searchParams,
+    METRICS_POWER_PARAM,
+    METRICS_POWER_TYPE_PARAM,
+    options.power,
+  );
+  const rawExotic = searchParams.get(METRICS_EXOTIC_ARMOR_PARAM)?.trim() ?? '';
+
+  return {
+    kinetic: kinetic.weapon,
+    kineticType: kinetic.weaponType,
+    energy: energy.weapon,
+    energyType: energy.weaponType,
+    power: power.weapon,
+    powerType: power.weaponType,
+    exoticArmor: options.exoticArmorHashes.has(rawExotic) ? rawExotic : '',
+  };
+}
+
+function hasAnyWeaponFilter(filters: MetricsGearFilterSelection): boolean {
+  return WEAPON_SLOTS.some((slot) => {
+    const { weapon, weaponType } = getSlotFilterPair(filters, slot);
+    return Boolean(weapon || weaponType);
+  });
+}
+
+export function hasActiveMetricsGearFilter(
+  filters: MetricsGearFilterSelection,
+): boolean {
+  return Boolean(filters.exoticArmor) || hasAnyWeaponFilter(filters);
+}
+
+function matchesSlotWeaponFilter(
+  matchWeapons: readonly ResolvedWeaponSlot[],
+  slot: TelemetryWeaponSlot,
+  { weapon, weaponType }: SlotFilterPair,
+): boolean {
+  if (!weapon && !weaponType) {
+    return true;
+  }
+  return matchWeapons.some((item) => {
+    if (item.slot !== slot) {
+      return false;
+    }
+    return weapon
+      ? item.itemHash === weapon
+      : item.itemTypeDisplayName === weaponType;
+  });
+}
+
+export function filterTelemetryMatchesByGear(
+  matches: readonly TelemetryMatch[],
+  snapshots: Record<string, TelemetrySnapshotSummary>,
+  weapons: Record<string, TelemetryWeaponSummary>,
+  filters: MetricsGearFilterSelection,
+): TelemetryMatch[] {
+  if (!hasActiveMetricsGearFilter(filters)) {
+    return [...matches];
+  }
+
+  const checkWeapons = hasAnyWeaponFilter(filters);
+
+  return matches.filter((match) => {
+    if (checkWeapons) {
+      const matchWeapons = resolveMatchWeapons(match, snapshots, weapons);
+      const matchesAllSlots = WEAPON_SLOTS.every((slot) =>
+        matchesSlotWeaponFilter(
+          matchWeapons,
+          slot,
+          getSlotFilterPair(filters, slot),
+        ),
+      );
+      if (!matchesAllSlots) {
+        return false;
+      }
+    }
+
+    if (filters.exoticArmor) {
+      const exotic = resolveMatchGearSnapshot(match, snapshots)?.exoticArmor;
+      if (!exotic || String(exotic.itemHash) !== filters.exoticArmor) {
+        return false;
+      }
+    }
+
+    return true;
+  });
+}
+
+function preserveSelectedSlotOption(
+  scoped: MetricsGearSlotOptions,
+  all: MetricsGearSlotOptions,
+  { weapon, weaponType }: SlotFilterPair,
+): MetricsGearSlotOptions {
+  const weapons = [...scoped.weapons];
+  const weaponTypes = [...scoped.weaponTypes];
+
+  if (weapon && !scoped.weaponHashes.has(weapon)) {
+    const fromAll = all.weapons.find((item) => item.itemHash === weapon);
+    if (fromAll) {
+      weapons.push({ ...fromAll, matchCount: 0, kills: 0 });
+    }
+  }
+
+  if (weaponType && !scoped.weaponTypeNames.has(weaponType)) {
+    const fromAll = all.weaponTypes.find((item) => item.name === weaponType);
+    if (fromAll) {
+      weaponTypes.push({ ...fromAll, matchCount: 0 });
+    }
+  }
+
+  return {
+    weapons,
+    weaponTypes,
+    weaponHashes: new Set(weapons.map((item) => item.itemHash)),
+    weaponTypeNames: new Set(weaponTypes.map((item) => item.name)),
+  };
+}
+
+function scopeSlotOptions(
+  slot: TelemetryWeaponSlot,
+  matches: readonly TelemetryMatch[],
+  snapshots: Record<string, TelemetrySnapshotSummary>,
+  weapons: Record<string, TelemetryWeaponSummary>,
+  filters: MetricsGearFilterSelection,
+  allOptions: MetricsGearFilterOptions,
+): MetricsGearSlotOptions {
+  const otherFilters = clearSlotFilter(filters, slot);
+  if (!hasActiveMetricsGearFilter(otherFilters)) {
+    return allOptions[slot];
+  }
+
+  const scopedMatches = filterTelemetryMatchesByGear(
+    matches,
+    snapshots,
+    weapons,
+    otherFilters,
+  );
+  const scoped = extractMetricsGearFilterOptions(
+    scopedMatches,
+    snapshots,
+    weapons,
+  )[slot];
+
+  return preserveSelectedSlotOption(
+    scoped,
+    allOptions[slot],
+    getSlotFilterPair(filters, slot),
+  );
+}
+
+function scopeExoticArmorOptions(
+  matches: readonly TelemetryMatch[],
+  snapshots: Record<string, TelemetrySnapshotSummary>,
+  weapons: Record<string, TelemetryWeaponSummary>,
+  filters: MetricsGearFilterSelection,
+  allExotics: readonly MetricsGearExoticArmorOption[],
+): MetricsGearExoticArmorOption[] {
+  if (!hasAnyWeaponFilter(filters)) {
+    return [...allExotics];
+  }
+
+  const weaponMatches = filterTelemetryMatchesByGear(
+    matches,
+    snapshots,
+    weapons,
+    { ...filters, exoticArmor: '' },
+  );
+  const scoped = [
+    ...extractMetricsGearFilterOptions(weaponMatches, snapshots, weapons)
+      .exoticArmor,
+  ];
+
+  if (
+    filters.exoticArmor &&
+    !scoped.some((item) => item.itemHash === filters.exoticArmor)
+  ) {
+    const fromAll = allExotics.find(
+      (item) => item.itemHash === filters.exoticArmor,
+    );
+    if (fromAll) {
+      scoped.push({ ...fromAll, matchCount: 0 });
+    }
+  }
+
+  return scoped;
+}
+
+export function getScopedMetricsGearFilterOptions(
+  matches: readonly TelemetryMatch[],
+  snapshots: Record<string, TelemetrySnapshotSummary>,
+  weapons: Record<string, TelemetryWeaponSummary>,
+  filters: MetricsGearFilterSelection,
+  allOptions: MetricsGearFilterOptions,
+): MetricsGearFilterOptions {
+  if (!hasActiveMetricsGearFilter(filters)) {
+    return allOptions;
+  }
+
+  const exoticArmor = scopeExoticArmorOptions(
+    matches,
+    snapshots,
+    weapons,
+    filters,
+    allOptions.exoticArmor,
+  );
+
+  return {
+    kinetic: scopeSlotOptions(
+      'kinetic',
+      matches,
+      snapshots,
+      weapons,
+      filters,
+      allOptions,
+    ),
+    energy: scopeSlotOptions(
+      'energy',
+      matches,
+      snapshots,
+      weapons,
+      filters,
+      allOptions,
+    ),
+    power: scopeSlotOptions(
+      'power',
+      matches,
+      snapshots,
+      weapons,
+      filters,
+      allOptions,
+    ),
+    exoticArmor,
+    exoticArmorHashes: new Set(exoticArmor.map((item) => item.itemHash)),
+  };
+}
+
+function buildSnapshotWeaponFallbackMap(
+  snapshots?: Record<string, TelemetrySnapshotSummary>,
+): Map<string, TelemetryWeaponSummary> {
+  const map = new Map<string, TelemetryWeaponSummary>();
+  if (!snapshots) {
+    return map;
+  }
+  for (const snap of Object.values(snapshots)) {
+    for (const { weapon } of getSnapshotWeaponSlots(snap)) {
+      const hash = String(weapon.itemHash);
+      if (isValidHash(hash) && !map.has(hash)) {
+        map.set(hash, weapon);
+      }
+    }
+  }
+  return map;
+}
+
+function selectVisibleKillShareWeapons<T extends { itemHash: string }>(
+  sortedEntries: readonly T[],
+  maxWeapons: number,
+  highlightedHashes: readonly string[],
+): T[] {
+  if (sortedEntries.length <= maxWeapons) {
+    return [...sortedEntries];
+  }
+
+  const highlightedSet = new Set(highlightedHashes.filter(Boolean));
+  if (highlightedSet.size === 0) {
+    return sortedEntries.slice(0, maxWeapons);
+  }
+
+  const pinned = sortedEntries
+    .filter((entry) => highlightedSet.has(entry.itemHash))
+    .slice(0, maxWeapons);
+  const pinnedSet = new Set(pinned.map((entry) => entry.itemHash));
+  const topOthers = sortedEntries
+    .filter((entry) => !pinnedSet.has(entry.itemHash))
+    .slice(0, maxWeapons - pinned.length);
+
+  const chosen = new Set([
+    ...pinned.map((entry) => entry.itemHash),
+    ...topOthers.map((entry) => entry.itemHash),
+  ]);
+  return sortedEntries.filter((entry) => chosen.has(entry.itemHash));
+}
+
+export function buildTelemetryKillBreakdown(
+  matches: readonly TelemetryMatch[],
+  weapons: Record<string, TelemetryWeaponSummary> | undefined,
+  snapshots?: Record<string, TelemetrySnapshotSummary>,
+  options?: TelemetryKillBreakdownOptions,
+): SessionKillBreakdown | undefined {
+  let totalKills = 0;
+  let totalWeaponKills = 0;
+  const weaponCounts = new Map<string, number>();
+
+  for (const match of matches) {
+    totalKills += match.kills;
+    for (const [hash, kills] of Object.entries(match.weaponKills ?? {})) {
+      if (kills <= 0 || !isValidHash(hash)) {
+        continue;
+      }
+      weaponCounts.set(hash, (weaponCounts.get(hash) ?? 0) + kills);
+      totalWeaponKills += kills;
+    }
+  }
+
+  if (totalKills <= 0) {
+    return undefined;
+  }
+
+  const hasWeaponTelemetry =
+    options?.hasWeaponTelemetry ??
+    (weapons !== undefined && Object.keys(weapons).length > 0);
+  if (totalWeaponKills === 0 && !hasWeaponTelemetry) {
+    return undefined;
+  }
+
+  const snapshotFallback = buildSnapshotWeaponFallbackMap(snapshots);
+  const sortedEntries = [...weaponCounts.entries()]
+    .map(([hash, kills]) => {
+      const meta = normalizeWeaponSummary(
+        hash,
+        weapons?.[hash],
+        snapshotFallback.get(hash),
+      );
+      return {
+        itemHash: hash,
+        name: meta.name,
+        icon: meta.icon,
+        tierType: meta.tierType,
+        kills,
+      };
+    })
+    .sort((a, b) => b.kills - a.kills || a.name.localeCompare(b.name));
+
+  const maxWeapons = Math.max(
+    1,
+    options?.maxWeapons ?? MAX_TELEMETRY_KILL_SHARE_WEAPONS,
+  );
+  const visible = selectVisibleKillShareWeapons(
+    sortedEntries,
+    maxWeapons,
+    options?.highlightedWeaponHashes ?? [],
+  );
+  const visibleWeaponKills = visible.reduce((sum, item) => sum + item.kills, 0);
+
+  return {
+    totalKills,
+    weapons: visible,
+    otherWeaponKills: Math.max(0, totalWeaponKills - visibleWeaponKills),
+    abilityKills: Math.max(0, totalKills - totalWeaponKills),
+  };
+}

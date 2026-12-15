@@ -247,6 +247,36 @@ export const getCharacterBaselineResponseTransformer = async (
   return data;
 };
 
+const playerGoalSchemaResponseTransformer = (data: any) => {
+  data.createdAt = new Date(data.createdAt);
+  data.updatedAt = new Date(data.updatedAt);
+  if (data.completedAt) {
+    data.completedAt = new Date(data.completedAt);
+  }
+  return data;
+};
+
+const characterGoalsSchemaResponseTransformer = (data: any) => {
+  data.goals = data.goals.map((item: any) =>
+    playerGoalSchemaResponseTransformer(item),
+  );
+  return data;
+};
+
+export const listCharacterGoalsResponseTransformer = async (
+  data: any,
+): Promise<ListCharacterGoalsResponse> => {
+  data = characterGoalsSchemaResponseTransformer(data);
+  return data;
+};
+
+export const createCharacterGoalResponseTransformer = async (
+  data: any,
+): Promise<CreateCharacterGoalResponse> => {
+  data = playerGoalSchemaResponseTransformer(data);
+  return data;
+};
+
 const armorSetBonusPerkSchemaResponseTransformer = (data: any) => {
   data.hash = BigInt(data.hash.toString());
   return data;
@@ -455,36 +485,6 @@ export const getFeaturedLoadoutsResponseTransformer = async (
   data.items = data.items.map((item: any) =>
     featuredLoadoutSchemaResponseTransformer(item),
   );
-  return data;
-};
-
-const playerGoalSchemaResponseTransformer = (data: any) => {
-  data.createdAt = new Date(data.createdAt);
-  data.updatedAt = new Date(data.updatedAt);
-  if (data.completedAt) {
-    data.completedAt = new Date(data.completedAt);
-  }
-  return data;
-};
-
-const characterGoalsSchemaResponseTransformer = (data: any) => {
-  data.goals = data.goals.map((item: any) =>
-    playerGoalSchemaResponseTransformer(item),
-  );
-  return data;
-};
-
-export const listCharacterGoalsResponseTransformer = async (
-  data: any,
-): Promise<ListCharacterGoalsResponse> => {
-  data = characterGoalsSchemaResponseTransformer(data);
-  return data;
-};
-
-export const createCharacterGoalResponseTransformer = async (
-  data: any,
-): Promise<CreateCharacterGoalResponse> => {
-  data = playerGoalSchemaResponseTransformer(data);
   return data;
 };
 

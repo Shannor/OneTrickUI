@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
   markPublicCacheable,
   optOutPublicCache,
@@ -7,6 +7,7 @@ import { getRequestLogger } from '~/.server/logger';
 import {
   type GameMode,
   type TelemetryMatch,
+  type TelemetryWeaponSummary,
   getCharacterTelemetry,
 } from '~/api';
 import { MapTelemetryPanel } from '~/charts/map-telemetry';
@@ -20,11 +21,13 @@ import {
 } from '~/hooks/use-route-loaders';
 import {
   type CustomTimeWindow,
+  type MatchPoint,
   type TimeWindow,
   generateMapTelemetry,
   generateMatchSeries,
   timeWindowToCustom,
 } from '~/lib/metrics';
+import { buildTelemetryKillBreakdown } from '~/lib/metrics-gear-filters';
 
 import type { Route } from './+types/loadout-metrics';
 
@@ -49,6 +52,8 @@ export async function loader({ params, context }: Route.LoaderArgs) {
       });
       return {
         matches: [] as TelemetryMatch[],
+        weapons: {} as Record<string, TelemetryWeaponSummary>,
+        hasWeaponTelemetry: false,
         totalCount: 0,
         truncated: false,
         error: 'Failed to load loadout metrics',
@@ -56,6 +61,8 @@ export async function loader({ params, context }: Route.LoaderArgs) {
     }
 
     const matches = data?.matches ?? [];
+    const hasWeaponTelemetry = data?.weapons != null;
+    const weapons = data?.weapons ?? {};
     const totalCount = data?.totalCount ?? matches.length;
     const truncated = Boolean(data?.truncated);
 
@@ -65,6 +72,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
         userId,
         characterId,
         matchCount: matches.length,
+        weaponCount: Object.keys(weapons).length,
         totalCount,
         truncated,
       },
@@ -74,6 +82,8 @@ export async function loader({ params, context }: Route.LoaderArgs) {
 
     return {
       matches,
+      weapons,
+      hasWeaponTelemetry,
       totalCount,
       truncated,
       error: undefined,
@@ -86,6 +96,8 @@ export async function loader({ params, context }: Route.LoaderArgs) {
     );
     return {
       matches: [] as TelemetryMatch[],
+      weapons: {} as Record<string, TelemetryWeaponSummary>,
+      hasWeaponTelemetry: false,
       totalCount: 0,
       truncated: false,
       error: 'Failed to load loadout metrics',
@@ -94,7 +106,14 @@ export async function loader({ params, context }: Route.LoaderArgs) {
 }
 
 export function LoadoutMetrics({ loaderData }: Route.ComponentProps) {
-  const { matches, totalCount, truncated, error } = loaderData;
+  const {
+    matches,
+    weapons = {},
+    hasWeaponTelemetry,
+    totalCount,
+    truncated,
+    error,
+  } = loaderData;
   const { snapshot, path } = useLoadoutData();
   const { profile } = useOptionalProfileData() ?? {};
 
@@ -147,6 +166,27 @@ export function LoadoutMetrics({ loaderData }: Route.ComponentProps) {
     return generateMapTelemetry(matches, customTime, gameMode);
   }, [matches, customTime, gameMode]);
 
+  const matchByActivityId = useMemo(
+    () => new Map(matches.map((match) => [match.activityId, match])),
+    [matches],
+  );
+
+  const resolveKillBreakdown = useCallback(
+    (visiblePoints: readonly MatchPoint[]) => {
+      const visibleMatches: TelemetryMatch[] = [];
+      for (const point of visiblePoints) {
+        const match = matchByActivityId.get(point.activityId);
+        if (match) {
+          visibleMatches.push(match);
+        }
+      }
+      return buildTelemetryKillBreakdown(visibleMatches, weapons, undefined, {
+        hasWeaponTelemetry,
+      });
+    },
+    [matchByActivityId, weapons, hasWeaponTelemetry],
+  );
+
   if (error || matches.length === 0) {
     return (
       <>
@@ -189,6 +229,7 @@ export function LoadoutMetrics({ loaderData }: Route.ComponentProps) {
           <MetricsTrendPanel
             points={matchSeries.points}
             summary={matchSeries.summary}
+            resolveKillBreakdown={resolveKillBreakdown}
             syncId="loadout-performance"
           />
           <MapTelemetryPanel data={mapData} />

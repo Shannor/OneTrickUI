@@ -1,7 +1,9 @@
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { MatchPoint, TelemetrySummary } from '~/lib/metrics';
+import type { SessionKillBreakdown } from '~/lib/session-kill-share';
 
 import { MetricsTrendPanel } from './metrics-trend-panel';
 
@@ -59,7 +61,8 @@ const mockSummary: TelemetrySummary = {
 };
 
 describe('MetricsTrendPanel', () => {
-  it('renders KPI tabs, explicit legend, switches active metric titles, and supports window range presets', () => {
+  it('renders KPI tabs, explicit legend, switches active metric titles, and supports window range presets', async () => {
+    const user = userEvent.setup();
     render(<MetricsTrendPanel points={mockPoints} summary={mockSummary} />);
 
     expect(screen.getByText('1.60')).toBeInTheDocument();
@@ -70,18 +73,18 @@ describe('MetricsTrendPanel', () => {
     expect(screen.getByText('Your 5-Game Avg')).toBeInTheDocument();
     expect(screen.getByText('1.00 Even K/D')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('tab', { name: /Efficiency/i }));
+    await user.click(screen.getByRole('tab', { name: /Efficiency/i }));
     expect(screen.getByText('Efficiency by Match')).toBeInTheDocument();
     expect(
       screen.getByText('Match Efficiency (Win / Loss)'),
     ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('tab', { name: /Win Rate/i }));
+    await user.click(screen.getByRole('tab', { name: /Win Rate/i }));
     expect(screen.getByText('5-Match Rolling Win Rate')).toBeInTheDocument();
     expect(screen.getByText('50% Even Win Rate')).toBeInTheDocument();
 
     const last10Btn = screen.getByRole('button', { name: 'Last 10g' });
-    fireEvent.click(last10Btn);
+    await user.click(last10Btn);
     expect(last10Btn).toHaveAttribute('aria-pressed', 'true');
   });
 
@@ -108,7 +111,8 @@ describe('MetricsTrendPanel', () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it('defaults to numbers-only Summary Only mode without sparklines or chart when match count exceeds 50, and reveals chart on Last 25g', () => {
+  it('defaults to numbers-only Summary Only mode without sparklines or chart when match count exceeds 50, and reveals chart on Last 25g', async () => {
+    const user = userEvent.setup();
     const highVolumePoints: MatchPoint[] = Array.from(
       { length: 65 },
       (_, idx) => ({
@@ -140,7 +144,7 @@ describe('MetricsTrendPanel', () => {
     const summaryOnlyBtn = screen.getByRole('button', { name: 'Summary Only' });
     expect(summaryOnlyBtn).toHaveAttribute('aria-pressed', 'true');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Last 25g' }));
+    await user.click(screen.getByRole('button', { name: 'Last 25g' }));
     expect(screen.getByText('K/D by Match')).toBeInTheDocument();
     expect(screen.getByText('Match K/D (Win / Loss)')).toBeInTheDocument();
     expect(
@@ -148,7 +152,7 @@ describe('MetricsTrendPanel', () => {
     ).toBeInTheDocument();
     expect(screen.getAllByTestId('kpi-sparkline')).toHaveLength(4);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Summary Only' }));
+    await user.click(screen.getByRole('button', { name: 'Summary Only' }));
     expect(screen.queryByText('K/D by Match')).not.toBeInTheDocument();
   });
 
@@ -186,7 +190,8 @@ describe('MetricsTrendPanel', () => {
     ).toBeInTheDocument();
   });
 
-  it('compares Last 10g against the immediately preceding 10 matches instead of full career history', () => {
+  it('compares Last 10g against the immediately preceding 10 matches instead of full career history', async () => {
+    const user = userEvent.setup();
     const careerPoints: MatchPoint[] = Array.from({ length: 30 }, (_, idx) => {
       const kills = idx < 10 ? 4 : idx < 20 ? 12 : 17;
       return {
@@ -208,17 +213,18 @@ describe('MetricsTrendPanel', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Last 10g' }));
+    await user.click(screen.getByRole('button', { name: 'Last 10g' }));
     expect(screen.getAllByText('+0.5').length).toBeGreaterThan(0);
   });
 
-  it('resets windowPreset when switching to a distinct series of the same match count', () => {
+  it('resets windowPreset when switching to a distinct series of the same match count', async () => {
+    const user = userEvent.setup();
     const { rerender } = render(
       <MetricsTrendPanel points={mockPoints} summary={mockSummary} />,
     );
 
     const last10Btn = screen.getByRole('button', { name: 'Last 10g' });
-    fireEvent.click(last10Btn);
+    await user.click(last10Btn);
     expect(last10Btn).toHaveAttribute('aria-pressed', 'true');
 
     const trialsPoints = mockPoints.map((pt, idx) => ({
@@ -247,5 +253,71 @@ describe('MetricsTrendPanel', () => {
       'bg-card',
     );
     expect(section).not.toHaveClass('border-0');
+  });
+
+  it('displays total Kills with weapon kill-share popover and rescopes breakdown on Last 10g', async () => {
+    const user = userEvent.setup();
+    const resolveKillBreakdown = (
+      visiblePoints: readonly MatchPoint[],
+    ): SessionKillBreakdown => {
+      const totalKills = visiblePoints.reduce((sum, p) => sum + p.kills, 0);
+      const weaponKills = Math.round(totalKills * 0.6);
+      return {
+        totalKills,
+        weapons: [
+          {
+            itemHash: '1001',
+            name: 'Ace of Spades',
+            kills: weaponKills,
+            tierType: 6,
+          },
+        ],
+        otherWeaponKills: 0,
+        abilityKills: totalKills - weaponKills,
+      };
+    };
+
+    render(
+      <MetricsTrendPanel
+        points={mockPoints}
+        summary={mockSummary}
+        resolveKillBreakdown={resolveKillBreakdown}
+      />,
+    );
+
+    const totalsStrip = screen.getByLabelText('Combat totals');
+    expect(within(totalsStrip).getByText('224')).toBeInTheDocument();
+
+    await user.click(
+      within(totalsStrip).getByRole('button', {
+        name: /weapon kill breakdown/i,
+      }),
+    );
+
+    const dialog = within(
+      screen.getByRole('dialog', { name: 'Weapon kill breakdown' }),
+    );
+    expect(dialog.getByText('Ace of Spades')).toHaveClass(
+      'font-sans',
+      'text-yellow-700',
+    );
+    expect(dialog.getByText('134 of 224 kills (60%)')).toBeInTheDocument();
+    expect(dialog.getByText('Abilities / Other')).toBeInTheDocument();
+    expect(dialog.getByText('90 of 224 kills (40%)')).toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Last 10g' }));
+
+    expect(within(totalsStrip).getByText('160')).toBeInTheDocument();
+    await user.click(
+      within(totalsStrip).getByRole('button', {
+        name: /weapon kill breakdown/i,
+      }),
+    );
+    expect(
+      within(
+        screen.getByRole('dialog', { name: 'Weapon kill breakdown' }),
+      ).getByText('96 of 160 kills (60%)'),
+    ).toBeInTheDocument();
   });
 });

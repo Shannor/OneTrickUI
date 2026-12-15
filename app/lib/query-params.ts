@@ -28,6 +28,13 @@ const VALID_MINIMUM_GAMES = new Set<number>(LOADOUT_MINIMUM_GAMES_OPTIONS);
 
 export const SESSION_MODE_PARAM = 'mode';
 export const SESSION_LOADOUT_PARAM = 'loadout';
+export const METRICS_KINETIC_PARAM = 'kinetic';
+export const METRICS_KINETIC_TYPE_PARAM = 'kineticType';
+export const METRICS_ENERGY_PARAM = 'energy';
+export const METRICS_ENERGY_TYPE_PARAM = 'energyType';
+export const METRICS_POWER_PARAM = 'power';
+export const METRICS_POWER_TYPE_PARAM = 'powerType';
+export const METRICS_EXOTIC_ARMOR_PARAM = 'exotic';
 
 const VALID_GAME_MODES = new Set<GameMode>([
   'allGameModes',
@@ -61,10 +68,7 @@ export function buildCleanSearchString(
   return clean ? `?${clean}` : '';
 }
 
-export function clampSessionCount(
-  count: number,
-  fallback = 10,
-): number {
+export function clampSessionCount(count: number, fallback = 10): number {
   const safeFallback = Math.min(
     MAX_SESSION_PAGE_SIZE,
     Math.max(1, Math.floor(fallback)),
