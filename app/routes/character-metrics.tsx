@@ -15,6 +15,7 @@ import {
 import { MapTelemetryPanel } from '~/charts/map-telemetry';
 import { MetricsTrendPanel } from '~/charts/metrics-trend';
 import { Empty } from '~/components/empty';
+import { MetricsAnchorInsights } from '~/components/metrics-anchor-insights';
 import { MetricsFilterBar } from '~/components/metrics-filter-bar';
 import { MetricsGearFilterBar } from '~/components/metrics-gear-filters';
 import { TelemetryTruncationNotice } from '~/components/telemetry-truncation-notice';
@@ -25,11 +26,17 @@ import {
   type CustomTimeWindow,
   type MatchPoint,
   type TimeWindow,
+  filterTelemetryMatches,
   generateMapTelemetry,
   generateMatchSeries,
   timeWindowToCustom,
 } from '~/lib/metrics';
 import { buildTelemetryKillBreakdown } from '~/lib/metrics-gear-filters';
+import {
+  type AnchorWeaponSlot,
+  type MapFitPivotSuggestion,
+  deriveMetricsAnchorGearInsights,
+} from '~/lib/metrics-gear-insights';
 import { getSiteOrigin } from '~/lib/utils';
 
 import type { Route } from './+types/character-metrics';
@@ -198,11 +205,20 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
   const [time, setTime] = useState<TimeWindow | CustomTimeWindow>('all-time');
   const [gameMode, setGameMode] = useState<GameMode>('allGameModes');
 
-  const gearFilters = useMetricsGearFilters({ matches, snapshots, weapons });
-
   const customTime = useMemo(() => {
     return timeWindowToCustom(time, matches);
   }, [time, matches]);
+
+  const scopedBaselineMatches = useMemo(() => {
+    return filterTelemetryMatches(customTime, matches, gameMode);
+  }, [customTime, matches, gameMode]);
+
+  const gearFilters = useMetricsGearFilters({
+    matches,
+    scopedMatches: scopedBaselineMatches,
+    snapshots,
+    weapons,
+  });
 
   const matchSeries = useMemo(() => {
     return generateMatchSeries(
@@ -220,6 +236,83 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
       snapshots,
     );
   }, [gearFilters.filteredMatches, customTime, gameMode, snapshots]);
+
+  const scopedGearMatches = useMemo(() => {
+    if (!gearFilters.hasActiveFilter) {
+      return scopedBaselineMatches;
+    }
+    return filterTelemetryMatches(
+      customTime,
+      gearFilters.filteredMatches,
+      gameMode,
+    );
+  }, [
+    customTime,
+    gameMode,
+    gearFilters.filteredMatches,
+    gearFilters.hasActiveFilter,
+    scopedBaselineMatches,
+  ]);
+
+  const anchorInsights = useMemo(() => {
+    return deriveMetricsAnchorGearInsights({
+      scopedBaselineMatches,
+      scopedGearMatches,
+      snapshots,
+      weapons,
+      filters: gearFilters.filters,
+      hasWeaponTelemetry,
+    });
+  }, [
+    scopedBaselineMatches,
+    scopedGearMatches,
+    snapshots,
+    weapons,
+    gearFilters.filters,
+    hasWeaponTelemetry,
+  ]);
+
+  const { setKinetic, setEnergy, replaceGearFilters } = gearFilters;
+
+  const handleSelectPartner = useCallback(
+    (slot: AnchorWeaponSlot, itemHash: string) => {
+      if (slot === 'kinetic') {
+        setKinetic(itemHash);
+        return;
+      }
+      setEnergy(itemHash);
+    },
+    [setEnergy, setKinetic],
+  );
+
+  const handleApplyMapPivot = useCallback(
+    (pivot: MapFitPivotSuggestion) => {
+      if (pivot.kind === 'exoticArmor') {
+        replaceGearFilters({ exoticArmor: pivot.id });
+        return;
+      }
+      if (pivot.kind === 'weapon') {
+        if (pivot.slot === 'kinetic') {
+          replaceGearFilters({ kinetic: pivot.id });
+        } else if (pivot.slot === 'energy') {
+          replaceGearFilters({ energy: pivot.id });
+        } else if (pivot.slot === 'power') {
+          replaceGearFilters({ power: pivot.id });
+        }
+        return;
+      }
+      if (pivot.kind === 'weaponType') {
+        if (pivot.slot === 'kinetic') {
+          replaceGearFilters({ kineticType: pivot.id });
+        } else if (pivot.slot === 'energy') {
+          replaceGearFilters({ energyType: pivot.id });
+        } else if (pivot.slot === 'power') {
+          replaceGearFilters({ powerType: pivot.id });
+        }
+      }
+    },
+    [replaceGearFilters],
+  );
 
   const matchByActivityId = useMemo(
     () =>
@@ -257,6 +350,17 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
       gearFilters.filters.power,
     ],
   );
+
+  const handleExpandTimeWindow = useCallback(() => {
+    setTime('all-time');
+  }, []);
+
+  const handleExpandGameMode = useCallback(() => {
+    setGameMode('allGameModes');
+  }, []);
+
+  const canExpandTimeWindow = time !== 'all-time';
+  const canExpandGameMode = gameMode !== 'allGameModes';
 
   const loadoutBasePath = `/profile/${userId}/c/${characterId}/loadouts`;
   const emptyFilterDescription = gearFilters.hasActiveFilter
@@ -320,7 +424,7 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
               onExoticArmorChange={gearFilters.setExoticArmor}
               onClearFilters={gearFilters.clearGearFilters}
               matchedCount={matchSeries.points.length}
-              totalCount={matches.length}
+              totalCount={scopedBaselineMatches.length}
             />
           </div>
 
@@ -343,6 +447,19 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
             </Empty>
           ) : (
             <div className="flex flex-col gap-6">
+              <MetricsAnchorInsights
+                insights={anchorInsights}
+                loadoutBasePath={loadoutBasePath}
+                onSelectPartner={handleSelectPartner}
+                onSelectExoticArmor={gearFilters.setExoticArmor}
+                onApplyMapPivot={handleApplyMapPivot}
+                onExpandTimeWindow={
+                  canExpandTimeWindow ? handleExpandTimeWindow : undefined
+                }
+                onExpandGameMode={
+                  canExpandGameMode ? handleExpandGameMode : undefined
+                }
+              />
               <MetricsTrendPanel
                 points={matchSeries.points}
                 summary={matchSeries.summary}

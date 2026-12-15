@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { subDays } from 'date-fns';
 import type { ComponentProps } from 'react';
 import {
   MemoryRouter,
@@ -822,5 +823,372 @@ describe('character-metrics route loader and component', () => {
         defaultShouldRevalidate: true,
       }),
     ).toBe(true);
+  });
+
+  it('shows anchor gear insight cards when filtered and updates URL params from pairing and pivot actions', async () => {
+    const user = userEvent.setup();
+    const ace: TelemetryWeaponSummary = {
+      itemHash: 1001n,
+      name: 'Ace of Spades',
+      bucketHash: 1498876634n,
+      itemTypeDisplayName: 'Hand Cannon',
+      tierType: 6,
+    };
+    const multimach: TelemetryWeaponSummary = {
+      itemHash: 1004n,
+      name: 'Multimach CCX',
+      bucketHash: 1498876634n,
+      itemTypeDisplayName: 'Submachine Gun',
+      tierType: 5,
+    };
+    const matador: TelemetryWeaponSummary = {
+      itemHash: 2001n,
+      name: 'Matador 64',
+      bucketHash: 2465295065n,
+      itemTypeDisplayName: 'Shotgun',
+      tierType: 5,
+    };
+    const beloved: TelemetryWeaponSummary = {
+      itemHash: 2002n,
+      name: 'Beloved',
+      bucketHash: 2465295065n,
+      itemTypeDisplayName: 'Sniper Rifle',
+      tierType: 5,
+    };
+    const stompees = {
+      itemHash: 3001n,
+      name: 'St0mp-EE5',
+      bucketHash: 20886954n,
+      itemTypeDisplayName: 'Leg Armor',
+      tierType: 6,
+    };
+    const wormhusk = {
+      itemHash: 3002n,
+      name: 'Wormhusk Crown',
+      bucketHash: 3448274439n,
+      itemTypeDisplayName: 'Helmet',
+      tierType: 6,
+    };
+
+    const snapshots: Record<string, TelemetrySnapshotSummary> = {
+      'snap-ace-matador-stomp': {
+        id: 'snap-ace-matador-stomp',
+        name: 'Ace Matador Stompees',
+        kinetic: ace,
+        energy: matador,
+        exoticArmor: stompees,
+      },
+      'snap-ace-beloved-worm': {
+        id: 'snap-ace-beloved-worm',
+        name: 'Ace Beloved Wormhusk',
+        kinetic: ace,
+        energy: beloved,
+        exoticArmor: wormhusk,
+      },
+      'snap-multimach-matador-stomp': {
+        id: 'snap-multimach-matador-stomp',
+        name: 'Multimach CQC',
+        kinetic: multimach,
+        energy: matador,
+        exoticArmor: stompees,
+      },
+    };
+
+    const matches: TelemetryMatch[] = [
+      // 5 strong Ace + Matador + St0mp-EE5 matches on Javelin-4
+      ...Array.from({ length: 5 }, (_, idx) =>
+        makeCharacterMatch(`1${idx + 1}`, 'Javelin-4', 20, 10, idx < 4, {
+          snapshotId: 'snap-ace-matador-stomp',
+          weaponKills: { '1001': 12, '2001': 6 },
+        }),
+      ),
+      // 5 weaker Ace + Beloved + Wormhusk matches on The Anomaly
+      ...Array.from({ length: 5 }, (_, idx) =>
+        makeCharacterMatch(`2${idx + 1}`, 'The Anomaly', 8, 10, idx < 1, {
+          snapshotId: 'snap-ace-beloved-worm',
+          weaponKills: { '1001': 3, '2002': 3 },
+        }),
+      ),
+      // 3 strong Multimach matches on The Anomaly to create map-fit pivot
+      ...Array.from({ length: 3 }, (_, idx) =>
+        makeCharacterMatch(`3${idx + 1}`, 'The Anomaly', 19, 10, true, {
+          snapshotId: 'snap-multimach-matador-stomp',
+          weaponKills: { '1004': 12, '2001': 5 },
+        }),
+      ),
+    ];
+
+    render(
+      <MemoryRouter initialEntries={['/profile/user-1/c/char-1/metrics']}>
+        <LocationSearchProbe />
+        <CharacterMetrics
+          {...makeCharacterMetricsProps({
+            matches,
+            snapshots,
+            weapons: {
+              '1001': ace,
+              '1004': multimach,
+              '2001': matador,
+              '2002': beloved,
+            },
+            hasWeaponTelemetry: true,
+            totalCount: matches.length,
+            truncated: false,
+            error: undefined,
+          })}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.queryByRole('region', { name: /anchor gear insights/i }),
+    ).not.toBeInTheDocument();
+
+    // Filter by Kinetic: Ace of Spades
+    await user.click(screen.getByRole('button', { name: 'Filter by Kinetic' }));
+    const kineticList = screen.getByRole('listbox', { name: 'Kinetic' });
+    await user.click(
+      within(kineticList).getByRole('option', { name: /Ace of Spades/i }),
+    );
+
+    const insightsRegion = screen.getByRole('region', {
+      name: /anchor gear insights/i,
+    });
+    expect(
+      within(insightsRegion).getByRole('heading', {
+        name: /best pairing/i,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      within(insightsRegion).getByRole('heading', {
+        name: /best exotic pairing/i,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      within(insightsRegion).getByRole('heading', {
+        name: /map fit & pivot suggestions/i,
+      }),
+    ).toBeInTheDocument();
+
+    // Clicking Focus pairing locks Energy = Matador 64 and hides Companion Pairing
+    await user.click(
+      within(insightsRegion).getByRole('button', { name: /focus pairing/i }),
+    );
+    expect(screen.getByTestId('location-search')).toHaveTextContent(
+      '?kinetic=1001&energy=2001',
+    );
+    expect(
+      screen.queryByRole('heading', { name: /best pairing/i }),
+    ).not.toBeInTheDocument();
+
+    // Clear Energy, then click map pivot Multimach CCX to switch Kinetic filter
+    await user.click(screen.getByRole('button', { name: 'Filter by Energy' }));
+    const energyList = screen.getByRole('listbox', { name: 'Energy' });
+    await user.click(
+      within(energyList).getByRole('option', { name: /All Energy/i }),
+    );
+    const pivotButton = screen.getByRole('button', { name: /Multimach CCX/i });
+    await user.click(pivotButton);
+    expect(screen.getByTestId('location-search')).toHaveTextContent(
+      '?kinetic=1004',
+    );
+    // Switching to Multimach CCX (only 3 matches total) displays the explanatory notice
+    expect(
+      screen.getByRole('status', {
+        name: /why anchor gear recommendations are hidden/i,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/no recommendations unlocked for multimach ccx yet/i),
+    ).toBeInTheDocument();
+  });
+
+  it('adjusts gear filter option counts and total count when the date range changes while preserving active selections', async () => {
+    const user = userEvent.setup();
+    const ace: TelemetryWeaponSummary = {
+      itemHash: 1001n,
+      name: 'Ace of Spades',
+      bucketHash: 1498876634n,
+      itemTypeDisplayName: 'Hand Cannon',
+      tierType: 6,
+    };
+    const rose: TelemetryWeaponSummary = {
+      itemHash: 1005n,
+      name: 'Rose',
+      bucketHash: 1498876634n,
+      itemTypeDisplayName: 'Hand Cannon',
+      tierType: 5,
+    };
+    const snapshots: Record<string, TelemetrySnapshotSummary> = {
+      'snap-ace': { id: 'snap-ace', name: 'Ace Build', kinetic: ace },
+      'snap-rose': { id: 'snap-rose', name: 'Rose Build', kinetic: rose },
+    };
+
+    const now = new Date();
+    const recentMatch: TelemetryMatch = {
+      ...makeCharacterMatch('1', 'Javelin-4', 18, 9, true, {
+        snapshotId: 'snap-ace',
+      }),
+      period: subDays(now, 2),
+    };
+    const oldAceMatch: TelemetryMatch = {
+      ...makeCharacterMatch('2', 'Burnout', 15, 10, true, {
+        snapshotId: 'snap-ace',
+      }),
+      period: subDays(now, 90),
+    };
+    const oldRoseMatch: TelemetryMatch = {
+      ...makeCharacterMatch('3', 'Midtown', 12, 10, false, {
+        snapshotId: 'snap-rose',
+      }),
+      period: subDays(now, 90),
+    };
+
+    render(
+      <MemoryRouter
+        initialEntries={['/profile/user-1/c/char-1/metrics?kinetic=1001']}
+      >
+        <CharacterMetrics
+          {...makeCharacterMetricsProps({
+            matches: [recentMatch, oldAceMatch, oldRoseMatch],
+            snapshots,
+            weapons: { '1001': ace, '1005': rose },
+            hasWeaponTelemetry: true,
+            totalCount: 3,
+            truncated: false,
+            error: undefined,
+          })}
+        />
+      </MemoryRouter>,
+    );
+
+    // All Time: 2 of 3 matches for Ace of Spades
+    expect(screen.getByText('2 of 3 matches')).toBeInTheDocument();
+
+    // Narrow to This Month: only 1 match total in window (Ace of Spades: 1 match, Rose absent)
+    await user.click(screen.getByRole('button', { name: /all time/i }));
+    await user.click(screen.getByRole('button', { name: 'This Month' }));
+
+    expect(screen.getByText('1 of 1 match')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Filter by Kinetic' }));
+    const kineticList = screen.getByRole('listbox', { name: 'Kinetic' });
+    expect(
+      within(kineticList).getByRole('option', {
+        name: /Ace of Spades.*1 match/i,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      within(kineticList).queryByRole('option', { name: /Rose/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('clears other gear filter facets when applying a single-gear map pivot from a multi-facet filter', async () => {
+    const user = userEvent.setup();
+    const ace: TelemetryWeaponSummary = {
+      itemHash: 1001n,
+      name: 'Ace of Spades',
+      bucketHash: 1498876634n,
+      itemTypeDisplayName: 'Hand Cannon',
+      tierType: 6,
+    };
+    const multimach: TelemetryWeaponSummary = {
+      itemHash: 1004n,
+      name: 'Multimach CCX',
+      bucketHash: 1498876634n,
+      itemTypeDisplayName: 'Submachine Gun',
+      tierType: 5,
+    };
+    const matador: TelemetryWeaponSummary = {
+      itemHash: 2001n,
+      name: 'Matador 64',
+      bucketHash: 2465295065n,
+      itemTypeDisplayName: 'Shotgun',
+      tierType: 5,
+    };
+    const stompees = {
+      itemHash: 3001n,
+      name: 'St0mp-EE5',
+      bucketHash: 20886954n,
+      itemTypeDisplayName: 'Leg Armor',
+      tierType: 6,
+    };
+    const wormhusk = {
+      itemHash: 3002n,
+      name: 'Wormhusk Crown',
+      bucketHash: 3448274439n,
+      itemTypeDisplayName: 'Helmet',
+      tierType: 6,
+    };
+
+    const snapshots: Record<string, TelemetrySnapshotSummary> = {
+      'snap-ace-stomp': {
+        id: 'snap-ace-stomp',
+        name: 'Ace Stompees',
+        kinetic: ace,
+        energy: matador,
+        exoticArmor: stompees,
+      },
+      'snap-multi-worm-a': {
+        id: 'snap-multi-worm-a',
+        name: 'Multimach A',
+        kinetic: multimach,
+        energy: matador,
+        exoticArmor: wormhusk,
+      },
+      'snap-multi-worm-b': {
+        id: 'snap-multi-worm-b',
+        name: 'Multimach B',
+        kinetic: multimach,
+        energy: matador,
+        exoticArmor: wormhusk,
+      },
+    };
+
+    const matches: TelemetryMatch[] = [
+      ...Array.from({ length: 3 }, (_, idx) =>
+        makeCharacterMatch(`1${idx + 1}`, 'The Anomaly', 7, 10, false, {
+          snapshotId: 'snap-ace-stomp',
+        }),
+      ),
+      makeCharacterMatch('21', 'The Anomaly', 19, 10, true, {
+        snapshotId: 'snap-multi-worm-a',
+      }),
+      makeCharacterMatch('22', 'The Anomaly', 18, 10, true, {
+        snapshotId: 'snap-multi-worm-b',
+      }),
+    ];
+
+    render(
+      <MemoryRouter
+        initialEntries={[
+          '/profile/user-1/c/char-1/metrics?kinetic=1001&exotic=3001',
+        ]}
+      >
+        <LocationSearchProbe />
+        <CharacterMetrics
+          {...makeCharacterMetricsProps({
+            matches,
+            snapshots,
+            weapons: { '1001': ace, '1004': multimach, '2001': matador },
+            hasWeaponTelemetry: true,
+            totalCount: matches.length,
+            truncated: false,
+            error: undefined,
+          })}
+        />
+      </MemoryRouter>,
+    );
+
+    const pivotButton = screen.getByRole('button', { name: /Multimach CCX/i });
+    await user.click(pivotButton);
+
+    // Clears exotic=3001 so the user lands on Multimach CCX's actual 2 matches instead of 0
+    expect(screen.getByTestId('location-search')).toHaveTextContent(
+      '?kinetic=1004',
+    );
+    expect(
+      screen.queryByText('No Matches in Selected Filter'),
+    ).not.toBeInTheDocument();
   });
 });

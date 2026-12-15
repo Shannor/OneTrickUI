@@ -42,6 +42,9 @@ const presets: { label: string; value: TimeWindow }[] = [
   { label: 'Today', value: 'one-day' },
   { label: 'This Week', value: 'one-week' },
   { label: 'This Month', value: 'one-month' },
+  { label: 'Last 3 Months', value: 'three-months' },
+  { label: 'Last 6 Months', value: 'six-months' },
+  { label: 'Last Year', value: 'one-year' },
   { label: 'All Time', value: 'all-time' },
 ];
 
@@ -148,16 +151,20 @@ export function DateRangePicker({
         >
           <div className="flex flex-col md:flex-row">
             <div className="grid grid-cols-2 gap-1 border-b p-2.5 md:flex md:w-1/3 md:flex-col md:border-b-0 md:border-r md:p-4">
-              {presets.map((preset) => (
-                <Button
-                  key={preset.label}
-                  variant="ghost"
-                  onClick={() => handlePresetClick(preset.value)}
-                  className="min-h-11 w-full justify-start touch-manipulation sm:min-h-9"
-                >
-                  {preset.label}
-                </Button>
-              ))}
+              {presets.map((preset) => {
+                const isSelected = value === preset.value;
+                return (
+                  <Button
+                    key={preset.label}
+                    variant={isSelected ? 'secondary' : 'ghost'}
+                    aria-pressed={isSelected}
+                    onClick={() => handlePresetClick(preset.value)}
+                    className="min-h-11 w-full justify-start touch-manipulation sm:min-h-9"
+                  >
+                    {preset.label}
+                  </Button>
+                );
+              })}
             </div>
             <div className="flex-grow p-3 md:p-4">
               <Calendar
