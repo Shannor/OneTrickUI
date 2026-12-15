@@ -5,6 +5,25 @@ import {
 
 export type MapFilterTab = 'all' | 'strong' | 'swap' | 'multi';
 export type MapSortKey = 'count' | 'winPct' | 'kd' | 'kda';
+export type MapSortDirection = 'desc' | 'asc';
+
+export interface MapTelemetryFilterState {
+  filter: MapFilterTab;
+  sortBy: MapSortKey;
+  sortDir: MapSortDirection;
+  searchQuery: string;
+}
+
+export const DEFAULT_MAP_FILTER: MapFilterTab = 'all';
+export const DEFAULT_MAP_SORT: MapSortKey = 'count';
+export const DEFAULT_MAP_SORT_DIR: MapSortDirection = 'desc';
+
+export const DEFAULT_MAP_TELEMETRY_FILTERS: MapTelemetryFilterState = {
+  filter: DEFAULT_MAP_FILTER,
+  sortBy: DEFAULT_MAP_SORT,
+  sortDir: DEFAULT_MAP_SORT_DIR,
+  searchQuery: '',
+};
 
 export interface MapFilterTabOption {
   key: MapFilterTab;
@@ -23,8 +42,10 @@ export function filterAndSortMaps(
   filter: MapFilterTab,
   searchQuery: string,
   sortBy: MapSortKey,
+  sortDir: MapSortDirection = DEFAULT_MAP_SORT_DIR,
 ): MapTelemetryResult[] {
   const query = searchQuery.trim().toLowerCase();
+  const direction = sortDir === 'asc' ? -1 : 1;
 
   return [...data]
     .filter((map) => {
@@ -37,10 +58,32 @@ export function filterAndSortMaps(
       return true;
     })
     .sort((a, b) => {
-      if (sortBy === 'kd') return b.kd - a.kd || b.count - a.count;
-      if (sortBy === 'kda') return b.kda - a.kda || b.count - a.count;
-      if (sortBy === 'winPct') return b.winPct - a.winPct || b.count - a.count;
-      return b.count - a.count || b.kd - a.kd;
+      if (sortBy === 'kd') {
+        return (
+          (b.kd - a.kd) * direction ||
+          b.count - a.count ||
+          a.location.localeCompare(b.location)
+        );
+      }
+      if (sortBy === 'kda') {
+        return (
+          (b.kda - a.kda) * direction ||
+          b.count - a.count ||
+          a.location.localeCompare(b.location)
+        );
+      }
+      if (sortBy === 'winPct') {
+        return (
+          (b.winPct - a.winPct) * direction ||
+          b.count - a.count ||
+          a.location.localeCompare(b.location)
+        );
+      }
+      return (
+        (b.count - a.count) * direction ||
+        b.kd - a.kd ||
+        a.location.localeCompare(b.location)
+      );
     });
 }
 

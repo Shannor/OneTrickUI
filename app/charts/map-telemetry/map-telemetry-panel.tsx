@@ -14,9 +14,12 @@ import {
 import { MapInsightsStrip } from './map-insights-strip';
 import { MapMobileList } from './map-mobile-list';
 import {
+  DEFAULT_MAP_SORT_DIR,
+  DEFAULT_MAP_TELEMETRY_FILTERS,
   MAP_PAGE_SIZE,
   type MapFilterTab,
   type MapSortKey,
+  type MapTelemetryFilterState,
   buildMapFilterTabs,
   filterAndSortMaps,
 } from './map-telemetry-types';
@@ -28,6 +31,8 @@ export interface MapTelemetryPanelProps {
   showBestLoadout?: boolean;
   loadoutBasePath?: string;
   className?: string;
+  filterState?: MapTelemetryFilterState;
+  onFilterStateChange?: (next: MapTelemetryFilterState) => void;
 }
 
 export function MapTelemetryPanel({
@@ -37,25 +42,64 @@ export function MapTelemetryPanel({
   showBestLoadout = false,
   loadoutBasePath,
   className,
+  filterState,
+  onFilterStateChange,
 }: MapTelemetryPanelProps) {
-  const [filter, setFilter] = useState<MapFilterTab>('all');
-  const [sortBy, setSortBy] = useState<MapSortKey>('count');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [internalFilters, setInternalFilters] =
+    useState<MapTelemetryFilterState>(DEFAULT_MAP_TELEMETRY_FILTERS);
   const [page, setPage] = useState(1);
 
-  const handleFilterChange = (nextFilter: MapFilterTab) => {
-    setFilter(nextFilter);
+  const activeFilters = filterState ?? internalFilters;
+  const { filter, sortBy, sortDir, searchQuery } = activeFilters;
+
+  const applyFilterUpdate = (
+    updater: (current: MapTelemetryFilterState) => MapTelemetryFilterState,
+  ) => {
+    if (onFilterStateChange) {
+      onFilterStateChange(updater(activeFilters));
+    } else {
+      setInternalFilters(updater);
+    }
     setPage(1);
   };
 
-  const handleSortChange = (nextSort: MapSortKey) => {
-    setSortBy(nextSort);
-    setPage(1);
+  const handleFilterChange = (nextFilter: MapFilterTab) => {
+    applyFilterUpdate((current) => ({ ...current, filter: nextFilter }));
+  };
+
+  const handleSortHeaderClick = (nextSort: MapSortKey) => {
+    applyFilterUpdate((current) => {
+      if (current.sortBy === nextSort) {
+        return {
+          ...current,
+          sortDir: current.sortDir === 'desc' ? 'asc' : 'desc',
+        };
+      }
+      return {
+        ...current,
+        sortBy: nextSort,
+        sortDir: DEFAULT_MAP_SORT_DIR,
+      };
+    });
+  };
+
+  const handleSortSelectChange = (nextSort: MapSortKey) => {
+    applyFilterUpdate((current) => ({
+      ...current,
+      sortBy: nextSort,
+      sortDir: DEFAULT_MAP_SORT_DIR,
+    }));
+  };
+
+  const handleSortDirToggle = () => {
+    applyFilterUpdate((current) => ({
+      ...current,
+      sortDir: current.sortDir === 'desc' ? 'asc' : 'desc',
+    }));
   };
 
   const handleSearchChange = (nextQuery: string) => {
-    setSearchQuery(nextQuery);
-    setPage(1);
+    applyFilterUpdate((current) => ({ ...current, searchQuery: nextQuery }));
   };
 
   const strongMaps = useMemo(
@@ -80,8 +124,8 @@ export function MapTelemetryPanel({
   );
 
   const filteredAndSorted = useMemo(
-    () => filterAndSortMaps(data, filter, searchQuery, sortBy),
-    [data, filter, searchQuery, sortBy],
+    () => filterAndSortMaps(data, filter, searchQuery, sortBy, sortDir),
+    [data, filter, searchQuery, sortBy, sortDir],
   );
 
   if (data.length === 0) {
@@ -114,7 +158,9 @@ export function MapTelemetryPanel({
         title={title}
         description={description}
         sortBy={sortBy}
-        onSortChange={handleSortChange}
+        sortDir={sortDir}
+        onSortChange={handleSortSelectChange}
+        onSortDirToggle={handleSortDirToggle}
         searchQuery={searchQuery}
         onSearchChange={handleSearchChange}
         filter={filter}
@@ -139,7 +185,8 @@ export function MapTelemetryPanel({
           <MapDesktopTable
             rows={pagedRows}
             sortBy={sortBy}
-            onSortChange={handleSortChange}
+            sortDir={sortDir}
+            onSortChange={handleSortHeaderClick}
             showBestLoadout={showBestLoadout}
             loadoutBasePath={loadoutBasePath}
           />

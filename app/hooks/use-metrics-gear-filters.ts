@@ -1,10 +1,13 @@
-import { useCallback, useMemo, useRef } from 'react';
-import { useSearchParams } from 'react-router';
+import { useCallback, useMemo } from 'react';
 import type {
   TelemetryMatch,
   TelemetrySnapshotSummary,
   TelemetryWeaponSummary,
 } from '~/api';
+import {
+  type SearchParamMutator,
+  useSearchParamUpdater,
+} from '~/hooks/use-search-param-updater';
 import {
   type MetricsGearFilterOptions,
   type MetricsGearFilterSelection,
@@ -29,6 +32,8 @@ export interface UseMetricsGearFiltersOptions {
   scopedMatches?: readonly TelemetryMatch[];
   snapshots: Record<string, TelemetrySnapshotSummary>;
   weapons: Record<string, TelemetryWeaponSummary>;
+  searchParams?: URLSearchParams;
+  updateSearchParams?: SearchParamMutator;
 }
 
 export interface MetricsGearFiltersState {
@@ -55,9 +60,13 @@ export function useMetricsGearFilters({
   scopedMatches,
   snapshots,
   weapons,
+  searchParams: externalSearchParams,
+  updateSearchParams: externalUpdateSearchParams,
 }: UseMetricsGearFiltersOptions): MetricsGearFiltersState {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const pendingSearchRef = useRef<{ base: string; value: string } | null>(null);
+  const localUpdater = useSearchParamUpdater();
+  const searchParams = externalSearchParams ?? localUpdater.searchParams;
+  const applySearchMutation =
+    externalUpdateSearchParams ?? localUpdater.updateSearchParams;
 
   const allOptions = useMemo(
     () => extractMetricsGearFilterOptions(matches, snapshots, weapons),
@@ -97,21 +106,6 @@ export function useMetricsGearFilters({
   const filteredMatches = useMemo(
     () => filterTelemetryMatchesByGear(matches, snapshots, weapons, filters),
     [matches, snapshots, weapons, filters],
-  );
-
-  const applySearchMutation = useCallback(
-    (mutate: (next: URLSearchParams) => void) => {
-      const base = searchParams.toString();
-      const current =
-        pendingSearchRef.current && pendingSearchRef.current.base === base
-          ? pendingSearchRef.current.value
-          : base;
-      const next = new URLSearchParams(current);
-      mutate(next);
-      pendingSearchRef.current = { base, value: next.toString() };
-      setSearchParams(next, { replace: true, preventScrollReset: true });
-    },
-    [searchParams, setSearchParams],
   );
 
   const setExclusiveParam = useCallback(

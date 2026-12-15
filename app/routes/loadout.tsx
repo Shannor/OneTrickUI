@@ -264,7 +264,11 @@ export function Loadout({ loaderData }: Route.ComponentProps) {
             snapshotName={snapshot.name}
             characterId={characterId}
             userId={profile?.id}
-            shareUrl={path}
+            shareUrl={
+              currentTab === 'metrics'
+                ? `${path}/metrics${location.search}`
+                : path
+            }
             loadout={snapshot.loadout}
             dimLoadoutUrl={dimLoadoutUrl}
           />

@@ -138,7 +138,7 @@ export function DateRangePicker({
           >
             <span className="flex min-w-0 items-center gap-2">
               <CalendarIcon className="h-4 w-4 shrink-0" />
-              <span className="truncate">
+              <span className="truncate" suppressHydrationWarning>
                 <DisplayValue value={value} />
               </span>
             </span>

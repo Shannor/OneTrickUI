@@ -2,7 +2,7 @@ import '@testing-library/jest-dom';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { MapTelemetryResult } from '~/lib/metrics';
 
 import { MapTelemetryPanel } from './map-telemetry-panel';
@@ -142,5 +142,110 @@ describe('MapTelemetryPanel', () => {
       </MemoryRouter>,
     );
     expect(container.firstChild).toBeNull();
+  });
+
+  it('toggles descending and ascending sort when clicking the active column header or mobile direction button', async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <MapTelemetryPanel data={sampleMaps.slice(0, 3)} />
+      </MemoryRouter>,
+    );
+
+    const table = screen.getByRole('table');
+    const getRowMapNames = () =>
+      within(table)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => within(row).getAllByRole('cell')[0].textContent);
+
+    // Default: count desc -> Eternity (3), Cirrus Plaza (2), Extra Map 1 (1)
+    expect(getRowMapNames()).toEqual([
+      'Eternity',
+      'Cirrus Plaza',
+      'Extra Map 1',
+    ]);
+    expect(
+      within(table).getByRole('button', { name: 'Matches' }).closest('th'),
+    ).toHaveAttribute('aria-sort', 'descending');
+    expect(
+      within(table)
+        .getByRole('button', { name: 'K/D (vs 1.0 Target)' })
+        .closest('th'),
+    ).toHaveAttribute('aria-sort', 'none');
+
+    // Click active Matches header -> toggles to asc
+    await user.click(within(table).getByRole('button', { name: 'Matches' }));
+    expect(getRowMapNames()).toEqual([
+      'Extra Map 1',
+      'Cirrus Plaza',
+      'Eternity',
+    ]);
+    expect(
+      within(table).getByRole('button', { name: 'Matches' }).closest('th'),
+    ).toHaveAttribute('aria-sort', 'ascending');
+
+    // Click K/D header -> switches to kd desc
+    await user.click(
+      within(table).getByRole('button', { name: 'K/D (vs 1.0 Target)' }),
+    );
+    expect(getRowMapNames()).toEqual([
+      'Eternity',
+      'Extra Map 1',
+      'Cirrus Plaza',
+    ]);
+    expect(
+      within(table)
+        .getByRole('button', { name: 'K/D (vs 1.0 Target)' })
+        .closest('th'),
+    ).toHaveAttribute('aria-sort', 'descending');
+
+    // Click mobile sort direction button -> flips kd to asc
+    const descButton = screen.getByRole('button', {
+      name: 'Sort descending, switch to ascending',
+    });
+    expect(descButton).toHaveAttribute('aria-pressed', 'false');
+    await user.click(descButton);
+    expect(getRowMapNames()).toEqual([
+      'Cirrus Plaza',
+      'Extra Map 1',
+      'Eternity',
+    ]);
+    expect(
+      screen.getByRole('button', {
+        name: 'Sort ascending, switch to descending',
+      }),
+    ).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('supports controlled filterState and emits updates via onFilterStateChange', async () => {
+    const user = userEvent.setup();
+    const onFilterStateChange = vi.fn();
+
+    render(
+      <MemoryRouter>
+        <MapTelemetryPanel
+          data={sampleMaps.slice(0, 3)}
+          filterState={{
+            filter: 'all',
+            sortBy: 'kd',
+            sortDir: 'desc',
+            searchQuery: '',
+          }}
+          onFilterStateChange={onFilterStateChange}
+        />
+      </MemoryRouter>,
+    );
+
+    const table = screen.getByRole('table');
+    await user.click(
+      within(table).getByRole('button', { name: 'K/D (vs 1.0 Target)' }),
+    );
+    expect(onFilterStateChange).toHaveBeenCalledWith({
+      filter: 'all',
+      sortBy: 'kd',
+      sortDir: 'asc',
+      searchQuery: '',
+    });
   });
 });

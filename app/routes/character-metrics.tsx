@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo } from 'react';
 import type { ShouldRevalidateFunctionArgs } from 'react-router';
 import {
   markPublicCacheable,
@@ -6,7 +6,6 @@ import {
 } from '~/.server/cache-control';
 import { getRequestLogger } from '~/.server/logger';
 import {
-  type GameMode,
   type TelemetryMatch,
   type TelemetrySnapshotSummary,
   type TelemetryWeaponSummary,
@@ -18,14 +17,14 @@ import { Empty } from '~/components/empty';
 import { MetricsAnchorInsights } from '~/components/metrics-anchor-insights';
 import { MetricsFilterBar } from '~/components/metrics-filter-bar';
 import { MetricsGearFilterBar } from '~/components/metrics-gear-filters';
+import { ShareLinkButton } from '~/components/share-link-button';
 import { TelemetryTruncationNotice } from '~/components/telemetry-truncation-notice';
 import { Button } from '~/components/ui/button';
 import { useMetricsGearFilters } from '~/hooks/use-metrics-gear-filters';
+import { useMetricsUrlFilters } from '~/hooks/use-metrics-url-filters';
 import { useOptionalProfileData } from '~/hooks/use-route-loaders';
 import {
-  type CustomTimeWindow,
   type MatchPoint,
-  type TimeWindow,
   filterTelemetryMatches,
   generateMapTelemetry,
   generateMatchSeries,
@@ -202,8 +201,17 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
     </>
   );
 
-  const [time, setTime] = useState<TimeWindow | CustomTimeWindow>('all-time');
-  const [gameMode, setGameMode] = useState<GameMode>('allGameModes');
+  const {
+    searchParams,
+    updateSearchParams,
+    time,
+    setTime,
+    gameMode,
+    setGameMode,
+    mapFilters,
+    setMapFilters,
+    hasActiveUrlFilter,
+  } = useMetricsUrlFilters();
 
   const customTime = useMemo(() => {
     return timeWindowToCustom(time, matches);
@@ -218,6 +226,8 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
     scopedMatches: scopedBaselineMatches,
     snapshots,
     weapons,
+    searchParams,
+    updateSearchParams,
   });
 
   const matchSeries = useMemo(() => {
@@ -353,14 +363,16 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
 
   const handleExpandTimeWindow = useCallback(() => {
     setTime('all-time');
-  }, []);
+  }, [setTime]);
 
   const handleExpandGameMode = useCallback(() => {
     setGameMode('allGameModes');
-  }, []);
+  }, [setGameMode]);
 
   const canExpandTimeWindow = time !== 'all-time';
   const canExpandGameMode = gameMode !== 'allGameModes';
+  const hasAnyShareableFilter =
+    hasActiveUrlFilter || gearFilters.hasActiveFilter;
 
   const loadoutBasePath = `/profile/${userId}/c/${characterId}/loadouts`;
   const emptyFilterDescription = gearFilters.hasActiveFilter
@@ -374,14 +386,27 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
     <div className="flex w-full max-w-full flex-col gap-6 overflow-hidden">
       {metaTags}
 
-      <div className="flex flex-col gap-1 border-b pb-4">
-        <h1 className="scroll-m-20 text-3xl font-normal tracking-wide sm:text-4xl">
-          {headingTitle}
-        </h1>
-        <p className="text-xs text-muted-foreground sm:text-sm">
-          Aggregated performance across recorded sessions and loadouts, showing
-          rolling consistency and your strongest build for every Crucible map.
-        </p>
+      <div className="flex flex-col gap-3 border-b pb-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex flex-col gap-1">
+          <h1 className="scroll-m-20 text-3xl font-normal tracking-wide sm:text-4xl">
+            {headingTitle}
+          </h1>
+          <p className="text-xs text-muted-foreground sm:text-sm">
+            Aggregated performance across recorded sessions and loadouts,
+            showing rolling consistency and your strongest build for every
+            Crucible map.
+          </p>
+        </div>
+        {!error && matches.length > 0 && (
+          <ShareLinkButton
+            tooltip={
+              hasAnyShareableFilter
+                ? 'Copy shareable link with active filters'
+                : 'Copy shareable metrics link'
+            }
+            className="self-start sm:shrink-0"
+          />
+        )}
       </div>
 
       {error || matches.length === 0 ? (
@@ -472,6 +497,8 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
                 description={mapDescription}
                 showBestLoadout
                 loadoutBasePath={loadoutBasePath}
+                filterState={mapFilters}
+                onFilterStateChange={setMapFilters}
               />
             </div>
           )}
