@@ -41,6 +41,12 @@ Never stub `/action/*` routes with hand-written inline fakes in dialog or form t
 - **Unwrapped router updates:** Wrap direct `router.navigate(...)` calls in `await act(async () => ...)` and provide `HydrateFallback: () => null` on memory routes with async loaders so test output stays warning-free.
 - **Silent `as any` fixture drift:** Keep test fixtures typed against generated `~/api` types (`AuthResponse`, `Profile`, `Awaited<ReturnType<typeof fn>>`) rather than casting arbitrary shapes with `as any`.
 
+## SSR & CI Build-Audit Invariants
+
+- **Never silently skip an artifact check in CI:** If a test audits a build artifact (such as `build/server/index.js` in `server.test.ts`), guard the optional local fallback with an explicit strict flag (`REQUIRE_SERVER_BUILD_AUDIT=true`) and run `npm run verify:server-bundle` directly in the CI job that builds the artifact. Never let `if (fs.existsSync(...))` silently turn a CI check into a no-op across separate jobs.
+- **Production-only server imports:** `server.js` must only import Node builtins, relative modules, or declared `package.json` `dependencies`. Emitted JS chunks under `build/server/` may additionally import direct non-dev dependencies lifted from packages listed in `vite.config.ts`'s `ssr.noExternal`. When adding server-side imports, verify locally with `npm run build && npm run verify:server-bundle`.
+- **Keep `app/entry.server.tsx` covered:** Any change to streaming readiness (`onShellReady` vs `onAllReady`), `HEAD` handling, timeout aborts, or `evlog` stream error logging must be covered in `app/entry.server.test.tsx`.
+
 ## Verification
 
 Run targeted tests while iterating, then verify the full suite before handoff:
@@ -50,4 +56,5 @@ npx vitest run <path/to/file.test.ts>
 npm test
 npm run typecheck
 npm run lint
+npm run build && npm run verify:server-bundle
 ```
