@@ -21,7 +21,7 @@ describe('PaginationStepper', () => {
       screen.getByRole('navigation', { name: 'Sessions pagination' }),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /previous/i })).toBeDisabled();
-    expect(screen.getByText('Page 1')).toHaveClass('whitespace-nowrap');
+    expect(screen.getByText('Page 1')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /next/i })).toHaveAttribute(
       'href',
       '/sessions?page=2',

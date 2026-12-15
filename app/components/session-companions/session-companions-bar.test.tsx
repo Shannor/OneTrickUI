@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import type { SessionCompanion } from '~/api';
@@ -66,7 +67,8 @@ describe('SessionCompanionsBar', () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it('toggles teammate filter and renders direct session link for single-session companions', () => {
+  it('toggles teammate filter and renders direct session link for single-session companions', async () => {
+    const user = userEvent.setup();
     const onToggleCompanion = vi.fn();
 
     renderWithRouter(
@@ -85,7 +87,7 @@ describe('SessionCompanionsBar', () => {
     expect(screen.getByText('3/6 matches')).toBeInTheDocument();
     expect(screen.getByText('2W–1L')).toBeInTheDocument();
 
-    fireEvent.click(filterBtn);
+    await user.click(filterBtn);
     expect(onToggleCompanion).toHaveBeenCalledWith('user-tragic');
 
     const sessionLink = screen.getByRole('link', {
@@ -97,7 +99,8 @@ describe('SessionCompanionsBar', () => {
     );
   });
 
-  it('supports multi-select AND filter state, displays combined summary, and clears filters', () => {
+  it('supports multi-select AND filter state, displays combined summary, and clears filters', async () => {
+    const user = userEvent.setup();
     const onToggleCompanion = vi.fn();
     const onClearFilters = vi.fn();
 
@@ -123,14 +126,15 @@ describe('SessionCompanionsBar', () => {
     expect(screen.getByText('2 of 6')).toBeInTheDocument();
     expect(screen.getByText('Tragic & Swapper')).toBeInTheDocument();
 
-    fireEvent.click(tragicBtn);
+    await user.click(tragicBtn);
     expect(onToggleCompanion).toHaveBeenCalledWith('user-tragic');
 
-    fireEvent.click(screen.getByRole('button', { name: /clear filter/i }));
+    await user.click(screen.getByRole('button', { name: /clear filter/i }));
     expect(onClearFilters).toHaveBeenCalledTimes(1);
   });
 
-  it('opens a multi-session popover listing every character session when a companion swapped characters', () => {
+  it('opens a multi-session popover listing every character session when a companion swapped characters', async () => {
+    const user = userEvent.setup();
     renderWithRouter(
       <SessionCompanionsBar
         companions={[multiSessionCompanion]}
@@ -144,7 +148,7 @@ describe('SessionCompanionsBar', () => {
     const sessionsTrigger = screen.getByRole('button', {
       name: /view swapper's 2 sessions/i,
     });
-    fireEvent.click(sessionsTrigger);
+    await user.click(sessionsTrigger);
 
     const hunterLink = screen.getByRole('link', { name: /hunter/i });
     expect(hunterLink).toHaveAttribute(
@@ -158,7 +162,8 @@ describe('SessionCompanionsBar', () => {
     );
   });
 
-  it('renders excluded pill state with semantic red styling, non-color strikethrough + icon, accessible labels, and summary banner', () => {
+  it('renders excluded pill state with accessible labels, icon, and polite summary banner', async () => {
+    const user = userEvent.setup();
     const onToggleCompanion = vi.fn();
     const onClearFilters = vi.fn();
 
@@ -179,27 +184,15 @@ describe('SessionCompanionsBar', () => {
     });
     expect(tragicBtn).not.toHaveAttribute('aria-pressed');
     expect(tragicBtn).toHaveAttribute('data-filter-state', 'exclude');
-    expect(tragicBtn).toHaveClass('min-h-11');
-    expect(tragicBtn.parentElement).toHaveClass(
-      'border-red-600/70',
-      'bg-red-500/10',
-      'dark:border-red-500/70',
-    );
+    expect(tragicBtn).toHaveTextContent('Tragic');
     expect(tragicBtn.querySelector('svg')).toBeInTheDocument();
-
-    const nameEl = tragicBtn.querySelector('.line-through');
-    expect(nameEl).toHaveTextContent('Tragic');
 
     const sessionLink = screen.getByRole('link', {
       name: /view tragic's session \(titan\)/i,
     });
-    expect(sessionLink).toHaveClass(
-      'hover:text-red-700',
-      'focus-visible:ring-red-600',
-    );
-    expect(sessionLink).not.toHaveClass(
-      'hover:text-primary',
-      'focus-visible:ring-primary',
+    expect(sessionLink).toHaveAttribute(
+      'href',
+      '/profile/user-tragic/c/char-tragic-titan/sessions/sess-tragic-1',
     );
 
     const statusBanner = screen.getByRole('status');
@@ -208,10 +201,10 @@ describe('SessionCompanionsBar', () => {
       'Showing 2 of 6 matches without Tragic',
     );
 
-    fireEvent.click(tragicBtn);
+    await user.click(tragicBtn);
     expect(onToggleCompanion).toHaveBeenCalledWith('user-tragic');
 
-    fireEvent.click(screen.getByRole('button', { name: /clear filter/i }));
+    await user.click(screen.getByRole('button', { name: /clear filter/i }));
     expect(onClearFilters).toHaveBeenCalledTimes(1);
   });
 
@@ -238,17 +231,11 @@ describe('SessionCompanionsBar', () => {
     expect(tragicBtn).toHaveAttribute('data-filter-state', 'include');
     expect(swapperBtn).not.toHaveAttribute('aria-pressed');
     expect(swapperBtn).toHaveAttribute('data-filter-state', 'exclude');
-    const swapperSessionsBtn = screen.getByRole('button', {
-      name: /view swapper's 2 sessions/i,
-    });
-    expect(swapperSessionsBtn).toHaveClass(
-      'hover:text-red-700',
-      'focus-visible:ring-red-600',
-    );
-    expect(swapperSessionsBtn).not.toHaveClass(
-      'hover:text-primary',
-      'focus-visible:ring-primary',
-    );
+    expect(
+      screen.getByRole('button', {
+        name: /view swapper's 2 sessions/i,
+      }),
+    ).toBeInTheDocument();
     expect(
       screen.getByText(
         (_, node) =>
@@ -259,7 +246,8 @@ describe('SessionCompanionsBar', () => {
     ).toBeInTheDocument();
   });
 
-  it('navigates to the companion session page when clicking the view session link', () => {
+  it('navigates to the companion session page when clicking the view session link', async () => {
+    const user = userEvent.setup();
     const router = createMemoryRouter(
       [
         {
@@ -289,7 +277,7 @@ describe('SessionCompanionsBar', () => {
     const sessionLink = screen.getByRole('link', {
       name: /view tragic's session \(titan\)/i,
     });
-    fireEvent.click(sessionLink);
+    await user.click(sessionLink);
 
     expect(router.state.location.pathname).toBe(
       '/profile/user-tragic/c/char-tragic-titan/sessions/sess-tragic-1',

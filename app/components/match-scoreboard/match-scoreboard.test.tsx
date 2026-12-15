@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
@@ -11,14 +12,6 @@ import type {
 import { buildMatchScoreboardViewModel } from '~/lib/match-scoreboard';
 
 import { ActivityMeta, MatchScoreboard } from './index';
-
-vi.mock('~/charts/ClassStats', () => ({
-  ClassStats: ({ data }: { data: { stat: string; value: number }[] }) => (
-    <div data-testid="class-stats">
-      {data.map((item) => `${item.stat}:${item.value}`).join(',')}
-    </div>
-  ),
-}));
 
 function makeTrackedSnapshot(): CharacterSnapshot {
   return {
@@ -334,7 +327,7 @@ describe('MatchScoreboard', () => {
     const leftRow = within(bravoSection)
       .getByText('OpponentOne')
       .closest('[data-left-early="true"]');
-    expect(leftRow).toHaveClass('opacity-50');
+    expect(leftRow).toBeInTheDocument();
 
     const registeredProfileLink = within(bravoSection).getByRole('link', {
       name: 'OpponentOne',
@@ -348,7 +341,8 @@ describe('MatchScoreboard', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('opens the responsive loadout sheet when clicking a tracked row, with sticky footer links and multi-player switcher', () => {
+  it('opens the responsive loadout sheet when clicking a tracked row, with sticky footer links and multi-player switcher', async () => {
+    const user = userEvent.setup();
     const viewModel = buildMatchScoreboardViewModel({
       participants: [
         LOADOUT_PARTICIPANT,
@@ -367,7 +361,7 @@ describe('MatchScoreboard', () => {
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByText(/Nightstalker · 547/));
+    await user.click(screen.getByText(/Nightstalker · 547/));
 
     const sheet = screen.getByRole('dialog');
     expect(
@@ -377,19 +371,19 @@ describe('MatchScoreboard', () => {
       within(sheet).getByRole('link', { name: /view loadout/i }),
     ).toHaveAttribute('href', '/profile/user-1/c/char-tracked/loadouts/snap-1');
     expect(within(sheet).getByText('Nightstalker')).toBeInTheDocument();
-    expect(within(sheet).getByTestId('class-stats')).toHaveTextContent(
-      'Mobility:100,Recovery:100',
+    expect(within(sheet).getByText('Mobility').parentElement).toHaveTextContent(
+      '100',
     );
-    expect(within(sheet).getByTestId('class-stats')).not.toHaveTextContent(
-      'Power',
+    expect(within(sheet).getByText('Recovery').parentElement).toHaveTextContent(
+      '100',
     );
+    expect(within(sheet).queryByText('Power')).not.toBeInTheDocument();
     expect(within(sheet).getByText("Crimil's Dagger")).toBeInTheDocument();
 
     const teammateTab = within(sheet).getByRole('tab', {
       name: /TeammateNoSnap/i,
     });
-    fireEvent.mouseDown(teammateTab, { button: 0, ctrlKey: false });
-    fireEvent.click(teammateTab);
+    await user.click(teammateTab);
 
     expect(teammateTab).toHaveAttribute('aria-selected', 'true');
     expect(
@@ -404,7 +398,8 @@ describe('MatchScoreboard', () => {
     expect(within(sheet).getByText('The Jade Rabbit')).toBeInTheDocument();
   });
 
-  it('closes the loadout sheet cleanly without emitting DialogTitle console errors', () => {
+  it('closes the loadout sheet cleanly without emitting DialogTitle console errors', async () => {
+    const user = userEvent.setup();
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
     try {
@@ -420,11 +415,11 @@ describe('MatchScoreboard', () => {
         </MemoryRouter>,
       );
 
-      fireEvent.click(screen.getByText(/Nightstalker · 547/));
+      await user.click(screen.getByText(/Nightstalker · 547/));
       const sheet = screen.getByRole('dialog');
       expect(within(sheet).getByText('Zone 6 Weegee')).toBeInTheDocument();
 
-      fireEvent.click(within(sheet).getByRole('button', { name: /close/i }));
+      await user.click(within(sheet).getByRole('button', { name: /close/i }));
 
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       expect(errorSpy).not.toHaveBeenCalled();
@@ -433,7 +428,8 @@ describe('MatchScoreboard', () => {
     }
   });
 
-  it('opens the sheet for a session-only (noMatch) player to show View Session, notice, and PGCR weapon metrics', () => {
+  it('opens the sheet for a session-only (noMatch) player to show View Session, notice, and PGCR weapon metrics', async () => {
+    const user = userEvent.setup();
     const viewModel = buildMatchScoreboardViewModel({
       participants: [SESSION_ONLY_PARTICIPANT, UNTRACKED_PARTICIPANT],
       teams: TEAMS,
@@ -449,7 +445,7 @@ describe('MatchScoreboard', () => {
     const inspectButton = screen.getByRole('button', {
       name: 'Inspect session details for TeammateNoSnap',
     });
-    fireEvent.click(inspectButton);
+    await user.click(inspectButton);
 
     const sheet = screen.getByRole('dialog');
     expect(

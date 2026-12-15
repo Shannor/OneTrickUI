@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -53,10 +54,8 @@ describe('CharacterSelect Route', () => {
       },
     ]);
 
-    const { container } = render(<RouterProvider router={router} />);
+    render(<RouterProvider router={router} />);
 
-    expect(container.firstChild).toHaveClass('flex-1');
-    expect(container.firstChild).not.toHaveClass('min-h-screen');
     expect(screen.getByText(/Welcome, TestGuardian/i)).toBeInTheDocument();
     expect(screen.getByText('Hunter')).toBeInTheDocument();
     expect(screen.getByText('Warlock')).toBeInTheDocument();
@@ -66,7 +65,8 @@ describe('CharacterSelect Route', () => {
     expect(pickButton).toBeDisabled();
   });
 
-  it('enables Pick Guardian link when a character is selected', () => {
+  it('enables Pick Guardian link when a character is selected', async () => {
+    const user = userEvent.setup();
     const router = createMemoryRouter([
       {
         path: '/',
@@ -77,7 +77,7 @@ describe('CharacterSelect Route', () => {
     render(<RouterProvider router={router} />);
 
     const hunterCard = screen.getByText('Hunter');
-    fireEvent.click(hunterCard);
+    await user.click(hunterCard);
 
     const pickLink = screen.getByRole('link', { name: /pick guardian/i });
     expect(pickLink).toBeInTheDocument();

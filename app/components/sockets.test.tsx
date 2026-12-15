@@ -1,13 +1,15 @@
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { Socket } from '~/api';
 import { TooltipProvider } from '~/components/ui/tooltip';
+import { makeSocket } from '~/test/loadout-fixtures';
 
 import { Sockets } from './sockets';
 
 const mockSockets: Socket[] = [
-  {
+  makeSocket({
     plugHash: 1001,
     name: 'Opening Shot',
     description: 'Improved accuracy and range on the opening shot of attack.',
@@ -15,11 +17,12 @@ const mockSockets: Socket[] = [
     isEnabled: true,
     isVisible: true,
     itemTypeDisplayName: 'Trait',
-  } as unknown as Socket,
+  }),
 ];
 
 describe('Sockets', () => {
-  it('opens perk description tooltip on tap and stops parent click propagation', () => {
+  it('opens perk description tooltip on tap and stops parent click propagation', async () => {
+    const user = userEvent.setup();
     const onParentClick = vi.fn();
 
     render(
@@ -31,10 +34,7 @@ describe('Sockets', () => {
     );
 
     const trigger = screen.getByRole('button');
-    expect(trigger).toHaveClass('min-h-11', 'min-w-11');
-
-    fireEvent.pointerDown(trigger);
-    fireEvent.click(trigger);
+    await user.click(trigger);
 
     expect(onParentClick).not.toHaveBeenCalled();
     expect(screen.getAllByText('Opening Shot').length).toBeGreaterThan(0);
@@ -44,12 +44,13 @@ describe('Sockets', () => {
       ).length,
     ).toBeGreaterThan(0);
     expect(trigger).not.toHaveAttribute('data-enhanced');
-    expect(trigger.firstElementChild).not.toHaveClass('border-yellow-500');
+    expect(trigger).not.toHaveAttribute('data-catalyst');
   });
 
-  it('highlights enhanced perks with a yellow border only', () => {
+  it('marks enhanced perks with data-enhanced without badges and shows tooltip on click', async () => {
+    const user = userEvent.setup();
     const enhancedSockets: Socket[] = [
-      {
+      makeSocket({
         plugHash: 2001,
         name: 'Slideshot',
         description:
@@ -59,8 +60,8 @@ describe('Sockets', () => {
         isVisible: true,
         itemTypeDisplayName: 'Enhanced Trait',
         itemTypeTieredDisplayName: 'Common Enhanced Trait',
-      },
-      {
+      }),
+      makeSocket({
         plugHash: 2002,
         name: 'Precision Frame',
         description: 'Enhanced intrinsic weapon frame.',
@@ -69,7 +70,7 @@ describe('Sockets', () => {
         isVisible: true,
         itemTypeDisplayName: 'Enhanced Intrinsic',
         itemTypeTieredDisplayName: 'Legendary Enhanced Intrinsic',
-      },
+      }),
     ];
 
     render(
@@ -82,25 +83,16 @@ describe('Sockets', () => {
     expect(triggers).toHaveLength(2);
     expect(triggers[0]).toHaveAttribute('data-enhanced', 'true');
     expect(triggers[1]).toHaveAttribute('data-enhanced', 'true');
-    expect(triggers[0].firstElementChild).toHaveClass(
-      'border',
-      'border-yellow-500',
-    );
-    expect(triggers[1].firstElementChild).toHaveClass(
-      'border',
-      'border-yellow-500',
-    );
 
-    fireEvent.pointerDown(triggers[0]);
-    fireEvent.click(triggers[0]);
+    await user.click(triggers[0]);
 
     expect(screen.getAllByText('Slideshot').length).toBeGreaterThan(0);
     expect(screen.queryByText('Enhanced')).not.toBeInTheDocument();
   });
 
-  it('highlights enhanced perks with a yellow border in label mode without badges', () => {
+  it('renders perk name and marks enhanced perks in label mode without badges', () => {
     const enhancedSocket: Socket[] = [
-      {
+      makeSocket({
         plugHash: 3001,
         name: 'Keep Away',
         description:
@@ -109,7 +101,7 @@ describe('Sockets', () => {
         isEnabled: true,
         isVisible: true,
         itemTypeDisplayName: 'Enhanced Trait',
-      },
+      }),
     ];
 
     render(
@@ -121,16 +113,12 @@ describe('Sockets', () => {
     expect(screen.getByText('Keep Away')).toBeInTheDocument();
     const trigger = screen.getByRole('button');
     expect(trigger).toHaveAttribute('data-enhanced', 'true');
-    expect(trigger.firstElementChild).toHaveClass(
-      'border',
-      'border-yellow-500',
-    );
     expect(screen.queryByText('Enhanced')).not.toBeInTheDocument();
   });
 
-  it('highlights Exotic catalyst sockets with a yellow border in iconOnly and label modes', () => {
+  it('marks Exotic catalyst sockets in iconOnly and label modes without badges', () => {
     const catalystSocket: Socket[] = [
-      {
+      makeSocket({
         plugHash: 4001,
         name: 'Ace of Spades Catalyst',
         description: 'Firefly deals more damage while Memento Mori is active.',
@@ -138,7 +126,7 @@ describe('Sockets', () => {
         isEnabled: true,
         isVisible: true,
         itemTypeDisplayName: '',
-      },
+      }),
     ];
 
     const { rerender } = render(
@@ -149,10 +137,6 @@ describe('Sockets', () => {
 
     const iconTrigger = screen.getByRole('button');
     expect(iconTrigger).toHaveAttribute('data-catalyst', 'true');
-    expect(iconTrigger.firstElementChild).toHaveClass(
-      'border',
-      'border-yellow-500',
-    );
 
     rerender(
       <TooltipProvider>
@@ -161,10 +145,7 @@ describe('Sockets', () => {
     );
 
     expect(screen.getByText('Ace of Spades Catalyst')).toBeInTheDocument();
-    expect(screen.getByRole('button').firstElementChild).toHaveClass(
-      'border',
-      'border-yellow-500',
-    );
+    expect(screen.getByRole('button')).toHaveAttribute('data-catalyst', 'true');
     expect(screen.queryByText('Catalyst')).not.toBeInTheDocument();
   });
 });

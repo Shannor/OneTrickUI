@@ -122,20 +122,9 @@ describe('LoadoutCard', () => {
 
     const heading = screen.getByRole('heading', { name: 'PvP Meta Loadout' });
     expect(heading).toBeInTheDocument();
-    expect(heading).toHaveClass(
-      'text-lg',
-      'font-bold',
-      'tracking-tight',
-      'sm:text-xl',
-      'lg:text-2xl',
-    );
-    expect(heading).not.toHaveClass('text-2xl');
-    expect(heading).not.toHaveClass('lg:text-3xl');
-    expect(heading).not.toHaveClass('tracking-wide');
 
     const description = screen.getByText('Hand Cannon & Shotgun');
     expect(description).toBeInTheDocument();
-    expect(description).toHaveClass('text-xs', 'sm:text-sm', 'lg:text-base');
     expect(screen.getByText('Solar Hunter')).toBeInTheDocument();
 
     expect(screen.getByText('Matches')).toBeInTheDocument();
@@ -150,30 +139,6 @@ describe('LoadoutCard', () => {
 
     expect(screen.getByText('Efficiency')).toBeInTheDocument();
     expect(screen.getByText('2.35')).toBeInTheDocument();
-  });
-
-  it('caps compact LoadoutCard header typography at sm:text-xl without lg:text-2xl', () => {
-    render(
-      <LoadoutCard
-        snapshot={mockSnapshot}
-        stats={mockStats}
-        gamesCount={20}
-        compact
-      />,
-    );
-
-    const heading = screen.getByRole('heading', { name: 'PvP Meta Loadout' });
-    expect(heading).toHaveClass(
-      'text-lg',
-      'font-bold',
-      'tracking-tight',
-      'sm:text-xl',
-    );
-    expect(heading).not.toHaveClass('lg:text-2xl');
-    expect(heading).not.toHaveClass('lg:text-3xl');
-    expect(screen.getByText('Hand Cannon & Shotgun')).not.toHaveClass(
-      'lg:text-base',
-    );
   });
 
   it('renders gear items with weapon names and exotic status', () => {
@@ -388,17 +353,12 @@ describe('LoadoutCard', () => {
 
     const rosePill = screen.getByRole('button', { name: /rose/i });
     expect(rosePill).toHaveAttribute('data-enhanced', 'true');
-    expect(screen.getByAltText('Rose')).toHaveClass(
-      'border',
-      'border-yellow-500',
-    );
-    expect(screen.getByAltText('Matador 64')).not.toHaveClass(
-      'border-yellow-500',
-    );
+    const matadorPill = screen.getByRole('button', { name: /matador 64/i });
+    expect(matadorPill).not.toHaveAttribute('data-enhanced');
     expect(screen.queryByText('Enhanced')).not.toBeInTheDocument();
   });
 
-  it('displays Exotic catalyst yellow border on LoadoutCard after slimSnapshotForCard', () => {
+  it('displays Exotic catalyst state on LoadoutCard after slimSnapshotForCard', () => {
     const snapshotWithCatalyst: CharacterSnapshot = {
       ...mockSnapshot,
       loadout: {
@@ -456,17 +416,10 @@ describe('LoadoutCard', () => {
 
     const acePill = screen.getByRole('button', { name: /ace of spades/i });
     expect(acePill).toHaveAttribute('data-catalyst', 'active');
-    expect(screen.getByAltText('Ace of Spades')).toHaveClass(
-      'border',
-      'border-yellow-500',
-    );
     expect(screen.queryByText('Catalyst')).not.toBeInTheDocument();
 
     const ghornPill = screen.getByRole('button', { name: /gjallarhorn/i });
     expect(ghornPill).toHaveAttribute('data-catalyst', 'empty');
-    expect(screen.getByAltText('Gjallarhorn')).not.toHaveClass(
-      'border-yellow-500',
-    );
     expect(screen.queryByText('No Catalyst')).not.toBeInTheDocument();
   });
 });

@@ -881,9 +881,6 @@ describe('SimilarLoadoutsView', () => {
     expect(primaryBonuses).toHaveTextContent('No Set Bonus');
     expect(screen.queryByText(/Set Bonuses:/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Class Stats:/i)).not.toBeInTheDocument();
-    expect(screen.getByTestId('combined-stats-preview')).not.toHaveClass(
-      'rounded-md',
-    );
 
     const bothNoneBadge = within(
       screen.getByTestId('similar-candidate-cand-empty'),

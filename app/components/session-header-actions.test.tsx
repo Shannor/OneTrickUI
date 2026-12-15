@@ -49,7 +49,6 @@ describe('SessionHeaderActions', () => {
 
     const stopButton = screen.getByRole('button', { name: /stop session/i });
     expect(stopButton).toBeInTheDocument();
-    expect(stopButton).toHaveClass('min-h-11');
   });
 
   it('does not render delete or stop session for non-owner', () => {

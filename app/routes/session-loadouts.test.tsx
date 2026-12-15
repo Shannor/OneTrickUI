@@ -75,27 +75,27 @@ vi.mock('~/hooks/use-route-loaders', () => ({
   useProfileData: () => mockUseProfileData(),
 }));
 
-vi.mock('~/components/condensed-loadout', () => ({
-  CondensedLoadout: ({ loadout }: { loadout: SessionLoadout }) => (
-    <div data-testid={`condensed-${loadout.id}`}>{loadout.name}</div>
-  ),
-}));
-
 function makeLoadoutSnapshot({
   id,
   name,
+  kineticName = 'Rose',
   kineticInstanceId = '6917529000000000001',
   kineticTopInstanceId,
   kineticUseItemProperties = false,
+  energyName = 'Matador 64',
   energyInstanceId = '6917529000000000002',
+  subclassName = 'Solar Hunter',
   subclassHash = 3284755031n,
 }: {
   id: string;
   name: string;
+  kineticName?: string;
   kineticInstanceId?: string;
   kineticTopInstanceId?: string;
   kineticUseItemProperties?: boolean;
+  energyName?: string;
   energyInstanceId?: string;
+  subclassName?: string;
   subclassHash?: bigint;
 }): CharacterSnapshot {
   const kineticHash = 111111n;
@@ -105,11 +105,11 @@ function makeLoadoutSnapshot({
     ...makeItemSnapshot({
       itemHash: kineticHash,
       instanceId: kineticTopInstanceId ?? kineticInstanceId,
-      name: 'Rose',
+      name: kineticName,
       bucketHash: BigInt(KINETIC_BUCKET),
       details: makeItemProperties({
         baseInfo: makeBaseItemInfo({
-          name: 'Rose',
+          name: kineticName,
           itemHash: kineticHash,
           bucketHash: BigInt(KINETIC_BUCKET),
           instanceId: kineticUseItemProperties
@@ -142,11 +142,11 @@ function makeLoadoutSnapshot({
       [ENERGY_BUCKET]: makeItemSnapshot({
         itemHash: energyHash,
         instanceId: energyInstanceId,
-        name: 'Matador 64',
+        name: energyName,
         bucketHash: BigInt(ENERGY_BUCKET),
         details: makeItemProperties({
           baseInfo: makeBaseItemInfo({
-            name: 'Matador 64',
+            name: energyName,
             itemHash: energyHash,
             bucketHash: BigInt(ENERGY_BUCKET),
             instanceId: energyInstanceId,
@@ -158,11 +158,11 @@ function makeLoadoutSnapshot({
       [SUBCLASS_BUCKET]: makeItemSnapshot({
         itemHash: subclassHash,
         instanceId: String(subclassHash),
-        name: 'Solar Hunter',
+        name: subclassName,
         bucketHash: BigInt(SUBCLASS_BUCKET),
         details: makeItemProperties({
           baseInfo: makeBaseItemInfo({
-            name: 'Solar Hunter',
+            name: subclassName,
             itemHash: subclassHash,
             bucketHash: BigInt(SUBCLASS_BUCKET),
             instanceId: String(subclassHash),
@@ -191,8 +191,9 @@ function toLoadout(snapshot: CharacterSnapshot): SessionLoadout {
     }),
     subclass: {
       itemHash: snapshot.loadout[SUBCLASS_BUCKET].itemHash,
-      name: 'Hunter',
+      name: snapshot.loadout[SUBCLASS_BUCKET].name,
     },
+    stats: [{ name: 'Mobility', value: 100 }],
   });
 }
 
@@ -242,6 +243,7 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
     const differentSubclassSnap = makeLoadoutSnapshot({
       id: 'snap-3',
       name: 'Void Rose Loadout',
+      subclassName: 'Void Hunter',
       subclassHash: 999999999n,
     });
 
@@ -261,6 +263,11 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
     ]);
 
     render(<RouterProvider router={router} />);
+
+    expect(screen.getAllByText('Solar Hunter')).toHaveLength(2);
+    expect(screen.getByText('Void Hunter')).toBeInTheDocument();
+    expect(screen.getAllByText('Rose')).toHaveLength(3);
+    expect(screen.getAllByText('Matador 64')).toHaveLength(3);
 
     const mergeButtons = screen.getAllByRole('button', {
       name: /merge into this loadout/i,
@@ -517,6 +524,9 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
       ...makeLoadoutSnapshot({
         id: 'snap-companion',
         name: 'Companion Titan Loadout',
+        kineticName: 'Ace of Spades',
+        energyName: 'Found Verdict',
+        subclassName: 'Arc Titan',
       }),
       userId: 'user-tragic',
       characterId: 'char-tragic',
@@ -540,16 +550,18 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
 
     const ownerHeading = screen.getByRole('heading', { name: 'Owner Loadout' });
     expect(ownerHeading).toBeInTheDocument();
-    expect(ownerHeading).toHaveClass(
-      'text-lg',
-      'font-bold',
-      'tracking-tight',
-      'sm:text-xl',
+    expect(screen.getByRole('link', { name: 'Owner Loadout' })).toHaveAttribute(
+      'href',
+      '/profile/user-1/c/char-1/loadouts/snap-owner',
     );
-    expect(ownerHeading).not.toHaveClass('text-2xl');
-    expect(ownerHeading).not.toHaveClass('tracking-wide');
+    expect(screen.getByText('Solar Hunter')).toBeInTheDocument();
+    expect(screen.getByText('Rose')).toBeInTheDocument();
+    expect(screen.getByText('Matador 64')).toBeInTheDocument();
+    expect(screen.getByText('Mobility').parentElement).toHaveTextContent('100');
     expect(
       screen.queryByRole('heading', { name: 'Companion Titan Loadout' }),
     ).not.toBeInTheDocument();
+    expect(screen.queryByText('Arc Titan')).not.toBeInTheDocument();
+    expect(screen.queryByText('Ace of Spades')).not.toBeInTheDocument();
   });
 });

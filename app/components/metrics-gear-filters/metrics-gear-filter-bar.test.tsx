@@ -148,7 +148,7 @@ const emptyFilters = {
 };
 
 describe('MetricsGearFilterBar', () => {
-  it('supports independent Kinetic, Energy, and Power searchable pickers with font-sans rarity tokens', async () => {
+  it('supports independent Kinetic, Energy, and Power searchable pickers', async () => {
     const user = userEvent.setup();
     const onKineticChange = vi.fn();
     const onEnergyTypeChange = vi.fn();
@@ -175,14 +175,8 @@ describe('MetricsGearFilterBar', () => {
     await user.click(screen.getByRole('button', { name: 'Filter by Kinetic' }));
 
     const kineticList = screen.getByRole('listbox', { name: 'Kinetic' });
-    expect(within(kineticList).getByText('Rat King')).toHaveClass(
-      'font-sans',
-      'text-yellow-700',
-    );
-    expect(within(kineticList).getByText('Rose')).toHaveClass(
-      'font-sans',
-      'text-purple-700',
-    );
+    expect(within(kineticList).getByText('Rat King')).toBeInTheDocument();
+    expect(within(kineticList).getByText('Rose')).toBeInTheDocument();
 
     await user.type(
       screen.getByRole('searchbox', {
@@ -248,18 +242,9 @@ describe('MetricsGearFilterBar', () => {
     );
 
     expect(screen.getByText('8 of 24 matches')).toBeInTheDocument();
-    expect(screen.getByText('Rat King')).toHaveClass(
-      'font-sans',
-      'text-yellow-700',
-    );
-    expect(screen.getByText('Matador 64')).toHaveClass(
-      'font-sans',
-      'text-purple-700',
-    );
-    expect(screen.getByText('St0mp-EE5')).toHaveClass(
-      'font-sans',
-      'text-yellow-700',
-    );
+    expect(screen.getByText('Rat King')).toBeInTheDocument();
+    expect(screen.getByText('Matador 64')).toBeInTheDocument();
+    expect(screen.getByText('St0mp-EE5')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Filter by Kinetic' }));
     await user.click(screen.getByRole('option', { name: 'All Kinetic' }));

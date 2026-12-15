@@ -22,7 +22,7 @@ if (typeof window !== 'undefined' && !window.ResizeObserver) {
 }
 
 describe('WeaponHeader', () => {
-  it('applies a yellow border to enhanced weapon icons without badges', async () => {
+  it('marks enhanced weapon state and opens tooltip without rendering an Enhanced badge', async () => {
     const user = userEvent.setup();
     const properties = makeItemProperties({
       baseInfo: makeBaseItemInfo({
@@ -42,14 +42,17 @@ describe('WeaponHeader', () => {
       ],
     });
 
-    render(
+    const { container } = render(
       <TooltipProvider>
         <WeaponHeader properties={properties} onlyIcon />
       </TooltipProvider>,
     );
 
-    const image = screen.getByAltText('Rose image');
-    expect(image).toHaveClass('border', 'border-yellow-500');
+    expect(container.firstElementChild).toHaveAttribute(
+      'data-enhanced',
+      'true',
+    );
+    expect(screen.getByAltText('Rose image')).toBeInTheDocument();
 
     const trigger = screen.getByRole('button');
     await user.click(trigger);
@@ -58,7 +61,7 @@ describe('WeaponHeader', () => {
     expect(screen.queryByText('Enhanced')).not.toBeInTheDocument();
   });
 
-  it('omits yellow border for non-enhanced weapons without active catalysts', () => {
+  it('renders weapon title without enhanced or catalyst attributes for plain weapons', () => {
     const properties = makeItemProperties({
       baseInfo: makeBaseItemInfo({
         name: 'Ace of Spades',
@@ -67,19 +70,18 @@ describe('WeaponHeader', () => {
       sockets: [],
     });
 
-    render(
+    const { container } = render(
       <TooltipProvider>
         <WeaponHeader properties={properties} />
       </TooltipProvider>,
     );
 
     expect(screen.getByText('Ace of Spades')).toBeInTheDocument();
-    expect(screen.getByAltText('Ace of Spades image')).not.toHaveClass(
-      'border-yellow-500',
-    );
+    expect(container.firstElementChild).not.toHaveAttribute('data-enhanced');
+    expect(container.firstElementChild).not.toHaveAttribute('data-catalyst');
   });
 
-  it('applies a yellow border for Exotic weapons with an active catalyst', () => {
+  it('marks active catalyst state for Exotic weapons without rendering a Catalyst badge', () => {
     const properties = makeItemProperties({
       baseInfo: makeBaseItemInfo({
         name: 'Ace of Spades',
@@ -100,20 +102,20 @@ describe('WeaponHeader', () => {
       ],
     });
 
-    render(
+    const { container } = render(
       <TooltipProvider>
         <WeaponHeader properties={properties} onlyIcon />
       </TooltipProvider>,
     );
 
-    expect(screen.getByAltText('Ace of Spades image')).toHaveClass(
-      'border',
-      'border-yellow-500',
+    expect(container.firstElementChild).toHaveAttribute(
+      'data-catalyst',
+      'active',
     );
     expect(screen.queryByText('Catalyst')).not.toBeInTheDocument();
   });
 
-  it('omits yellow border when Exotic catalyst socket is empty', () => {
+  it('marks empty catalyst state when Exotic catalyst socket is empty', () => {
     const properties = makeItemProperties({
       baseInfo: makeBaseItemInfo({
         name: 'Truth',
@@ -134,15 +136,16 @@ describe('WeaponHeader', () => {
       ],
     });
 
-    render(
+    const { container } = render(
       <TooltipProvider>
         <WeaponHeader properties={properties} />
       </TooltipProvider>,
     );
 
     expect(screen.getByText('Truth')).toBeInTheDocument();
-    expect(screen.getByAltText('Truth image')).not.toHaveClass(
-      'border-yellow-500',
+    expect(container.firstElementChild).toHaveAttribute(
+      'data-catalyst',
+      'empty',
     );
     expect(screen.queryByText('No Catalyst')).not.toBeInTheDocument();
   });

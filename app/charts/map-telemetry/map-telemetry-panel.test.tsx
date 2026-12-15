@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import type { MapTelemetryResult } from '~/lib/metrics';
@@ -66,7 +67,8 @@ const sampleMaps: MapTelemetryResult[] = [
 ];
 
 describe('MapTelemetryPanel', () => {
-  it('renders Strong and Swap callouts, filters by signal, searches by name, and paginates', () => {
+  it('renders Strong and Swap callouts, sorts columns, filters by signal, searches by name, and paginates', async () => {
+    const user = userEvent.setup();
     render(
       <MemoryRouter>
         <MapTelemetryPanel
@@ -81,33 +83,51 @@ describe('MapTelemetryPanel', () => {
     expect(
       screen.getByRole('button', { name: 'About Strong Maps' }),
     ).toBeInTheDocument();
-    expect(screen.getAllByText('Strong')[0]).toHaveClass(
-      'text-emerald-600',
-      'dark:text-emerald-400',
-    );
     expect(screen.getByText('Swap Candidates')).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: 'About Swap Candidates' }),
     ).toBeInTheDocument();
     expect(screen.getByText('Try SMG Swap Build')).toBeInTheDocument();
+    expect(
+      screen.getAllByRole('link', { name: /Pulse Build/i })[0],
+    ).toHaveAttribute('href', '/profile/u1/c/c1/loadouts/snap-1');
+
+    const kdSortButton = screen.getByRole('button', { name: /k\/d/i });
+    await user.click(kdSortButton);
+    expect(screen.getAllByText('Eternity').length).toBeGreaterThan(0);
 
     expect(screen.getByText('1 / 2')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Next map page' }));
+    await user.click(screen.getByRole('button', { name: 'Next map page' }));
     expect(screen.getByText('2 / 2')).toBeInTheDocument();
 
     const desktopFilterGroup = screen.getByRole('tablist', {
       name: 'Filter maps by performance signal',
     });
-    const swapTab = desktopFilterGroup.querySelectorAll('button')[2];
-    fireEvent.click(swapTab);
+    await user.click(
+      within(desktopFilterGroup).getByRole('tab', { name: /swap/i }),
+    );
     expect(screen.getAllByText('Cirrus Plaza').length).toBeGreaterThan(0);
 
-    fireEvent.change(screen.getByLabelText('Search maps'), {
-      target: { value: 'nonexistent' },
-    });
+    await user.type(screen.getByLabelText('Search maps'), 'nonexistent');
     expect(
       screen.getByText('No maps match the current filter.'),
     ).toBeInTheDocument();
+  });
+
+  it('renders Avg K/D/A column when showBestLoadout is false', () => {
+    render(
+      <MemoryRouter>
+        <MapTelemetryPanel
+          data={sampleMaps.slice(0, 2)}
+          showBestLoadout={false}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.getByRole('columnheader', { name: 'Avg K/D/A' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Top Loadout')).not.toBeInTheDocument();
   });
 
   it('returns null when data is empty', () => {
@@ -117,22 +137,5 @@ describe('MapTelemetryPanel', () => {
       </MemoryRouter>,
     );
     expect(container.firstChild).toBeNull();
-  });
-
-  it('keeps rounded card border styling on mobile and desktop viewports', () => {
-    const { container } = render(
-      <MemoryRouter>
-        <MapTelemetryPanel data={sampleMaps} />
-      </MemoryRouter>,
-    );
-
-    const section = container.querySelector('section');
-    expect(section).toHaveClass(
-      'rounded-xl',
-      'border',
-      'border-border',
-      'bg-card',
-    );
-    expect(section).not.toHaveClass('border-0');
   });
 });

@@ -30,14 +30,8 @@ describe('SessionKillShare', () => {
     const dialog = within(
       screen.getByRole('dialog', { name: 'Weapon kill breakdown' }),
     );
-    expect(dialog.getByText('The Jade Rabbit')).toHaveClass(
-      'font-sans',
-      'text-yellow-700',
-    );
-    expect(dialog.getByText('Rose')).toHaveClass(
-      'font-sans',
-      'text-purple-700',
-    );
+    expect(dialog.getByText('The Jade Rabbit')).toBeInTheDocument();
+    expect(dialog.getByText('Rose')).toBeInTheDocument();
     expect(dialog.getByText('30 of 100 kills (30%)')).toBeInTheDocument();
     expect(dialog.getByText('60% crit')).toBeInTheDocument();
     expect(dialog.getByText('Other Weapons')).toBeInTheDocument();

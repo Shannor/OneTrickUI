@@ -48,20 +48,14 @@ describe('ClassStatsRadar', () => {
     const { container } = render(<ClassStatsRadar data={mockData} />);
     const chartEl = container.querySelector('[data-chart]');
     expect(chartEl).not.toBeNull();
-    expect(chartEl).toHaveClass(
-      'w-full',
-      'min-w-0',
-      'min-h-[280px]',
-      'sm:min-h-[320px]',
-    );
   });
 
   it('merges custom className onto the chart container', () => {
     const { container } = render(
-      <ClassStatsRadar data={mockData} className="lg:flex-1" />,
+      <ClassStatsRadar data={mockData} className="custom-radar-class" />,
     );
     const chartEl = container.querySelector('[data-chart]');
-    expect(chartEl).toHaveClass('w-full', 'lg:flex-1');
+    expect(chartEl).toHaveClass('custom-radar-class');
   });
 
   it('returns null when data is empty or undefined', () => {

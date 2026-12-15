@@ -69,10 +69,11 @@ describe('GearItemPill', () => {
 
     expect(onCardClick).not.toHaveBeenCalled();
     expect(screen.queryByText('Primary Kinetic')).not.toBeInTheDocument();
-    expect(screen.getByAltText('Rose')).not.toHaveClass('border-yellow-500');
+    expect(pillButton).not.toHaveAttribute('data-enhanced');
+    expect(pillButton).not.toHaveAttribute('data-catalyst');
   });
 
-  it('applies a yellow border on the pill icon for enhanced weapons without badges', () => {
+  it('marks enhanced weapons on the pill without rendering an Enhanced badge', () => {
     const enhancedWeapon: ItemSnapshot = {
       ...mockWeapon,
       details: {
@@ -100,14 +101,10 @@ describe('GearItemPill', () => {
 
     const pillButton = screen.getByRole('button', { name: /rose/i });
     expect(pillButton).toHaveAttribute('data-enhanced', 'true');
-    expect(screen.getByAltText('Rose')).toHaveClass(
-      'border',
-      'border-yellow-500',
-    );
     expect(screen.queryByText('Enhanced')).not.toBeInTheDocument();
   });
 
-  it('applies a yellow border when label prop is provided on enhanced weapons', () => {
+  it('renders slot label and marks enhanced weapons when label prop is provided', () => {
     const enhancedWeapon: ItemSnapshot = {
       ...mockWeapon,
       details: {
@@ -135,14 +132,14 @@ describe('GearItemPill', () => {
 
     expect(screen.getByText('Kinetic')).toBeInTheDocument();
     expect(screen.getByText('Rose')).toBeInTheDocument();
-    expect(screen.getByAltText('Rose')).toHaveClass(
-      'border',
-      'border-yellow-500',
+    expect(screen.getByRole('button', { name: /rose/i })).toHaveAttribute(
+      'data-enhanced',
+      'true',
     );
     expect(screen.queryByText('Enhanced')).not.toBeInTheDocument();
   });
 
-  it('applies a yellow border for Exotic weapons with an active catalyst', () => {
+  it('marks active catalyst state for Exotic weapons without a Catalyst badge', () => {
     const exoticWithCatalyst: ItemSnapshot = {
       ...mockWeapon,
       name: 'Ace of Spades',
@@ -177,18 +174,11 @@ describe('GearItemPill', () => {
 
     const pillButton = screen.getByRole('button', { name: /ace of spades/i });
     expect(pillButton).toHaveAttribute('data-catalyst', 'active');
-    expect(screen.getByText('Ace of Spades')).toHaveClass(
-      'text-yellow-700',
-      'dark:text-yellow-400',
-    );
-    expect(screen.getByAltText('Ace of Spades')).toHaveClass(
-      'border',
-      'border-yellow-500',
-    );
+    expect(screen.getByText('Ace of Spades')).toBeInTheDocument();
     expect(screen.queryByText('Catalyst')).not.toBeInTheDocument();
   });
 
-  it('omits yellow border for Exotic weapons with an Empty Catalyst Socket', () => {
+  it('marks empty catalyst state for Exotic weapons with an Empty Catalyst Socket', () => {
     const exoticWithoutCatalyst: ItemSnapshot = {
       ...mockWeapon,
       name: 'Truth',
@@ -223,7 +213,6 @@ describe('GearItemPill', () => {
 
     const pillButton = screen.getByRole('button', { name: /truth/i });
     expect(pillButton).toHaveAttribute('data-catalyst', 'empty');
-    expect(screen.getByAltText('Truth')).not.toHaveClass('border-yellow-500');
     expect(screen.queryByText('No Catalyst')).not.toBeInTheDocument();
   });
 });

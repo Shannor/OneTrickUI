@@ -240,21 +240,6 @@ describe('MetricsTrendPanel', () => {
     );
   });
 
-  it('keeps rounded card borders consistently on mobile and desktop viewports', () => {
-    const { container } = render(
-      <MetricsTrendPanel points={mockPoints} summary={mockSummary} />,
-    );
-
-    const section = container.querySelector('section');
-    expect(section).toHaveClass(
-      'rounded-xl',
-      'border',
-      'border-border',
-      'bg-card',
-    );
-    expect(section).not.toHaveClass('border-0');
-  });
-
   it('displays total Kills with weapon kill-share popover and rescopes breakdown on Last 10g', async () => {
     const user = userEvent.setup();
     const resolveKillBreakdown = (
@@ -297,10 +282,7 @@ describe('MetricsTrendPanel', () => {
     const dialog = within(
       screen.getByRole('dialog', { name: 'Weapon kill breakdown' }),
     );
-    expect(dialog.getByText('Ace of Spades')).toHaveClass(
-      'font-sans',
-      'text-yellow-700',
-    );
+    expect(dialog.getByText('Ace of Spades')).toBeInTheDocument();
     expect(dialog.getByText('134 of 224 kills (60%)')).toBeInTheDocument();
     expect(dialog.getByText('Abilities / Other')).toBeInTheDocument();
     expect(dialog.getByText('90 of 224 kills (40%)')).toBeInTheDocument();

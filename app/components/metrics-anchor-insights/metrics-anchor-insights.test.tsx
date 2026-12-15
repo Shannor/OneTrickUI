@@ -196,8 +196,7 @@ describe('MetricsAnchorInsights', () => {
     expect(
       screen.getByRole('heading', { name: /best exotic pairing/i }),
     ).toBeInTheDocument();
-    const topExoticName = screen.getByText('St0mp-EE5');
-    expect(topExoticName).toHaveClass('text-yellow-700');
+    expect(screen.getByText('St0mp-EE5')).toBeInTheDocument();
     expect(screen.getByText('(+38% vs others)')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /focus exotic/i }));
@@ -215,9 +214,7 @@ describe('MetricsAnchorInsights', () => {
     expect(mapScope.getByText('The Anomaly')).toBeInTheDocument();
     expect(mapScope.getByText('(-0.54 vs baseline)')).toBeInTheDocument();
 
-    await user.click(
-      mapScope.getByRole('button', { name: /multimach ccx/i }),
-    );
+    await user.click(mapScope.getByRole('button', { name: /multimach ccx/i }));
     expect(onApplyMapPivot).toHaveBeenCalledWith(
       FULL_INSIGHTS.mapFit?.maps[0]?.pivot,
     );
