@@ -88,7 +88,8 @@ describe('MetricsTrendPanel', () => {
     expect(last10Btn).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('supports hideKpiTabs mode with titleOverride for embedded session overview', () => {
+  it('supports hideKpiTabs mode with titleOverride and CompactMetricPicker metric switching', async () => {
+    const user = userEvent.setup();
     render(
       <MetricsTrendPanel
         points={mockPoints.slice(0, 3)}
@@ -102,6 +103,11 @@ describe('MetricsTrendPanel', () => {
     expect(
       screen.queryByRole('tablist', { name: 'Performance metric selector' }),
     ).not.toBeInTheDocument();
+
+    const winRateBtn = screen.getByRole('button', { name: 'Win %' });
+    await user.click(winRateBtn);
+    expect(winRateBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('50% Even Win Rate')).toBeInTheDocument();
   });
 
   it('returns null when points array is empty', () => {

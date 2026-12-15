@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -77,7 +77,7 @@ describe('Tooltip mobile tap behavior', () => {
     expect(screen.queryByText('Share loadout link')).not.toBeInTheDocument();
   });
 
-  it('closes an already open sibling tooltip when another trigger is clicked', async () => {
+  it('closes an already open sibling tooltip when another trigger receives a synthetic click without pointerdown', async () => {
     const user = userEvent.setup();
     render(
       <TooltipProvider>
@@ -99,7 +99,11 @@ describe('Tooltip mobile tap behavior', () => {
     expect(screen.getAllByText('First perk details').length).toBeGreaterThan(0);
     expect(screen.queryByText('Second perk details')).not.toBeInTheDocument();
 
-    await user.click(secondTrigger);
+    act(() => {
+      secondTrigger.dispatchEvent(
+        new MouseEvent('click', { bubbles: true, cancelable: true }),
+      );
+    });
     expect(screen.queryByText('First perk details')).not.toBeInTheDocument();
     expect(screen.getAllByText('Second perk details').length).toBeGreaterThan(
       0,

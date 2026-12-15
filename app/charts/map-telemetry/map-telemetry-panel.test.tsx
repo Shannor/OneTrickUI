@@ -92,9 +92,14 @@ describe('MapTelemetryPanel', () => {
       screen.getAllByRole('link', { name: /Pulse Build/i })[0],
     ).toHaveAttribute('href', '/profile/u1/c/c1/loadouts/snap-1');
 
-    const kdSortButton = screen.getByRole('button', { name: /k\/d/i });
+    const table = screen.getByRole('table');
+    expect(within(table).getByText('Cirrus Plaza')).toBeInTheDocument();
+    expect(within(table).queryByText('Extra Map 6')).not.toBeInTheDocument();
+
+    const kdSortButton = within(table).getByRole('button', { name: /k\/d/i });
     await user.click(kdSortButton);
-    expect(screen.getAllByText('Eternity').length).toBeGreaterThan(0);
+    expect(within(table).queryByText('Cirrus Plaza')).not.toBeInTheDocument();
+    expect(within(table).getByText('Extra Map 6')).toBeInTheDocument();
 
     expect(screen.getByText('1 / 2')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Next map page' }));

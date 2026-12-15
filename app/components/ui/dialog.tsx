@@ -45,6 +45,7 @@ const DialogContent = React.forwardRef<
       <DialogOverlay />
       <DialogPrimitive.Content
         ref={ref}
+        data-presentation={isBottomSheet ? 'bottom-sheet' : 'dialog'}
         className={cn(
           isBottomSheet
             ? 'fixed inset-x-0 bottom-0 z-50 flex max-h-[88dvh] w-full flex-col gap-0 overflow-hidden rounded-t-2xl border-t bg-background p-0 shadow-lg transition ease-in-out data-[state=closed]:duration-300 data-[state=open]:duration-300 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom'

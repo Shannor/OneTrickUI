@@ -423,7 +423,11 @@ describe('Fireteam Route Component', () => {
     expect(
       screen.getByText('Started 2 fireteam sessions.'),
     ).toBeInTheDocument();
-    expect(toast.success).toHaveBeenCalledWith('Started 2 fireteam sessions.');
+    await waitFor(() => {
+      expect(toast.success).toHaveBeenCalledWith(
+        'Started 2 fireteam sessions.',
+      );
+    });
 
     const updatedLiveLinks = screen
       .getAllByRole('link', { name: /view live session/i })
