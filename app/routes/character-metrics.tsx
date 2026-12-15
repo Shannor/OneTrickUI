@@ -261,6 +261,7 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
       snapshots,
       weapons,
       filters: gearFilters.filters,
+      hasWeaponTelemetry,
     });
   }, [
     scopedBaselineMatches,
@@ -268,17 +269,10 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
     snapshots,
     weapons,
     gearFilters.filters,
+    hasWeaponTelemetry,
   ]);
 
-  const {
-    setKinetic,
-    setKineticType,
-    setEnergy,
-    setEnergyType,
-    setPower,
-    setPowerType,
-    setExoticArmor,
-  } = gearFilters;
+  const { setKinetic, setEnergy, replaceGearFilters } = gearFilters;
 
   const handleSelectPartner = useCallback(
     (slot: AnchorWeaponSlot, itemHash: string) => {
@@ -294,38 +288,30 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
   const handleApplyMapPivot = useCallback(
     (pivot: MapFitPivotSuggestion) => {
       if (pivot.kind === 'exoticArmor') {
-        setExoticArmor(pivot.id);
+        replaceGearFilters({ exoticArmor: pivot.id });
         return;
       }
       if (pivot.kind === 'weapon') {
         if (pivot.slot === 'kinetic') {
-          setKinetic(pivot.id);
+          replaceGearFilters({ kinetic: pivot.id });
         } else if (pivot.slot === 'energy') {
-          setEnergy(pivot.id);
+          replaceGearFilters({ energy: pivot.id });
         } else if (pivot.slot === 'power') {
-          setPower(pivot.id);
+          replaceGearFilters({ power: pivot.id });
         }
         return;
       }
       if (pivot.kind === 'weaponType') {
         if (pivot.slot === 'kinetic') {
-          setKineticType(pivot.id);
+          replaceGearFilters({ kineticType: pivot.id });
         } else if (pivot.slot === 'energy') {
-          setEnergyType(pivot.id);
+          replaceGearFilters({ energyType: pivot.id });
         } else if (pivot.slot === 'power') {
-          setPowerType(pivot.id);
+          replaceGearFilters({ powerType: pivot.id });
         }
       }
     },
-    [
-      setEnergy,
-      setEnergyType,
-      setExoticArmor,
-      setKinetic,
-      setKineticType,
-      setPower,
-      setPowerType,
-    ],
+    [replaceGearFilters],
   );
 
   const matchByActivityId = useMemo(

@@ -46,6 +46,7 @@ export interface MetricsGearFiltersState {
   setPowerType: (typeName: string) => void;
   clearPower: () => void;
   setExoticArmor: (itemHash: string) => void;
+  replaceGearFilters: (next: Partial<MetricsGearFilterSelection>) => void;
   clearGearFilters: () => void;
 }
 
@@ -221,6 +222,40 @@ export function useMetricsGearFilters({
     [applySearchMutation],
   );
 
+  const replaceGearFilters = useCallback(
+    (nextFilters: Partial<MetricsGearFilterSelection>) => {
+      applySearchMutation((next) => {
+        next.delete(METRICS_KINETIC_PARAM);
+        next.delete(METRICS_KINETIC_TYPE_PARAM);
+        next.delete(METRICS_ENERGY_PARAM);
+        next.delete(METRICS_ENERGY_TYPE_PARAM);
+        next.delete(METRICS_POWER_PARAM);
+        next.delete(METRICS_POWER_TYPE_PARAM);
+        next.delete(METRICS_EXOTIC_ARMOR_PARAM);
+
+        if (nextFilters.kinetic) {
+          next.set(METRICS_KINETIC_PARAM, nextFilters.kinetic);
+        } else if (nextFilters.kineticType) {
+          next.set(METRICS_KINETIC_TYPE_PARAM, nextFilters.kineticType);
+        }
+        if (nextFilters.energy) {
+          next.set(METRICS_ENERGY_PARAM, nextFilters.energy);
+        } else if (nextFilters.energyType) {
+          next.set(METRICS_ENERGY_TYPE_PARAM, nextFilters.energyType);
+        }
+        if (nextFilters.power) {
+          next.set(METRICS_POWER_PARAM, nextFilters.power);
+        } else if (nextFilters.powerType) {
+          next.set(METRICS_POWER_TYPE_PARAM, nextFilters.powerType);
+        }
+        if (nextFilters.exoticArmor) {
+          next.set(METRICS_EXOTIC_ARMOR_PARAM, nextFilters.exoticArmor);
+        }
+      });
+    },
+    [applySearchMutation],
+  );
+
   const clearGearFilters = useCallback(() => {
     applySearchMutation((next) => {
       next.delete(METRICS_KINETIC_PARAM);
@@ -249,6 +284,7 @@ export function useMetricsGearFilters({
       setPowerType,
       clearPower,
       setExoticArmor,
+      replaceGearFilters,
       clearGearFilters,
     }),
     [
@@ -266,6 +302,7 @@ export function useMetricsGearFilters({
       setPowerType,
       clearPower,
       setExoticArmor,
+      replaceGearFilters,
       clearGearFilters,
     ],
   );

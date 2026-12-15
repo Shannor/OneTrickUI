@@ -416,20 +416,20 @@ describe('deriveCompanionWeaponPairingInsight', () => {
     expect(insight?.top.partnerKillSharePct).toBe(60);
   });
 
-  it('does not dilute Kill Share % when older matches lack weaponKills telemetry', () => {
-    const matadorEnriched = makeBatch(3, () => ({
+  it('includes ability-only matches (weaponKills omitted) in the Kill Share % denominator when weapon telemetry is available', () => {
+    const matadorWeaponMatches = makeBatch(3, () => ({
       snapshotId: 'snap-ace-matador-stomp',
       kills: 20,
       deaths: 10,
       won: true,
-      weaponKills: { '1001': 12, '2002': 6 }, // 60% anchor, 30% partner
+      weaponKills: { '1001': 12, '2002': 6 }, // 36 anchor, 18 partner across 60 kills
     }));
-    const matadorLegacy = makeBatch(3, () => ({
+    const matadorAbilityOnlyMatches = makeBatch(3, () => ({
       snapshotId: 'snap-ace-matador-stomp',
       kills: 20,
       deaths: 10,
       won: true,
-      weaponKills: undefined,
+      weaponKills: undefined, // 60 ability kills => 120 total kills
     }));
     const belovedMatches = makeBatch(5, (idx) => ({
       snapshotId: 'snap-ace-beloved-stomp',
@@ -440,16 +440,52 @@ describe('deriveCompanionWeaponPairingInsight', () => {
     }));
 
     const insight = deriveCompanionWeaponPairingInsight(
-      [...matadorEnriched, ...matadorLegacy, ...belovedMatches],
+      [...matadorWeaponMatches, ...matadorAbilityOnlyMatches, ...belovedMatches],
+      SNAPSHOTS,
+      WEAPONS,
+      { ...EMPTY_FILTERS, kinetic: '1001' },
+      true,
+    );
+
+    expect(insight?.top.itemHash).toBe('2002');
+    expect(insight?.top.games).toBe(6);
+    // 36 / 120 = 30% anchor, 18 / 120 = 15% partner (not overstated to 60% / 30%)
+    expect(insight?.top.anchorKillSharePct).toBe(30);
+    expect(insight?.top.partnerKillSharePct).toBe(15);
+  });
+
+  it('skips un-snapshotted matches with ambiguous mid-match partner swaps', () => {
+    const unambiguousMatador = makeBatch(5, () => ({
+      snapshotId: 'snap-ace-matador-stomp',
+      kills: 16,
+      deaths: 10,
+      won: true,
+    }));
+    const unambiguousBeloved = makeBatch(4, () => ({
+      snapshotId: 'snap-ace-beloved-stomp',
+      kills: 12,
+      deaths: 10,
+      won: false,
+    }));
+    // No snapshot and kills with BOTH Beloved (2003) and Compact Defender (2001) in energy slot
+    const ambiguousSwapMatch = makeMatch({
+      snapshotId: undefined,
+      snapshotConfidence: undefined,
+      kills: 15,
+      deaths: 10,
+      won: true,
+      weaponKills: { '1001': 5, '2003': 5, '2001': 5 },
+    });
+
+    const insight = deriveCompanionWeaponPairingInsight(
+      [...unambiguousMatador, ...unambiguousBeloved, ambiguousSwapMatch],
       SNAPSHOTS,
       WEAPONS,
       { ...EMPTY_FILTERS, kinetic: '1001' },
     );
 
-    expect(insight?.top.itemHash).toBe('2002');
-    expect(insight?.top.games).toBe(6);
-    expect(insight?.top.anchorKillSharePct).toBe(60);
-    expect(insight?.top.partnerKillSharePct).toBe(30);
+    // Beloved stays at 4 games (< 5) because the ambiguous swap match is not misattributed
+    expect(insight).toBeUndefined();
   });
 
   it('breaks Win % ties by K/D and then by higher game count', () => {
@@ -810,6 +846,114 @@ describe('deriveGearMapFitInsight', () => {
     expect(insight?.maps).toHaveLength(1);
     expect(insight?.maps[0]?.location).toBe('Midtown');
     expect(insight?.maps[0]?.pivot).toBeUndefined();
+  });
+
+  it('does not count unattributed matches without known different gear toward the alternative-gear minimum', () => {
+    const weakAceMatches = makeBatch(3, () => ({
+      location: 'Exodus Blue',
+      snapshotId: 'snap-ace-matador-stomp',
+      kills: 6,
+      deaths: 10,
+      won: false,
+    }));
+    const unattributedMatches = makeBatch(3, () => ({
+      location: 'Exodus Blue',
+      snapshotId: undefined,
+      snapshotConfidence: undefined,
+      kills: 20,
+      deaths: 10,
+      won: true,
+      weaponKills: undefined,
+    }));
+
+    const insight = deriveGearMapFitInsight(
+      [...weakAceMatches, ...unattributedMatches],
+      weakAceMatches,
+      SNAPSHOTS,
+      WEAPONS,
+      { ...EMPTY_FILTERS, kinetic: '1001' },
+    );
+
+    expect(insight).toBeUndefined();
+  });
+
+  it('prefers observed loadouts and never recommends the already-selected weapon under weapon + exoticArmor filters', () => {
+    // Filtering Ace + St0mp-EE5 (weak on Cauldron), while Ace + Wormhusk is strong on Cauldron
+    const aceStompWeak = makeBatch(3, () => ({
+      location: 'Cauldron',
+      snapshotId: 'snap-ace-matador-stomp',
+      kills: 7,
+      deaths: 10,
+      won: false,
+    }));
+    const aceWormStrong = makeBatch(3, () => ({
+      location: 'Cauldron',
+      snapshotId: 'snap-ace-sidearm-worm',
+      kills: 19,
+      deaths: 10,
+      won: true,
+    }));
+
+    const withLoadoutPivot = deriveGearMapFitInsight(
+      [...aceStompWeak, ...aceWormStrong],
+      aceStompWeak,
+      SNAPSHOTS,
+      WEAPONS,
+      { ...EMPTY_FILTERS, kinetic: '1001', exoticArmor: '9001' },
+    );
+
+    expect(withLoadoutPivot?.maps[0]?.pivot).toMatchObject({
+      kind: 'loadout',
+      id: 'snap-ace-sidearm-worm',
+      name: 'Ace Sidearm Wormhusk',
+    });
+
+    // When no single loadout reaches 2 games, fallback must still exclude Ace (1001) and suggest Wormhusk instead
+    const altSnapA = {
+      ...SNAPSHOTS['snap-ace-sidearm-worm'],
+      id: 'snap-alt-a',
+      name: 'Ace Wormhusk A',
+    };
+    const altSnapB = {
+      ...SNAPSHOTS['snap-ace-sidearm-worm'],
+      id: 'snap-alt-b',
+      name: 'Ace Wormhusk B',
+    };
+    const customSnapshots = {
+      ...SNAPSHOTS,
+      'snap-alt-a': altSnapA,
+      'snap-alt-b': altSnapB,
+    };
+    const aceWormSplit = [
+      makeMatch({
+        location: 'Cauldron',
+        snapshotId: 'snap-alt-a',
+        kills: 19,
+        deaths: 10,
+        won: true,
+      }),
+      makeMatch({
+        location: 'Cauldron',
+        snapshotId: 'snap-alt-b',
+        kills: 18,
+        deaths: 10,
+        won: true,
+      }),
+    ];
+
+    const fallbackPivot = deriveGearMapFitInsight(
+      [...aceStompWeak, ...aceWormSplit],
+      aceStompWeak,
+      customSnapshots,
+      WEAPONS,
+      { ...EMPTY_FILTERS, kinetic: '1001', exoticArmor: '9001' },
+    );
+
+    expect(fallbackPivot?.maps[0]?.pivot).toMatchObject({
+      kind: 'exoticArmor',
+      id: '9002',
+      name: 'Wormhusk Crown',
+    });
   });
 });
 

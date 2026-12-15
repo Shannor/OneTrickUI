@@ -1067,4 +1067,113 @@ describe('character-metrics route loader and component', () => {
       within(kineticList).queryByRole('option', { name: /Rose/i }),
     ).not.toBeInTheDocument();
   });
+
+  it('clears other gear filter facets when applying a single-gear map pivot from a multi-facet filter', async () => {
+    const user = userEvent.setup();
+    const ace: TelemetryWeaponSummary = {
+      itemHash: 1001n,
+      name: 'Ace of Spades',
+      bucketHash: 1498876634n,
+      itemTypeDisplayName: 'Hand Cannon',
+      tierType: 6,
+    };
+    const multimach: TelemetryWeaponSummary = {
+      itemHash: 1004n,
+      name: 'Multimach CCX',
+      bucketHash: 1498876634n,
+      itemTypeDisplayName: 'Submachine Gun',
+      tierType: 5,
+    };
+    const matador: TelemetryWeaponSummary = {
+      itemHash: 2001n,
+      name: 'Matador 64',
+      bucketHash: 2465295065n,
+      itemTypeDisplayName: 'Shotgun',
+      tierType: 5,
+    };
+    const stompees = {
+      itemHash: 3001n,
+      name: 'St0mp-EE5',
+      bucketHash: 20886954n,
+      itemTypeDisplayName: 'Leg Armor',
+      tierType: 6,
+    };
+    const wormhusk = {
+      itemHash: 3002n,
+      name: 'Wormhusk Crown',
+      bucketHash: 3448274439n,
+      itemTypeDisplayName: 'Helmet',
+      tierType: 6,
+    };
+
+    const snapshots: Record<string, TelemetrySnapshotSummary> = {
+      'snap-ace-stomp': {
+        id: 'snap-ace-stomp',
+        name: 'Ace Stompees',
+        kinetic: ace,
+        energy: matador,
+        exoticArmor: stompees,
+      },
+      'snap-multi-worm-a': {
+        id: 'snap-multi-worm-a',
+        name: 'Multimach A',
+        kinetic: multimach,
+        energy: matador,
+        exoticArmor: wormhusk,
+      },
+      'snap-multi-worm-b': {
+        id: 'snap-multi-worm-b',
+        name: 'Multimach B',
+        kinetic: multimach,
+        energy: matador,
+        exoticArmor: wormhusk,
+      },
+    };
+
+    const matches: TelemetryMatch[] = [
+      ...Array.from({ length: 3 }, (_, idx) =>
+        makeTelemetryMatch(`1${idx + 1}`, 'The Anomaly', 7, 10, false, {
+          snapshotId: 'snap-ace-stomp',
+        }),
+      ),
+      makeTelemetryMatch('21', 'The Anomaly', 19, 10, true, {
+        snapshotId: 'snap-multi-worm-a',
+      }),
+      makeTelemetryMatch('22', 'The Anomaly', 18, 10, true, {
+        snapshotId: 'snap-multi-worm-b',
+      }),
+    ];
+
+    render(
+      <MemoryRouter
+        initialEntries={[
+          '/profile/user-1/c/char-1/metrics?kinetic=1001&exotic=3001',
+        ]}
+      >
+        <LocationSearchProbe />
+        <CharacterMetrics
+          loaderData={{
+            matches,
+            snapshots,
+            weapons: { '1001': ace, '1004': multimach, '2001': matador },
+            hasWeaponTelemetry: true,
+            totalCount: matches.length,
+            truncated: false,
+            error: undefined,
+          }}
+          params={{ id: 'user-1', characterId: 'char-1' }}
+          matches={[] as any}
+        />
+      </MemoryRouter>,
+    );
+
+    const pivotButton = screen.getByRole('button', { name: /Multimach CCX/i });
+    await user.click(pivotButton);
+
+    // Clears exotic=3001 so the user lands on Multimach CCX's actual 2 matches instead of 0
+    expect(screen.getByTestId('location-search')).toHaveTextContent(
+      '?kinetic=1004',
+    );
+    expect(screen.queryByText('No Matches in Selected Filter')).not.toBeInTheDocument();
+  });
 });

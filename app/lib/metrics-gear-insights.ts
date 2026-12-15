@@ -138,6 +138,7 @@ export interface DeriveMetricsAnchorGearInsightsParams {
   snapshots: Record<string, TelemetrySnapshotSummary>;
   weapons: Record<string, TelemetryWeaponSummary>;
   filters: MetricsGearFilterSelection;
+  hasWeaponTelemetry?: boolean;
 }
 
 interface PerformanceAccumulator {
@@ -172,7 +173,6 @@ interface PairingAccumulator extends PerformanceAccumulator {
   slot: AnchorWeaponSlot;
   anchorKills: number;
   partnerKills: number;
-  killShareTotalKills: number;
   hasWeaponKillTelemetry: boolean;
   snapshotIds: Set<string>;
 }
@@ -468,6 +468,7 @@ function evaluateCompanionWeaponPairing(
   snapshots: Record<string, TelemetrySnapshotSummary>,
   weapons: Record<string, TelemetryWeaponSummary>,
   filters: MetricsGearFilterSelection,
+  hasWeaponTelemetry?: boolean,
 ): {
   insight?: CompanionWeaponPairingInsight;
   unmetReason?: AnchorInsightGapReason;
@@ -481,12 +482,13 @@ function evaluateCompanionWeaponPairing(
 
   for (const match of scopedGearMatches) {
     const matchWeapons = resolveMatchWeapons(match, snapshots, weapons);
-    const partner = matchWeapons.find(
+    const partnerCandidates = matchWeapons.filter(
       (item) => item.slot === anchor.partnerSlot,
     );
-    if (!partner) {
+    if (partnerCandidates.length !== 1) {
       continue;
     }
+    const partner = partnerCandidates[0];
 
     const anchorKillsInMatch = computeAnchorWeaponKillsInMatch(
       match,
@@ -514,7 +516,6 @@ function evaluateCompanionWeaponPairing(
         slot: anchor.partnerSlot,
         anchorKills: 0,
         partnerKills: 0,
-        killShareTotalKills: 0,
         hasWeaponKillTelemetry: false,
         snapshotIds: new Set<string>(),
       };
@@ -526,7 +527,6 @@ function evaluateCompanionWeaponPairing(
     entry.partnerKills += partnerKillsInMatch;
     if (hasWeaponKills || anchorKillsInMatch > 0 || partnerKillsInMatch > 0) {
       entry.hasWeaponKillTelemetry = true;
-      entry.killShareTotalKills += match.kills;
     }
     if (!entry.icon && partner.icon) {
       entry.icon = partner.icon;
@@ -564,7 +564,8 @@ function evaluateCompanionWeaponPairing(
     .map((entry) => {
       const summary = summarizeAccumulator(entry);
       const hasKillShare =
-        entry.killShareTotalKills > 0 && entry.hasWeaponKillTelemetry;
+        entry.kills > 0 &&
+        (hasWeaponTelemetry === true || entry.hasWeaponKillTelemetry);
       const candidate: WeaponPairingCandidate = {
         itemHash: entry.itemHash,
         name: entry.name,
@@ -578,17 +579,10 @@ function evaluateCompanionWeaponPairing(
         winPct: summary.winPct,
         kd: summary.kd,
         anchorKillSharePct: hasKillShare
-          ? Math.round(
-              calculatePercentage(entry.anchorKills, entry.killShareTotalKills),
-            )
+          ? Math.round(calculatePercentage(entry.anchorKills, entry.kills))
           : null,
         partnerKillSharePct: hasKillShare
-          ? Math.round(
-              calculatePercentage(
-                entry.partnerKills,
-                entry.killShareTotalKills,
-              ),
-            )
+          ? Math.round(calculatePercentage(entry.partnerKills, entry.kills))
           : null,
       };
       return { candidate, raw: entry };
@@ -629,12 +623,14 @@ export function deriveCompanionWeaponPairingInsight(
   snapshots: Record<string, TelemetrySnapshotSummary>,
   weapons: Record<string, TelemetryWeaponSummary>,
   filters: MetricsGearFilterSelection,
+  hasWeaponTelemetry?: boolean,
 ): CompanionWeaponPairingInsight | undefined {
   return evaluateCompanionWeaponPairing(
     scopedGearMatches,
     snapshots,
     weapons,
     filters,
+    hasWeaponTelemetry,
   ).insight;
 }
 
@@ -837,17 +833,32 @@ function pickBestPivotCandidate(
   return candidates[0];
 }
 
+function getExcludedSlotFilter(
+  filters: MetricsGearFilterSelection,
+  slot: TelemetryWeaponSlot,
+): { weaponHash: string; weaponType: string } {
+  if (slot === 'kinetic') {
+    return { weaponHash: filters.kinetic, weaponType: filters.kineticType };
+  }
+  if (slot === 'energy') {
+    return { weaponHash: filters.energy, weaponType: filters.energyType };
+  }
+  return { weaponHash: filters.power, weaponType: filters.powerType };
+}
+
 function collectSlotWeaponPivots(
   alternativeMatches: readonly TelemetryMatch[],
   slot: TelemetryWeaponSlot,
   snapshots: Record<string, TelemetrySnapshotSummary>,
   weapons: Record<string, TelemetryWeaponSummary>,
+  filters: MetricsGearFilterSelection,
 ): {
   byWeapon: Map<string, PivotAccumulator>;
   byType: Map<string, PivotAccumulator>;
 } {
   const byWeapon = new Map<string, PivotAccumulator>();
   const byType = new Map<string, PivotAccumulator>();
+  const excluded = getExcludedSlotFilter(filters, slot);
 
   for (const match of alternativeMatches) {
     const matchWeapons = resolveMatchWeapons(match, snapshots, weapons);
@@ -855,25 +866,37 @@ function collectSlotWeaponPivots(
     const seenTypes = new Set<string>();
 
     for (const weapon of slotWeapons) {
-      let weaponEntry = byWeapon.get(weapon.itemHash);
-      if (!weaponEntry) {
-        weaponEntry = {
-          ...createAccumulator(),
-          kind: 'weapon',
-          id: weapon.itemHash,
-          name: weapon.name,
-          icon: weapon.icon,
-          tierType: weapon.tierType,
-          slot,
-        };
-        byWeapon.set(weapon.itemHash, weaponEntry);
-      }
-      addMatchToAccumulator(weaponEntry, match);
-      if (!weaponEntry.icon && weapon.icon) {
-        weaponEntry.icon = weapon.icon;
+      const isExcludedWeapon =
+        (Boolean(excluded.weaponHash) &&
+          weapon.itemHash === excluded.weaponHash) ||
+        (Boolean(excluded.weaponType) &&
+          weapon.itemTypeDisplayName === excluded.weaponType);
+
+      if (!isExcludedWeapon) {
+        let weaponEntry = byWeapon.get(weapon.itemHash);
+        if (!weaponEntry) {
+          weaponEntry = {
+            ...createAccumulator(),
+            kind: 'weapon',
+            id: weapon.itemHash,
+            name: weapon.name,
+            icon: weapon.icon,
+            tierType: weapon.tierType,
+            slot,
+          };
+          byWeapon.set(weapon.itemHash, weaponEntry);
+        }
+        addMatchToAccumulator(weaponEntry, match);
+        if (!weaponEntry.icon && weapon.icon) {
+          weaponEntry.icon = weapon.icon;
+        }
       }
 
-      if (weapon.itemTypeDisplayName && !seenTypes.has(weapon.itemTypeDisplayName)) {
+      if (
+        weapon.itemTypeDisplayName &&
+        weapon.itemTypeDisplayName !== excluded.weaponType &&
+        !seenTypes.has(weapon.itemTypeDisplayName)
+      ) {
         seenTypes.add(weapon.itemTypeDisplayName);
         let typeEntry = byType.get(weapon.itemTypeDisplayName);
         if (!typeEntry) {
@@ -897,6 +920,7 @@ function collectSlotWeaponPivots(
 function collectExoticArmorPivots(
   alternativeMatches: readonly TelemetryMatch[],
   snapshots: Record<string, TelemetrySnapshotSummary>,
+  excludedExoticHash: string,
 ): Map<string, PivotAccumulator> {
   const byExotic = new Map<string, PivotAccumulator>();
 
@@ -907,7 +931,7 @@ function collectExoticArmorPivots(
       continue;
     }
     const hash = String(exotic.itemHash);
-    if (!hash || hash === '0') {
+    if (!hash || hash === '0' || hash === excludedExoticHash) {
       continue;
     }
     let entry = byExotic.get(hash);
@@ -955,6 +979,98 @@ function collectLoadoutPivots(
   return byLoadout;
 }
 
+function hasKnownDifferentSlotWeapon(
+  matchWeapons: readonly ResolvedWeaponSlot[],
+  slot: TelemetryWeaponSlot,
+  weaponHash: string,
+  weaponType: string,
+): boolean {
+  if (!weaponHash && !weaponType) {
+    return false;
+  }
+  return matchWeapons.some((item) => {
+    if (item.slot !== slot) {
+      return false;
+    }
+    if (weaponHash) {
+      return item.itemHash !== weaponHash;
+    }
+    return (
+      Boolean(item.itemTypeDisplayName) &&
+      item.itemTypeDisplayName !== weaponType
+    );
+  });
+}
+
+function hasKnownDifferentGear(
+  match: TelemetryMatch,
+  snapshots: Record<string, TelemetrySnapshotSummary>,
+  weapons: Record<string, TelemetryWeaponSummary>,
+  filters: MetricsGearFilterSelection,
+): boolean {
+  const needsWeapons = Boolean(
+    filters.kinetic ||
+    filters.kineticType ||
+    filters.energy ||
+    filters.energyType ||
+    filters.power ||
+    filters.powerType,
+  );
+
+  if (needsWeapons) {
+    const matchWeapons = resolveMatchWeapons(match, snapshots, weapons);
+    if (
+      hasKnownDifferentSlotWeapon(
+        matchWeapons,
+        'kinetic',
+        filters.kinetic,
+        filters.kineticType,
+      )
+    ) {
+      return true;
+    }
+    if (
+      hasKnownDifferentSlotWeapon(
+        matchWeapons,
+        'energy',
+        filters.energy,
+        filters.energyType,
+      )
+    ) {
+      return true;
+    }
+    if (
+      hasKnownDifferentSlotWeapon(
+        matchWeapons,
+        'power',
+        filters.power,
+        filters.powerType,
+      )
+    ) {
+      return true;
+    }
+  }
+
+  if (filters.exoticArmor) {
+    const exotic = resolveMatchGearSnapshot(match, snapshots)?.exoticArmor;
+    const hash = exotic ? String(exotic.itemHash) : '';
+    if (hash && hash !== '0' && hash !== filters.exoticArmor) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function resolvePrimaryActiveWeaponSlot(
+  hasKinetic: boolean,
+  hasEnergy: boolean,
+): TelemetryWeaponSlot {
+  if (hasKinetic) return 'kinetic';
+  if (hasEnergy) return 'energy';
+  return 'power';
+}
+
 function findBestMapPivot(
   alternativeMatches: readonly TelemetryMatch[],
   gearStats: PerformanceSummary,
@@ -965,13 +1081,15 @@ function findBestMapPivot(
   const hasKinetic = Boolean(filters.kinetic || filters.kineticType);
   const hasEnergy = Boolean(filters.energy || filters.energyType);
   const hasPower = Boolean(filters.power || filters.powerType);
+  const hasExotic = Boolean(filters.exoticArmor);
 
-  if (hasKinetic && !hasEnergy && !hasPower) {
+  if (hasKinetic && !hasEnergy && !hasPower && !hasExotic) {
     const { byWeapon, byType } = collectSlotWeaponPivots(
       alternativeMatches,
       'kinetic',
       snapshots,
       weapons,
+      filters,
     );
     return (
       pickBestPivotCandidate(byWeapon.values(), gearStats) ??
@@ -983,12 +1101,13 @@ function findBestMapPivot(
     );
   }
 
-  if (hasEnergy && !hasKinetic && !hasPower) {
+  if (hasEnergy && !hasKinetic && !hasPower && !hasExotic) {
     const { byWeapon, byType } = collectSlotWeaponPivots(
       alternativeMatches,
       'energy',
       snapshots,
       weapons,
+      filters,
     );
     return (
       pickBestPivotCandidate(byWeapon.values(), gearStats) ??
@@ -1000,12 +1119,13 @@ function findBestMapPivot(
     );
   }
 
-  if (hasPower && !hasKinetic && !hasEnergy) {
+  if (hasPower && !hasKinetic && !hasEnergy && !hasExotic) {
     const { byWeapon, byType } = collectSlotWeaponPivots(
       alternativeMatches,
       'power',
       snapshots,
       weapons,
+      filters,
     );
     return (
       pickBestPivotCandidate(byWeapon.values(), gearStats) ??
@@ -1017,10 +1137,14 @@ function findBestMapPivot(
     );
   }
 
-  if (!hasKinetic && !hasEnergy && !hasPower && filters.exoticArmor) {
+  if (hasExotic && !hasKinetic && !hasEnergy && !hasPower) {
     return (
       pickBestPivotCandidate(
-        collectExoticArmorPivots(alternativeMatches, snapshots).values(),
+        collectExoticArmorPivots(
+          alternativeMatches,
+          snapshots,
+          filters.exoticArmor,
+        ).values(),
         gearStats,
       ) ??
       pickBestPivotCandidate(
@@ -1030,6 +1154,8 @@ function findBestMapPivot(
     );
   }
 
+  // Multi-facet filter: prefer observed alternative loadouts first so the suggestion
+  // reflects the complete build rather than a single mismatched facet.
   const loadoutPivot = pickBestPivotCandidate(
     collectLoadoutPivots(alternativeMatches, snapshots).values(),
     gearStats,
@@ -1038,13 +1164,29 @@ function findBestMapPivot(
     return loadoutPivot;
   }
 
+  const primarySlot = resolvePrimaryActiveWeaponSlot(hasKinetic, hasEnergy);
   const { byWeapon } = collectSlotWeaponPivots(
     alternativeMatches,
-    'kinetic',
+    primarySlot,
     snapshots,
     weapons,
+    filters,
   );
-  return pickBestPivotCandidate(byWeapon.values(), gearStats);
+  const weaponPivot = pickBestPivotCandidate(byWeapon.values(), gearStats);
+  if (weaponPivot) {
+    return weaponPivot;
+  }
+  if (!hasExotic) {
+    return undefined;
+  }
+  return pickBestPivotCandidate(
+    collectExoticArmorPivots(
+      alternativeMatches,
+      snapshots,
+      filters.exoticArmor,
+    ).values(),
+    gearStats,
+  );
 }
 
 function buildMapFitUnmetReason(
@@ -1100,19 +1242,19 @@ function evaluateGearMapFit(
 
   for (const [location, mapBaselineMatches] of baselineByMap.entries()) {
     const gearMatches: TelemetryMatch[] = [];
-    const alternativeMatches: TelemetryMatch[] = [];
+    const attributedAlternativeMatches: TelemetryMatch[] = [];
 
     for (const match of mapBaselineMatches) {
       if (matchedIds.has(match.activityId)) {
         gearMatches.push(match);
-      } else {
-        alternativeMatches.push(match);
+      } else if (hasKnownDifferentGear(match, snapshots, weapons, filters)) {
+        attributedAlternativeMatches.push(match);
       }
     }
 
     if (
       gearMatches.length < MIN_MAP_FIT_GEAR_GAMES ||
-      alternativeMatches.length < MIN_MAP_FIT_BASELINE_OTHER_GAMES
+      attributedAlternativeMatches.length < MIN_MAP_FIT_BASELINE_OTHER_GAMES
     ) {
       continue;
     }
@@ -1132,7 +1274,7 @@ function evaluateGearMapFit(
     }
 
     const pivot = findBestMapPivot(
-      alternativeMatches,
+      attributedAlternativeMatches,
       gearStats,
       snapshots,
       weapons,
@@ -1199,6 +1341,7 @@ export function deriveMetricsAnchorGearInsights({
   snapshots,
   weapons,
   filters,
+  hasWeaponTelemetry,
 }: DeriveMetricsAnchorGearInsightsParams): MetricsAnchorGearInsights | undefined {
   if (!hasActiveMetricsGearFilter(filters) || scopedGearMatches.length === 0) {
     return undefined;
@@ -1209,6 +1352,7 @@ export function deriveMetricsAnchorGearInsights({
     snapshots,
     weapons,
     filters,
+    hasWeaponTelemetry,
   );
   const exotic = evaluateExoticArmorPairing(
     scopedGearMatches,
