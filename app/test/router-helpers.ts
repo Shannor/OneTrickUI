@@ -8,14 +8,24 @@ export function makeRouterContext(
   return context;
 }
 
-export function makeRouteArgs<
-  TParams extends Record<string, string | undefined>,
->(options: {
+type RouteArgsBaseOptions = {
   request?: Request | string;
-  params: TParams;
   context?: RouterContextProvider;
   pattern?: string;
-}) {
+};
+
+type RouteArgs<TParams extends Record<string, string | undefined>> = {
+  request: Request;
+  url: URL;
+  pattern: string;
+  unstable_pattern: string;
+  params: TParams;
+  context: RouterContextProvider;
+};
+
+export function makeRouteArgs<
+  TParams extends Record<string, string | undefined>,
+>(options: RouteArgsBaseOptions & { params: TParams }): RouteArgs<TParams> {
   const request =
     typeof options.request === 'string'
       ? new Request(options.request)
@@ -33,52 +43,38 @@ export function makeRouteArgs<
   };
 }
 
+export function makeLoaderArgs(
+  options?: RouteArgsBaseOptions & { params?: Record<string, never> },
+): RouteArgs<Record<string, never>>;
+export function makeLoaderArgs<
+  TParams extends Record<string, string | undefined>,
+>(options: RouteArgsBaseOptions & { params: TParams }): RouteArgs<TParams>;
 export function makeLoaderArgs<
   TParams extends Record<string, string | undefined> = Record<string, never>,
 >(
-  options: {
-    request?: Request | string;
-    context?: RouterContextProvider;
-    pattern?: string;
-  } & (keyof TParams extends never
-    ? { params?: TParams }
-    : { params: TParams }),
-) {
-  const request =
-    typeof options.request === 'string'
-      ? new Request(options.request)
-      : (options.request ?? new Request('http://localhost/'));
-  const url = new URL(request.url);
-  const pattern = options.pattern ?? url.pathname;
-
-  return {
-    request,
-    url,
-    pattern,
-    unstable_pattern: pattern,
-    params: options.params ?? ({} as TParams),
-    context: options.context ?? new RouterContextProvider(),
-  };
+  options: RouteArgsBaseOptions & { params?: TParams } = {},
+): RouteArgs<TParams> {
+  return makeRouteArgs({
+    ...options,
+    params: (options.params ?? {}) as TParams,
+  });
 }
 
+export function makeActionArgs(
+  options?: RouteArgsBaseOptions & { params?: Record<string, never> },
+): RouteArgs<Record<string, never>>;
+export function makeActionArgs<
+  TParams extends Record<string, string | undefined>,
+>(options: RouteArgsBaseOptions & { params: TParams }): RouteArgs<TParams>;
 export function makeActionArgs<
   TParams extends Record<string, string | undefined> = Record<string, never>,
 >(
-  options: {
-    request?: Request | string;
-    context?: RouterContextProvider;
-    pattern?: string;
-  } & (keyof TParams extends never
-    ? { params?: TParams }
-    : { params: TParams }) = {} as {
-    request?: Request | string;
-    context?: RouterContextProvider;
-    pattern?: string;
-  } & (keyof TParams extends never
-    ? { params?: TParams }
-    : { params: TParams }),
-) {
-  return makeLoaderArgs<TParams>(options);
+  options: RouteArgsBaseOptions & { params?: TParams } = {},
+): RouteArgs<TParams> {
+  return makeRouteArgs({
+    ...options,
+    params: (options.params ?? {}) as TParams,
+  });
 }
 
 export function makeFormRequest(

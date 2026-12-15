@@ -144,10 +144,12 @@ export function makeSnapshot(
 export function makeSimilarSnapshot(
   overrides: Partial<SimilarSnapshotItem> = {},
 ): SimilarSnapshotItem {
+  const tier = overrides.tier ?? 'high';
+
   return {
     snapshot: makeSnapshot({ id: 'snap-similar-1', name: 'Similar Loadout' }),
-    tier: 'high',
-    exoticArmorMatch: true,
+    tier,
+    exoticArmorMatch: tier === 'high',
     powerWeaponMatch: true,
     armorSetBonusMatch: true,
     ...overrides,
