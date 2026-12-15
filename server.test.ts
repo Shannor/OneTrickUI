@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import { builtinModules } from 'node:module';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
+import ts from 'typescript';
 import { describe, expect, it, vi } from 'vitest';
 
 const mockRequestHandler = vi.fn((_req, res) => {
@@ -17,31 +18,128 @@ const NODE_BUILTINS = new Set([
   ...builtinModules.map((mod) => `node:${mod}`),
 ]);
 
-function extractExternalPackages(source: string): string[] {
-  const packages = new Set<string>();
-  const staticImportRe =
-    /(?:^|\n)import\s+(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]/g;
-  const dynamicImportRe = /import\(\s*['"]([^'"]+)['"]\s*\)/g;
+interface LockfilePackage {
+  dev?: boolean;
+  dependencies?: Record<string, string>;
+}
 
-  for (const regex of [staticImportRe, dynamicImportRe]) {
-    for (const match of source.matchAll(regex)) {
-      const specifier = match[1];
-      if (
-        !specifier ||
-        specifier.startsWith('.') ||
-        specifier.startsWith('/') ||
-        NODE_BUILTINS.has(specifier)
-      ) {
-        continue;
-      }
-      const pkgName = specifier.startsWith('@')
-        ? specifier.split('/').slice(0, 2).join('/')
-        : specifier.split('/')[0];
+function toPackageName(specifier: string): string | null {
+  if (
+    !specifier ||
+    specifier.startsWith('.') ||
+    specifier.startsWith('/') ||
+    NODE_BUILTINS.has(specifier)
+  ) {
+    return null;
+  }
+  return specifier.startsWith('@')
+    ? specifier.split('/').slice(0, 2).join('/')
+    : specifier.split('/')[0];
+}
+
+function extractExternalPackages(
+  source: string,
+  fileName = 'bundle.js',
+): string[] {
+  const packages = new Set<string>();
+  const sourceFile = ts.createSourceFile(
+    fileName,
+    source,
+    ts.ScriptTarget.Latest,
+    false,
+    ts.ScriptKind.JS,
+  );
+
+  function addSpecifier(specifier: string) {
+    const pkgName = toPackageName(specifier);
+    if (pkgName) {
       packages.add(pkgName);
     }
   }
 
+  function visit(node: ts.Node) {
+    if (
+      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+      node.moduleSpecifier &&
+      ts.isStringLiteral(node.moduleSpecifier)
+    ) {
+      addSpecifier(node.moduleSpecifier.text);
+    } else if (
+      ts.isCallExpression(node) &&
+      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+      node.arguments.length === 1
+    ) {
+      const [arg] = node.arguments;
+      if (ts.isStringLiteral(arg) || ts.isNoSubstitutionTemplateLiteral(arg)) {
+        addSpecifier(arg.text);
+      }
+    }
+    ts.forEachChild(node, visit);
+  }
+
+  visit(sourceFile);
   return [...packages].sort();
+}
+
+function extractSsrNoExternalPackages(viteConfigSource: string): string[] {
+  const packages = new Set<string>();
+  const sourceFile = ts.createSourceFile(
+    'vite.config.ts',
+    viteConfigSource,
+    ts.ScriptTarget.Latest,
+    false,
+    ts.ScriptKind.TS,
+  );
+
+  function visit(node: ts.Node) {
+    if (
+      ts.isPropertyAssignment(node) &&
+      ts.isIdentifier(node.name) &&
+      node.name.text === 'noExternal' &&
+      ts.isArrayLiteralExpression(node.initializer)
+    ) {
+      for (const element of node.initializer.elements) {
+        if (ts.isStringLiteral(element)) {
+          packages.add(element.text);
+        }
+      }
+    }
+    ts.forEachChild(node, visit);
+  }
+
+  visit(sourceFile);
+  return [...packages].sort();
+}
+
+function resolveAllowedBundlePackages(
+  rootDependencies: Record<string, string>,
+  lockfilePackages: Record<string, LockfilePackage>,
+  ssrNoExternal: string[] = [],
+): Set<string> {
+  const allowed = new Set<string>();
+  for (const pkg of Object.keys(rootDependencies)) {
+    const lockEntry = lockfilePackages[`node_modules/${pkg}`];
+    if (lockEntry && !lockEntry.dev) {
+      allowed.add(pkg);
+    }
+  }
+
+  // Vite's ssr.noExternal bundles listed dependencies directly into build/server,
+  // lifting their own direct production dependencies into top-level imports.
+  for (const bundledPkg of ssrNoExternal) {
+    const bundledEntry = lockfilePackages[`node_modules/${bundledPkg}`];
+    if (!bundledEntry || bundledEntry.dev) {
+      continue;
+    }
+    for (const transitivePkg of Object.keys(bundledEntry.dependencies ?? {})) {
+      const lockEntry = lockfilePackages[`node_modules/${transitivePkg}`];
+      if (lockEntry && !lockEntry.dev) {
+        allowed.add(transitivePkg);
+      }
+    }
+  }
+
+  return allowed;
 }
 
 function collectServerBundleFiles(dir: string): string[] {
@@ -58,14 +156,12 @@ function collectServerBundleFiles(dir: string): string[] {
 }
 
 function findNonProductionPackages(
-  files: Array<{ label: string; source: string }>,
-  lockfilePackages: Record<string, { dev?: boolean }>,
+  files: Array<{ label: string; source: string; allowedPackages: Set<string> }>,
 ): string[] {
   const missingOrDevPackages: string[] = [];
-  for (const { label, source } of files) {
-    for (const pkg of extractExternalPackages(source)) {
-      const lockEntry = lockfilePackages[`node_modules/${pkg}`];
-      if (!lockEntry || lockEntry.dev) {
+  for (const { label, source, allowedPackages } of files) {
+    for (const pkg of extractExternalPackages(source, label)) {
+      if (!allowedPackages.has(pkg)) {
         missingOrDevPackages.push(`${label} -> ${pkg}`);
       }
     }
@@ -133,41 +229,110 @@ describe('createServerApp', () => {
     }
   });
 
-  it('flags devDependencies and undeclared packages while allowing builtins and production dependencies', () => {
-    const lockfilePackages: Record<string, { dev?: boolean }> = {
-      'node_modules/express': {},
+  it('flags devDependencies, undeclared hoisted transitives, and ESM re-exports while allowing declared and ssr.noExternal production dependencies', () => {
+    const rootDependencies = {
+      express: '^5.2.1',
+      '@react-router/express': '^8.5.1',
+      recharts: '^2.15.4',
+    };
+    const lockfilePackages: Record<string, LockfilePackage> = {
+      'node_modules/express': { dependencies: { cookie: '^1.0.0' } },
+      'node_modules/cookie': {},
       'node_modules/@react-router/express': {},
+      'node_modules/recharts': {
+        dependencies: { 'recharts-scale': '^0.4.5' },
+      },
+      'node_modules/recharts-scale': {},
       'node_modules/vitest': { dev: true },
     };
 
-    const source = [
+    const directAllowed = resolveAllowedBundlePackages(
+      rootDependencies,
+      lockfilePackages,
+    );
+    const bundledAllowed = resolveAllowedBundlePackages(
+      rootDependencies,
+      lockfilePackages,
+      ['recharts'],
+    );
+
+    const serverSource = [
+      "import express from 'express';",
+      "import { parse } from 'cookie';",
+      "import { getNiceTickValues } from 'recharts-scale';",
+    ].join('\n');
+
+    const bundleSource = [
       "import fs from 'node:fs';",
       "import path from 'path';",
       "import express from 'express';",
       "import { createRequestHandler } from '@react-router/express';",
+      "import { getNiceTickValues } from 'recharts-scale';",
       "import { helper } from './local.js';",
-      "import { vi } from 'vitest';",
+      "import { parse } from 'cookie';",
+      "export { vi } from 'vitest';",
+      "export * from 'undeclared-reexport';",
       "const extra = await import('undeclared-pkg/subpath');",
     ].join('\n');
 
     expect(
-      findNonProductionPackages(
-        [{ label: 'build/server/index.js', source }],
-        lockfilePackages,
-      ),
+      findNonProductionPackages([
+        {
+          label: 'server.js',
+          source: serverSource,
+          allowedPackages: directAllowed,
+        },
+        {
+          label: 'build/server/index.js',
+          source: bundleSource,
+          allowedPackages: bundledAllowed,
+        },
+      ]),
     ).toEqual([
+      'server.js -> cookie',
+      'server.js -> recharts-scale',
+      'build/server/index.js -> cookie',
       'build/server/index.js -> undeclared-pkg',
+      'build/server/index.js -> undeclared-reexport',
       'build/server/index.js -> vitest',
     ]);
   });
 
-  it('only imports non-dev root production packages in server.js and built server bundle', () => {
-    const lockfilePath = path.join(process.cwd(), 'package-lock.json');
-    const lockfile = JSON.parse(fs.readFileSync(lockfilePath, 'utf8')) as {
-      packages: Record<string, { dev?: boolean }>;
-    };
+  it('only imports declared production packages in server.js and built server bundle', () => {
+    const packageJson = JSON.parse(
+      fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8'),
+    ) as { dependencies?: Record<string, string> };
+    const lockfile = JSON.parse(
+      fs.readFileSync(path.join(process.cwd(), 'package-lock.json'), 'utf8'),
+    ) as { packages: Record<string, LockfilePackage> };
+    const viteConfigSource = fs.readFileSync(
+      path.join(process.cwd(), 'vite.config.ts'),
+      'utf8',
+    );
 
-    const filesToCheck = [path.join(process.cwd(), 'server.js')];
+    const rootDependencies = packageJson.dependencies ?? {};
+    const directAllowed = resolveAllowedBundlePackages(
+      rootDependencies,
+      lockfile.packages,
+    );
+    const bundledAllowed = resolveAllowedBundlePackages(
+      rootDependencies,
+      lockfile.packages,
+      extractSsrNoExternalPackages(viteConfigSource),
+    );
+
+    const filesToAudit: Array<{
+      label: string;
+      source: string;
+      allowedPackages: Set<string>;
+    }> = [
+      {
+        label: 'server.js',
+        source: fs.readFileSync(path.join(process.cwd(), 'server.js'), 'utf8'),
+        allowedPackages: directAllowed,
+      },
+    ];
+
     const serverBuildDir = path.join(process.cwd(), 'build', 'server');
     const serverBuildPath = path.join(serverBuildDir, 'index.js');
     const requireServerBuild =
@@ -181,14 +346,15 @@ describe('createServerApp', () => {
     }
 
     if (fs.existsSync(serverBuildPath)) {
-      filesToCheck.push(...collectServerBundleFiles(serverBuildDir));
+      for (const filePath of collectServerBundleFiles(serverBuildDir)) {
+        filesToAudit.push({
+          label: path.relative(process.cwd(), filePath),
+          source: fs.readFileSync(filePath, 'utf8'),
+          allowedPackages: bundledAllowed,
+        });
+      }
     }
 
-    const sources = filesToCheck.map((filePath) => ({
-      label: path.relative(process.cwd(), filePath),
-      source: fs.readFileSync(filePath, 'utf8'),
-    }));
-
-    expect(findNonProductionPackages(sources, lockfile.packages)).toEqual([]);
+    expect(findNonProductionPackages(filesToAudit)).toEqual([]);
   });
 });
