@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router';
 
 export type SearchParamMutator = (
@@ -12,25 +12,29 @@ export interface SearchParamUpdater {
 
 export function useSearchParamUpdater(): SearchParamUpdater {
   const [searchParams, setSearchParams] = useSearchParams();
+  const searchKey = searchParams.toString();
   const pendingSearchRef = useRef<{ base: string; value: string } | null>(null);
+
+  useEffect(() => {
+    pendingSearchRef.current = null;
+  }, [searchKey]);
 
   const updateSearchParams = useCallback<SearchParamMutator>(
     (mutate) => {
-      const base = searchParams.toString();
       const current =
-        pendingSearchRef.current && pendingSearchRef.current.base === base
+        pendingSearchRef.current && pendingSearchRef.current.base === searchKey
           ? pendingSearchRef.current.value
-          : base;
+          : searchKey;
       const next = new URLSearchParams(current);
       mutate(next);
       const nextValue = next.toString();
       if (nextValue === current) {
         return;
       }
-      pendingSearchRef.current = { base, value: nextValue };
+      pendingSearchRef.current = { base: searchKey, value: nextValue };
       setSearchParams(next, { replace: true, preventScrollReset: true });
     },
-    [searchParams, setSearchParams],
+    [searchKey, setSearchParams],
   );
 
   return { searchParams, updateSearchParams };

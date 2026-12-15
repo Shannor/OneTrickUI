@@ -218,20 +218,21 @@ describe('MapTelemetryPanel', () => {
     ).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('supports controlled filterState and emits updates via onFilterStateChange', async () => {
+  it('supports controlled filterState and emits functional updaters via onFilterStateChange', async () => {
     const user = userEvent.setup();
+    const initialState = {
+      filter: 'all' as const,
+      sortBy: 'kd' as const,
+      sortDir: 'desc' as const,
+      searchQuery: '',
+    };
     const onFilterStateChange = vi.fn();
 
     render(
       <MemoryRouter>
         <MapTelemetryPanel
           data={sampleMaps.slice(0, 3)}
-          filterState={{
-            filter: 'all',
-            sortBy: 'kd',
-            sortDir: 'desc',
-            searchQuery: '',
-          }}
+          filterState={initialState}
           onFilterStateChange={onFilterStateChange}
         />
       </MemoryRouter>,
@@ -241,7 +242,10 @@ describe('MapTelemetryPanel', () => {
     await user.click(
       within(table).getByRole('button', { name: 'K/D (vs 1.0 Target)' }),
     );
-    expect(onFilterStateChange).toHaveBeenCalledWith({
+    expect(onFilterStateChange).toHaveBeenCalledTimes(1);
+    const updater = onFilterStateChange.mock.calls[0][0];
+    expect(typeof updater).toBe('function');
+    expect(updater(initialState)).toEqual({
       filter: 'all',
       sortBy: 'kd',
       sortDir: 'asc',

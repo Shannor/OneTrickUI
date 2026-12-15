@@ -14,6 +14,10 @@ export interface MapTelemetryFilterState {
   searchQuery: string;
 }
 
+export type MapTelemetryFilterUpdater =
+  | MapTelemetryFilterState
+  | ((current: MapTelemetryFilterState) => MapTelemetryFilterState);
+
 export const DEFAULT_MAP_FILTER: MapFilterTab = 'all';
 export const DEFAULT_MAP_SORT: MapSortKey = 'count';
 export const DEFAULT_MAP_SORT_DIR: MapSortDirection = 'desc';

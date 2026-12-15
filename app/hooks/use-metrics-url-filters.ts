@@ -1,6 +1,9 @@
 import { useCallback, useMemo } from 'react';
 import type { GameMode } from '~/api';
-import type { MapTelemetryFilterState } from '~/charts/map-telemetry/map-telemetry-types';
+import type {
+  MapTelemetryFilterState,
+  MapTelemetryFilterUpdater,
+} from '~/charts/map-telemetry/map-telemetry-types';
 import {
   type SearchParamMutator,
   useSearchParamUpdater,
@@ -26,7 +29,7 @@ export interface MetricsUrlFiltersState {
   gameMode: GameMode;
   setGameMode: (nextMode: GameMode) => void;
   mapFilters: MapTelemetryFilterState;
-  setMapFilters: (nextMapFilters: MapTelemetryFilterState) => void;
+  setMapFilters: (nextMapFilters: MapTelemetryFilterUpdater) => void;
   hasActiveUrlFilter: boolean;
 }
 
@@ -61,10 +64,14 @@ export function useMetricsUrlFilters(): MetricsUrlFiltersState {
   );
 
   const setMapFilters = useCallback(
-    (nextMapFilters: MapTelemetryFilterState) => {
-      updateSearchParams((next) =>
-        writeMapTelemetryFilters(next, nextMapFilters),
-      );
+    (nextMapFilters: MapTelemetryFilterUpdater) => {
+      updateSearchParams((next) => {
+        const resolved =
+          typeof nextMapFilters === 'function'
+            ? nextMapFilters(parseMapTelemetryFilters(next))
+            : nextMapFilters;
+        writeMapTelemetryFilters(next, resolved);
+      });
     },
     [updateSearchParams],
   );

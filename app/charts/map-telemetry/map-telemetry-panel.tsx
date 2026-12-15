@@ -20,6 +20,7 @@ import {
   type MapFilterTab,
   type MapSortKey,
   type MapTelemetryFilterState,
+  type MapTelemetryFilterUpdater,
   buildMapFilterTabs,
   filterAndSortMaps,
 } from './map-telemetry-types';
@@ -32,7 +33,7 @@ export interface MapTelemetryPanelProps {
   loadoutBasePath?: string;
   className?: string;
   filterState?: MapTelemetryFilterState;
-  onFilterStateChange?: (next: MapTelemetryFilterState) => void;
+  onFilterStateChange?: (next: MapTelemetryFilterUpdater) => void;
 }
 
 export function MapTelemetryPanel({
@@ -56,7 +57,7 @@ export function MapTelemetryPanel({
     updater: (current: MapTelemetryFilterState) => MapTelemetryFilterState,
   ) => {
     if (onFilterStateChange) {
-      onFilterStateChange(updater(activeFilters));
+      onFilterStateChange(updater);
     } else {
       setInternalFilters(updater);
     }

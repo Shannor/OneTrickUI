@@ -9,13 +9,21 @@ import {
   type MapTelemetryFilterState,
 } from '~/charts/map-telemetry/map-telemetry-types';
 import type { CustomTimeWindow, TimeWindow } from '~/lib/metrics';
+import type { MetricsGearFilterSelection } from '~/lib/metrics-gear-filters';
 import {
+  METRICS_ENERGY_PARAM,
+  METRICS_ENERGY_TYPE_PARAM,
+  METRICS_EXOTIC_ARMOR_PARAM,
   METRICS_FROM_PARAM,
+  METRICS_KINETIC_PARAM,
+  METRICS_KINETIC_TYPE_PARAM,
   METRICS_MAP_DIR_PARAM,
   METRICS_MAP_FILTER_PARAM,
   METRICS_MAP_SEARCH_PARAM,
   METRICS_MAP_SORT_PARAM,
   METRICS_MODE_PARAM,
+  METRICS_POWER_PARAM,
+  METRICS_POWER_TYPE_PARAM,
   METRICS_TIME_PARAM,
   METRICS_TO_PARAM,
   parseGameMode,
@@ -54,16 +62,58 @@ const VALID_MAP_SORT_KEYS = new Set<MapSortKey>([
 const VALID_MAP_SORT_DIRECTIONS = new Set<MapSortDirection>(['desc', 'asc']);
 
 const STRICT_ISO_DATE_RE =
-  /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2}))?$/;
+  /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(?:Z|([+-])(\d{2}):(\d{2})))?$/;
+
+const MAX_HOUR = 23;
+const MAX_MINUTE = 59;
+const MAX_SECOND = 59;
+const MAX_MONTH = 12;
+
+function getDaysInUtcMonth(year: number, month: number): number {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
 
 function parseStrictIsoDate(raw: string | null): Date | null {
   if (!raw) {
     return null;
   }
   const trimmed = raw.trim();
-  if (!STRICT_ISO_DATE_RE.test(trimmed)) {
+  const match = STRICT_ISO_DATE_RE.exec(trimmed);
+  if (!match) {
     return null;
   }
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > MAX_MONTH) {
+    return null;
+  }
+  if (day < 1 || day > getDaysInUtcMonth(year, month)) {
+    return null;
+  }
+
+  if (match[4] !== undefined) {
+    const hour = Number(match[4]);
+    const minute = Number(match[5]);
+    const second = match[6] !== undefined ? Number(match[6]) : 0;
+    if (
+      hour > MAX_HOUR ||
+      minute > MAX_MINUTE ||
+      second > MAX_SECOND
+    ) {
+      return null;
+    }
+  }
+
+  if (match[8] !== undefined) {
+    const tzHour = Number(match[8]);
+    const tzMinute = Number(match[9]);
+    if (tzHour > MAX_HOUR || tzMinute > MAX_MINUTE) {
+      return null;
+    }
+  }
+
   const date = new Date(trimmed);
   if (Number.isNaN(date.getTime())) {
     return null;
@@ -96,11 +146,10 @@ export function writeMetricsTimeFilter(
   params: URLSearchParams,
   time: TimeWindow | CustomTimeWindow,
 ): void {
-  params.delete(METRICS_TIME_PARAM);
-  params.delete(METRICS_FROM_PARAM);
-  params.delete(METRICS_TO_PARAM);
-
   if (typeof time === 'string') {
+    params.delete(METRICS_TIME_PARAM);
+    params.delete(METRICS_FROM_PARAM);
+    params.delete(METRICS_TO_PARAM);
     if (time !== DEFAULT_METRICS_TIME) {
       params.set(METRICS_TIME_PARAM, time);
     }
@@ -113,6 +162,7 @@ export function writeMetricsTimeFilter(
     return;
   }
 
+  params.delete(METRICS_TIME_PARAM);
   params.set(METRICS_FROM_PARAM, serializeIsoDate(time.start));
   params.set(METRICS_TO_PARAM, serializeIsoDate(time.end));
 }
@@ -202,4 +252,50 @@ export function hasActiveMapTelemetryFilter(
     state.sortDir !== DEFAULT_MAP_SORT_DIR ||
     state.searchQuery.trim().length > 0
   );
+}
+
+export function buildLoadoutMetricsShareSearch(
+  searchParams: URLSearchParams,
+): string {
+  const clean = new URLSearchParams();
+  writeMetricsTimeFilter(clean, parseMetricsTimeFilter(searchParams));
+  writeMetricsGameModeFilter(clean, parseMetricsGameModeFilter(searchParams));
+  writeMapTelemetryFilters(clean, parseMapTelemetryFilters(searchParams));
+  const serialized = clean.toString();
+  return serialized ? `?${serialized}` : '';
+}
+
+export function buildCharacterMetricsShareSearch(options: {
+  time: TimeWindow | CustomTimeWindow;
+  gameMode: GameMode;
+  gearFilters: MetricsGearFilterSelection;
+  mapFilters: MapTelemetryFilterState;
+}): string {
+  const clean = new URLSearchParams();
+  writeMetricsTimeFilter(clean, options.time);
+  writeMetricsGameModeFilter(clean, options.gameMode);
+
+  if (options.gearFilters.kinetic) {
+    clean.set(METRICS_KINETIC_PARAM, options.gearFilters.kinetic);
+  } else if (options.gearFilters.kineticType) {
+    clean.set(METRICS_KINETIC_TYPE_PARAM, options.gearFilters.kineticType);
+  }
+  if (options.gearFilters.energy) {
+    clean.set(METRICS_ENERGY_PARAM, options.gearFilters.energy);
+  } else if (options.gearFilters.energyType) {
+    clean.set(METRICS_ENERGY_TYPE_PARAM, options.gearFilters.energyType);
+  }
+  if (options.gearFilters.power) {
+    clean.set(METRICS_POWER_PARAM, options.gearFilters.power);
+  } else if (options.gearFilters.powerType) {
+    clean.set(METRICS_POWER_TYPE_PARAM, options.gearFilters.powerType);
+  }
+  if (options.gearFilters.exoticArmor) {
+    clean.set(METRICS_EXOTIC_ARMOR_PARAM, options.gearFilters.exoticArmor);
+  }
+
+  writeMapTelemetryFilters(clean, options.mapFilters);
+
+  const serialized = clean.toString();
+  return serialized ? `?${serialized}` : '';
 }

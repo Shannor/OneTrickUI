@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_METRICS_MODE,
   DEFAULT_METRICS_TIME,
+  buildCharacterMetricsShareSearch,
+  buildLoadoutMetricsShareSearch,
   hasActiveMapTelemetryFilter,
   parseMapTelemetryFilters,
   parseMetricsGameModeFilter,
@@ -75,13 +77,65 @@ describe('metrics-url-filters', () => {
       expect(params.get('time')).toBe('last-6-hours');
     });
 
-    it('ignores inverted custom ranges when writing', () => {
-      const params = new URLSearchParams('time=one-week');
+    it('rejects calendar rollover and out-of-range ISO date/time values while accepting leap day', () => {
+      expect(
+        parseMetricsTimeFilter(
+          new URLSearchParams(
+            'from=2026-02-30T00:00:00Z&to=2026-03-05T00:00:00Z',
+          ),
+        ),
+      ).toBe('all-time');
+      expect(
+        parseMetricsTimeFilter(
+          new URLSearchParams(
+            'from=2026-02-29T00:00:00Z&to=2026-03-05T00:00:00Z',
+          ),
+        ),
+      ).toBe('all-time');
+      expect(
+        parseMetricsTimeFilter(
+          new URLSearchParams(
+            'from=2026-13-01T00:00:00Z&to=2026-13-02T00:00:00Z',
+          ),
+        ),
+      ).toBe('all-time');
+      expect(
+        parseMetricsTimeFilter(
+          new URLSearchParams(
+            'from=2026-10-01T25:00:00Z&to=2026-10-02T00:00:00Z',
+          ),
+        ),
+      ).toBe('all-time');
+
+      const leapDay = parseMetricsTimeFilter(
+        new URLSearchParams(
+          'from=2024-02-29T08:00:00Z&to=2024-03-01T08:00:00Z',
+        ),
+      );
+      expect(typeof leapDay).toBe('object');
+      if (typeof leapDay !== 'string') {
+        expect(leapDay.start.toISOString()).toBe('2024-02-29T08:00:00.000Z');
+        expect(leapDay.end.toISOString()).toBe('2024-03-01T08:00:00.000Z');
+      }
+    });
+
+    it('preserves existing time params as a safe no-op when writing an inverted or invalid custom range', () => {
+      const params = new URLSearchParams(
+        'from=2026-10-01T00:00:00Z&to=2026-10-01T00:00:00Z',
+      );
       writeMetricsTimeFilter(params, {
-        start: new Date('2026-10-12T00:00:00Z'),
+        start: new Date('2026-10-01T10:00:00Z'),
         end: new Date('2026-10-01T00:00:00Z'),
       });
-      expect(params.toString()).toBe('');
+      expect(params.get('from')).toBe('2026-10-01T00:00:00Z');
+      expect(params.get('to')).toBe('2026-10-01T00:00:00Z');
+
+      const presetParams = new URLSearchParams('time=one-week');
+      writeMetricsTimeFilter(presetParams, {
+        start: new Date('invalid'),
+        end: new Date('2026-10-01T00:00:00Z'),
+      });
+      expect(presetParams.toString()).toBe('time=one-week');
     });
   });
 
@@ -158,6 +212,55 @@ describe('metrics-url-filters', () => {
       writeMapTelemetryFilters(params, defaults);
       expect(params.toString()).toBe('mode=trials');
       expect(hasActiveMapTelemetryFilter(defaults)).toBe(false);
+    });
+  });
+
+  describe('canonical share search builders', () => {
+    it('strips unsupported gear and arbitrary params from loadout metrics share URLs', () => {
+      const search = buildLoadoutMetricsShareSearch(
+        new URLSearchParams(
+          'time=one-month&mode=trials&kinetic=1001&exotic=2001&mapSort=kd&mapDir=asc&bogus=1',
+        ),
+      );
+      expect(search).toBe('?time=one-month&mode=trials&mapSort=kd&mapDir=asc');
+      expect(
+        buildLoadoutMetricsShareSearch(
+          new URLSearchParams('kinetic=1001&mode=invalid'),
+        ),
+      ).toBe('');
+    });
+
+    it('builds canonical character metrics share search from active validated filters', () => {
+      const search = buildCharacterMetricsShareSearch({
+        time: 'one-week',
+        gameMode: 'competitive',
+        gearFilters: {
+          kinetic: '1001',
+          kineticType: '',
+          energy: '',
+          energyType: 'Shotgun',
+          power: '',
+          powerType: '',
+          exoticArmor: '2001',
+        },
+        mapFilters: {
+          filter: 'strong',
+          sortBy: 'winPct',
+          sortDir: 'asc',
+          searchQuery: 'Javelin',
+        },
+      });
+
+      const params = new URLSearchParams(search);
+      expect(params.get('time')).toBe('one-week');
+      expect(params.get('mode')).toBe('competitive');
+      expect(params.get('kinetic')).toBe('1001');
+      expect(params.get('energyType')).toBe('Shotgun');
+      expect(params.get('exotic')).toBe('2001');
+      expect(params.get('mapFilter')).toBe('strong');
+      expect(params.get('mapSort')).toBe('winPct');
+      expect(params.get('mapDir')).toBe('asc');
+      expect(params.get('mapSearch')).toBe('Javelin');
     });
   });
 });

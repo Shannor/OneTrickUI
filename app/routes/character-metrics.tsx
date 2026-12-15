@@ -36,6 +36,7 @@ import {
   type MapFitPivotSuggestion,
   deriveMetricsAnchorGearInsights,
 } from '~/lib/metrics-gear-insights';
+import { buildCharacterMetricsShareSearch } from '~/lib/metrics-url-filters';
 import { getSiteOrigin } from '~/lib/utils';
 
 import type { Route } from './+types/character-metrics';
@@ -373,6 +374,25 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
   const canExpandGameMode = gameMode !== 'allGameModes';
   const hasAnyShareableFilter =
     hasActiveUrlFilter || gearFilters.hasActiveFilter;
+  const shareUrl = useMemo(() => {
+    const shareSearch = buildCharacterMetricsShareSearch({
+      time,
+      gameMode,
+      gearFilters: gearFilters.filters,
+      mapFilters,
+    });
+    return userId && characterId
+      ? `${origin}/profile/${userId}/c/${characterId}/metrics${shareSearch}`
+      : undefined;
+  }, [
+    characterId,
+    gameMode,
+    gearFilters.filters,
+    mapFilters,
+    origin,
+    time,
+    userId,
+  ]);
 
   const loadoutBasePath = `/profile/${userId}/c/${characterId}/loadouts`;
   const emptyFilterDescription = gearFilters.hasActiveFilter
@@ -399,6 +419,7 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
         </div>
         {!error && matches.length > 0 && (
           <ShareLinkButton
+            shareUrl={shareUrl}
             tooltip={
               hasAnyShareableFilter
                 ? 'Copy shareable link with active filters'

@@ -1316,7 +1316,7 @@ describe('character-metrics route loader and component', () => {
 
     await user.click(screen.getByRole('button', { name: 'Share' }));
     expect(writeText).toHaveBeenCalledWith(
-      `https://d2onetrick.com/profile/user-1/c/char-1/metrics${screen.getByTestId('location-search').textContent}`,
+      'https://d2onetrick.com/profile/user-1/c/char-1/metrics?time=one-month&mode=trials&kinetic=1001&exotic=2001&mapFilter=swap&mapSort=kd&mapDir=asc&mapSearch=Cirrus',
     );
   });
 
@@ -1409,5 +1409,150 @@ describe('character-metrics route loader and component', () => {
       .slice(1)
       .map((row) => within(row).getAllByRole('cell')[0].textContent);
     expect(rowMapNames).toEqual(['Cirrus Plaza', 'Javelin-4']);
+  });
+
+  it('composes rapid consecutive map filter and sort updates under a delayed parent loader without dropping either update', async () => {
+    const user = userEvent.setup();
+    const telemetryMatches = [
+      makeCharacterMatch('1', 'Javelin-4', 20, 8, true),
+      makeCharacterMatch('2', 'Javelin-4', 18, 9, true),
+      makeCharacterMatch('3', 'Cirrus Plaza', 6, 12, false),
+      makeCharacterMatch('4', 'Cirrus Plaza', 7, 13, false),
+    ];
+
+    vi.mocked(getCharacterTelemetry).mockResolvedValue(
+      apiOk(
+        makeCharacterTelemetry({
+          matches: telemetryMatches,
+          snapshots: {},
+          weapons: {},
+          totalCount: telemetryMatches.length,
+          truncated: false,
+        }),
+      ),
+    );
+
+    const pendingResolvers: Array<() => void> = [];
+    let parentLoads = 0;
+
+    function MetricsRouteHarness() {
+      const data = useLoaderData<typeof loader>();
+      const params = useParams();
+      return (
+        <>
+          <LocationSearchProbe />
+          <CharacterMetrics
+            {...makeCharacterMetricsProps(data, {
+              id: params.id ?? 'user-1',
+              characterId: params.characterId ?? 'char-1',
+            })}
+          />
+        </>
+      );
+    }
+
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/profile/:id/c/:characterId',
+          loader: async () => {
+            parentLoads += 1;
+            if (parentLoads > 1) {
+              await new Promise<void>((resolve) => {
+                pendingResolvers.push(resolve);
+              });
+            }
+            return { ok: true };
+          },
+          Component: () => <Outlet />,
+          HydrateFallback: () => null,
+          children: [
+            {
+              path: 'metrics',
+              loader: ({ params, request }) =>
+                loader(
+                  makeLoaderArgs({
+                    params: {
+                      id: params.id ?? 'user-1',
+                      characterId: params.characterId ?? 'char-1',
+                    },
+                    request,
+                  }),
+                ),
+              shouldRevalidate,
+              Component: MetricsRouteHarness,
+              HydrateFallback: () => null,
+            },
+          ],
+        },
+      ],
+      { initialEntries: ['/profile/user-1/c/char-1/metrics'] },
+    );
+
+    render(<RouterProvider router={router} />);
+    await screen.findByRole('heading', { name: 'Hunter Metrics' });
+
+    const desktopMapTabs = screen.getByRole('tablist', {
+      name: 'Filter maps by performance signal',
+    });
+    await user.click(
+      within(desktopMapTabs).getByRole('tab', { name: /Swap/i }),
+    );
+    const table = screen.getByRole('table');
+    await user.click(
+      within(table).getByRole('button', { name: 'K/D (vs 1.0 Target)' }),
+    );
+    await user.click(
+      within(table).getByRole('button', { name: 'K/D (vs 1.0 Target)' }),
+    );
+
+    while (pendingResolvers.length > 0) {
+      pendingResolvers.shift()?.();
+    }
+
+    await waitFor(() => {
+      const params = new URLSearchParams(
+        screen.getByTestId('location-search').textContent ?? '',
+      );
+      expect(params.get('mapFilter')).toBe('swap');
+      expect(params.get('mapSort')).toBe('kd');
+      expect(params.get('mapDir')).toBe('asc');
+    });
+  });
+
+  it('copies a canonical share URL that omits unrecognized or invalid query params', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+
+    const matches = [makeCharacterMatch('1', 'Javelin-4', 20, 8, true)];
+
+    render(
+      <MemoryRouter
+        initialEntries={[
+          '/profile/user-1/c/char-1/metrics?mode=trials&bogus=1&mapDir=asc&kinetic=999999',
+        ]}
+      >
+        <CharacterMetrics
+          {...makeCharacterMetricsProps({
+            matches,
+            snapshots: {},
+            weapons: {},
+            hasWeaponTelemetry: false,
+            totalCount: 1,
+            truncated: false,
+            error: undefined,
+          })}
+        />
+      </MemoryRouter>,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Share' }));
+    expect(writeText).toHaveBeenCalledWith(
+      'https://d2onetrick.com/profile/user-1/c/char-1/metrics?mode=trials&mapDir=asc',
+    );
   });
 });
