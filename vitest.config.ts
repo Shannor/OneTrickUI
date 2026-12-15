@@ -9,7 +9,6 @@ export default defineConfig({
     execArgv: ['--no-webstorage'],
     globals: true,
     setupFiles: ['./vitest.setup.ts'],
-    exclude: [...configDefaults.exclude, '.worktrees/**'],
+    exclude: [...configDefaults.exclude, '.worktrees/**', 'e2e/**'],
   },
 });
-

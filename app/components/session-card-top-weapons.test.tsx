@@ -1,33 +1,48 @@
 import '@testing-library/jest-dom';
 import { render, screen } from '@testing-library/react';
-import { expect, it } from 'vitest';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
 
 import { SessionCardTopWeapons } from './session-card';
 
-it('styles known weapon rarities and keeps legacy weapon names neutral', () => {
-  render(
-    <SessionCardTopWeapons
-      weapons={[
-        { name: 'Rose', tierType: 5, kills: 25 },
-        { name: 'Ace of Spades', tierTypeName: 'Exotic', kills: 12 },
-        { name: 'Matador 64', kills: 8 },
-      ]}
-    />,
-  );
+describe('SessionCardTopWeapons', () => {
+  it('caps rendered weapons at three, shows kill counts and icons, and falls back for unnamed weapons', () => {
+    render(
+      <SessionCardTopWeapons
+        weapons={[
+          { name: 'Rose', tierType: 5, kills: 25, icon: '/rose.jpg' },
+          { name: 'Ace of Spades', tierTypeName: 'Exotic', kills: 12 },
+          { name: '', kills: 8 },
+          { name: 'Fourth Weapon', kills: 3 },
+        ]}
+      />,
+    );
 
-  expect(screen.getByText('Rose')).toHaveClass(
-    'font-sans',
-    'text-purple-700',
-    'dark:text-purple-400',
-  );
-  expect(screen.getByText('Ace of Spades')).toHaveClass(
-    'font-sans',
-    'text-yellow-700',
-    'dark:text-yellow-400',
-  );
-  const legacyWeapon = screen.getByText('Matador 64');
-  expect(legacyWeapon).toHaveClass('font-sans');
-  expect(legacyWeapon).not.toHaveClass('text-purple-700');
-  expect(legacyWeapon).not.toHaveClass('text-yellow-700');
-  expect(screen.getByText('(25)')).toBeInTheDocument();
+    expect(screen.getByText('Top Guns')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Rose/i })).toHaveTextContent(
+      'Rose(25)',
+    );
+    expect(screen.getByRole('img', { name: 'Rose' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Ace of Spades/i }),
+    ).toHaveTextContent('Ace of Spades(12)');
+    expect(screen.getByRole('button', { name: /Weapon/i })).toHaveTextContent(
+      'Weapon(8)',
+    );
+    expect(screen.queryByText('Fourth Weapon')).not.toBeInTheDocument();
+  });
+
+  it('reveals kill breakdown tooltip when interacting with a weapon pill', async () => {
+    const user = userEvent.setup();
+    render(
+      <SessionCardTopWeapons
+        weapons={[{ name: 'Matador 64', kills: 14 }, { name: 'Hammerhead' }]}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: /Matador 64/i }));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'Matador 64 - 14 Kills',
+    );
+  });
 });

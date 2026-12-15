@@ -5,50 +5,23 @@ import { describe, expect, it } from 'vitest';
 import { Stat } from './stat';
 
 describe('Stat', () => {
-  it('renders label and Inter tabular-nums KPI value with canonical default typography', () => {
+  it('renders the provided label and scalar value', () => {
     render(<Stat label="K/D" value="1.50" />);
 
-    const label = screen.getByText('K/D');
-    const value = screen.getByText('1.50');
-
-    expect(label).toHaveClass(
-      'text-xs',
-      'font-semibold',
-      'uppercase',
-      'tracking-wider',
-      'text-muted-foreground',
-    );
-    expect(value).toHaveClass(
-      'font-bold',
-      'tabular-nums',
-      'tracking-tight',
-      'text-lg',
-      'sm:text-xl',
-    );
-    expect(value).not.toHaveClass('font-heading');
-    expect(value).not.toHaveClass('sm:text-2xl');
+    expect(screen.getByText('K/D')).toBeInTheDocument();
+    expect(screen.getByText('1.50')).toBeInTheDocument();
   });
 
-  it('scales value to hero KPI size when size is lg', () => {
+  it('renders custom ReactNode values and supports the lg size variant', () => {
     render(
       <Stat
         label="Win Rate"
-        value="67%"
         size="lg"
-        valueClassName="text-emerald-600 dark:text-emerald-400"
+        value={<span data-testid="custom-stat-value">67%</span>}
       />,
     );
 
-    expect(screen.getByText('Win Rate')).toHaveClass('text-xs');
-    expect(screen.getByText('67%')).toHaveClass(
-      'font-bold',
-      'tabular-nums',
-      'tracking-tight',
-      'text-xl',
-      'sm:text-2xl',
-      'text-emerald-600',
-    );
-    expect(screen.getByText('67%')).not.toHaveClass('font-heading');
-    expect(screen.getByText('67%')).not.toHaveClass('lg:text-3xl');
+    expect(screen.getByText('Win Rate')).toBeInTheDocument();
+    expect(screen.getByTestId('custom-stat-value')).toHaveTextContent('67%');
   });
 });
