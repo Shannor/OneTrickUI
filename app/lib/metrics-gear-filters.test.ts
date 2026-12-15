@@ -572,13 +572,13 @@ describe('metrics-gear-filters', () => {
       expect(breakdown).toBeDefined();
       expect(breakdown?.totalKills).toBe(180);
       expect(breakdown?.weapons).toHaveLength(5);
-      // Top 3 (19, 18, 17) + highlighted 3010 (10) & 3009 (11) = 75 visible weapon kills
+      // Top 3 (19, 18, 17) + highlighted 3009 (11) & 3010 (10) in kill-descending order = 75 visible weapon kills
       expect(breakdown?.weapons.map((w) => w.itemHash)).toEqual([
         '3001',
         '3002',
         '3003',
-        '3010',
         '3009',
+        '3010',
       ]);
       expect(breakdown?.otherWeaponKills).toBe(145 - 75);
       expect(breakdown?.abilityKills).toBe(180 - 145);

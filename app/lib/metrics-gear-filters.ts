@@ -23,6 +23,18 @@ const EXOTIC_TIER_TYPE = 6;
 
 export type TelemetryWeaponSlot = 'kinetic' | 'energy' | 'power';
 
+const WEAPON_SLOTS: readonly TelemetryWeaponSlot[] = [
+  'kinetic',
+  'energy',
+  'power',
+];
+
+const BUCKET_HASH_TO_SLOT: ReadonlyMap<number, TelemetryWeaponSlot> = new Map([
+  [KineticBucket, 'kinetic'],
+  [EnergyBucket, 'energy'],
+  [PowerBucket, 'power'],
+]);
+
 export interface MetricsGearFilterSelection {
   kinetic: string;
   kineticType: string;
@@ -88,63 +100,79 @@ interface ResolvedWeaponSlot {
   slot?: TelemetryWeaponSlot;
 }
 
-interface SnapshotWeaponEntry {
-  slot: TelemetryWeaponSlot;
-  weapon: TelemetryWeaponSummary;
-}
-
 interface SlotAccumulator {
   weapons: Map<string, MetricsGearWeaponOption>;
   weaponTypes: Map<string, number>;
 }
 
-function createSlotAccumulator(): SlotAccumulator {
-  return {
-    weapons: new Map(),
-    weaponTypes: new Map(),
-  };
+interface SlotFilterPair {
+  weapon: string;
+  weaponType: string;
+}
+
+function isValidHash(hash: string): boolean {
+  return Boolean(hash && hash !== '0');
 }
 
 function resolveBucketWeaponSlot(
   bucketHash?: bigint | number,
 ): TelemetryWeaponSlot | undefined {
-  if (bucketHash == null) {
-    return undefined;
-  }
-  const numeric = Number(bucketHash);
-  if (numeric === KineticBucket) return 'kinetic';
-  if (numeric === EnergyBucket) return 'energy';
-  if (numeric === PowerBucket) return 'power';
-  return undefined;
+  return bucketHash == null
+    ? undefined
+    : BUCKET_HASH_TO_SLOT.get(Number(bucketHash));
 }
 
-function isValidSnapshotConfidence(
-  confidence: TelemetryMatch['snapshotConfidence'],
-): boolean {
-  return confidence !== 'noMatch' && confidence !== 'notFound';
+function getSlotFilterPair(
+  filters: MetricsGearFilterSelection,
+  slot: TelemetryWeaponSlot,
+): SlotFilterPair {
+  if (slot === 'kinetic') {
+    return { weapon: filters.kinetic, weaponType: filters.kineticType };
+  }
+  if (slot === 'energy') {
+    return { weapon: filters.energy, weaponType: filters.energyType };
+  }
+  return { weapon: filters.power, weaponType: filters.powerType };
+}
+
+function clearSlotFilter(
+  filters: MetricsGearFilterSelection,
+  slot: TelemetryWeaponSlot,
+): MetricsGearFilterSelection {
+  if (slot === 'kinetic') {
+    return { ...filters, kinetic: '', kineticType: '' };
+  }
+  if (slot === 'energy') {
+    return { ...filters, energy: '', energyType: '' };
+  }
+  return { ...filters, power: '', powerType: '' };
+}
+
+function compareByMatchCountAndName(
+  a: { matchCount: number; name: string },
+  b: { matchCount: number; name: string },
+): number {
+  return b.matchCount - a.matchCount || a.name.localeCompare(b.name);
 }
 
 export function resolveMatchGearSnapshot(
   match: TelemetryMatch,
   snapshots: Record<string, TelemetrySnapshotSummary>,
 ): TelemetrySnapshotSummary | undefined {
-  if (!isValidSnapshotConfidence(match.snapshotConfidence)) {
+  if (
+    match.snapshotConfidence === 'noMatch' ||
+    match.snapshotConfidence === 'notFound'
+  ) {
     return undefined;
   }
+
   const primary = match.snapshotId ? snapshots[match.snapshotId] : undefined;
   const original = match.originalSnapshotId
     ? snapshots[match.originalSnapshotId]
     : undefined;
 
-  if (!primary && !original) {
-    return undefined;
-  }
-  if (!original) {
-    return primary;
-  }
-  if (!primary) {
-    return original;
-  }
+  if (!original) return primary;
+  if (!primary) return original;
 
   // Merge per-slot so partial pre-merge records (Exotic Armor / Power overrides) retain unchanged Kinetic/Energy slots from snapshotId
   return {
@@ -160,21 +188,21 @@ export function resolveMatchGearSnapshot(
 
 function getSnapshotWeaponSlots(
   snapshot?: TelemetrySnapshotSummary,
-): SnapshotWeaponEntry[] {
+): Array<{ slot: TelemetryWeaponSlot; weapon: TelemetryWeaponSummary }> {
   if (!snapshot) {
     return [];
   }
-  const slots: SnapshotWeaponEntry[] = [];
-  if (snapshot.kinetic) {
-    slots.push({ slot: 'kinetic', weapon: snapshot.kinetic });
+  const entries: Array<{
+    slot: TelemetryWeaponSlot;
+    weapon: TelemetryWeaponSummary;
+  }> = [];
+  for (const slot of WEAPON_SLOTS) {
+    const weapon = snapshot[slot];
+    if (weapon) {
+      entries.push({ slot, weapon });
+    }
   }
-  if (snapshot.energy) {
-    slots.push({ slot: 'energy', weapon: snapshot.energy });
-  }
-  if (snapshot.power) {
-    slots.push({ slot: 'power', weapon: snapshot.power });
-  }
-  return slots;
+  return entries;
 }
 
 function normalizeWeaponSummary(
@@ -183,26 +211,20 @@ function normalizeWeaponSummary(
   secondary?: TelemetryWeaponSummary,
   slotHint?: TelemetryWeaponSlot,
 ): ResolvedWeaponSlot {
-  const name =
-    primary?.name?.trim() || secondary?.name?.trim() || FALLBACK_WEAPON_NAME;
-  const icon = primary?.icon || secondary?.icon;
-  const itemTypeDisplayName =
-    primary?.itemTypeDisplayName?.trim() ||
-    secondary?.itemTypeDisplayName?.trim() ||
-    undefined;
-  const tierType = primary?.tierType || secondary?.tierType || 0;
-  const slot =
-    slotHint ??
-    resolveBucketWeaponSlot(primary?.bucketHash) ??
-    resolveBucketWeaponSlot(secondary?.bucketHash);
-
   return {
     itemHash: hash,
-    name,
-    icon,
-    itemTypeDisplayName,
-    tierType,
-    slot,
+    name:
+      primary?.name?.trim() || secondary?.name?.trim() || FALLBACK_WEAPON_NAME,
+    icon: primary?.icon || secondary?.icon,
+    itemTypeDisplayName:
+      primary?.itemTypeDisplayName?.trim() ||
+      secondary?.itemTypeDisplayName?.trim() ||
+      undefined,
+    tierType: primary?.tierType || secondary?.tierType || 0,
+    slot:
+      slotHint ??
+      resolveBucketWeaponSlot(primary?.bucketHash) ??
+      resolveBucketWeaponSlot(secondary?.bucketHash),
   };
 }
 
@@ -211,40 +233,30 @@ function resolveMatchWeapons(
   snapshots: Record<string, TelemetrySnapshotSummary>,
   weapons: Record<string, TelemetryWeaponSummary>,
 ): ResolvedWeaponSlot[] {
-  const snapshot = resolveMatchGearSnapshot(match, snapshots);
-  const snapshotSlots = getSnapshotWeaponSlots(snapshot);
+  const snapshotSlots = getSnapshotWeaponSlots(
+    resolveMatchGearSnapshot(match, snapshots),
+  );
 
   if (snapshotSlots.length > 0) {
     const seen = new Set<string>();
     const resolved: ResolvedWeaponSlot[] = [];
-    for (const entry of snapshotSlots) {
-      const hash = String(entry.weapon.itemHash);
-      if (!hash || hash === '0' || seen.has(hash)) {
+    for (const { slot, weapon } of snapshotSlots) {
+      const hash = String(weapon.itemHash);
+      if (!isValidHash(hash) || seen.has(hash)) {
         continue;
       }
       seen.add(hash);
-      resolved.push(
-        normalizeWeaponSummary(hash, entry.weapon, weapons[hash], entry.slot),
-      );
+      resolved.push(normalizeWeaponSummary(hash, weapon, weapons[hash], slot));
     }
     return resolved;
   }
 
-  const weaponKills = match.weaponKills;
-  if (!weaponKills) {
-    return [];
-  }
-
   const resolved: ResolvedWeaponSlot[] = [];
-  for (const [hash, kills] of Object.entries(weaponKills)) {
-    if (kills <= 0 || !hash || hash === '0') {
-      continue;
+  for (const [hash, kills] of Object.entries(match.weaponKills ?? {})) {
+    const meta = kills > 0 && isValidHash(hash) ? weapons[hash] : undefined;
+    if (meta) {
+      resolved.push(normalizeWeaponSummary(hash, meta));
     }
-    const meta = weapons[hash];
-    if (!meta) {
-      continue;
-    }
-    resolved.push(normalizeWeaponSummary(hash, meta));
   }
   return resolved;
 }
@@ -259,23 +271,14 @@ function recordWeaponInSlot(
   if (existing) {
     existing.matchCount += 1;
     existing.kills += killsInMatch;
-    if (!existing.icon && item.icon) {
-      existing.icon = item.icon;
-    }
-    if (!existing.itemTypeDisplayName && item.itemTypeDisplayName) {
-      existing.itemTypeDisplayName = item.itemTypeDisplayName;
-    }
+    existing.icon ||= item.icon;
+    existing.itemTypeDisplayName ||= item.itemTypeDisplayName;
     if (existing.tierType === 0 && item.tierType > 0) {
       existing.tierType = item.tierType;
     }
   } else {
     accumulator.weapons.set(item.itemHash, {
-      itemHash: item.itemHash,
-      name: item.name,
-      icon: item.icon,
-      itemTypeDisplayName: item.itemTypeDisplayName,
-      tierType: item.tierType,
-      slot: item.slot,
+      ...item,
       matchCount: 1,
       kills: killsInMatch,
     });
@@ -286,23 +289,44 @@ function recordWeaponInSlot(
   }
 }
 
+function recordExoticArmor(
+  exoticMap: Map<string, MetricsGearExoticArmorOption>,
+  exotic: TelemetrySnapshotSummary['exoticArmor'],
+): void {
+  if (!exotic) {
+    return;
+  }
+  const hash = String(exotic.itemHash);
+  if (!isValidHash(hash)) {
+    return;
+  }
+  const existing = exoticMap.get(hash);
+  if (existing) {
+    existing.matchCount += 1;
+    return;
+  }
+  exoticMap.set(hash, {
+    itemHash: hash,
+    name: exotic.name?.trim() || FALLBACK_EXOTIC_ARMOR_NAME,
+    icon: exotic.icon,
+    itemTypeDisplayName: exotic.itemTypeDisplayName?.trim() || undefined,
+    tierType: exotic.tierType || EXOTIC_TIER_TYPE,
+    matchCount: 1,
+  });
+}
+
 function finalizeSlotOptions(
   accumulator: SlotAccumulator,
 ): MetricsGearSlotOptions {
-  const weapons = [...accumulator.weapons.values()].sort((a, b) => {
-    if (b.matchCount !== a.matchCount) return b.matchCount - a.matchCount;
-    if (b.kills !== a.kills) return b.kills - a.kills;
-    return a.name.localeCompare(b.name);
-  });
-
-  const weaponTypes: MetricsGearWeaponTypeOption[] = [
-    ...accumulator.weaponTypes.entries(),
-  ]
+  const weapons = [...accumulator.weapons.values()].sort(
+    (a, b) =>
+      b.matchCount - a.matchCount ||
+      b.kills - a.kills ||
+      a.name.localeCompare(b.name),
+  );
+  const weaponTypes = [...accumulator.weaponTypes.entries()]
     .map(([name, matchCount]) => ({ name, matchCount }))
-    .sort((a, b) => {
-      if (b.matchCount !== a.matchCount) return b.matchCount - a.matchCount;
-      return a.name.localeCompare(b.name);
-    });
+    .sort(compareByMatchCountAndName);
 
   return {
     weapons,
@@ -317,160 +341,138 @@ export function extractMetricsGearFilterOptions(
   snapshots: Record<string, TelemetrySnapshotSummary>,
   weapons: Record<string, TelemetryWeaponSummary>,
 ): MetricsGearFilterOptions {
-  const kineticAcc = createSlotAccumulator();
-  const energyAcc = createSlotAccumulator();
-  const powerAcc = createSlotAccumulator();
+  const accumulators: Record<TelemetryWeaponSlot, SlotAccumulator> = {
+    kinetic: { weapons: new Map(), weaponTypes: new Map() },
+    energy: { weapons: new Map(), weaponTypes: new Map() },
+    power: { weapons: new Map(), weaponTypes: new Map() },
+  };
   const exoticMap = new Map<string, MetricsGearExoticArmorOption>();
 
   for (const match of matches) {
-    const matchWeapons = resolveMatchWeapons(match, snapshots, weapons);
-    const kineticTypes = new Set<string>();
-    const energyTypes = new Set<string>();
-    const powerTypes = new Set<string>();
+    const seenTypesBySlot: Record<TelemetryWeaponSlot, Set<string>> = {
+      kinetic: new Set(),
+      energy: new Set(),
+      power: new Set(),
+    };
 
-    for (const item of matchWeapons) {
+    for (const item of resolveMatchWeapons(match, snapshots, weapons)) {
+      if (!item.slot) {
+        continue;
+      }
       const killsInMatch = Math.max(0, match.weaponKills?.[item.itemHash] ?? 0);
-      if (item.slot === 'kinetic') {
-        recordWeaponInSlot(kineticAcc, item, killsInMatch, kineticTypes);
-      } else if (item.slot === 'energy') {
-        recordWeaponInSlot(energyAcc, item, killsInMatch, energyTypes);
-      } else if (item.slot === 'power') {
-        recordWeaponInSlot(powerAcc, item, killsInMatch, powerTypes);
-      }
-    }
-
-    for (const typeName of kineticTypes) {
-      kineticAcc.weaponTypes.set(
-        typeName,
-        (kineticAcc.weaponTypes.get(typeName) ?? 0) + 1,
-      );
-    }
-    for (const typeName of energyTypes) {
-      energyAcc.weaponTypes.set(
-        typeName,
-        (energyAcc.weaponTypes.get(typeName) ?? 0) + 1,
-      );
-    }
-    for (const typeName of powerTypes) {
-      powerAcc.weaponTypes.set(
-        typeName,
-        (powerAcc.weaponTypes.get(typeName) ?? 0) + 1,
+      recordWeaponInSlot(
+        accumulators[item.slot],
+        item,
+        killsInMatch,
+        seenTypesBySlot[item.slot],
       );
     }
 
-    const exoticSnap = resolveMatchGearSnapshot(match, snapshots);
-    const exotic = exoticSnap?.exoticArmor;
-    if (exotic) {
-      const hash = String(exotic.itemHash);
-      if (hash && hash !== '0') {
-        const existing = exoticMap.get(hash);
-        if (existing) {
-          existing.matchCount += 1;
-        } else {
-          exoticMap.set(hash, {
-            itemHash: hash,
-            name: exotic.name?.trim() || FALLBACK_EXOTIC_ARMOR_NAME,
-            icon: exotic.icon,
-            itemTypeDisplayName:
-              exotic.itemTypeDisplayName?.trim() || undefined,
-            tierType: exotic.tierType || EXOTIC_TIER_TYPE,
-            matchCount: 1,
-          });
-        }
+    for (const slot of WEAPON_SLOTS) {
+      for (const typeName of seenTypesBySlot[slot]) {
+        const counts = accumulators[slot].weaponTypes;
+        counts.set(typeName, (counts.get(typeName) ?? 0) + 1);
       }
     }
+
+    recordExoticArmor(
+      exoticMap,
+      resolveMatchGearSnapshot(match, snapshots)?.exoticArmor,
+    );
   }
 
-  const exoticArmor = [...exoticMap.values()].sort((a, b) => {
-    if (b.matchCount !== a.matchCount) return b.matchCount - a.matchCount;
-    return a.name.localeCompare(b.name);
-  });
+  const exoticArmor = [...exoticMap.values()].sort(compareByMatchCountAndName);
 
   return {
-    kinetic: finalizeSlotOptions(kineticAcc),
-    energy: finalizeSlotOptions(energyAcc),
-    power: finalizeSlotOptions(powerAcc),
+    kinetic: finalizeSlotOptions(accumulators.kinetic),
+    energy: finalizeSlotOptions(accumulators.energy),
+    power: finalizeSlotOptions(accumulators.power),
     exoticArmor,
     exoticArmorHashes: new Set(exoticArmor.map((item) => item.itemHash)),
   };
+}
+
+function parseSlotFilter(
+  searchParams: URLSearchParams,
+  weaponParam: string,
+  typeParam: string,
+  slotOptions: MetricsGearSlotOptions,
+): SlotFilterPair {
+  const rawWeapon = searchParams.get(weaponParam)?.trim() ?? '';
+  const rawType = searchParams.get(typeParam)?.trim() ?? '';
+
+  if (slotOptions.weaponHashes.has(rawWeapon)) {
+    return { weapon: rawWeapon, weaponType: '' };
+  }
+  if (slotOptions.weaponTypeNames.has(rawType)) {
+    return { weapon: '', weaponType: rawType };
+  }
+  return { weapon: '', weaponType: '' };
 }
 
 export function parseMetricsGearFilters(
   searchParams: URLSearchParams,
   options: MetricsGearFilterOptions,
 ): MetricsGearFilterSelection {
-  const rawKinetic = searchParams.get(METRICS_KINETIC_PARAM)?.trim() ?? '';
-  const rawKineticType =
-    searchParams.get(METRICS_KINETIC_TYPE_PARAM)?.trim() ?? '';
-  const rawEnergy = searchParams.get(METRICS_ENERGY_PARAM)?.trim() ?? '';
-  const rawEnergyType =
-    searchParams.get(METRICS_ENERGY_TYPE_PARAM)?.trim() ?? '';
-  const rawPower = searchParams.get(METRICS_POWER_PARAM)?.trim() ?? '';
-  const rawPowerType = searchParams.get(METRICS_POWER_TYPE_PARAM)?.trim() ?? '';
+  const kinetic = parseSlotFilter(
+    searchParams,
+    METRICS_KINETIC_PARAM,
+    METRICS_KINETIC_TYPE_PARAM,
+    options.kinetic,
+  );
+  const energy = parseSlotFilter(
+    searchParams,
+    METRICS_ENERGY_PARAM,
+    METRICS_ENERGY_TYPE_PARAM,
+    options.energy,
+  );
+  const power = parseSlotFilter(
+    searchParams,
+    METRICS_POWER_PARAM,
+    METRICS_POWER_TYPE_PARAM,
+    options.power,
+  );
   const rawExotic = searchParams.get(METRICS_EXOTIC_ARMOR_PARAM)?.trim() ?? '';
 
-  const kinetic = options.kinetic.weaponHashes.has(rawKinetic)
-    ? rawKinetic
-    : '';
-  const kineticType =
-    !kinetic && options.kinetic.weaponTypeNames.has(rawKineticType)
-      ? rawKineticType
-      : '';
-
-  const energy = options.energy.weaponHashes.has(rawEnergy) ? rawEnergy : '';
-  const energyType =
-    !energy && options.energy.weaponTypeNames.has(rawEnergyType)
-      ? rawEnergyType
-      : '';
-
-  const power = options.power.weaponHashes.has(rawPower) ? rawPower : '';
-  const powerType =
-    !power && options.power.weaponTypeNames.has(rawPowerType)
-      ? rawPowerType
-      : '';
-
   return {
-    kinetic,
-    kineticType,
-    energy,
-    energyType,
-    power,
-    powerType,
+    kinetic: kinetic.weapon,
+    kineticType: kinetic.weaponType,
+    energy: energy.weapon,
+    energyType: energy.weaponType,
+    power: power.weapon,
+    powerType: power.weaponType,
     exoticArmor: options.exoticArmorHashes.has(rawExotic) ? rawExotic : '',
   };
+}
+
+function hasAnyWeaponFilter(filters: MetricsGearFilterSelection): boolean {
+  return WEAPON_SLOTS.some((slot) => {
+    const { weapon, weaponType } = getSlotFilterPair(filters, slot);
+    return Boolean(weapon || weaponType);
+  });
 }
 
 export function hasActiveMetricsGearFilter(
   filters: MetricsGearFilterSelection,
 ): boolean {
-  return Boolean(
-    filters.kinetic ||
-    filters.kineticType ||
-    filters.energy ||
-    filters.energyType ||
-    filters.power ||
-    filters.powerType ||
-    filters.exoticArmor,
-  );
+  return Boolean(filters.exoticArmor) || hasAnyWeaponFilter(filters);
 }
 
 function matchesSlotWeaponFilter(
   matchWeapons: readonly ResolvedWeaponSlot[],
   slot: TelemetryWeaponSlot,
-  weaponHash: string,
-  weaponType: string,
+  { weapon, weaponType }: SlotFilterPair,
 ): boolean {
-  if (!weaponHash && !weaponType) {
+  if (!weapon && !weaponType) {
     return true;
   }
   return matchWeapons.some((item) => {
     if (item.slot !== slot) {
       return false;
     }
-    if (weaponHash) {
-      return item.itemHash === weaponHash;
-    }
-    return item.itemTypeDisplayName === weaponType;
+    return weapon
+      ? item.itemHash === weapon
+      : item.itemTypeDisplayName === weaponType;
   });
 }
 
@@ -484,56 +486,26 @@ export function filterTelemetryMatchesByGear(
     return [...matches];
   }
 
-  const needsWeapons = Boolean(
-    filters.kinetic ||
-    filters.kineticType ||
-    filters.energy ||
-    filters.energyType ||
-    filters.power ||
-    filters.powerType,
-  );
+  const checkWeapons = hasAnyWeaponFilter(filters);
 
   return matches.filter((match) => {
-    if (needsWeapons) {
+    if (checkWeapons) {
       const matchWeapons = resolveMatchWeapons(match, snapshots, weapons);
-      if (
-        !matchesSlotWeaponFilter(
+      const matchesAllSlots = WEAPON_SLOTS.every((slot) =>
+        matchesSlotWeaponFilter(
           matchWeapons,
-          'kinetic',
-          filters.kinetic,
-          filters.kineticType,
-        )
-      ) {
-        return false;
-      }
-      if (
-        !matchesSlotWeaponFilter(
-          matchWeapons,
-          'energy',
-          filters.energy,
-          filters.energyType,
-        )
-      ) {
-        return false;
-      }
-      if (
-        !matchesSlotWeaponFilter(
-          matchWeapons,
-          'power',
-          filters.power,
-          filters.powerType,
-        )
-      ) {
+          slot,
+          getSlotFilterPair(filters, slot),
+        ),
+      );
+      if (!matchesAllSlots) {
         return false;
       }
     }
 
     if (filters.exoticArmor) {
-      const exoticSnap = resolveMatchGearSnapshot(match, snapshots);
-      const exoticHash = exoticSnap?.exoticArmor
-        ? String(exoticSnap.exoticArmor.itemHash)
-        : '';
-      if (exoticHash !== filters.exoticArmor) {
+      const exotic = resolveMatchGearSnapshot(match, snapshots)?.exoticArmor;
+      if (!exotic || String(exotic.itemHash) !== filters.exoticArmor) {
         return false;
       }
     }
@@ -545,25 +517,20 @@ export function filterTelemetryMatchesByGear(
 function preserveSelectedSlotOption(
   scoped: MetricsGearSlotOptions,
   all: MetricsGearSlotOptions,
-  selectedWeapon: string,
-  selectedWeaponType: string,
+  { weapon, weaponType }: SlotFilterPair,
 ): MetricsGearSlotOptions {
   const weapons = [...scoped.weapons];
   const weaponTypes = [...scoped.weaponTypes];
 
-  if (selectedWeapon && !scoped.weaponHashes.has(selectedWeapon)) {
-    const fromAll = all.weapons.find(
-      (item) => item.itemHash === selectedWeapon,
-    );
+  if (weapon && !scoped.weaponHashes.has(weapon)) {
+    const fromAll = all.weapons.find((item) => item.itemHash === weapon);
     if (fromAll) {
       weapons.push({ ...fromAll, matchCount: 0, kills: 0 });
     }
   }
 
-  if (selectedWeaponType && !scoped.weaponTypeNames.has(selectedWeaponType)) {
-    const fromAll = all.weaponTypes.find(
-      (item) => item.name === selectedWeaponType,
-    );
+  if (weaponType && !scoped.weaponTypeNames.has(weaponType)) {
+    const fromAll = all.weaponTypes.find((item) => item.name === weaponType);
     if (fromAll) {
       weaponTypes.push({ ...fromAll, matchCount: 0 });
     }
@@ -577,6 +544,75 @@ function preserveSelectedSlotOption(
   };
 }
 
+function scopeSlotOptions(
+  slot: TelemetryWeaponSlot,
+  matches: readonly TelemetryMatch[],
+  snapshots: Record<string, TelemetrySnapshotSummary>,
+  weapons: Record<string, TelemetryWeaponSummary>,
+  filters: MetricsGearFilterSelection,
+  allOptions: MetricsGearFilterOptions,
+): MetricsGearSlotOptions {
+  const otherFilters = clearSlotFilter(filters, slot);
+  if (!hasActiveMetricsGearFilter(otherFilters)) {
+    return allOptions[slot];
+  }
+
+  const scopedMatches = filterTelemetryMatchesByGear(
+    matches,
+    snapshots,
+    weapons,
+    otherFilters,
+  );
+  const scoped = extractMetricsGearFilterOptions(
+    scopedMatches,
+    snapshots,
+    weapons,
+  )[slot];
+
+  return preserveSelectedSlotOption(
+    scoped,
+    allOptions[slot],
+    getSlotFilterPair(filters, slot),
+  );
+}
+
+function scopeExoticArmorOptions(
+  matches: readonly TelemetryMatch[],
+  snapshots: Record<string, TelemetrySnapshotSummary>,
+  weapons: Record<string, TelemetryWeaponSummary>,
+  filters: MetricsGearFilterSelection,
+  allExotics: readonly MetricsGearExoticArmorOption[],
+): MetricsGearExoticArmorOption[] {
+  if (!hasAnyWeaponFilter(filters)) {
+    return [...allExotics];
+  }
+
+  const weaponMatches = filterTelemetryMatchesByGear(
+    matches,
+    snapshots,
+    weapons,
+    { ...filters, exoticArmor: '' },
+  );
+  const scoped = [
+    ...extractMetricsGearFilterOptions(weaponMatches, snapshots, weapons)
+      .exoticArmor,
+  ];
+
+  if (
+    filters.exoticArmor &&
+    !scoped.some((item) => item.itemHash === filters.exoticArmor)
+  ) {
+    const fromAll = allExotics.find(
+      (item) => item.itemHash === filters.exoticArmor,
+    );
+    if (fromAll) {
+      scoped.push({ ...fromAll, matchCount: 0 });
+    }
+  }
+
+  return scoped;
+}
+
 export function getScopedMetricsGearFilterOptions(
   matches: readonly TelemetryMatch[],
   snapshots: Record<string, TelemetrySnapshotSummary>,
@@ -588,96 +624,39 @@ export function getScopedMetricsGearFilterOptions(
     return allOptions;
   }
 
-  const hasKineticFilter = Boolean(filters.kinetic || filters.kineticType);
-  const hasEnergyFilter = Boolean(filters.energy || filters.energyType);
-  const hasPowerFilter = Boolean(filters.power || filters.powerType);
-  const hasExoticFilter = Boolean(filters.exoticArmor);
-
-  const kinetic =
-    hasEnergyFilter || hasPowerFilter || hasExoticFilter
-      ? preserveSelectedSlotOption(
-          extractMetricsGearFilterOptions(
-            filterTelemetryMatchesByGear(matches, snapshots, weapons, {
-              ...filters,
-              kinetic: '',
-              kineticType: '',
-            }),
-            snapshots,
-            weapons,
-          ).kinetic,
-          allOptions.kinetic,
-          filters.kinetic,
-          filters.kineticType,
-        )
-      : allOptions.kinetic;
-
-  const energy =
-    hasKineticFilter || hasPowerFilter || hasExoticFilter
-      ? preserveSelectedSlotOption(
-          extractMetricsGearFilterOptions(
-            filterTelemetryMatchesByGear(matches, snapshots, weapons, {
-              ...filters,
-              energy: '',
-              energyType: '',
-            }),
-            snapshots,
-            weapons,
-          ).energy,
-          allOptions.energy,
-          filters.energy,
-          filters.energyType,
-        )
-      : allOptions.energy;
-
-  const power =
-    hasKineticFilter || hasEnergyFilter || hasExoticFilter
-      ? preserveSelectedSlotOption(
-          extractMetricsGearFilterOptions(
-            filterTelemetryMatchesByGear(matches, snapshots, weapons, {
-              ...filters,
-              power: '',
-              powerType: '',
-            }),
-            snapshots,
-            weapons,
-          ).power,
-          allOptions.power,
-          filters.power,
-          filters.powerType,
-        )
-      : allOptions.power;
-
-  let exoticArmor = allOptions.exoticArmor;
-  if (hasKineticFilter || hasEnergyFilter || hasPowerFilter) {
-    const scopedExotics = [
-      ...extractMetricsGearFilterOptions(
-        filterTelemetryMatchesByGear(matches, snapshots, weapons, {
-          ...filters,
-          exoticArmor: '',
-        }),
-        snapshots,
-        weapons,
-      ).exoticArmor,
-    ];
-
-    if (
-      filters.exoticArmor &&
-      !scopedExotics.some((item) => item.itemHash === filters.exoticArmor)
-    ) {
-      const selectedFromAll = allOptions.exoticArmor.find(
-        (item) => item.itemHash === filters.exoticArmor,
-      );
-      if (selectedFromAll) {
-        scopedExotics.push({ ...selectedFromAll, matchCount: 0 });
-      }
-    }
-    exoticArmor = scopedExotics;
-  }
+  const exoticArmor = scopeExoticArmorOptions(
+    matches,
+    snapshots,
+    weapons,
+    filters,
+    allOptions.exoticArmor,
+  );
 
   return {
-    kinetic,
-    energy,
-    power,
+    kinetic: scopeSlotOptions(
+      'kinetic',
+      matches,
+      snapshots,
+      weapons,
+      filters,
+      allOptions,
+    ),
+    energy: scopeSlotOptions(
+      'energy',
+      matches,
+      snapshots,
+      weapons,
+      filters,
+      allOptions,
+    ),
+    power: scopeSlotOptions(
+      'power',
+      matches,
+      snapshots,
+      weapons,
+      filters,
+      allOptions,
+    ),
     exoticArmor,
     exoticArmorHashes: new Set(exoticArmor.map((item) => item.itemHash)),
   };
@@ -691,14 +670,43 @@ function buildSnapshotWeaponFallbackMap(
     return map;
   }
   for (const snap of Object.values(snapshots)) {
-    for (const entry of getSnapshotWeaponSlots(snap)) {
-      const hash = String(entry.weapon.itemHash);
-      if (hash && hash !== '0' && !map.has(hash)) {
-        map.set(hash, entry.weapon);
+    for (const { weapon } of getSnapshotWeaponSlots(snap)) {
+      const hash = String(weapon.itemHash);
+      if (isValidHash(hash) && !map.has(hash)) {
+        map.set(hash, weapon);
       }
     }
   }
   return map;
+}
+
+function selectVisibleKillShareWeapons<T extends { itemHash: string }>(
+  sortedEntries: readonly T[],
+  maxWeapons: number,
+  highlightedHashes: readonly string[],
+): T[] {
+  if (sortedEntries.length <= maxWeapons) {
+    return [...sortedEntries];
+  }
+
+  const highlightedSet = new Set(highlightedHashes.filter(Boolean));
+  if (highlightedSet.size === 0) {
+    return sortedEntries.slice(0, maxWeapons);
+  }
+
+  const pinned = sortedEntries
+    .filter((entry) => highlightedSet.has(entry.itemHash))
+    .slice(0, maxWeapons);
+  const pinnedSet = new Set(pinned.map((entry) => entry.itemHash));
+  const topOthers = sortedEntries
+    .filter((entry) => !pinnedSet.has(entry.itemHash))
+    .slice(0, maxWeapons - pinned.length);
+
+  const chosen = new Set([
+    ...pinned.map((entry) => entry.itemHash),
+    ...topOthers.map((entry) => entry.itemHash),
+  ]);
+  return sortedEntries.filter((entry) => chosen.has(entry.itemHash));
 }
 
 export function buildTelemetryKillBreakdown(
@@ -714,7 +722,7 @@ export function buildTelemetryKillBreakdown(
   for (const match of matches) {
     totalKills += match.kills;
     for (const [hash, kills] of Object.entries(match.weaponKills ?? {})) {
-      if (kills <= 0 || !hash || hash === '0') {
+      if (kills <= 0 || !isValidHash(hash)) {
         continue;
       }
       weaponCounts.set(hash, (weaponCounts.get(hash) ?? 0) + kills);
@@ -749,43 +757,17 @@ export function buildTelemetryKillBreakdown(
         kills,
       };
     })
-    .sort((a, b) => {
-      if (b.kills !== a.kills) return b.kills - a.kills;
-      return a.name.localeCompare(b.name);
-    });
+    .sort((a, b) => b.kills - a.kills || a.name.localeCompare(b.name));
 
   const maxWeapons = Math.max(
     1,
     options?.maxWeapons ?? MAX_TELEMETRY_KILL_SHARE_WEAPONS,
   );
-  const visible = sortedEntries.slice(0, maxWeapons);
-
-  const highlightedHashes = (options?.highlightedWeaponHashes ?? []).filter(
-    Boolean,
+  const visible = selectVisibleKillShareWeapons(
+    sortedEntries,
+    maxWeapons,
+    options?.highlightedWeaponHashes ?? [],
   );
-  if (highlightedHashes.length > 0 && sortedEntries.length > maxWeapons) {
-    const highlightedSet = new Set(highlightedHashes);
-    const missingHighlighted = sortedEntries.filter(
-      (item) =>
-        highlightedSet.has(item.itemHash) &&
-        !visible.some((v) => v.itemHash === item.itemHash),
-    );
-    let replaceIndex = visible.length - 1;
-    for (const item of missingHighlighted) {
-      while (
-        replaceIndex >= 0 &&
-        highlightedSet.has(visible[replaceIndex].itemHash)
-      ) {
-        replaceIndex -= 1;
-      }
-      if (replaceIndex < 0) {
-        break;
-      }
-      visible[replaceIndex] = item;
-      replaceIndex -= 1;
-    }
-  }
-
   const visibleWeaponKills = visible.reduce((sum, item) => sum + item.kills, 0);
 
   return {
