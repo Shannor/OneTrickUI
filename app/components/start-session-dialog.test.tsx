@@ -261,6 +261,10 @@ describe('StartSessionDialog', () => {
         screen.queryByText(/configure tracking options before queueing/i),
       ).not.toBeInTheDocument();
     });
+    expect(router.state.location.pathname).toBe('/fireteam');
+    expect(
+      screen.getByRole('button', { name: /start a session/i }),
+    ).toBeVisible();
   });
 
   it('resets submitting lock if closed externally while a request is in flight', async () => {

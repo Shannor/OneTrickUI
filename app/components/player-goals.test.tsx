@@ -135,14 +135,17 @@ function renderGoals(type: string, recap = false, manageGoals = false) {
           goals: Promise<CharacterGoals>;
         };
         return (
-          <PlayerGoals
-            type={type}
-            recap={recap}
-            manageGoals={manageGoals}
-            userId="owner"
-            characterId="hunter"
-            goals={loadedGoals}
-          />
+          <>
+            <div>Goals page ready</div>
+            <PlayerGoals
+              type={type}
+              recap={recap}
+              manageGoals={manageGoals}
+              userId="owner"
+              characterId="hunter"
+              goals={loadedGoals}
+            />
+          </>
         );
       },
     },
@@ -224,11 +227,11 @@ describe('PlayerGoals', () => {
 
   it('keeps the panel off viewer profiles', async () => {
     renderGoals('viewer', false, true);
-    await waitFor(() => {
-      expect(
-        screen.queryByRole('region', { name: 'Player Goals' }),
-      ).not.toBeInTheDocument();
-    });
+    expect(await screen.findByText('Goals page ready')).toBeInTheDocument();
+    await Promise.resolve();
+    expect(
+      screen.queryByRole('region', { name: 'Player Goals' }),
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Create a goal' }),
     ).not.toBeInTheDocument();
@@ -257,6 +260,7 @@ describe('PlayerGoals', () => {
         },
       });
     });
+    expect(await screen.findByText('Goal added.')).toBeVisible();
   });
 
   it('offers a custom win-rate target in percent and converts it to a decimal via the real create action', async () => {
@@ -288,6 +292,36 @@ describe('PlayerGoals', () => {
         },
       });
     });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+  });
+
+  it('shows an error alert on rejected goal creation and allows retrying successfully', async () => {
+    renderGoals('owner');
+    vi.mocked(createCharacterGoal).mockResolvedValueOnce({
+      data: undefined,
+      error: { message: 'Max goals reached' },
+      response: new Response(null, { status: 409 }),
+    } as unknown as Awaited<ReturnType<typeof createCharacterGoal>>);
+
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole('button', { name: 'Create a goal' }),
+    );
+    await user.type(screen.getByLabelText('Target K/D'), '1.5');
+    await user.click(screen.getByRole('button', { name: 'Save goal' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'You can have up to three active goals.',
+    );
+    expect(screen.getByRole('dialog')).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: 'Save goal' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+    expect(createCharacterGoal).toHaveBeenCalledTimes(2);
   });
 
   it('edits an active goal from Home through the real update action and shows saved progress', async () => {

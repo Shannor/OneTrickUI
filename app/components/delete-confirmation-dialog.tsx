@@ -52,13 +52,21 @@ export function DeleteConfirmationDialog({
   onOpenChange: customOnOpenChange,
 }: DeleteConfirmationDialogProps) {
   const [internalOpen, setInternalOpen] = useState(false);
+  const [isErrorDismissed, setIsErrorDismissed] = useState(false);
   const fetcher = useFetcher<{ error?: unknown }>();
   const isSubmitting = fetcher.state !== 'idle';
-  const errorMessage = formatDeleteError(fetcher.data?.error);
+  const errorMessage =
+    !isErrorDismissed && !isSubmitting
+      ? formatDeleteError(fetcher.data?.error)
+      : undefined;
 
   const isControlled = customIsOpen !== undefined;
   const open = isControlled ? customIsOpen : internalOpen;
   const setOpen = (value: boolean) => {
+    setIsErrorDismissed(true);
+    if (fetcher.state === 'idle') {
+      fetcher.reset();
+    }
     if (customOnOpenChange) {
       customOnOpenChange(value);
     }
@@ -84,7 +92,11 @@ export function DeleteConfirmationDialog({
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
-        <fetcher.Form method="post" action={action}>
+        <fetcher.Form
+          method="post"
+          action={action}
+          onSubmit={() => setIsErrorDismissed(false)}
+        >
           {Object.entries(hiddenFields).map(
             ([name, value]) =>
               value !== undefined && (

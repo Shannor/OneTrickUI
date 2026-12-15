@@ -144,4 +144,71 @@ describe('DeleteSessionDialog', () => {
     expect(deleteSession).not.toHaveBeenCalled();
     expect(router.state.location.pathname).toBe('/');
   });
+
+  it('clears stale error alerts when closed and reopened and hides the alert while a retry is pending', async () => {
+    vi.mocked(deleteSession).mockResolvedValueOnce({
+      data: undefined,
+      error: { message: 'Temporary failure' },
+    } as Awaited<ReturnType<typeof deleteSession>>);
+
+    let resolveRetry!: (
+      value: Awaited<ReturnType<typeof deleteSession>>,
+    ) => void;
+    vi.mocked(deleteSession).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveRetry = resolve;
+        }) as ReturnType<typeof deleteSession>,
+    );
+
+    const user = userEvent.setup();
+    const { router } = renderDialog({
+      sessionId: 'sess-123',
+      sessionName: 'Trials Run',
+      characterId: 'char-456',
+      userId: 'user-789',
+    });
+
+    await user.click(screen.getByRole('button', { name: /delete session/i }));
+    const firstDialog = screen.getByRole('dialog');
+    await user.click(
+      within(firstDialog).getByRole('button', { name: /delete session/i }),
+    );
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Temporary failure',
+    );
+
+    // Closing and reopening clears the stale alert
+    await user.click(
+      within(firstDialog).getByRole('button', { name: /cancel/i }),
+    );
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: /delete session/i }));
+    const reopenedDialog = screen.getByRole('dialog');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    // Retry while pending keeps the alert hidden and disables confirm until resolved
+    await user.click(
+      within(reopenedDialog).getByRole('button', { name: /delete session/i }),
+    );
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(
+      within(reopenedDialog).getByRole('button', { name: /delete session/i }),
+    ).toBeDisabled();
+
+    resolveRetry({
+      data: undefined,
+      error: undefined,
+    } as unknown as Awaited<ReturnType<typeof deleteSession>>);
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(
+        '/profile/user-789/c/char-456/sessions',
+      );
+    });
+  });
 });
