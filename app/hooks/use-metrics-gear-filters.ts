@@ -26,6 +26,7 @@ import {
 
 export interface UseMetricsGearFiltersOptions {
   matches: readonly TelemetryMatch[];
+  scopedMatches?: readonly TelemetryMatch[];
   snapshots: Record<string, TelemetrySnapshotSummary>;
   weapons: Record<string, TelemetryWeaponSummary>;
 }
@@ -50,6 +51,7 @@ export interface MetricsGearFiltersState {
 
 export function useMetricsGearFilters({
   matches,
+  scopedMatches,
   snapshots,
   weapons,
 }: UseMetricsGearFiltersOptions): MetricsGearFiltersState {
@@ -61,6 +63,16 @@ export function useMetricsGearFilters({
     [matches, snapshots, weapons],
   );
 
+  const optionMatches = scopedMatches ?? matches;
+
+  const windowOptions = useMemo(
+    () =>
+      optionMatches === matches
+        ? allOptions
+        : extractMetricsGearFilterOptions(optionMatches, snapshots, weapons),
+    [allOptions, matches, optionMatches, snapshots, weapons],
+  );
+
   const filters = useMemo(
     () => parseMetricsGearFilters(searchParams, allOptions),
     [searchParams, allOptions],
@@ -69,13 +81,14 @@ export function useMetricsGearFilters({
   const options = useMemo(
     () =>
       getScopedMetricsGearFilterOptions(
-        matches,
+        optionMatches,
         snapshots,
         weapons,
         filters,
+        windowOptions,
         allOptions,
       ),
-    [allOptions, filters, matches, snapshots, weapons],
+    [allOptions, filters, optionMatches, snapshots, weapons, windowOptions],
   );
 
   const hasActiveFilter = hasActiveMetricsGearFilter(filters);

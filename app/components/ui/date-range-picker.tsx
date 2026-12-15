@@ -42,6 +42,9 @@ const presets: { label: string; value: TimeWindow }[] = [
   { label: 'Today', value: 'one-day' },
   { label: 'This Week', value: 'one-week' },
   { label: 'This Month', value: 'one-month' },
+  { label: 'Last 3 Months', value: 'three-months' },
+  { label: 'Last 6 Months', value: 'six-months' },
+  { label: 'Last Year', value: 'one-year' },
   { label: 'All Time', value: 'all-time' },
 ];
 

@@ -105,8 +105,14 @@ describe('metrics telemetry helpers', () => {
     const oneMonth = timeWindowToCustom('one-month', []);
     expect(oneMonth.start.getTime()).toBeLessThan(oneWeek.start.getTime());
 
+    const threeMonths = timeWindowToCustom('three-months', []);
+    expect(threeMonths.start.getTime()).toBeLessThan(oneMonth.start.getTime());
+
     const sixMonths = timeWindowToCustom('six-months', []);
-    expect(sixMonths.start.getTime()).toBeLessThan(oneMonth.start.getTime());
+    expect(sixMonths.start.getTime()).toBeLessThan(threeMonths.start.getTime());
+
+    const oneYear = timeWindowToCustom('one-year', []);
+    expect(oneYear.start.getTime()).toBeLessThan(sixMonths.start.getTime());
 
     const custom = {
       start: new Date('2026-11-01T00:00:00Z'),

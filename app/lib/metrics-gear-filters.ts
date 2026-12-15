@@ -91,7 +91,7 @@ export interface TelemetryKillBreakdownOptions {
   maxWeapons?: number;
 }
 
-interface ResolvedWeaponSlot {
+export interface ResolvedWeaponSlot {
   itemHash: string;
   name: string;
   icon?: string;
@@ -228,7 +228,7 @@ function normalizeWeaponSummary(
   };
 }
 
-function resolveMatchWeapons(
+export function resolveMatchWeapons(
   match: TelemetryMatch,
   snapshots: Record<string, TelemetrySnapshotSummary>,
   weapons: Record<string, TelemetryWeaponSummary>,
@@ -550,11 +550,16 @@ function scopeSlotOptions(
   snapshots: Record<string, TelemetrySnapshotSummary>,
   weapons: Record<string, TelemetryWeaponSummary>,
   filters: MetricsGearFilterSelection,
-  allOptions: MetricsGearFilterOptions,
+  windowOptions: MetricsGearFilterOptions,
+  fallbackOptions: MetricsGearFilterOptions,
 ): MetricsGearSlotOptions {
   const otherFilters = clearSlotFilter(filters, slot);
   if (!hasActiveMetricsGearFilter(otherFilters)) {
-    return allOptions[slot];
+    return preserveSelectedSlotOption(
+      windowOptions[slot],
+      fallbackOptions[slot],
+      getSlotFilterPair(filters, slot),
+    );
   }
 
   const scopedMatches = filterTelemetryMatchesByGear(
@@ -571,9 +576,29 @@ function scopeSlotOptions(
 
   return preserveSelectedSlotOption(
     scoped,
-    allOptions[slot],
+    fallbackOptions[slot],
     getSlotFilterPair(filters, slot),
   );
+}
+
+function preserveSelectedExoticOption(
+  scoped: readonly MetricsGearExoticArmorOption[],
+  fallbackExotics: readonly MetricsGearExoticArmorOption[],
+  selectedExotic: string,
+): MetricsGearExoticArmorOption[] {
+  const result = [...scoped];
+  if (
+    selectedExotic &&
+    !result.some((item) => item.itemHash === selectedExotic)
+  ) {
+    const fromAll = fallbackExotics.find(
+      (item) => item.itemHash === selectedExotic,
+    );
+    if (fromAll) {
+      result.push({ ...fromAll, matchCount: 0 });
+    }
+  }
+  return result;
 }
 
 function scopeExoticArmorOptions(
@@ -581,10 +606,15 @@ function scopeExoticArmorOptions(
   snapshots: Record<string, TelemetrySnapshotSummary>,
   weapons: Record<string, TelemetryWeaponSummary>,
   filters: MetricsGearFilterSelection,
-  allExotics: readonly MetricsGearExoticArmorOption[],
+  windowExotics: readonly MetricsGearExoticArmorOption[],
+  fallbackExotics: readonly MetricsGearExoticArmorOption[],
 ): MetricsGearExoticArmorOption[] {
   if (!hasAnyWeaponFilter(filters)) {
-    return [...allExotics];
+    return preserveSelectedExoticOption(
+      windowExotics,
+      fallbackExotics,
+      filters.exoticArmor,
+    );
   }
 
   const weaponMatches = filterTelemetryMatchesByGear(
@@ -593,24 +623,17 @@ function scopeExoticArmorOptions(
     weapons,
     { ...filters, exoticArmor: '' },
   );
-  const scoped = [
-    ...extractMetricsGearFilterOptions(weaponMatches, snapshots, weapons)
-      .exoticArmor,
-  ];
+  const scoped = extractMetricsGearFilterOptions(
+    weaponMatches,
+    snapshots,
+    weapons,
+  ).exoticArmor;
 
-  if (
-    filters.exoticArmor &&
-    !scoped.some((item) => item.itemHash === filters.exoticArmor)
-  ) {
-    const fromAll = allExotics.find(
-      (item) => item.itemHash === filters.exoticArmor,
-    );
-    if (fromAll) {
-      scoped.push({ ...fromAll, matchCount: 0 });
-    }
-  }
-
-  return scoped;
+  return preserveSelectedExoticOption(
+    scoped,
+    fallbackExotics,
+    filters.exoticArmor,
+  );
 }
 
 export function getScopedMetricsGearFilterOptions(
@@ -618,10 +641,11 @@ export function getScopedMetricsGearFilterOptions(
   snapshots: Record<string, TelemetrySnapshotSummary>,
   weapons: Record<string, TelemetryWeaponSummary>,
   filters: MetricsGearFilterSelection,
-  allOptions: MetricsGearFilterOptions,
+  windowOptions: MetricsGearFilterOptions,
+  fallbackOptions: MetricsGearFilterOptions = windowOptions,
 ): MetricsGearFilterOptions {
   if (!hasActiveMetricsGearFilter(filters)) {
-    return allOptions;
+    return windowOptions;
   }
 
   const exoticArmor = scopeExoticArmorOptions(
@@ -629,7 +653,8 @@ export function getScopedMetricsGearFilterOptions(
     snapshots,
     weapons,
     filters,
-    allOptions.exoticArmor,
+    windowOptions.exoticArmor,
+    fallbackOptions.exoticArmor,
   );
 
   return {
@@ -639,7 +664,8 @@ export function getScopedMetricsGearFilterOptions(
       snapshots,
       weapons,
       filters,
-      allOptions,
+      windowOptions,
+      fallbackOptions,
     ),
     energy: scopeSlotOptions(
       'energy',
@@ -647,7 +673,8 @@ export function getScopedMetricsGearFilterOptions(
       snapshots,
       weapons,
       filters,
-      allOptions,
+      windowOptions,
+      fallbackOptions,
     ),
     power: scopeSlotOptions(
       'power',
@@ -655,7 +682,8 @@ export function getScopedMetricsGearFilterOptions(
       snapshots,
       weapons,
       filters,
-      allOptions,
+      windowOptions,
+      fallbackOptions,
     ),
     exoticArmor,
     exoticArmorHashes: new Set(exoticArmor.map((item) => item.itemHash)),

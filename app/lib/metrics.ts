@@ -7,6 +7,7 @@ import {
   subMinutes,
   subMonths,
   subWeeks,
+  subYears,
 } from 'date-fns';
 import type {
   GameMode,
@@ -105,7 +106,9 @@ export type TimeWindow =
   | 'one-day'
   | 'one-week'
   | 'one-month'
+  | 'three-months'
   | 'six-months'
+  | 'one-year'
   | 'all-time'
   | 'last-hour'
   | 'last-3-hours'
@@ -184,8 +187,12 @@ export function timeWindowToCustom(
       return { start: subWeeks(startOfToday(), 1), end };
     case 'one-month':
       return { start: subMonths(startOfToday(), 1), end };
+    case 'three-months':
+      return { start: subMonths(startOfToday(), 3), end };
     case 'six-months':
       return { start: subMonths(startOfToday(), 6), end };
+    case 'one-year':
+      return { start: subYears(startOfToday(), 1), end };
     case 'all-time': {
       if (!matches || matches.length === 0) {
         return { start: subHours(end, 1), end };
@@ -420,7 +427,7 @@ export function generateMapTelemetry(
   filterBy?: GameMode,
   snapshots?: Record<string, TelemetrySnapshotSummary>,
 ): MapTelemetryResult[] {
-  const filteredMatches = filterMatches(time, matches, filterBy);
+  const filteredMatches = filterTelemetryMatches(time, matches, filterBy);
   const mapTotals: Record<string, KDA> = {};
   const perMapSnapshotTotals: Record<string, Record<string, KDA>> = {};
 
@@ -538,7 +545,7 @@ function matchesGameMode(match: TelemetryMatch, filterBy?: GameMode): boolean {
   return match.estimatedGameMode === filterBy;
 }
 
-function filterMatches(
+export function filterTelemetryMatches(
   time: CustomTimeWindow,
   matches: readonly TelemetryMatch[],
   filterBy?: GameMode,

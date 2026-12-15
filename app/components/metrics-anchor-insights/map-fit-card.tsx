@@ -1,0 +1,203 @@
+import { ArrowRight, MapPin } from 'lucide-react';
+import { Link } from 'react-router';
+import { WinLossRecord } from '~/components/win-loss-record';
+import {
+  type GearMapFitInsight,
+  MIN_MAP_FIT_GEAR_GAMES,
+  type MapFitIssue,
+  type MapFitPivotSuggestion,
+} from '~/lib/metrics-gear-insights';
+import { cn, setBungieUrl } from '~/lib/utils';
+import { getWeaponRarityClass } from '~/lib/weapon-rarity';
+
+import { AnchorInsightCardFrame } from './anchor-insight-card-frame';
+import {
+  formatSignedKdDelta,
+  formatSignedPctDelta,
+  getSemanticDeltaClassName,
+} from './insight-formatters';
+
+export interface MapFitCardProps {
+  insight: GearMapFitInsight;
+  loadoutBasePath?: string;
+  onApplyPivot?: (pivot: MapFitPivotSuggestion) => void;
+}
+
+function getPivotRarityClassName(
+  pivot: MapFitPivotSuggestion,
+): string | undefined {
+  if (pivot.kind === 'exoticArmor') {
+    return getWeaponRarityClass({ tierType: 6 });
+  }
+  if (pivot.kind === 'weapon' && pivot.tierType) {
+    return getWeaponRarityClass({ tierType: pivot.tierType });
+  }
+  return undefined;
+}
+
+function MapPivotRecommendation({
+  pivot,
+  loadoutBasePath,
+  onApplyPivot,
+}: {
+  pivot: MapFitPivotSuggestion;
+  loadoutBasePath?: string;
+  onApplyPivot?: (pivot: MapFitPivotSuggestion) => void;
+}) {
+  const iconUrl = setBungieUrl(pivot.icon);
+  const rarityClass = getPivotRarityClassName(pivot);
+  const statsLabel = `${pivot.kd.toFixed(2)} K/D · ${pivot.winPct}% W (${pivot.games}m)`;
+
+  if (pivot.kind === 'loadout' && loadoutBasePath) {
+    return (
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+        <span className="text-muted-foreground">Try</span>
+        <Link
+          to={`${loadoutBasePath}/${pivot.id}`}
+          className="inline-flex items-center gap-1 font-sans font-medium text-primary hover:underline"
+        >
+          <span>{pivot.name}</span>
+          <ArrowRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+        </Link>
+        <span className="tabular-nums text-emerald-600 dark:text-emerald-400">
+          {statsLabel}
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+      <span className="text-muted-foreground">Try</span>
+      <span className="inline-flex min-w-0 items-center gap-1.5">
+        {iconUrl && (
+          <img
+            src={iconUrl}
+            alt=""
+            className="h-4 w-4 shrink-0 rounded object-cover"
+          />
+        )}
+        {onApplyPivot ? (
+          <button
+            type="button"
+            onClick={() => onApplyPivot(pivot)}
+            className={cn(
+              'inline-flex items-center gap-1 truncate font-sans font-semibold text-foreground transition-colors hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              rarityClass,
+            )}
+          >
+            <span className="truncate">{pivot.name}</span>
+            <ArrowRight
+              className="h-3 w-3 shrink-0 text-primary"
+              aria-hidden="true"
+            />
+          </button>
+        ) : (
+          <span
+            className={cn(
+              'truncate font-sans font-semibold text-foreground',
+              rarityClass,
+            )}
+          >
+            {pivot.name}
+          </span>
+        )}
+      </span>
+      <span className="tabular-nums text-emerald-600 dark:text-emerald-400">
+        {statsLabel}
+      </span>
+    </div>
+  );
+}
+
+function MapFitRow({
+  issue,
+  loadoutBasePath,
+  onApplyPivot,
+}: {
+  issue: MapFitIssue;
+  loadoutBasePath?: string;
+  onApplyPivot?: (pivot: MapFitPivotSuggestion) => void;
+}) {
+  return (
+    <div className="px-4 py-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <div className="flex min-w-0 items-baseline gap-2">
+          <span className="truncate font-sans text-sm font-semibold text-foreground">
+            {issue.location}
+          </span>
+          <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+            {issue.gearGames}m
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 text-xs tabular-nums">
+          <span className="font-semibold text-foreground">
+            {issue.gearKd.toFixed(2)} K/D
+          </span>
+          <span
+            className={cn(
+              'font-semibold',
+              getSemanticDeltaClassName(issue.kdDelta),
+            )}
+          >
+            ({formatSignedKdDelta(issue.kdDelta)} vs baseline)
+          </span>
+          <WinLossRecord
+            wins={issue.gearWins}
+            losses={issue.gearLosses}
+            className="text-xs"
+          />
+          {issue.winPctDelta !== 0 && (
+            <span
+              className={cn(
+                'font-medium',
+                getSemanticDeltaClassName(issue.winPctDelta),
+              )}
+            >
+              {formatSignedPctDelta(issue.winPctDelta)} W
+            </span>
+          )}
+        </div>
+      </div>
+
+      {issue.pivot ? (
+        <MapPivotRecommendation
+          pivot={issue.pivot}
+          loadoutBasePath={loadoutBasePath}
+          onApplyPivot={onApplyPivot}
+        />
+      ) : (
+        <p className="mt-1 text-xs text-muted-foreground">
+          Below your {issue.baselineKd.toFixed(2)} K/D map baseline (
+          {issue.baselineWinPct}% W across {issue.baselineGames}m).
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function MapFitCard({
+  insight,
+  loadoutBasePath,
+  onApplyPivot,
+}: MapFitCardProps) {
+  return (
+    <AnchorInsightCardFrame
+      title="Map Fit & Pivot Suggestions"
+      subtitle={`Maps where ${insight.anchorLabel} trails your character baseline`}
+      tooltip={`Highlights maps with ${MIN_MAP_FIT_GEAR_GAMES}+ matches where your active gear significantly trails your overall K/D or win rate on that map, paired with your strongest alternative.`}
+      icon={MapPin}
+      tone="warning"
+    >
+      {insight.maps.map((issue) => (
+        <MapFitRow
+          key={issue.location}
+          issue={issue}
+          loadoutBasePath={loadoutBasePath}
+          onApplyPivot={onApplyPivot}
+        />
+      ))}
+    </AnchorInsightCardFrame>
+  );
+}
