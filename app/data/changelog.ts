@@ -21,6 +21,14 @@ export const CHANGELOG: ReleaseNote[] = [
     changes: [
       {
         type: 'feature',
+        text: 'See actionable insight cards when filtering character Metrics by weapon, weapon type, or Exotic armor—highlighting your strongest companion weapon pairing with kill share splits, best Exotic armor pairing, and maps where switching gear outperforms your baseline, with clear sample-size guidance and quick range expansion when a slice needs more matches.',
+      },
+      {
+        type: 'improvement',
+        text: 'Filter Metrics across longer timeframes with new Last 3 Months, Last 6 Months, and Last Year date presets, and see gear filter match counts update automatically to reflect your selected date range and game mode.',
+      },
+      {
+        type: 'feature',
         text: 'Filter character Metrics by Kinetic, Energy, or Power weapon or type and Exotic armor to compare gear pairings across your history, with dynamic option narrowing and shareable links.',
       },
       {

@@ -625,4 +625,56 @@ describe('metrics-gear-filters', () => {
       expect(legacyUnknownAttribution).toBeUndefined();
     });
   });
+
+  describe('window-scoped getScopedMetricsGearFilterOptions with fallbackOptions', () => {
+    it('counts options from the active window while preserving an active selection at 0 matches', () => {
+      const allMatches = [
+        makeMatch({ activityId: 'm1', snapshotId: 'snap-merged-target' }),
+        makeMatch({ activityId: 'm2', snapshotId: 'snap-merged-target' }),
+        makeMatch({ activityId: 'm3', snapshotId: 'snap-scout-shotgun' }),
+      ];
+      const recentMatches = [allMatches[2]]; // Only Jade Rabbit + Matador in recent window
+
+      const allOptions = extractMetricsGearFilterOptions(
+        allMatches,
+        SNAPSHOTS,
+        WEAPONS_MAP,
+      );
+      const windowOptions = extractMetricsGearFilterOptions(
+        recentMatches,
+        SNAPSHOTS,
+        WEAPONS_MAP,
+      );
+
+      // No gear filter active: only recent window options and counts appear
+      const unscoped = getScopedMetricsGearFilterOptions(
+        recentMatches,
+        SNAPSHOTS,
+        WEAPONS_MAP,
+        EMPTY_FILTER,
+        windowOptions,
+        allOptions,
+      );
+      expect(unscoped.kinetic.weapons.map((w) => [w.name, w.matchCount])).toEqual([
+        ['The Jade Rabbit', 1],
+      ]);
+
+      // Active filter for Ace of Spades (0 matches in recent window) is preserved at 0 matches
+      const withZeroSelected = getScopedMetricsGearFilterOptions(
+        recentMatches,
+        SNAPSHOTS,
+        WEAPONS_MAP,
+        { ...EMPTY_FILTER, kinetic: '1002' },
+        windowOptions,
+        allOptions,
+      );
+      expect(
+        withZeroSelected.kinetic.weapons.map((w) => [w.name, w.matchCount]),
+      ).toEqual([
+        ['The Jade Rabbit', 1],
+        ['Ace of Spades', 0],
+      ]);
+      expect(withZeroSelected.energy.weapons).toEqual([]);
+    });
+  });
 });
