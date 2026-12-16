@@ -15,6 +15,23 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
+    id: '2026-12-15',
+    date: 'December 15, 2026',
+    title: 'Share Filtered Metrics & Flexible Map Sorting',
+    summary:
+      'Send friends straight to your exact filtered Metrics view and flip map rankings between highest and lowest.',
+    changes: [
+      {
+        type: 'feature',
+        text: 'Share filtered Metrics views with a single click—links now preserve your chosen date range, game mode, weapon and Exotic armor selections, and map filters so friends see the exact same slice.',
+      },
+      {
+        type: 'fix',
+        text: 'Toggle map telemetry sorting between descending and ascending order by clicking the active column header on desktop or using the new sort direction button on mobile.',
+      },
+    ],
+  },
+  {
     id: '2026-12-14',
     date: 'December 14, 2026',
     title: 'Compare Loadouts, Manage Goals, and Steadier Fireteam Starts',

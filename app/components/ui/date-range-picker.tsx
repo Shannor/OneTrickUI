@@ -48,13 +48,60 @@ const presets: { label: string; value: TimeWindow }[] = [
   { label: 'All Time', value: 'all-time' },
 ];
 
-function DisplayValue({ value }: { value: TimeWindow | CustomTimeWindow }) {
+const UTC_DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  day: 'numeric',
+  timeZone: 'UTC',
+});
+
+const UTC_DATE_TIME_FORMATTER = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+  timeZone: 'UTC',
+});
+
+function subscribeToHydration(): () => void {
+  return () => {};
+}
+
+function useIsHydrated(): boolean {
+  return React.useSyncExternalStore(
+    subscribeToHydration,
+    () => true,
+    () => false,
+  );
+}
+
+function DisplayValue({
+  value,
+  isHydrated,
+}: {
+  value: TimeWindow | CustomTimeWindow;
+  isHydrated: boolean;
+}) {
   if (typeof value === 'string') {
     const preset = presets.find((p) => p.value === value);
     return <>{preset ? preset.label : 'Select Date Range'}</>;
   }
   if (value) {
     const end = value.end ? value.end : value.start;
+    if (!isHydrated) {
+      const isUtcMidnightRange =
+        value.start.getUTCHours() === 0 &&
+        value.start.getUTCMinutes() === 0 &&
+        end.getUTCHours() === 0 &&
+        end.getUTCMinutes() === 0;
+      const formatter = isUtcMidnightRange
+        ? UTC_DATE_FORMATTER
+        : UTC_DATE_TIME_FORMATTER;
+      return (
+        <>
+          {formatter.format(value.start)} – {formatter.format(end)}
+        </>
+      );
+    }
     const isMidnightRange =
       value.start.getHours() === 0 &&
       value.start.getMinutes() === 0 &&
@@ -81,6 +128,7 @@ export function DateRangePicker({
   onValueChange,
 }: DateRangePickerProps) {
   const [isOpen, setIsOpen] = React.useState(false);
+  const isHydrated = useIsHydrated();
   const isMobile = useIsMobile();
   const startTimeId = React.useId();
   const endTimeId = React.useId();
@@ -121,7 +169,20 @@ export function DateRangePicker({
     const baseDate = value[part] ?? value.start;
     if (!baseDate) return;
     const newDate = setMinutes(setHours(baseDate, hours), minutes);
-    onValueChange({ ...value, [part]: newDate });
+    if (part === 'start') {
+      const currentEnd = value.end ?? value.start;
+      const nextEnd =
+        currentEnd && newDate.getTime() > currentEnd.getTime()
+          ? newDate
+          : currentEnd;
+      onValueChange({ ...value, start: newDate, end: nextEnd });
+      return;
+    }
+    const nextStart =
+      value.start && newDate.getTime() < value.start.getTime()
+        ? newDate
+        : value.start;
+    onValueChange({ ...value, start: nextStart, end: newDate });
   };
 
   return (
@@ -139,7 +200,7 @@ export function DateRangePicker({
             <span className="flex min-w-0 items-center gap-2">
               <CalendarIcon className="h-4 w-4 shrink-0" />
               <span className="truncate">
-                <DisplayValue value={value} />
+                <DisplayValue value={value} isHydrated={isHydrated} />
               </span>
             </span>
             <ChevronDown className="ml-2 h-4 w-4 shrink-0" />

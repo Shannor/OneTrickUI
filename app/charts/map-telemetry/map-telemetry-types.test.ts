@@ -62,19 +62,39 @@ describe('map-telemetry-types helpers', () => {
     ).toBe('Javelin-4');
   });
 
-  it('sorts maps by count, kd, kda, and winPct', () => {
+  it('sorts maps by count, kd, kda, and winPct in both descending and ascending order', () => {
     expect(
       filterAndSortMaps(sampleData, 'all', '', 'count').map((m) => m.location),
     ).toEqual(['Eternity', 'Cirrus Plaza', 'Javelin-4']);
     expect(
+      filterAndSortMaps(sampleData, 'all', '', 'count', 'asc').map(
+        (m) => m.location,
+      ),
+    ).toEqual(['Javelin-4', 'Cirrus Plaza', 'Eternity']);
+    expect(
       filterAndSortMaps(sampleData, 'all', '', 'winPct').map((m) => m.location),
     ).toEqual(['Javelin-4', 'Eternity', 'Cirrus Plaza']);
+    expect(
+      filterAndSortMaps(sampleData, 'all', '', 'winPct', 'asc').map(
+        (m) => m.location,
+      ),
+    ).toEqual(['Cirrus Plaza', 'Eternity', 'Javelin-4']);
     expect(
       filterAndSortMaps(sampleData, 'all', '', 'kd').map((m) => m.location),
     ).toEqual(['Eternity', 'Javelin-4', 'Cirrus Plaza']);
     expect(
+      filterAndSortMaps(sampleData, 'all', '', 'kd', 'asc').map(
+        (m) => m.location,
+      ),
+    ).toEqual(['Cirrus Plaza', 'Javelin-4', 'Eternity']);
+    expect(
       filterAndSortMaps(sampleData, 'all', '', 'kda').map((m) => m.location),
     ).toEqual(['Eternity', 'Javelin-4', 'Cirrus Plaza']);
+    expect(
+      filterAndSortMaps(sampleData, 'all', '', 'kda', 'asc').map(
+        (m) => m.location,
+      ),
+    ).toEqual(['Cirrus Plaza', 'Javelin-4', 'Eternity']);
   });
 
   it('builds desktop and mobile filter tab labels with counts', () => {
