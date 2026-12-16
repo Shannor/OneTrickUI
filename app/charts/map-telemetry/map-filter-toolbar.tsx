@@ -1,4 +1,11 @@
-import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
+import {
+  ArrowDownWideNarrow,
+  ArrowUpNarrowWide,
+  ChevronLeft,
+  ChevronRight,
+  Search,
+} from 'lucide-react';
+import { Button } from '~/components/ui/button';
 import { Input } from '~/components/ui/input';
 import {
   Select,
@@ -9,17 +16,21 @@ import {
 } from '~/components/ui/select';
 import { cn } from '~/lib/utils';
 
-import type {
-  MapFilterTab,
-  MapFilterTabOption,
-  MapSortKey,
+import {
+  DEFAULT_MAP_SORT_DIR,
+  type MapFilterTab,
+  type MapFilterTabOption,
+  type MapSortDirection,
+  type MapSortKey,
 } from './map-telemetry-types';
 
 export interface MapFilterToolbarProps {
   title: string;
   description: string;
   sortBy: MapSortKey;
+  sortDir?: MapSortDirection;
   onSortChange: (sortBy: MapSortKey) => void;
+  onSortDirToggle?: () => void;
   searchQuery: string;
   onSearchChange: (query: string) => void;
   filter: MapFilterTab;
@@ -31,7 +42,9 @@ export function MapFilterToolbar({
   title,
   description,
   sortBy,
+  sortDir = DEFAULT_MAP_SORT_DIR,
   onSortChange,
+  onSortDirToggle,
   searchQuery,
   onSearchChange,
   filter,
@@ -63,21 +76,53 @@ export function MapFilterToolbar({
             />
           </div>
 
-          <div className="w-full sm:w-44 sm:shrink-0 xl:hidden">
-            <Select
-              value={sortBy}
-              onValueChange={(val) => onSortChange(val as MapSortKey)}
-            >
-              <SelectTrigger aria-label="Sort maps" className="h-11 w-full text-sm sm:text-xs">
-                <SelectValue placeholder="Sort: Matches" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="count">Sort: Matches</SelectItem>
-                <SelectItem value="kd">Sort: K/D</SelectItem>
-                <SelectItem value="winPct">Sort: Win %</SelectItem>
-                <SelectItem value="kda">Sort: Efficiency</SelectItem>
-              </SelectContent>
-            </Select>
+          <div className="flex w-full items-center gap-2 sm:w-auto sm:shrink-0 xl:hidden">
+            <div className="min-w-0 flex-1 sm:w-44 sm:flex-initial">
+              <Select
+                value={sortBy}
+                onValueChange={(val) => onSortChange(val as MapSortKey)}
+              >
+                <SelectTrigger
+                  aria-label="Sort maps"
+                  className="h-11 w-full text-sm sm:text-xs"
+                >
+                  <SelectValue placeholder="Sort: Matches" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="count">Sort: Matches</SelectItem>
+                  <SelectItem value="kd">Sort: K/D</SelectItem>
+                  <SelectItem value="winPct">Sort: Win %</SelectItem>
+                  <SelectItem value="kda">Sort: Efficiency</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            {onSortDirToggle && (
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                onClick={onSortDirToggle}
+                aria-label={
+                  sortDir === 'desc'
+                    ? 'Sort descending, switch to ascending'
+                    : 'Sort ascending, switch to descending'
+                }
+                aria-pressed={sortDir === 'asc'}
+                title={
+                  sortDir === 'desc'
+                    ? 'Highest first (click for lowest first)'
+                    : 'Lowest first (click for highest first)'
+                }
+                className="h-11 w-11 shrink-0 touch-manipulation"
+              >
+                {sortDir === 'desc' ? (
+                  <ArrowDownWideNarrow className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <ArrowUpNarrowWide className="h-4 w-4" aria-hidden="true" />
+                )}
+              </Button>
+            )}
           </div>
         </div>
 

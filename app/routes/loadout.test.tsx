@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom';
 import { act, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { createLogger, withAuditMethods } from 'evlog';
 import { type ComponentProps, startTransition, useState } from 'react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
@@ -813,5 +814,53 @@ describe('loadout route loader and component', () => {
       setBonuses: { 742845781: 4 },
       mods: [1180408010],
     });
+  });
+
+  it('copies canonical Loadout Metrics share URL without unsupported gear params on the metrics tab', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+
+    const snapshot = makeSnapshot({ id: 'snap-1', name: 'Trials Build' });
+    mockUseProfileData.mockReturnValue({
+      type: 'public',
+      profile: makeProfile({ id: 'user-1', displayName: 'Guardian' }),
+      character: makeCharacter({ id: 'char-1', class: 'Hunter' }),
+    });
+
+    const props = makeLoadoutProps({
+      snapshot,
+      error: undefined,
+      path: 'https://d2onetrick.com/profile/user-1/c/char-1/loadouts/snap-1',
+      similarCount: 0,
+    });
+
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/profile/:id/c/:characterId/loadouts/:snapshotId/*',
+          element: (
+            <TooltipProvider>
+              <Loadout {...props} />
+            </TooltipProvider>
+          ),
+        },
+      ],
+      {
+        initialEntries: [
+          '/profile/user-1/c/char-1/loadouts/snap-1/metrics?time=one-month&mode=trials&kinetic=1001&exotic=2001&mapSort=kd&mapDir=asc',
+        ],
+      },
+    );
+
+    render(<RouterProvider router={router} />);
+
+    await user.click(screen.getByRole('button', { name: 'Share' }));
+    expect(writeText).toHaveBeenCalledWith(
+      'https://d2onetrick.com/profile/user-1/c/char-1/loadouts/snap-1/metrics?time=one-month&mode=trials&mapSort=kd&mapDir=asc',
+    );
   });
 });

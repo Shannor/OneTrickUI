@@ -17,7 +17,9 @@ export const CHANGELOG: ReleaseNote[] = [
   {
     id: '2026-12-15',
     date: 'December 15, 2026',
-    title: 'Weapon Trait Perk Filtering & Roll-vs-Roll Comparisons',
+    title: 'Weapon Trait Perk Filtering, Roll-vs-Roll Comparisons & Shareable Metrics',
+    summary:
+      'Compare weapon rolls head-to-head, filter Metrics by active trait perks, share exact filtered views, and flip map rankings.',
     changes: [
       {
         type: 'feature',
@@ -26,6 +28,14 @@ export const CHANGELOG: ReleaseNote[] = [
       {
         type: 'feature',
         text: 'Compare multiple rolls or toggled perk configurations of the same weapon head-to-head on Metrics with a new Roll vs. Roll insight card—complete with Comp/Trials vs. Control/Iron Banner mode leaders, weapon precision crit-kill percentages, and one-click roll focusing.',
+      },
+      {
+        type: 'feature',
+        text: 'Share filtered Metrics views with a single click—links now preserve your chosen date range, game mode, weapon, trait perk, roll, and Exotic armor selections, and map filters so friends see the exact same slice.',
+      },
+      {
+        type: 'fix',
+        text: 'Toggle map telemetry sorting between descending and ascending order by clicking the active column header on desktop or using the new sort direction button on mobile.',
       },
     ],
   },

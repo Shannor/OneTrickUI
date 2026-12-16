@@ -1,10 +1,11 @@
 import '@testing-library/jest-dom';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { cacheControlContext } from '~/.server/cache-control';
-import { type TelemetryMatch, getCharacterTelemetry } from '~/api';
+import { type GameMode, type TelemetryMatch, getCharacterTelemetry } from '~/api';
 import {
   apiError,
   apiOk,
@@ -19,7 +20,12 @@ import {
   makeTelemetrySnapshotSummary,
 } from '~/test/telemetry-fixtures';
 
-import { LoadoutMetrics, loader } from './loadout-metrics';
+import { LoadoutMetrics, loader, shouldRevalidate } from './loadout-metrics';
+
+function LocationSearchProbe() {
+  const location = useLocation();
+  return <output data-testid="location-search">{location.search}</output>;
+}
 
 type LoadoutMetricsProps = ComponentProps<typeof LoadoutMetrics>;
 
@@ -68,13 +74,14 @@ function makeLoadoutMatch(
   kills: number,
   deaths: number,
   won: boolean,
+  estimatedGameMode: GameMode = 'quickplay',
 ): TelemetryMatch {
   return makeTelemetryMatch({
     activityId: `act-${id}`,
     period: new Date(`2026-10-0${id.slice(-1)}T12:00:00Z`),
     location,
     activity: 'Control',
-    estimatedGameMode: 'quickplay',
+    estimatedGameMode,
     kills,
     deaths,
     assists: 5,
@@ -238,5 +245,96 @@ describe('loadout-metrics route loader and component', () => {
     );
 
     expect(screen.getByText('No Metrics Recorded Yet')).toBeInTheDocument();
+  });
+
+  it('syncs and hydrates mode and map sort/direction filters via URL query params', async () => {
+    const user = userEvent.setup();
+    const matches = [
+      makeLoadoutMatch('1', 'Javelin-4', 22, 10, true, 'trials'),
+      makeLoadoutMatch('2', 'Javelin-4', 18, 9, true, 'trials'),
+      makeLoadoutMatch('3', 'Meltdown', 8, 15, false, 'trials'),
+      makeLoadoutMatch('4', 'Burnout', 20, 10, true, 'quickplay'),
+    ];
+
+    render(
+      <MemoryRouter
+        initialEntries={[
+          '/profile/user-1/c/char-1/loadouts/snap-1/metrics?mode=trials&mapSort=kd&mapDir=asc',
+        ]}
+      >
+        <LocationSearchProbe />
+        <LoadoutMetrics
+          {...makeLoadoutMetricsProps({
+            matches,
+            weapons: {},
+            hasWeaponTelemetry: false,
+            totalCount: 4,
+            truncated: false,
+            error: undefined,
+          })}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(screen.queryByText('Burnout')).not.toBeInTheDocument();
+    const table = screen.getByRole('table');
+    const getRowMapNames = () =>
+      within(table)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => within(row).getAllByRole('cell')[0].textContent);
+
+    expect(getRowMapNames()).toEqual(['Meltdown', 'Javelin-4']);
+
+    // Clicking active K/D column toggles asc -> desc and drops default mapDir param
+    await user.click(
+      within(table).getByRole('button', { name: 'K/D (vs 1.0 Target)' }),
+    );
+    expect(getRowMapNames()).toEqual(['Javelin-4', 'Meltdown']);
+    expect(screen.getByTestId('location-search')).toHaveTextContent(
+      '?mode=trials&mapSort=kd',
+    );
+  });
+
+  it('shouldRevalidate skips query-only GET changes on the same loadout and revalidates on snapshot switch or mutations', () => {
+    const baseUrl = new URL(
+      'http://localhost/profile/u1/c/c1/loadouts/s1/metrics',
+    );
+    const filteredUrl = new URL(
+      'http://localhost/profile/u1/c/c1/loadouts/s1/metrics?mode=trials&mapDir=asc',
+    );
+
+    expect(
+      shouldRevalidate({
+        currentParams: { id: 'u1', characterId: 'c1', snapshotId: 's1' },
+        nextParams: { id: 'u1', characterId: 'c1', snapshotId: 's1' },
+        currentUrl: baseUrl,
+        nextUrl: filteredUrl,
+        defaultShouldRevalidate: true,
+      }),
+    ).toBe(false);
+
+    expect(
+      shouldRevalidate({
+        currentParams: { id: 'u1', characterId: 'c1', snapshotId: 's1' },
+        nextParams: { id: 'u1', characterId: 'c1', snapshotId: 's2' },
+        currentUrl: baseUrl,
+        nextUrl: new URL(
+          'http://localhost/profile/u1/c/c1/loadouts/s2/metrics',
+        ),
+        defaultShouldRevalidate: false,
+      }),
+    ).toBe(true);
+
+    expect(
+      shouldRevalidate({
+        currentParams: { id: 'u1', characterId: 'c1', snapshotId: 's1' },
+        nextParams: { id: 'u1', characterId: 'c1', snapshotId: 's1' },
+        currentUrl: baseUrl,
+        nextUrl: filteredUrl,
+        formMethod: 'POST',
+        defaultShouldRevalidate: true,
+      }),
+    ).toBe(true);
   });
 });

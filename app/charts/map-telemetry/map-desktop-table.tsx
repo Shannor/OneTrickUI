@@ -1,4 +1,4 @@
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, ChevronUp, ChevronsUpDown } from 'lucide-react';
 import { Link } from 'react-router';
 import { WinLossRecord } from '~/components/win-loss-record';
 import {
@@ -9,12 +9,49 @@ import {
 import { cn } from '~/lib/utils';
 
 import { KdBulletBar, MapSignalPill, WinRateBar } from './map-signal-pill';
-import type { MapSortKey } from './map-telemetry-types';
+import {
+  DEFAULT_MAP_SORT_DIR,
+  type MapSortDirection,
+  type MapSortKey,
+} from './map-telemetry-types';
+
+function getColumnAriaSort(
+  sortKey: MapSortKey,
+  activeSortKey: MapSortKey,
+  sortDir: MapSortDirection,
+): 'ascending' | 'descending' | 'none' {
+  if (activeSortKey !== sortKey) {
+    return 'none';
+  }
+  return sortDir === 'asc' ? 'ascending' : 'descending';
+}
+
+function SortDirectionIcon({
+  active,
+  sortDir,
+}: {
+  active: boolean;
+  sortDir: MapSortDirection;
+}) {
+  if (!active) {
+    return (
+      <ChevronsUpDown
+        className="h-3 w-3 opacity-40 transition-opacity group-hover:opacity-100"
+        aria-hidden="true"
+      />
+    );
+  }
+  if (sortDir === 'asc') {
+    return <ChevronUp className="h-3 w-3" aria-hidden="true" />;
+  }
+  return <ChevronDown className="h-3 w-3" aria-hidden="true" />;
+}
 
 export interface SortableColumnHeaderProps {
   label: string;
   sortKey: MapSortKey;
   activeSortKey: MapSortKey;
+  sortDir?: MapSortDirection;
   onSortChange: (key: MapSortKey) => void;
 }
 
@@ -22,6 +59,7 @@ export function SortableColumnHeader({
   label,
   sortKey,
   activeSortKey,
+  sortDir = DEFAULT_MAP_SORT_DIR,
   onSortChange,
 }: SortableColumnHeaderProps) {
   const active = activeSortKey === sortKey;
@@ -31,14 +69,14 @@ export function SortableColumnHeader({
       type="button"
       onClick={() => onSortChange(sortKey)}
       className={cn(
-        'inline-flex items-center gap-1 uppercase tracking-wider transition-colors',
+        'group inline-flex items-center gap-1 uppercase tracking-wider transition-colors',
         active
           ? 'font-bold text-foreground'
           : 'font-semibold text-muted-foreground hover:text-foreground',
       )}
     >
       <span>{label}</span>
-      {active && <ChevronDown className="h-3 w-3" aria-hidden="true" />}
+      <SortDirectionIcon active={active} sortDir={sortDir} />
     </button>
   );
 }
@@ -98,6 +136,7 @@ export function MapTrailingCell({
 export interface MapDesktopTableProps {
   rows: MapTelemetryResult[];
   sortBy: MapSortKey;
+  sortDir?: MapSortDirection;
   onSortChange: (key: MapSortKey) => void;
   showBestLoadout: boolean;
   loadoutBasePath?: string;
@@ -106,6 +145,7 @@ export interface MapDesktopTableProps {
 export function MapDesktopTable({
   rows,
   sortBy,
+  sortDir = DEFAULT_MAP_SORT_DIR,
   onSortChange,
   showBestLoadout,
   loadoutBasePath,
@@ -121,35 +161,51 @@ export function MapDesktopTable({
             <th className="whitespace-nowrap px-3 py-2.5 font-semibold uppercase tracking-wider text-muted-foreground">
               Signal
             </th>
-            <th className="whitespace-nowrap px-3 py-2.5">
+            <th
+              aria-sort={getColumnAriaSort('count', sortBy, sortDir)}
+              className="whitespace-nowrap px-3 py-2.5"
+            >
               <SortableColumnHeader
                 label="Matches"
                 sortKey="count"
                 activeSortKey={sortBy}
+                sortDir={sortDir}
                 onSortChange={onSortChange}
               />
             </th>
-            <th className="whitespace-nowrap px-3 py-2.5">
+            <th
+              aria-sort={getColumnAriaSort('winPct', sortBy, sortDir)}
+              className="whitespace-nowrap px-3 py-2.5"
+            >
               <SortableColumnHeader
                 label="Win Rate"
                 sortKey="winPct"
                 activeSortKey={sortBy}
+                sortDir={sortDir}
                 onSortChange={onSortChange}
               />
             </th>
-            <th className="whitespace-nowrap px-3 py-2.5">
+            <th
+              aria-sort={getColumnAriaSort('kd', sortBy, sortDir)}
+              className="whitespace-nowrap px-3 py-2.5"
+            >
               <SortableColumnHeader
                 label="K/D (vs 1.0 Target)"
                 sortKey="kd"
                 activeSortKey={sortBy}
+                sortDir={sortDir}
                 onSortChange={onSortChange}
               />
             </th>
-            <th className="whitespace-nowrap px-3 py-2.5">
+            <th
+              aria-sort={getColumnAriaSort('kda', sortBy, sortDir)}
+              className="whitespace-nowrap px-3 py-2.5"
+            >
               <SortableColumnHeader
                 label="Efficiency"
                 sortKey="kda"
                 activeSortKey={sortBy}
+                sortDir={sortDir}
                 onSortChange={onSortChange}
               />
             </th>
