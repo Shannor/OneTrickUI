@@ -263,9 +263,9 @@ export function SessionCardModes({ modes }: { modes: string[] }) {
           <Badge
             key={mode}
             variant="secondary"
-            className="w-fit max-w-[160px] shrink-0 truncate px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider md:px-2.5 md:py-1 md:text-xs lg:px-3 lg:py-1 lg:text-xs"
+            className="max-w-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider md:px-2.5 md:py-1 md:text-xs lg:px-3 lg:py-1 lg:text-xs"
           >
-            {mode}
+            <span className="truncate">{mode}</span>
           </Badge>
         ))}
       </div>
