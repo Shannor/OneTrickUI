@@ -30,6 +30,7 @@ import { Button } from '~/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '~/components/ui/tabs';
 import { buildDimLoadoutUrl } from '~/hooks/use-loadout';
 import { useNavigationState, useProfileData } from '~/hooks/use-route-loaders';
+import { buildLoadoutMetricsShareSearch } from '~/lib/metrics-url-filters';
 import { cn } from '~/lib/utils';
 
 import type { Route } from './+types/loadout';
@@ -228,6 +229,15 @@ export function Loadout({ loaderData }: Route.ComponentProps) {
     isSwitchingTab && nextLocation
       ? resolveLoadoutTab(nextLocation.pathname)
       : null;
+  const shareUrl = React.useMemo(() => {
+    if (currentTab !== 'metrics') {
+      return path;
+    }
+    const metricsSearch = buildLoadoutMetricsShareSearch(
+      new URLSearchParams(location.search),
+    );
+    return `${path}/metrics${metricsSearch}`;
+  }, [currentTab, location.search, path]);
 
   if (!snapshot || error) {
     return (
@@ -264,7 +274,7 @@ export function Loadout({ loaderData }: Route.ComponentProps) {
             snapshotName={snapshot.name}
             characterId={characterId}
             userId={profile?.id}
-            shareUrl={path}
+            shareUrl={shareUrl}
             loadout={snapshot.loadout}
             dimLoadoutUrl={dimLoadoutUrl}
           />

@@ -1,11 +1,11 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo } from 'react';
+import type { ShouldRevalidateFunctionArgs } from 'react-router';
 import {
   markPublicCacheable,
   optOutPublicCache,
 } from '~/.server/cache-control';
 import { getRequestLogger } from '~/.server/logger';
 import {
-  type GameMode,
   type TelemetryMatch,
   type TelemetryWeaponSummary,
   getCharacterTelemetry,
@@ -15,14 +15,13 @@ import { MetricsTrendPanel } from '~/charts/metrics-trend';
 import { Empty } from '~/components/empty';
 import { MetricsFilterBar } from '~/components/metrics-filter-bar';
 import { TelemetryTruncationNotice } from '~/components/telemetry-truncation-notice';
+import { useMetricsUrlFilters } from '~/hooks/use-metrics-url-filters';
 import {
   useLoadoutData,
   useOptionalProfileData,
 } from '~/hooks/use-route-loaders';
 import {
-  type CustomTimeWindow,
   type MatchPoint,
-  type TimeWindow,
   generateMapTelemetry,
   generateMatchSeries,
   timeWindowToCustom,
@@ -105,6 +104,33 @@ export async function loader({ params, context }: Route.LoaderArgs) {
   }
 }
 
+export function shouldRevalidate({
+  currentParams,
+  nextParams,
+  currentUrl,
+  nextUrl,
+  formMethod,
+  defaultShouldRevalidate,
+}: ShouldRevalidateFunctionArgs) {
+  if (formMethod && formMethod !== 'GET') {
+    return defaultShouldRevalidate;
+  }
+  if (
+    currentParams.id !== nextParams.id ||
+    currentParams.characterId !== nextParams.characterId ||
+    currentParams.snapshotId !== nextParams.snapshotId
+  ) {
+    return true;
+  }
+  if (currentUrl.pathname !== nextUrl.pathname) {
+    return true;
+  }
+  if (currentUrl.href === nextUrl.href) {
+    return defaultShouldRevalidate;
+  }
+  return false;
+}
+
 export function LoadoutMetrics({ loaderData }: Route.ComponentProps) {
   const {
     matches,
@@ -151,8 +177,8 @@ export function LoadoutMetrics({ loaderData }: Route.ComponentProps) {
     </>
   );
 
-  const [time, setTime] = useState<TimeWindow | CustomTimeWindow>('all-time');
-  const [gameMode, setGameMode] = useState<GameMode>('allGameModes');
+  const { time, setTime, gameMode, setGameMode, mapFilters, setMapFilters } =
+    useMetricsUrlFilters();
 
   const customTime = useMemo(() => {
     return timeWindowToCustom(time, matches);
@@ -232,7 +258,11 @@ export function LoadoutMetrics({ loaderData }: Route.ComponentProps) {
             resolveKillBreakdown={resolveKillBreakdown}
             syncId="loadout-performance"
           />
-          <MapTelemetryPanel data={mapData} />
+          <MapTelemetryPanel
+            data={mapData}
+            filterState={mapFilters}
+            onFilterStateChange={setMapFilters}
+          />
         </div>
       )}
     </div>

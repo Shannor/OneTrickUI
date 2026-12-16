@@ -1188,4 +1188,371 @@ describe('character-metrics route loader and component', () => {
       screen.queryByText('No Matches in Selected Filter'),
     ).not.toBeInTheDocument();
   });
+
+  it('syncs time, game mode, gear, and map filters (including sort direction) to URL and copies the shareable link', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+
+    const ace = makeTelemetryWeaponSummary({
+      itemHash: 1001n,
+      name: 'Ace of Spades',
+      bucketHash: 1498876634n,
+      itemTypeDisplayName: 'Hand Cannon',
+      tierType: 6,
+    });
+    const stompees: TelemetryExoticArmorSummary = {
+      itemHash: 2001n,
+      name: 'St0mp-EE5',
+      bucketHash: 20886954n,
+      itemTypeDisplayName: 'Leg Armor',
+      tierType: 6,
+    };
+    const snapshots: Record<string, TelemetrySnapshotSummary> = {
+      'snap-a': makeTelemetrySnapshotSummary({
+        id: 'snap-a',
+        name: 'Ace Stompees',
+        kinetic: ace,
+        exoticArmor: stompees,
+      }),
+    };
+
+    const now = new Date();
+    const matches: TelemetryMatch[] = [
+      {
+        ...makeCharacterMatch('1', 'Javelin-4', 20, 8, true, {
+          snapshotId: 'snap-a',
+          estimatedGameMode: 'trials',
+        }),
+        period: subDays(now, 1),
+      },
+      {
+        ...makeCharacterMatch('2', 'Javelin-4', 18, 9, true, {
+          snapshotId: 'snap-a',
+          estimatedGameMode: 'trials',
+        }),
+        period: subDays(now, 2),
+      },
+      {
+        ...makeCharacterMatch('3', 'Cirrus Plaza', 6, 12, false, {
+          snapshotId: 'snap-a',
+          estimatedGameMode: 'trials',
+        }),
+        period: subDays(now, 3),
+      },
+      {
+        ...makeCharacterMatch('4', 'Cirrus Plaza', 7, 13, false, {
+          snapshotId: 'snap-a',
+          estimatedGameMode: 'trials',
+        }),
+        period: subDays(now, 4),
+      },
+      {
+        ...makeCharacterMatch('5', 'Midtown', 14, 10, true, {
+          snapshotId: 'snap-a',
+          estimatedGameMode: 'quickplay',
+        }),
+        period: subDays(now, 2),
+      },
+    ];
+
+    render(
+      <MemoryRouter initialEntries={['/profile/user-1/c/char-1/metrics']}>
+        <LocationSearchProbe />
+        <CharacterMetrics
+          {...makeCharacterMetricsProps({
+            matches,
+            snapshots,
+            weapons: { '1001': ace },
+            hasWeaponTelemetry: true,
+            totalCount: matches.length,
+            truncated: false,
+            error: undefined,
+          })}
+        />
+      </MemoryRouter>,
+    );
+
+    await user.click(screen.getByRole('button', { name: /all time/i }));
+    await user.click(screen.getByRole('button', { name: 'This Month' }));
+    await user.click(screen.getByRole('button', { name: /^Trials$/i }));
+
+    await user.click(screen.getByRole('button', { name: 'Filter by Kinetic' }));
+    await user.click(screen.getByRole('option', { name: /Ace of Spades/i }));
+    await user.click(
+      screen.getByRole('button', { name: 'Filter by Exotic Armor' }),
+    );
+    await user.click(screen.getByRole('option', { name: /St0mp-EE5/i }));
+
+    const table = screen.getByRole('table');
+    await user.click(
+      within(table).getByRole('button', { name: 'K/D (vs 1.0 Target)' }),
+    );
+    await user.click(
+      within(table).getByRole('button', { name: 'K/D (vs 1.0 Target)' }),
+    );
+
+    const desktopMapTabs = screen.getByRole('tablist', {
+      name: 'Filter maps by performance signal',
+    });
+    await user.click(within(desktopMapTabs).getByRole('tab', { name: /Swap/i }));
+
+    await user.type(screen.getByLabelText('Search maps'), 'Cirrus');
+
+    const params = new URLSearchParams(
+      screen.getByTestId('location-search').textContent ?? '',
+    );
+    expect(params.get('time')).toBe('one-month');
+    expect(params.get('mode')).toBe('trials');
+    expect(params.get('kinetic')).toBe('1001');
+    expect(params.get('exotic')).toBe('2001');
+    expect(params.get('mapSort')).toBe('kd');
+    expect(params.get('mapDir')).toBe('asc');
+    expect(params.get('mapFilter')).toBe('swap');
+    expect(params.get('mapSearch')).toBe('Cirrus');
+
+    await user.click(screen.getByRole('button', { name: 'Share' }));
+    expect(writeText).toHaveBeenCalledWith(
+      'https://d2onetrick.com/profile/user-1/c/char-1/metrics?time=one-month&mode=trials&kinetic=1001&exotic=2001&mapFilter=swap&mapSort=kd&mapDir=asc&mapSearch=Cirrus',
+    );
+  });
+
+  it('hydrates custom date range, game mode, gear, and map sort/filter/search params from a shared link', () => {
+    const ace = makeTelemetryWeaponSummary({
+      itemHash: 1001n,
+      name: 'Ace of Spades',
+      bucketHash: 1498876634n,
+      itemTypeDisplayName: 'Hand Cannon',
+      tierType: 6,
+    });
+    const snapshots: Record<string, TelemetrySnapshotSummary> = {
+      'snap-a': makeTelemetrySnapshotSummary({
+        id: 'snap-a',
+        name: 'Ace Build',
+        kinetic: ace,
+      }),
+    };
+
+    const matches: TelemetryMatch[] = [
+      {
+        ...makeCharacterMatch('1', 'Javelin-4', 20, 10, true, {
+          snapshotId: 'snap-a',
+          estimatedGameMode: 'trials',
+        }),
+        period: new Date('2026-10-02T12:00:00Z'),
+      },
+      {
+        ...makeCharacterMatch('2', 'Javelin-4', 18, 10, true, {
+          snapshotId: 'snap-a',
+          estimatedGameMode: 'trials',
+        }),
+        period: new Date('2026-10-03T12:00:00Z'),
+      },
+      {
+        ...makeCharacterMatch('3', 'Cirrus Plaza', 6, 12, false, {
+          snapshotId: 'snap-a',
+          estimatedGameMode: 'trials',
+        }),
+        period: new Date('2026-10-04T12:00:00Z'),
+      },
+      {
+        ...makeCharacterMatch('4', 'Cirrus Plaza', 7, 13, false, {
+          snapshotId: 'snap-a',
+          estimatedGameMode: 'trials',
+        }),
+        period: new Date('2026-10-05T12:00:00Z'),
+      },
+      {
+        ...makeCharacterMatch('5', 'Burnout', 25, 5, true, {
+          snapshotId: 'snap-a',
+          estimatedGameMode: 'trials',
+        }),
+        period: new Date('2026-09-01T12:00:00Z'),
+      },
+    ];
+
+    render(
+      <MemoryRouter
+        initialEntries={[
+          '/profile/user-1/c/char-1/metrics?from=2026-10-01T00:00:00Z&to=2026-10-06T00:00:00Z&mode=trials&kinetic=1001&mapSort=kd&mapDir=asc',
+        ]}
+      >
+        <CharacterMetrics
+          {...makeCharacterMetricsProps({
+            matches,
+            snapshots,
+            weapons: { '1001': ace },
+            hasWeaponTelemetry: true,
+            totalCount: matches.length,
+            truncated: false,
+            error: undefined,
+          })}
+        />
+      </MemoryRouter>,
+    );
+
+    // Out-of-range Burnout match is excluded by custom from/to URL params
+    expect(screen.queryByText('Burnout')).not.toBeInTheDocument();
+
+    // Table is sorted by K/D ascending: Cirrus Plaza (0.52) before Javelin-4 (1.90)
+    const table = screen.getByRole('table');
+    expect(
+      within(table)
+        .getByRole('button', { name: 'K/D (vs 1.0 Target)' })
+        .closest('th'),
+    ).toHaveAttribute('aria-sort', 'ascending');
+    const rowMapNames = within(table)
+      .getAllByRole('row')
+      .slice(1)
+      .map((row) => within(row).getAllByRole('cell')[0].textContent);
+    expect(rowMapNames).toEqual(['Cirrus Plaza', 'Javelin-4']);
+  });
+
+  it('composes rapid consecutive map filter and sort updates under a delayed parent loader without dropping either update', async () => {
+    const user = userEvent.setup();
+    const telemetryMatches = [
+      makeCharacterMatch('1', 'Javelin-4', 20, 8, true),
+      makeCharacterMatch('2', 'Javelin-4', 18, 9, true),
+      makeCharacterMatch('3', 'Cirrus Plaza', 6, 12, false),
+      makeCharacterMatch('4', 'Cirrus Plaza', 7, 13, false),
+    ];
+
+    vi.mocked(getCharacterTelemetry).mockResolvedValue(
+      apiOk(
+        makeCharacterTelemetry({
+          matches: telemetryMatches,
+          snapshots: {},
+          weapons: {},
+          totalCount: telemetryMatches.length,
+          truncated: false,
+        }),
+      ),
+    );
+
+    const pendingResolvers: Array<() => void> = [];
+    let parentLoads = 0;
+
+    function MetricsRouteHarness() {
+      const data = useLoaderData<typeof loader>();
+      const params = useParams();
+      return (
+        <>
+          <LocationSearchProbe />
+          <CharacterMetrics
+            {...makeCharacterMetricsProps(data, {
+              id: params.id ?? 'user-1',
+              characterId: params.characterId ?? 'char-1',
+            })}
+          />
+        </>
+      );
+    }
+
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/profile/:id/c/:characterId',
+          loader: async () => {
+            parentLoads += 1;
+            if (parentLoads > 1) {
+              await new Promise<void>((resolve) => {
+                pendingResolvers.push(resolve);
+              });
+            }
+            return { ok: true };
+          },
+          Component: () => <Outlet />,
+          HydrateFallback: () => null,
+          children: [
+            {
+              path: 'metrics',
+              loader: ({ params, request }) =>
+                loader(
+                  makeLoaderArgs({
+                    params: {
+                      id: params.id ?? 'user-1',
+                      characterId: params.characterId ?? 'char-1',
+                    },
+                    request,
+                  }),
+                ),
+              shouldRevalidate,
+              Component: MetricsRouteHarness,
+              HydrateFallback: () => null,
+            },
+          ],
+        },
+      ],
+      { initialEntries: ['/profile/user-1/c/char-1/metrics'] },
+    );
+
+    render(<RouterProvider router={router} />);
+    await screen.findByRole('heading', { name: 'Hunter Metrics' });
+
+    const desktopMapTabs = screen.getByRole('tablist', {
+      name: 'Filter maps by performance signal',
+    });
+    await user.click(
+      within(desktopMapTabs).getByRole('tab', { name: /Swap/i }),
+    );
+    const table = screen.getByRole('table');
+    await user.click(
+      within(table).getByRole('button', { name: 'K/D (vs 1.0 Target)' }),
+    );
+    await user.click(
+      within(table).getByRole('button', { name: 'K/D (vs 1.0 Target)' }),
+    );
+
+    while (pendingResolvers.length > 0) {
+      pendingResolvers.shift()?.();
+    }
+
+    await waitFor(() => {
+      const params = new URLSearchParams(
+        screen.getByTestId('location-search').textContent ?? '',
+      );
+      expect(params.get('mapFilter')).toBe('swap');
+      expect(params.get('mapSort')).toBe('kd');
+      expect(params.get('mapDir')).toBe('asc');
+    });
+  });
+
+  it('copies a canonical share URL that omits unrecognized or invalid query params', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+
+    const matches = [makeCharacterMatch('1', 'Javelin-4', 20, 8, true)];
+
+    render(
+      <MemoryRouter
+        initialEntries={[
+          '/profile/user-1/c/char-1/metrics?mode=trials&bogus=1&mapDir=asc&kinetic=999999',
+        ]}
+      >
+        <CharacterMetrics
+          {...makeCharacterMetricsProps({
+            matches,
+            snapshots: {},
+            weapons: {},
+            hasWeaponTelemetry: false,
+            totalCount: 1,
+            truncated: false,
+            error: undefined,
+          })}
+        />
+      </MemoryRouter>,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Share' }));
+    expect(writeText).toHaveBeenCalledWith(
+      'https://d2onetrick.com/profile/user-1/c/char-1/metrics?mode=trials&mapDir=asc',
+    );
+  });
 });

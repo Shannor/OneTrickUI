@@ -17,7 +17,9 @@ export const CHANGELOG: ReleaseNote[] = [
   {
     id: '2026-12-15',
     date: 'December 15, 2026',
-    title: 'Clearer Status Badges, Gear Rarity Contrast, and Metric Colors',
+    title: 'Clearer Status & Rarity Colors, Shareable Metrics, and Map Sorting',
+    summary:
+      'Unified orange live-session indicators, sharper gear rarity and metric contrast, shareable filtered Metrics links, and flexible map sorting.',
     changes: [
       {
         type: 'improvement',
@@ -30,6 +32,14 @@ export const CHANGELOG: ReleaseNote[] = [
       {
         type: 'improvement',
         text: 'Win Rate, K/D, Efficiency, match outcome banners, and Similar Loadout diff badges now follow consistent green, red, sky, and slate category colors while preserving true Exotic and Legendary weapon rarity.',
+      },
+      {
+        type: 'feature',
+        text: 'Share filtered Metrics views with a single click—links now preserve your chosen date range, game mode, weapon and Exotic armor selections, and map filters so friends see the exact same slice.',
+      },
+      {
+        type: 'fix',
+        text: 'Toggle map telemetry sorting between descending and ascending order by clicking the active column header on desktop or using the new sort direction button on mobile.',
       },
     ],
   },
