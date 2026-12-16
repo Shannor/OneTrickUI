@@ -313,21 +313,19 @@ export function RollComparisonCard({
 }: RollComparisonCardProps) {
   const { top, alternatives } = insight;
   const allCandidates = [top, ...alternatives];
-  const candidateByKey = new Map(
-    allCandidates.map((candidate) => [candidate.rollKey, candidate]),
-  );
 
-  const threeVsThreeLeader = insight.threeVsThreeWinner
-    ? candidateByKey.get(insight.threeVsThreeWinner.rollKey)
-    : undefined;
-  const sixVsSixLeader = insight.sixVsSixWinner
-    ? candidateByKey.get(insight.sixVsSixWinner.rollKey)
-    : undefined;
+  const threeVsThreeLeader = insight.threeVsThreeWinner?.candidate;
+  const sixVsSixLeader = insight.sixVsSixWinner?.candidate;
 
-  const hasAnyModeActivity = allCandidates.some(
-    (candidate) =>
-      candidate.threeVsThree.games > 0 || candidate.sixVsSix.games > 0,
-  );
+  const hasAnyModeActivity =
+    Boolean(threeVsThreeLeader || sixVsSixLeader) ||
+    allCandidates.some(
+      (candidate) =>
+        candidate.threeVsThree.games > 0 || candidate.sixVsSix.games > 0,
+    );
+  const showSharedPopover =
+    insight.sharedTraitPerks.length > 0 &&
+    allCandidates.some((candidate) => candidate.differentiatingPerks.length > 0);
 
   const weaponIconUrl = setBungieUrl(insight.weaponIcon);
   const weaponRarityClass = getWeaponRarityClass({
@@ -399,7 +397,11 @@ export function RollComparisonCard({
             </div>
             <TraitPerkBadgeList
               perks={topPerks}
-              sharedPerks={insight.sharedTraitPerks}
+              sharedPerks={
+                top.differentiatingPerks.length > 0
+                  ? insight.sharedTraitPerks
+                  : undefined
+              }
               copyIndex={top.copyIndex}
             />
           </div>
@@ -512,7 +514,7 @@ export function RollComparisonCard({
           <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
             Qualifying Rolls ({insight.qualifyingCount})
           </p>
-          {insight.sharedTraitPerks.length > 0 && (
+          {showSharedPopover && (
             <SharedTraitPerksPopover
               perks={insight.sharedTraitPerks}
               className="text-[11px]"

@@ -56,6 +56,7 @@ export interface RollModeWinner {
   mode: RollModeBucket;
   modes: GameMode[];
   rollKey: string;
+  candidate: WeaponRollCandidate;
   qualifyingCount: number;
   winPctDelta: number;
   kdDelta: number;
@@ -136,7 +137,7 @@ interface RollStatsAccumulator {
 
 interface RollGroupAccumulator {
   rollKey: string;
-  perkSignature: string;
+  perkNameSignature: string;
   instanceId?: string;
   traitPerks: NormalizedTraitPerk[];
   overall: RollStatsAccumulator;
@@ -310,11 +311,23 @@ export function buildTraitPerkSignature(
   return [...new Set(traitPerks.map((perk) => perk.hash))].sort().join(',');
 }
 
+function buildTraitPerkNameSignature(
+  traitPerks: readonly NormalizedTraitPerk[],
+): string {
+  return [
+    ...new Set(traitPerks.map((perk) => normalizeTraitPerkNameKey(perk.name))),
+  ]
+    .sort()
+    .join(',');
+}
+
 export function buildWeaponRollKey(
+  weaponHash: string,
   instanceId: string | undefined,
   traitPerks: readonly NormalizedTraitPerk[],
 ): string | undefined {
-  if (traitPerks.length === 0) {
+  const trimmedWeaponHash = weaponHash.trim();
+  if (!trimmedWeaponHash || trimmedWeaponHash === '0' || traitPerks.length === 0) {
     return undefined;
   }
   const signature = buildTraitPerkSignature(traitPerks);
@@ -323,9 +336,9 @@ export function buildWeaponRollKey(
   }
   const trimmedInstance = instanceId?.trim();
   if (trimmedInstance) {
-    return `${trimmedInstance}:${signature}`;
+    return `${trimmedWeaponHash}:${trimmedInstance}:${signature}`;
   }
-  return `${ROLL_KEY_PERK_PREFIX}${signature}`;
+  return `${trimmedWeaponHash}:${ROLL_KEY_PERK_PREFIX}${signature}`;
 }
 
 function resolveSlotWeaponForMatch(
@@ -387,11 +400,11 @@ function computeCopyIndexByRollKey(
 ): Map<string, number> {
   const bySignature = new Map<string, RollGroupAccumulator[]>();
   for (const group of groups) {
-    const existing = bySignature.get(group.perkSignature);
+    const existing = bySignature.get(group.perkNameSignature);
     if (existing) {
       existing.push(group);
     } else {
-      bySignature.set(group.perkSignature, [group]);
+      bySignature.set(group.perkNameSignature, [group]);
     }
   }
 
@@ -413,6 +426,7 @@ function computeCopyIndexByRollKey(
 function evaluateModeWinner(
   mode: RollModeBucket,
   qualifyingGroups: readonly RollGroupAccumulator[],
+  candidateByRollKey: ReadonlyMap<string, WeaponRollCandidate>,
 ): RollModeWinner | undefined {
   const modeEntries = qualifyingGroups
     .map((group) => {
@@ -432,6 +446,10 @@ function evaluateModeWinner(
   modeEntries.sort(compareRankedRolls);
 
   const winner = modeEntries[0];
+  const winnerCandidate = candidateByRollKey.get(winner.rollKey);
+  if (!winnerCandidate) {
+    return undefined;
+  }
   const restSummary = poolRollStats(
     modeEntries.slice(1).map((entry) => entry.raw),
     MIN_ROLL_MODE_SPLIT_GAMES,
@@ -448,6 +466,7 @@ function evaluateModeWinner(
     mode,
     modes: orderBucketModes(modesPresent, mode),
     rollKey: winner.rollKey,
+    candidate: winnerCandidate,
     qualifyingCount: modeEntries.length,
     winPctDelta: winner.stats.winPct - restSummary.winPct,
     kdDelta: roundTwoDecimals(winner.stats.kd - restSummary.kd),
@@ -536,7 +555,11 @@ function evaluateSingleAnchorWeapon(
     }
 
     const traitPerks = normalizeWeaponTraitPerks(slotWeapon.traitPerks);
-    const rollKey = buildWeaponRollKey(slotWeapon.instanceId, traitPerks);
+    const rollKey = buildWeaponRollKey(
+      weaponHash,
+      slotWeapon.instanceId,
+      traitPerks,
+    );
     if (!rollKey) {
       unattributedMatches += 1;
       continue;
@@ -553,7 +576,7 @@ function evaluateSingleAnchorWeapon(
     if (!group) {
       group = {
         rollKey,
-        perkSignature: buildTraitPerkSignature(traitPerks),
+        perkNameSignature: buildTraitPerkNameSignature(traitPerks),
         instanceId: slotWeapon.instanceId?.trim() || undefined,
         traitPerks,
         overall: createRollStatsAccumulator(),
@@ -676,13 +699,21 @@ function evaluateSingleAnchorWeapon(
     MIN_ROLL_COMPARISON_GAMES,
   );
 
+  const candidateByRollKey = new Map(
+    ranked.map((entry) => [entry.rollKey, entry.candidate]),
+  );
   const threeVsThreeModes = collectBucketModes(qualifyingGroups, 'threeVsThree');
   const sixVsSixModes = collectBucketModes(qualifyingGroups, 'sixVsSix');
   const threeVsThreeWinner = evaluateModeWinner(
     'threeVsThree',
     qualifyingGroups,
+    candidateByRollKey,
   );
-  const sixVsSixWinner = evaluateModeWinner('sixVsSix', qualifyingGroups);
+  const sixVsSixWinner = evaluateModeWinner(
+    'sixVsSix',
+    qualifyingGroups,
+    candidateByRollKey,
+  );
   const hasModeSplitDivergence = Boolean(
     threeVsThreeWinner &&
       sixVsSixWinner &&

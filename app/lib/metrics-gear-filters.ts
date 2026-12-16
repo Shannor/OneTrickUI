@@ -267,7 +267,7 @@ function normalizeWeaponSummary(
       resolveBucketWeaponSlot(secondary?.bucketHash),
     instanceId,
     traitPerks,
-    rollKey: buildWeaponRollKey(instanceId, traitPerks),
+    rollKey: buildWeaponRollKey(hash, instanceId, traitPerks),
   };
 }
 

@@ -487,22 +487,32 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
           </div>
 
           {matchSeries.points.length === 0 ? (
-            <Empty
-              title="No Matches in Selected Filter"
-              description={emptyFilterDescription}
-            >
-              {gearFilters.hasActiveFilter && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="self-center"
-                  onClick={gearFilters.clearGearFilters}
-                >
-                  Clear gear filters
-                </Button>
+            <div className="flex flex-col gap-6">
+              {rollComparison.status === 'ready' && (
+                <MetricsAnchorInsights
+                  rollComparison={rollComparison}
+                  selectedRollKey={gearFilters.filters.weaponRoll}
+                  loadoutBasePath={loadoutBasePath}
+                  onSelectRoll={gearFilters.setWeaponRoll}
+                />
               )}
-            </Empty>
+              <Empty
+                title="No Matches in Selected Filter"
+                description={emptyFilterDescription}
+              >
+                {gearFilters.hasActiveFilter && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="self-center"
+                    onClick={gearFilters.clearGearFilters}
+                  >
+                    Clear gear filters
+                  </Button>
+                )}
+              </Empty>
+            </div>
           ) : (
             <div className="flex flex-col gap-6">
               <MetricsAnchorInsights

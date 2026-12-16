@@ -1340,4 +1340,132 @@ describe('character-metrics route loader and component', () => {
       'roll=',
     );
   });
+
+  it('keeps the ready Roll vs. Roll card interactive alongside the empty state when a focused roll has 0 matches in the selected mode', async () => {
+    const user = userEvent.setup();
+    const slideshot = {
+      hash: 3161816588n,
+      name: 'Slideshot',
+      icon: '/perks/slideshot.png',
+    };
+    const killClip = {
+      hash: 1015611457n,
+      name: 'Kill Clip',
+      icon: '/perks/kill-clip.png',
+    };
+    const precisionInstrument = {
+      hash: 555281244n,
+      name: 'Precision Instrument',
+      icon: '/perks/pi.png',
+    };
+    const loneWolf = {
+      hash: 3255172421n,
+      name: 'Lone Wolf',
+      icon: '/perks/lone-wolf.png',
+    };
+    const roseBase: TelemetryWeaponSummary = {
+      itemHash: 882778888n,
+      name: 'Rose',
+      bucketHash: 1498876634n,
+      itemTypeDisplayName: 'Hand Cannon',
+      tierType: 5,
+    };
+
+    const snapshots: Record<string, TelemetrySnapshotSummary> = {
+      'snap-kc': {
+        id: 'snap-kc',
+        name: 'Rose KC (Quickplay only)',
+        isFocused: false,
+        kinetic: {
+          ...roseBase,
+          instanceId: 'inst-kc',
+          traitPerks: [slideshot, killClip],
+        },
+      },
+      'snap-pi': {
+        id: 'snap-pi',
+        name: 'Rose PI (Trials)',
+        isFocused: false,
+        kinetic: {
+          ...roseBase,
+          instanceId: 'inst-pi',
+          traitPerks: [slideshot, precisionInstrument],
+        },
+      },
+      'snap-lw': {
+        id: 'snap-lw',
+        name: 'Rose LW (Trials)',
+        isFocused: false,
+        kinetic: {
+          ...roseBase,
+          instanceId: 'inst-lw',
+          traitPerks: [slideshot, loneWolf],
+        },
+      },
+    };
+
+    const matches: TelemetryMatch[] = [
+      // Focused roll has Quickplay matches only (0 Trials matches)
+      ...Array.from({ length: 5 }, (_, idx) =>
+        makeCharacterMatch(`qp-${idx + 1}`, 'Javelin-4', 18, 9, true, {
+          snapshotId: 'snap-kc',
+          estimatedGameMode: 'quickplay',
+        }),
+      ),
+      // Two other rolls both qualify in Trials
+      ...Array.from({ length: 5 }, (_, idx) =>
+        makeCharacterMatch(`pi-${idx + 1}`, 'Burnout', 17, 8, idx < 4, {
+          snapshotId: 'snap-pi',
+          estimatedGameMode: 'trials',
+        }),
+      ),
+      ...Array.from({ length: 5 }, (_, idx) =>
+        makeCharacterMatch(`lw-${idx + 1}`, 'Burnout', 12, 10, idx < 2, {
+          snapshotId: 'snap-lw',
+          estimatedGameMode: 'trials',
+        }),
+      ),
+    ];
+
+    const kcRollKey = '882778888:inst-kc:1015611457,3161816588';
+
+    render(
+      <MemoryRouter
+        initialEntries={[
+          `/profile/user-1/c/char-1/metrics?kinetic=882778888&roll=${encodeURIComponent(kcRollKey)}`,
+        ]}
+      >
+        <LocationSearchProbe />
+        <CharacterMetrics
+          {...makeCharacterMetricsProps({
+            matches,
+            snapshots,
+            weapons: { '882778888': roseBase },
+            hasWeaponTelemetry: true,
+            totalCount: matches.length,
+            truncated: false,
+            error: undefined,
+          })}
+        />
+      </MemoryRouter>,
+    );
+
+    // Switch game mode to Trials -> focused Quickplay roll now has 0 matches,
+    // while PI and LW rolls still qualify in Trials!
+    await user.click(screen.getByRole('button', { name: 'Trials' }));
+
+    expect(
+      screen.getByText('No Matches in Selected Filter'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: /roll vs\. roll/i }),
+    ).toBeInTheDocument();
+
+    // User can click straight into the top qualifying Trials roll from the card
+    await user.click(screen.getByRole('button', { name: /focus top roll/i }));
+    expect(
+      screen.queryByText('No Matches in Selected Filter'),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText('5 of 10 matches')).toBeInTheDocument();
+  });
 });

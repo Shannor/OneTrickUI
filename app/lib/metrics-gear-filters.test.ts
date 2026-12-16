@@ -877,5 +877,73 @@ describe('metrics-gear-filters', () => {
         }).map((m) => m.activityId),
       ).toEqual(['m-rose-kc']);
     });
+
+    it('prevents cross-weapon roll key collisions when instanceId is absent and both weapon slots are filtered', () => {
+      const noInstanceSnapshots: Record<string, TelemetrySnapshotSummary> = {
+        'snap-kinetic-has-perks': {
+          id: 'snap-kinetic-has-perks',
+          name: 'Rose Perks + Matador Other',
+          isFocused: false,
+          kinetic: {
+            ...ROSE,
+            instanceId: undefined,
+            traitPerks: [SLIDESHOT, OPENING_SHOT],
+          },
+          energy: {
+            ...MATADOR_64,
+            instanceId: undefined,
+            traitPerks: [KILL_CLIP],
+          },
+        },
+        'snap-energy-has-perks': {
+          id: 'snap-energy-has-perks',
+          name: 'Rose Other + Matador Perks',
+          isFocused: false,
+          kinetic: {
+            ...ROSE,
+            instanceId: undefined,
+            traitPerks: [KILL_CLIP],
+          },
+          energy: {
+            ...MATADOR_64,
+            instanceId: undefined,
+            traitPerks: [SLIDESHOT, OPENING_SHOT],
+          },
+        },
+      };
+
+      const matches = [
+        makeMatch({
+          activityId: 'm-kinetic-match',
+          snapshotId: 'snap-kinetic-has-perks',
+        }),
+        makeMatch({
+          activityId: 'm-energy-only-same-perks',
+          snapshotId: 'snap-energy-has-perks',
+        }),
+      ];
+
+      const options = extractMetricsGearFilterOptions(
+        matches,
+        noInstanceSnapshots,
+        WEAPONS_MAP,
+      );
+      const roseRollKey = options.weaponRolls.find(
+        (roll) =>
+          roll.weaponHash === '1006' &&
+          roll.traitPerks.some((perk) => perk.name === 'Slideshot'),
+      )?.rollKey;
+      expect(roseRollKey).toBeDefined();
+
+      // With both Kinetic (Rose) and Energy (Matador) selected, focusing Rose's roll must NOT match the Energy-only roll
+      expect(
+        filterTelemetryMatchesByGear(matches, noInstanceSnapshots, WEAPONS_MAP, {
+          ...EMPTY_FILTER,
+          kinetic: '1006',
+          energy: '1003',
+          weaponRoll: roseRollKey!,
+        }).map((m) => m.activityId),
+      ).toEqual(['m-kinetic-match']);
+    });
   });
 });

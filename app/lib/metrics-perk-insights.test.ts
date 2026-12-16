@@ -112,7 +112,7 @@ describe('metrics-perk-insights', () => {
   });
 
   describe('normalizeWeaponTraitPerks and buildWeaponRollKey', () => {
-    it('deduplicates perk hashes, ignores zero hashes, and creates deterministic roll keys regardless of perk ordering', () => {
+    it('deduplicates perk hashes, scopes keys by weaponHash, and creates deterministic roll keys regardless of perk ordering', () => {
       const perksA = normalizeWeaponTraitPerks([
         KILL_CLIP,
         SLIDESHOT,
@@ -122,16 +122,21 @@ describe('metrics-perk-insights', () => {
       const perksB = normalizeWeaponTraitPerks([SLIDESHOT, KILL_CLIP]);
 
       expect(perksA.map((p) => p.name)).toEqual(['Kill Clip', 'Slideshot']);
-      expect(buildWeaponRollKey('inst-1', perksA)).toBe(
-        buildWeaponRollKey('inst-1', perksB),
+      expect(buildWeaponRollKey(ROSE_KEY, 'inst-1', perksA)).toBe(
+        buildWeaponRollKey(ROSE_KEY, 'inst-1', perksB),
       );
-      expect(buildWeaponRollKey('inst-1', perksA)).not.toBe(
-        buildWeaponRollKey('inst-2', perksA),
+      expect(buildWeaponRollKey(ROSE_KEY, 'inst-1', perksA)).not.toBe(
+        buildWeaponRollKey(ROSE_KEY, 'inst-2', perksA),
       );
-      expect(buildWeaponRollKey(undefined, perksA)).toBe(
-        `perks:${String(KILL_CLIP.hash)},${String(SLIDESHOT.hash)}`,
+      // Missing instanceId still distinguishes different weapons with identical trait perk hashes
+      expect(buildWeaponRollKey(ROSE_KEY, undefined, perksA)).toBe(
+        `${ROSE_KEY}:perks:${String(KILL_CLIP.hash)},${String(SLIDESHOT.hash)}`,
       );
-      expect(buildWeaponRollKey('inst-1', [])).toBeUndefined();
+      expect(buildWeaponRollKey(ROSE_KEY, undefined, perksA)).not.toBe(
+        buildWeaponRollKey(MATADOR_KEY, undefined, perksA),
+      );
+      expect(buildWeaponRollKey(ROSE_KEY, 'inst-1', [])).toBeUndefined();
+      expect(buildWeaponRollKey('0', 'inst-1', perksA)).toBeUndefined();
     });
   });
 
@@ -655,6 +660,163 @@ describe('metrics-perk-insights', () => {
         expect(result.insight.weaponHash).toBe(MATADOR_KEY);
         expect(result.insight.slot).toBe('energy');
       }
+    });
+
+    it('assigns deterministic copyIndex to Base vs. Enhanced rolls that share identical perk names across different hashes', () => {
+      const enhancedSlideshot = makeTelemetryTraitPerk({
+        hash: 9990001n,
+        name: 'Slideshot',
+        icon: '/perks/slideshot-enh.png',
+      });
+      const enhancedKillClip = makeTelemetryTraitPerk({
+        hash: 9990002n,
+        name: 'Kill Clip',
+        icon: '/perks/kill-clip-enh.png',
+      });
+
+      const snapshots: Record<string, TelemetrySnapshotSummary> = {
+        'snap-base': makeTelemetrySnapshotSummary({
+          id: 'snap-base',
+          kinetic: makeTelemetryWeaponSummary({
+            itemHash: ROSE_HASH,
+            instanceId: 'inst-base',
+            traitPerks: [SLIDESHOT, KILL_CLIP],
+          }),
+        }),
+        'snap-enhanced': makeTelemetrySnapshotSummary({
+          id: 'snap-enhanced',
+          kinetic: makeTelemetryWeaponSummary({
+            itemHash: ROSE_HASH,
+            instanceId: 'inst-enhanced',
+            traitPerks: [enhancedSlideshot, enhancedKillClip],
+          }),
+        }),
+      };
+
+      const matches: TelemetryMatch[] = [
+        ...Array.from({ length: MIN_ROLL_COMPARISON_GAMES }, () =>
+          makeRollMatch({
+            snapshotId: 'snap-enhanced',
+            kills: 18,
+            deaths: 8,
+            won: true,
+          }),
+        ),
+        ...Array.from({ length: MIN_ROLL_COMPARISON_GAMES }, () =>
+          makeRollMatch({
+            snapshotId: 'snap-base',
+            kills: 10,
+            deaths: 10,
+            won: false,
+          }),
+        ),
+      ];
+
+      const result = deriveWeaponRollComparison({
+        matches,
+        snapshots,
+        weapons: WEAPONS,
+        anchorWeapons: [{ slot: 'kinetic', weaponHash: ROSE_KEY }],
+      });
+
+      expect(result.status).toBe('ready');
+      if (result.status !== 'ready') return;
+
+      expect(result.insight.top.differentiatingPerks).toEqual([]);
+      expect(result.insight.alternatives[0].differentiatingPerks).toEqual([]);
+      expect(
+        [
+          result.insight.top.copyIndex,
+          result.insight.alternatives[0].copyIndex,
+        ].sort(),
+      ).toEqual([1, 2]);
+    });
+
+    it('retains a mode-winning roll candidate on RollModeWinner even when ranked #5+ overall outside alternatives', () => {
+      const perks = [
+        makeTelemetryTraitPerk({ hash: 101n, name: 'Perk One' }),
+        makeTelemetryTraitPerk({ hash: 102n, name: 'Perk Two' }),
+        makeTelemetryTraitPerk({ hash: 103n, name: 'Perk Three' }),
+        makeTelemetryTraitPerk({ hash: 104n, name: 'Perk Four' }),
+        makeTelemetryTraitPerk({ hash: 105n, name: 'Perk Five Trials' }),
+      ];
+
+      const snapshots: Record<string, TelemetrySnapshotSummary> = {};
+      for (let idx = 0; idx < perks.length; idx += 1) {
+        snapshots[`snap-r${idx + 1}`] = makeTelemetrySnapshotSummary({
+          id: `snap-r${idx + 1}`,
+          kinetic: makeTelemetryWeaponSummary({
+            itemHash: ROSE_HASH,
+            instanceId: `inst-r${idx + 1}`,
+            traitPerks: [SLIDESHOT, perks[idx]],
+          }),
+        });
+      }
+
+      const matches: TelemetryMatch[] = [
+        // Rolls 1..4: strong in 6v6 (5 wins), weak in 3v3 (0/3 wins) -> ranked #1..#4 overall
+        ...[0, 1, 2, 3].flatMap((idx) => [
+          ...Array.from({ length: 5 }, () =>
+            makeRollMatch({
+              snapshotId: `snap-r${idx + 1}`,
+              estimatedGameMode: 'quickplay',
+              kills: 20 - idx,
+              deaths: 10,
+              won: true,
+            }),
+          ),
+          ...Array.from({ length: 3 }, () =>
+            makeRollMatch({
+              snapshotId: `snap-r${idx + 1}`,
+              estimatedGameMode: 'trials',
+              kills: 8,
+              deaths: 10,
+              won: false,
+            }),
+          ),
+        ]),
+        // Roll 5: ranked #5 overall (3/8 = 38% win), but 100% win in Trials (3/3)
+        ...Array.from({ length: 3 }, () =>
+          makeRollMatch({
+            snapshotId: 'snap-r5',
+            estimatedGameMode: 'trials',
+            kills: 22,
+            deaths: 8,
+            won: true,
+          }),
+        ),
+        ...Array.from({ length: 5 }, () =>
+          makeRollMatch({
+            snapshotId: 'snap-r5',
+            estimatedGameMode: 'quickplay',
+            kills: 8,
+            deaths: 12,
+            won: false,
+          }),
+        ),
+      ];
+
+      const result = deriveWeaponRollComparison({
+        matches,
+        snapshots,
+        weapons: WEAPONS,
+        anchorWeapons: [{ slot: 'kinetic', weaponHash: ROSE_KEY }],
+      });
+
+      expect(result.status).toBe('ready');
+      if (result.status !== 'ready') return;
+
+      expect(result.insight.qualifyingCount).toBe(5);
+      expect(result.insight.alternatives).toHaveLength(3);
+      expect(result.insight.threeVsThreeWinner?.candidate.rollKey).toContain(
+        'inst-r5',
+      );
+      expect(
+        result.insight.threeVsThreeWinner?.candidate.differentiatingPerks.map(
+          (p) => p.name,
+        ),
+      ).toEqual(['Perk Five Trials']);
+      expect(result.insight.hasModeSplitDivergence).toBe(true);
     });
   });
 });
