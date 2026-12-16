@@ -135,6 +135,35 @@ const options: MetricsGearFilterOptions = {
     },
   ],
   exoticArmorHashes: new Set(['3001', '3002']),
+  traitPerks: [
+    {
+      name: 'Kill Clip',
+      icon: '/img/kill-clip.png',
+      matchCount: 9,
+      weaponCount: 2,
+    },
+    {
+      name: 'Precision Instrument',
+      icon: '/img/precision-instrument.png',
+      matchCount: 6,
+      weaponCount: 1,
+    },
+  ],
+  traitPerkNames: new Set(['Kill Clip', 'Precision Instrument']),
+  weaponRolls: [
+    {
+      rollKey: 'inst-rose-a:1015611457,3161816588',
+      weaponHash: '1003',
+      weaponName: 'Rose',
+      slot: 'kinetic',
+      traitPerks: [
+        { hash: '3161816588', name: 'Slideshot', icon: '/img/slideshot.png' },
+        { hash: '1015611457', name: 'Kill Clip', icon: '/img/kill-clip.png' },
+      ],
+      matchCount: 6,
+    },
+  ],
+  weaponRollKeys: new Set(['inst-rose-a:1015611457,3161816588']),
 };
 
 const emptyFilters = {
@@ -145,6 +174,8 @@ const emptyFilters = {
   power: '',
   powerType: '',
   exoticArmor: '',
+  traitPerk: '',
+  weaponRoll: '',
 };
 
 describe('MetricsGearFilterBar', () => {
@@ -168,6 +199,7 @@ describe('MetricsGearFilterBar', () => {
         onPowerTypeChange={vi.fn()}
         onClearPower={vi.fn()}
         onExoticArmorChange={vi.fn()}
+        onTraitPerkChange={vi.fn()}
         onClearFilters={vi.fn()}
       />,
     );
@@ -211,6 +243,8 @@ describe('MetricsGearFilterBar', () => {
     const user = userEvent.setup();
     const onClearKinetic = vi.fn();
     const onExoticArmorChange = vi.fn();
+    const onTraitPerkChange = vi.fn();
+    const onClearWeaponRoll = vi.fn();
     const onClearFilters = vi.fn();
 
     render(
@@ -224,6 +258,8 @@ describe('MetricsGearFilterBar', () => {
           power: '',
           powerType: '',
           exoticArmor: '3001',
+          traitPerk: '',
+          weaponRoll: 'inst-rose-a:1015611457,3161816588',
         }}
         onKineticChange={vi.fn()}
         onKineticTypeChange={vi.fn()}
@@ -235,6 +271,8 @@ describe('MetricsGearFilterBar', () => {
         onPowerTypeChange={vi.fn()}
         onClearPower={vi.fn()}
         onExoticArmorChange={onExoticArmorChange}
+        onTraitPerkChange={onTraitPerkChange}
+        onClearWeaponRoll={onClearWeaponRoll}
         onClearFilters={onClearFilters}
         matchedCount={8}
         totalCount={24}
@@ -245,6 +283,18 @@ describe('MetricsGearFilterBar', () => {
     expect(screen.getByText('Rat King')).toBeInTheDocument();
     expect(screen.getByText('Matador 64')).toBeInTheDocument();
     expect(screen.getByText('St0mp-EE5')).toBeInTheDocument();
+    expect(screen.getByText(/Slideshot \+ Kill Clip/i)).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole('button', { name: 'Clear selected roll' }),
+    );
+    expect(onClearWeaponRoll).toHaveBeenCalledTimes(1);
+
+    await user.click(
+      screen.getByRole('button', { name: 'Filter by Trait Perk' }),
+    );
+    await user.click(screen.getByRole('option', { name: /Kill Clip/i }));
+    expect(onTraitPerkChange).toHaveBeenCalledWith('Kill Clip');
 
     await user.click(screen.getByRole('button', { name: 'Filter by Kinetic' }));
     await user.click(screen.getByRole('option', { name: 'All Kinetic' }));
@@ -275,6 +325,10 @@ describe('MetricsGearFilterBar', () => {
           power: emptySlot,
           exoticArmor: [],
           exoticArmorHashes: new Set(),
+          traitPerks: [],
+          traitPerkNames: new Set(),
+          weaponRolls: [],
+          weaponRollKeys: new Set(),
         }}
         filters={emptyFilters}
         onKineticChange={vi.fn()}
@@ -287,6 +341,7 @@ describe('MetricsGearFilterBar', () => {
         onPowerTypeChange={vi.fn()}
         onClearPower={vi.fn()}
         onExoticArmorChange={vi.fn()}
+        onTraitPerkChange={vi.fn()}
         onClearFilters={vi.fn()}
       />,
     );

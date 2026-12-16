@@ -24,6 +24,8 @@ const EMPTY_FILTERS: MetricsGearFilterSelection = {
   power: '',
   powerType: '',
   exoticArmor: '',
+  traitPerk: '',
+  weaponRoll: '',
 };
 
 const WEAPONS: Record<string, TelemetryWeaponSummary> = {
@@ -124,6 +126,7 @@ const SNAPSHOTS: Record<string, TelemetrySnapshotSummary> = {
   'snap-ace-matador-stomp': {
     id: 'snap-ace-matador-stomp',
     name: 'Ace Matador Stompees',
+    isFocused: false,
     kinetic: WEAPONS['1001'],
     energy: WEAPONS['2002'],
     exoticArmor: STOMPEES,
@@ -131,6 +134,7 @@ const SNAPSHOTS: Record<string, TelemetrySnapshotSummary> = {
   'snap-ace-beloved-stomp': {
     id: 'snap-ace-beloved-stomp',
     name: 'Ace Beloved Stompees',
+    isFocused: false,
     kinetic: WEAPONS['1001'],
     energy: WEAPONS['2003'],
     exoticArmor: STOMPEES,
@@ -138,6 +142,7 @@ const SNAPSHOTS: Record<string, TelemetrySnapshotSummary> = {
   'snap-ace-sidearm-worm': {
     id: 'snap-ace-sidearm-worm',
     name: 'Ace Sidearm Wormhusk',
+    isFocused: false,
     kinetic: WEAPONS['1001'],
     energy: WEAPONS['2001'],
     exoticArmor: WORMHUSK,
@@ -145,6 +150,7 @@ const SNAPSHOTS: Record<string, TelemetrySnapshotSummary> = {
   'snap-ace-matador-knuckle': {
     id: 'snap-ace-matador-knuckle',
     name: 'Ace Matador Knucklehead',
+    isFocused: false,
     kinetic: WEAPONS['1001'],
     energy: WEAPONS['2002'],
     exoticArmor: KNUCKLEHEAD,
@@ -152,6 +158,7 @@ const SNAPSHOTS: Record<string, TelemetrySnapshotSummary> = {
   'snap-multimach-sidearm-stomp': {
     id: 'snap-multimach-sidearm-stomp',
     name: 'Multimach CQC',
+    isFocused: false,
     kinetic: WEAPONS['1002'],
     energy: WEAPONS['2001'],
     exoticArmor: STOMPEES,
@@ -159,6 +166,7 @@ const SNAPSHOTS: Record<string, TelemetrySnapshotSummary> = {
   'snap-rose-sidearm-worm': {
     id: 'snap-rose-sidearm-worm',
     name: 'Rose Sidearm',
+    isFocused: false,
     kinetic: WEAPONS['1003'],
     energy: WEAPONS['2001'],
     exoticArmor: WORMHUSK,
@@ -166,6 +174,7 @@ const SNAPSHOTS: Record<string, TelemetrySnapshotSummary> = {
   'snap-messenger-matador-stomp': {
     id: 'snap-messenger-matador-stomp',
     name: 'Messenger Lane Control',
+    isFocused: false,
     kinetic: WEAPONS['1004'],
     energy: WEAPONS['2002'],
     exoticArmor: STOMPEES,

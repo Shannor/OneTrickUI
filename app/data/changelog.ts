@@ -15,6 +15,21 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
+    id: '2026-12-15',
+    date: 'December 15, 2026',
+    title: 'Weapon Trait Perk Filtering & Roll-vs-Roll Comparisons',
+    changes: [
+      {
+        type: 'feature',
+        text: 'Filter character Metrics by active weapon trait perks (such as Kill Clip, Precision Instrument, or Slideshot) globally or scoped to your selected weapon and weapon type, with shareable filter links.',
+      },
+      {
+        type: 'feature',
+        text: 'Compare multiple rolls or toggled perk configurations of the same weapon head-to-head on Metrics with a new Roll vs. Roll insight card—complete with Comp/Trials vs. Control/Iron Banner mode leaders, weapon precision crit-kill percentages, and one-click roll focusing.',
+      },
+    ],
+  },
+  {
     id: '2026-12-14',
     date: 'December 14, 2026',
     title: 'Compare Loadouts, Manage Goals, and Steadier Fireteam Starts',

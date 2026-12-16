@@ -343,8 +343,12 @@ describe('metrics telemetry helpers', () => {
     expect(classifyMapSignal(3, 1.1, 67)).toBe('neutral');
 
     const snapshots: Record<string, TelemetrySnapshotSummary> = {
-      'snap-pulse': { id: 'snap-pulse', name: 'Pulse Build' },
-      'snap-hc': { id: 'snap-hc', name: 'Hand Cannon Build' },
+      'snap-pulse': { id: 'snap-pulse', name: 'Pulse Build', isFocused: false },
+      'snap-hc': {
+        id: 'snap-hc',
+        name: 'Hand Cannon Build',
+        isFocused: false,
+      },
     };
 
     const matches = [
@@ -452,7 +456,11 @@ describe('metrics telemetry helpers', () => {
 
   it('includes unmatched loadouts in overall series and map totals while omitting them from bestLoadout', () => {
     const snapshots: Record<string, TelemetrySnapshotSummary> = {
-      'snap-hc': { id: 'snap-hc', name: 'Hand Cannon Build' },
+      'snap-hc': {
+        id: 'snap-hc',
+        name: 'Hand Cannon Build',
+        isFocused: false,
+      },
     };
 
     const matches = [

@@ -425,7 +425,7 @@ export function generateMapTelemetry(
   matches: readonly TelemetryMatch[],
   time: CustomTimeWindow,
   filterBy?: GameMode,
-  snapshots?: Record<string, TelemetrySnapshotSummary>,
+  snapshots?: Record<string, { name?: string }>,
 ): MapTelemetryResult[] {
   const filteredMatches = filterTelemetryMatches(time, matches, filterBy);
   const mapTotals: Record<string, KDA> = {};

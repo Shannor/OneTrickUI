@@ -29,6 +29,7 @@ const mockSnapshot: CharacterSnapshot = {
   hash: 'hash-top-1',
   createdAt: new Date('2025-02-01T00:00:00Z'),
   updatedAt: new Date('2025-02-01T00:00:00Z'),
+  isFocused: false,
   loadout: {},
 };
 
@@ -40,6 +41,7 @@ const mockChar2Snapshot: CharacterSnapshot = {
   hash: 'hash-top-2',
   createdAt: new Date('2025-02-02T00:00:00Z'),
   updatedAt: new Date('2025-02-02T00:00:00Z'),
+  isFocused: false,
   loadout: {},
 };
 

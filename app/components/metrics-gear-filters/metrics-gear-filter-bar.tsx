@@ -25,6 +25,8 @@ export interface MetricsGearFilterBarProps {
   onPowerTypeChange: (typeName: string) => void;
   onClearPower: () => void;
   onExoticArmorChange: (itemHash: string) => void;
+  onTraitPerkChange: (perkHash: string) => void;
+  onClearWeaponRoll?: () => void;
   onClearFilters: () => void;
   matchedCount?: number;
   totalCount?: number;
@@ -44,6 +46,8 @@ export function MetricsGearFilterBar({
   onPowerTypeChange,
   onClearPower,
   onExoticArmorChange,
+  onTraitPerkChange,
+  onClearWeaponRoll,
   onClearFilters,
   matchedCount,
   totalCount,
@@ -62,6 +66,30 @@ export function MetricsGearFilterBar({
     [options.exoticArmor],
   );
 
+  const traitPerkItems = useMemo<GearFacetItem[]>(
+    () =>
+      options.traitPerks.map((item) => ({
+        value: item.name,
+        label: item.name,
+        subtitle:
+          item.weaponCount > 1 ? `${item.weaponCount} weapons` : undefined,
+        icon: item.icon,
+        darkIconBackdrop: true,
+        matchCount: item.matchCount,
+      })),
+    [options.traitPerks],
+  );
+
+  const selectedRollOption = useMemo(
+    () =>
+      filters.weaponRoll
+        ? options.weaponRolls.find(
+            (item) => item.rollKey === filters.weaponRoll,
+          )
+        : undefined,
+    [filters.weaponRoll, options.weaponRolls],
+  );
+
   const hasKinetic =
     options.kinetic.weapons.length > 0 ||
     options.kinetic.weaponTypes.length > 0;
@@ -70,7 +98,13 @@ export function MetricsGearFilterBar({
   const hasPower =
     options.power.weapons.length > 0 || options.power.weaponTypes.length > 0;
 
-  if (!hasKinetic && !hasEnergy && !hasPower && exoticArmorItems.length === 0) {
+  if (
+    !hasKinetic &&
+    !hasEnergy &&
+    !hasPower &&
+    exoticArmorItems.length === 0 &&
+    traitPerkItems.length === 0
+  ) {
     return null;
   }
 
@@ -129,6 +163,32 @@ export function MetricsGearFilterBar({
         items={exoticArmorItems}
         onValueChange={onExoticArmorChange}
       />
+
+      <GearFacetPicker
+        label="Trait Perk"
+        allLabel="All Perks"
+        searchPlaceholder="Search weapon trait perks..."
+        value={filters.traitPerk}
+        items={traitPerkItems}
+        onValueChange={onTraitPerkChange}
+      />
+
+      {selectedRollOption && onClearWeaponRoll && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={onClearWeaponRoll}
+          aria-label="Clear selected roll"
+          className="min-h-11 max-w-full justify-between gap-1.5 border-primary/50 bg-primary/10 px-2.5 font-sans text-xs text-foreground hover:bg-primary/15 sm:min-h-8"
+        >
+          <span className="truncate">
+            <span className="text-muted-foreground">Roll:</span>{' '}
+            {selectedRollOption.traitPerks.map((perk) => perk.name).join(' + ')}
+          </span>
+          <X className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+        </Button>
+      )}
 
       {hasActiveFilter && (
         <div className="flex flex-wrap items-center gap-2 sm:ml-auto">

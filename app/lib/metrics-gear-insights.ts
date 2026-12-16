@@ -8,10 +8,12 @@ import {
   type MetricsGearFilterSelection,
   type ResolvedWeaponSlot,
   type TelemetryWeaponSlot,
+  getWeaponsInPerkScope,
   hasActiveMetricsGearFilter,
   resolveMatchGearSnapshot,
   resolveMatchWeapons,
 } from '~/lib/metrics-gear-filters';
+import { normalizeTraitPerkNameKey } from '~/lib/metrics-perk-insights';
 import { EXOTIC_TIER_TYPE } from '~/lib/weapon-rarity';
 
 export const MIN_PAIRING_GAMES = 5;
@@ -333,6 +335,12 @@ function resolveActiveAnchorLabel(
 
   if (filters.exoticArmor) {
     parts.push(resolveExoticArmorName(filters.exoticArmor, snapshots));
+  }
+
+  if (filters.traitPerk) {
+    parts.push(filters.traitPerk);
+  } else if (filters.weaponRoll && parts.length === 0) {
+    parts.push('Selected Roll');
   }
 
   return parts.join(' + ');
@@ -1056,6 +1064,36 @@ function hasKnownDifferentGear(
     const hash = exotic ? String(exotic.itemHash) : '';
     if (hash && hash !== '0' && hash !== filters.exoticArmor) {
       return true;
+    }
+  }
+
+  if (filters.traitPerk || filters.weaponRoll) {
+    const scopedWeapons = getWeaponsInPerkScope(
+      resolveMatchWeapons(match, snapshots, weapons),
+      filters,
+    );
+    const hasAttributedWeapons = scopedWeapons.some(
+      (item) => item.traitPerks.length > 0,
+    );
+    if (hasAttributedWeapons) {
+      if (
+        filters.weaponRoll &&
+        !scopedWeapons.some((item) => item.rollKey === filters.weaponRoll)
+      ) {
+        return true;
+      }
+      if (
+        filters.traitPerk &&
+        !scopedWeapons.some((item) =>
+          item.traitPerks.some(
+            (perk) =>
+              normalizeTraitPerkNameKey(perk.name) ===
+              normalizeTraitPerkNameKey(filters.traitPerk),
+          ),
+        )
+      ) {
+        return true;
+      }
     }
   }
 

@@ -35,6 +35,8 @@ export const METRICS_ENERGY_TYPE_PARAM = 'energyType';
 export const METRICS_POWER_PARAM = 'power';
 export const METRICS_POWER_TYPE_PARAM = 'powerType';
 export const METRICS_EXOTIC_ARMOR_PARAM = 'exotic';
+export const METRICS_TRAIT_PERK_PARAM = 'perk';
+export const METRICS_WEAPON_ROLL_PARAM = 'roll';
 
 const VALID_GAME_MODES = new Set<GameMode>([
   'allGameModes',
