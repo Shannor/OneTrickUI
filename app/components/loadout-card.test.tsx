@@ -422,4 +422,22 @@ describe('LoadoutCard', () => {
     expect(ghornPill).toHaveAttribute('data-catalyst', 'empty');
     expect(screen.queryByText('No Catalyst')).not.toBeInTheDocument();
   });
+
+  it('aligns Positive/Negative label with rounded win rate percentage at 49.6% boundary', () => {
+    render(
+      <LoadoutCard
+        snapshot={mockSnapshot}
+        stats={{
+          kd: { value: 1.1 },
+          kda: { value: 1.5 },
+          standing: { value: 0.496 },
+        }}
+        gamesCount={25}
+      />,
+    );
+
+    expect(screen.getByText('50%')).toBeInTheDocument();
+    expect(screen.getByText('Positive')).toBeInTheDocument();
+    expect(screen.queryByText('Negative')).not.toBeInTheDocument();
+  });
 });

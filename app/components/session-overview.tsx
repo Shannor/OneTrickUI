@@ -11,6 +11,12 @@ import { SessionKillShare } from '~/components/session-kill-share';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import { WinLossRecord } from '~/components/win-loss-record';
 import type { generateMatchSeries } from '~/lib/metrics';
+import {
+  SEMANTIC_TEXT_CLASSES,
+  getEfficiencyColorClass,
+  getKdColorClass,
+  getWinRateColorClass,
+} from '~/lib/semantic-colors';
 import type { SessionKillBreakdown } from '~/lib/session-kill-share';
 import { cn } from '~/lib/utils';
 
@@ -125,15 +131,20 @@ export function SessionOverviewStats({
           Win Rate
         </span>
         <div className="flex flex-wrap items-baseline gap-2">
-          <span className="text-xl font-bold tabular-nums tracking-tight text-foreground sm:text-2xl">
+          <span
+            className={cn(
+              'text-xl font-bold tabular-nums tracking-tight sm:text-2xl',
+              getWinRateColorClass(winRate),
+            )}
+          >
             {winRate}%
           </span>
           <span
             className={cn(
               'text-xs font-semibold',
               isPositiveWinRate
-                ? 'text-emerald-600 dark:text-emerald-400'
-                : 'text-red-600 dark:text-red-400',
+                ? SEMANTIC_TEXT_CLASSES.positive
+                : SEMANTIC_TEXT_CLASSES.negative,
             )}
           >
             {isPositiveWinRate ? 'Positive' : 'Negative'}
@@ -147,7 +158,12 @@ export function SessionOverviewStats({
           K/D
         </span>
         <div className="flex flex-wrap items-baseline gap-2">
-          <span className="text-xl font-bold tabular-nums tracking-tight text-foreground sm:text-2xl">
+          <span
+            className={cn(
+              'text-xl font-bold tabular-nums tracking-tight sm:text-2xl',
+              getKdColorClass(kd),
+            )}
+          >
             {kd.toFixed(2)}
           </span>
           <span className="text-xs font-medium tabular-nums text-muted-foreground">
@@ -164,7 +180,12 @@ export function SessionOverviewStats({
           Efficiency
         </span>
         <div className="flex flex-wrap items-baseline gap-2">
-          <span className="text-xl font-bold tabular-nums tracking-tight text-foreground sm:text-2xl">
+          <span
+            className={cn(
+              'text-xl font-bold tabular-nums tracking-tight sm:text-2xl',
+              getEfficiencyColorClass(kda),
+            )}
+          >
             {kda.toFixed(2)}
           </span>
         </div>

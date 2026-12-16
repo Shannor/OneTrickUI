@@ -17,10 +17,22 @@ export const CHANGELOG: ReleaseNote[] = [
   {
     id: '2026-12-15',
     date: 'December 15, 2026',
-    title: 'Share Filtered Metrics & Flexible Map Sorting',
+    title: 'Clearer Status & Rarity Colors, Shareable Metrics, and Map Sorting',
     summary:
-      'Send friends straight to your exact filtered Metrics view and flip map rankings between highest and lowest.',
+      'Unified orange live-session indicators, sharper gear rarity and metric contrast, shareable filtered Metrics links, and flexible map sorting.',
     changes: [
+      {
+        type: 'improvement',
+        text: 'Live and active session indicators across Fireteam and Session pages now share a single orange accent so running sessions are easy to spot at a glance.',
+      },
+      {
+        type: 'improvement',
+        text: 'Exotic and Legendary weapon and armor names now use higher-contrast yellow and purple styling across loadouts, armor pieces, and tooltips in both Light and Dark mode.',
+      },
+      {
+        type: 'improvement',
+        text: 'Win Rate, K/D, Efficiency, match outcome banners, and Similar Loadout diff badges now follow consistent green, red, sky, and slate category colors while preserving true Exotic and Legendary weapon rarity.',
+      },
       {
         type: 'feature',
         text: 'Share filtered Metrics views with a single click—links now preserve your chosen date range, game mode, weapon and Exotic armor selections, and map filters so friends see the exact same slice.',

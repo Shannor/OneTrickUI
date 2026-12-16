@@ -43,7 +43,7 @@ describe('MatchOutcomeDot, TrendTooltipRow, and TrendTooltipContent', () => {
     );
     expect(container.querySelector('circle')).toHaveAttribute(
       'fill',
-      '#22c55e',
+      'var(--chart-primary)',
     );
 
     rerender(
@@ -57,7 +57,7 @@ describe('MatchOutcomeDot, TrendTooltipRow, and TrendTooltipContent', () => {
     );
     expect(container.querySelector('circle')).toHaveAttribute(
       'fill',
-      '#ef4444',
+      'var(--chart-error)',
     );
   });
 

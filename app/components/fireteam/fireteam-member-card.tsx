@@ -13,7 +13,7 @@ function getMemberCardBorderClass(
   isSelectedForBulk: boolean,
 ): string {
   if (isActive) {
-    return 'border-emerald-500/35';
+    return 'border-primary/50';
   }
   if (isSelectedForBulk) {
     return 'border-primary/40';

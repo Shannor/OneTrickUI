@@ -21,6 +21,11 @@ import { StartSessionDialog } from '~/components/start-session-dialog';
 import { Badge } from '~/components/ui/badge';
 import { Button } from '~/components/ui/button';
 import { WinLossRecord } from '~/components/win-loss-record';
+import {
+  SEMANTIC_TEXT_CLASSES,
+  getKdColorClass,
+  getWinRateColorClass,
+} from '~/lib/semantic-colors';
 import { cn } from '~/lib/utils';
 
 export interface RecentFormStats {
@@ -349,7 +354,12 @@ export function RecentFormPulse({
             Recent Win Rate
           </span>
           <div className="flex flex-wrap items-center justify-end gap-2 sm:justify-start sm:gap-2.5">
-            <span className="text-xl font-bold tabular-nums tracking-tight text-foreground sm:text-2xl">
+            <span
+              className={cn(
+                'text-xl font-bold tabular-nums tracking-tight sm:text-2xl',
+                getWinRateColorClass(stats.winRate),
+              )}
+            >
               {stats.winRate == null ? '--' : `${stats.winRate}%`}
             </span>
             {stats.latestWinRateDelta != null &&
@@ -367,8 +377,8 @@ export function RecentFormPulse({
                 className={cn(
                   'text-xs font-semibold',
                   isPositiveWinRate
-                    ? 'text-emerald-600 dark:text-emerald-400'
-                    : 'text-red-600 dark:text-red-400',
+                    ? SEMANTIC_TEXT_CLASSES.positive
+                    : SEMANTIC_TEXT_CLASSES.negative,
                 )}
               >
                 {isPositiveWinRate ? 'Positive' : 'Negative'}
@@ -383,7 +393,12 @@ export function RecentFormPulse({
             Avg K/D
           </span>
           <div className="flex flex-wrap items-center justify-end gap-2 sm:justify-start sm:gap-2.5">
-            <span className="text-xl font-bold tabular-nums tracking-tight text-foreground sm:text-2xl">
+            <span
+              className={cn(
+                'text-xl font-bold tabular-nums tracking-tight sm:text-2xl',
+                getKdColorClass(stats.avgKd),
+              )}
+            >
               {stats.avgKd == null ? '--' : stats.avgKd.toFixed(2)}
             </span>
             {stats.latestKdDelta != null && stats.latestKdDelta !== 0 && (

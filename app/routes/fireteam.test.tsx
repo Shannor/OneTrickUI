@@ -384,7 +384,10 @@ describe('Fireteam Route Component', () => {
 
     expect(screen.getByText('Fireteam Overview')).toBeInTheDocument();
     expect(screen.getByText('3 Teammates')).toBeInTheDocument();
-    expect(screen.getByText('1 Active')).toBeInTheDocument();
+    expect(screen.getByText('1 Active')).toHaveAttribute(
+      'data-status',
+      'active',
+    );
     expect(
       screen.getByText('2 selected to start · 1 already tracking (skipped)'),
     ).toBeInTheDocument();
@@ -1113,7 +1116,10 @@ describe('Fireteam Route Component', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText('1 Active')).toBeInTheDocument();
+      expect(screen.getByText('1 Active')).toHaveAttribute(
+        'data-status',
+        'active',
+      );
     });
     expect(screen.getByText('Inactive')).toBeInTheDocument();
   });

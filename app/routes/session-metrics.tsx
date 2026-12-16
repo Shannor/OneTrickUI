@@ -23,6 +23,11 @@ import {
   timeWindowToCustom,
 } from '~/lib/metrics';
 import { buildSessionOgImageUrl } from '~/lib/og-url';
+import {
+  getEfficiencyColorClass,
+  getKdColorClass,
+  getWinRateColorClass,
+} from '~/lib/semantic-colors';
 import { formatCompanionFilterPhrase } from '~/lib/session-companions';
 import {
   type SessionKillBreakdown,
@@ -337,10 +342,15 @@ function getLoadoutData(
       { label: 'Assists', value: assists.toString() },
     ],
     stats: [
-      { label: 'K/D', value: kd.toFixed(2) },
+      {
+        label: 'K/D',
+        value: kd.toFixed(2),
+        valueClassName: getKdColorClass(kd),
+      },
       {
         label: 'Efficiency',
         value: kda.toFixed(2),
+        valueClassName: getEfficiencyColorClass(kda),
       },
     ],
     matchStats: [
@@ -348,10 +358,7 @@ function getLoadoutData(
       {
         label: 'Win Rate',
         value: `${winPct}%`,
-        valueClassName:
-          winPct >= 50
-            ? 'text-emerald-600 dark:text-emerald-400'
-            : 'text-red-600 dark:text-red-400',
+        valueClassName: getWinRateColorClass(winPct),
       },
     ],
     mapData: generateMapTelemetry(

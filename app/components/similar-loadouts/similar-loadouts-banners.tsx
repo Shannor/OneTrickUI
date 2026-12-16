@@ -56,7 +56,7 @@ export function SimilarLoadoutsLegend() {
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-amber-500" />
+          <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-yellow-500 dark:bg-yellow-400" />
           Different Exotic / Roll
         </span>
         <span className="inline-flex items-center gap-1.5">
@@ -64,7 +64,7 @@ export function SimilarLoadoutsLegend() {
           Different Set Bonus
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-primary" />
+          <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-slate-500 dark:bg-slate-400" />
           Different Power Weapon
         </span>
         <span className="inline-flex items-center gap-1.5">
@@ -72,7 +72,7 @@ export function SimilarLoadoutsLegend() {
           +Stat vs Primary
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-rose-500" />
+          <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-red-500" />
           -Stat vs Primary
         </span>
       </div>

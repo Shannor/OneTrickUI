@@ -23,7 +23,7 @@ export function MatchOutcomeDot({
   if (typeof cx !== 'number' || typeof cy !== 'number' || !payload) {
     return null;
   }
-  const fill = payload.won ? '#22c55e' : '#ef4444';
+  const fill = payload.won ? 'var(--chart-primary)' : 'var(--chart-error)';
 
   return (
     <circle

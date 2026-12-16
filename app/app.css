@@ -39,8 +39,8 @@
       --chart-4: oklch(0.828 0.189 84.429);
       --chart-5: oklch(0.769 0.188 70.08);
 
-      --chart-error: #af0b03;
-      --chart-primary: #22c55e;
+      --chart-error: #dc2626;
+      --chart-primary: #059669;
       --chart-secondary: #0284c7;
     }
 
@@ -79,8 +79,8 @@
       --chart-4: oklch(0.627 0.265 303.9);
       --chart-5: oklch(0.645 0.246 16.439);
 
-      --chart-error: #af0b03;
-      --chart-primary: #22c55e;
+      --chart-error: #f87171;
+      --chart-primary: #34d399;
       --chart-secondary: #38bdf8;
     }
   }
