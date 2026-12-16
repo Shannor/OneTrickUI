@@ -58,7 +58,7 @@ export function ActiveMemberSession({
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary/75 opacity-75" />
             <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-primary" />
           </span>
-          <span className="text-xs font-semibold uppercase tracking-wider text-primary">
+          <span className="text-xs font-semibold uppercase tracking-wider text-orange-700 dark:text-orange-400">
             Active Session
           </span>
         </div>
@@ -180,7 +180,7 @@ export function InactiveMemberSession({
           data-status="active-other"
           className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-primary/30 bg-primary/10 px-2.5 py-1.5 text-xs"
         >
-          <span className="flex min-w-0 items-center gap-1.5 font-medium text-primary">
+          <span className="flex min-w-0 items-center gap-1.5 font-medium text-orange-700 dark:text-orange-400">
             <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
             <span className="truncate">
               Active session on{' '}
@@ -205,7 +205,7 @@ export function InactiveMemberSession({
               )}
             <Link
               to={otherSessionPath}
-              className="shrink-0 font-semibold text-primary underline-offset-2 hover:underline"
+              className="shrink-0 font-semibold text-orange-700 underline-offset-2 hover:underline dark:text-orange-400"
             >
               View
             </Link>

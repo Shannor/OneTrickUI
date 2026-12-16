@@ -8,10 +8,14 @@ import {
 import {
   EXOTIC_TIER_TYPE,
   LEGENDARY_TIER_TYPE,
+  RARITY_SURFACE_CLASSES,
   RARITY_TEXT_CLASSES,
+  RARITY_TINTED_TEXT_CLASSES,
+  type SnapshotItemRarityInput,
   getItemRarity,
   getRarityTextClass,
   getSnapshotItemRarity,
+  getTintedRarityTextClass,
   getWeaponRarityClass,
 } from './weapon-rarity';
 
@@ -37,6 +41,16 @@ describe('weapon-rarity helpers', () => {
     expect(getRarityTextClass('legendary')).toContain('dark:');
     expect(getRarityTextClass('other')).toBeUndefined();
 
+    expect(getTintedRarityTextClass('exotic')).toBe(
+      RARITY_TINTED_TEXT_CLASSES.exotic,
+    );
+    expect(getTintedRarityTextClass('exotic')).toContain('text-yellow-800');
+    expect(getTintedRarityTextClass('legendary')).toBe(
+      RARITY_TINTED_TEXT_CLASSES.legendary,
+    );
+    expect(getTintedRarityTextClass('other')).toBeUndefined();
+    expect(RARITY_SURFACE_CLASSES.exoticBadge).toContain('text-yellow-800');
+
     expect(getWeaponRarityClass({ tierType: EXOTIC_TIER_TYPE })).toBe(
       RARITY_TEXT_CLASSES.exotic,
     );
@@ -46,7 +60,7 @@ describe('weapon-rarity helpers', () => {
     expect(getWeaponRarityClass({ tierTypeName: 'Common' })).toBeUndefined();
   });
 
-  it('extracts rarity from ItemSnapshot details', () => {
+  it('extracts rarity from ItemSnapshot details and legacy itemProperties fallback', () => {
     const exoticArmor = makeItemSnapshot({
       details: makeItemProperties({
         baseInfo: makeBaseItemInfo({
@@ -65,9 +79,18 @@ describe('weapon-rarity helpers', () => {
         }),
       }),
     });
+    const legacyExoticSnapshot: SnapshotItemRarityInput = {
+      itemProperties: {
+        baseInfo: {
+          tierType: EXOTIC_TIER_TYPE,
+          tierTypeName: 'Exotic',
+        },
+      },
+    };
 
     expect(getSnapshotItemRarity(exoticArmor)).toBe('exotic');
     expect(getSnapshotItemRarity(legendaryWeapon)).toBe('legendary');
+    expect(getSnapshotItemRarity(legacyExoticSnapshot)).toBe('exotic');
     expect(getSnapshotItemRarity(undefined)).toBe('other');
   });
 });

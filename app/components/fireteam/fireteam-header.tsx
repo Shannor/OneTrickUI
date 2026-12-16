@@ -39,7 +39,7 @@ export function FireteamHeader() {
             <Badge
               variant="outline"
               data-status="active"
-              className="w-fit shrink-0 gap-1.5 border-primary/30 bg-primary/10 px-3 py-1 text-sm font-medium text-primary"
+              className="w-fit shrink-0 gap-1.5 border-primary/30 bg-primary/10 px-3 py-1 text-sm font-medium text-orange-700 dark:text-orange-400"
             >
               <span className="relative flex h-2 w-2">
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary/75 opacity-75" />

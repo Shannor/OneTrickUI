@@ -20,6 +20,7 @@ import { Card, CardContent } from '~/components/ui/card';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import { WeaponStats } from '~/components/weapon-stats';
 import { getDetailWeapons, getExotic, isExoticItem } from '~/hooks/use-loadout';
+import { EVEN_WIN_RATE_PCT } from '~/lib/metrics';
 import {
   SEMANTIC_TEXT_CLASSES,
   getEfficiencyColorClass,
@@ -27,7 +28,7 @@ import {
   getWinRateColorClass,
 } from '~/lib/semantic-colors';
 import { cn } from '~/lib/utils';
-import { getWeaponRarityClass } from '~/lib/weapon-rarity';
+import { getRarityTextClass, getSnapshotItemRarity } from '~/lib/weapon-rarity';
 import { SubClassProvider } from '~/providers/sub-class-provider';
 
 export interface LoadoutCardProps {
@@ -192,7 +193,7 @@ export function LoadoutCardSummary({
   const kda = stats?.kda?.value ?? 0;
   const winRatio = stats?.standing?.value ?? 0;
   const winPercentage = Math.round(winRatio * 100);
-  const isPositiveWinRate = winRatio >= 0.5;
+  const isPositiveWinRate = winPercentage >= EVEN_WIN_RATE_PCT;
   const hasStats = gamesCount > 0 || stats != null;
   const statValueBaseClassName = cn(
     'font-bold tabular-nums tracking-tight',
@@ -312,7 +313,7 @@ export function LoadoutCardGear({
         {gearItems.map((item) => {
           const isExotic = isExoticItem(item);
           const name = item.details?.baseInfo?.name || 'Gear Item';
-          const rarityClass = getWeaponRarityClass(item.details?.baseInfo);
+          const rarityClass = getRarityTextClass(getSnapshotItemRarity(item));
 
           return (
             <GearItemPill

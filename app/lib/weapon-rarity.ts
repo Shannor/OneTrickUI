@@ -1,5 +1,3 @@
-import type { ItemSnapshot } from '~/api';
-
 export const EXOTIC_TIER_TYPE = 6;
 export const LEGENDARY_TIER_TYPE = 5;
 
@@ -10,8 +8,22 @@ export interface ItemRarityInput {
   tierTypeName?: string;
 }
 
+export interface SnapshotItemRarityInput {
+  details?: {
+    baseInfo?: ItemRarityInput;
+  };
+  itemProperties?: {
+    baseInfo?: ItemRarityInput;
+  };
+}
+
 export const RARITY_TEXT_CLASSES = {
   exotic: 'text-yellow-700 dark:text-yellow-400',
+  legendary: 'text-purple-700 dark:text-purple-400',
+} as const;
+
+export const RARITY_TINTED_TEXT_CLASSES = {
+  exotic: 'text-yellow-800 dark:text-yellow-400',
   legendary: 'text-purple-700 dark:text-purple-400',
 } as const;
 
@@ -26,7 +38,7 @@ export const RARITY_SURFACE_CLASSES = {
     'border-yellow-500/40 bg-yellow-500/10 dark:border-yellow-400/40 dark:bg-yellow-500/15',
   exoticHover: 'hover:bg-yellow-500/10',
   exoticBadge:
-    'border-yellow-500/50 bg-yellow-500/10 text-yellow-700 dark:border-yellow-400/50 dark:text-yellow-400',
+    'border-yellow-500/50 bg-yellow-500/10 text-yellow-800 dark:border-yellow-400/50 dark:text-yellow-400',
 } as const;
 
 export function getItemRarity(input?: ItemRarityInput | null): ItemRarity {
@@ -53,8 +65,24 @@ export function getRarityTextClass(rarity: ItemRarity): string | undefined {
   return undefined;
 }
 
-export function getSnapshotItemRarity(item?: ItemSnapshot): ItemRarity {
-  return getItemRarity(item?.details?.baseInfo);
+export function getTintedRarityTextClass(
+  rarity: ItemRarity,
+): string | undefined {
+  if (rarity === 'exotic') {
+    return RARITY_TINTED_TEXT_CLASSES.exotic;
+  }
+  if (rarity === 'legendary') {
+    return RARITY_TINTED_TEXT_CLASSES.legendary;
+  }
+  return undefined;
+}
+
+export function getSnapshotItemRarity(
+  item?: SnapshotItemRarityInput,
+): ItemRarity {
+  return getItemRarity(
+    item?.details?.baseInfo ?? item?.itemProperties?.baseInfo,
+  );
 }
 
 export function getWeaponRarityClass(

@@ -23,8 +23,8 @@ import {
 import { cn } from '~/lib/utils';
 import {
   RARITY_SURFACE_CLASSES,
-  getRarityTextClass,
   getSnapshotItemRarity,
+  getTintedRarityTextClass,
 } from '~/lib/weapon-rarity';
 
 import { ArmorSetBonusDiffBadge } from './armor-set-bonus-diff-badge';
@@ -73,7 +73,8 @@ export function SimilarLoadoutCandidateDiffBadges({
   const candidatePower = snapshot.loadout?.[POWER_BUCKET];
   const candidatePowerName = getGearItemName(candidatePower);
   const candidatePowerRarity = getSnapshotItemRarity(candidatePower);
-  const candidatePowerRarityClass = getRarityTextClass(candidatePowerRarity);
+  const candidatePowerRarityClass =
+    getTintedRarityTextClass(candidatePowerRarity);
   const targetPowerName = getGearItemName(targetPowerWeapon);
   const isSamePowerNameDiffRoll =
     !item.powerWeaponMatch &&

@@ -7,7 +7,6 @@ import {
   TooltipTrigger,
 } from '~/components/ui/tooltip';
 import { WeaponStats } from '~/components/weapon-stats';
-import { isExoticItem } from '~/hooks/use-loadout';
 import { cn, getItemIconUrl } from '~/lib/utils';
 import {
   getExoticCatalystState,
@@ -184,8 +183,7 @@ export function GearItemPill({
   className,
 }: GearItemPillProps) {
   const snapshotRarity = getSnapshotItemRarity(item);
-  const rarity: ItemRarity =
-    highlight || isExoticItem(item) ? 'exotic' : snapshotRarity;
+  const rarity: ItemRarity = highlight ? 'exotic' : snapshotRarity;
   const isExotic = rarity === 'exotic';
   const rarityTextClass = getRarityTextClass(rarity) ?? 'text-foreground';
   const enhanced = isEnhancedWeapon(item);
