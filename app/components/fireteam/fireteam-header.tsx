@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
 import { Users } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { Badge } from '~/components/ui/badge';
 
 import { useFireteam } from './fireteam-context';
@@ -38,11 +38,12 @@ export function FireteamHeader() {
           {activeHeaderCount > 0 && (
             <Badge
               variant="outline"
-              className="w-fit shrink-0 gap-1.5 border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-sm font-medium text-emerald-600 dark:text-emerald-400"
+              data-status="active"
+              className="w-fit shrink-0 gap-1.5 border-primary/30 bg-primary/10 px-3 py-1 text-sm font-medium text-orange-700 dark:text-orange-400"
             >
               <span className="relative flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary/75 opacity-75" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-primary" />
               </span>
               {activeHeaderCount} Active
             </Badge>

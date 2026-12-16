@@ -17,10 +17,23 @@ export const CHANGELOG: ReleaseNote[] = [
   {
     id: '2026-12-15',
     date: 'December 15, 2026',
-    title: 'Weapon Trait Perk Filtering, Roll-vs-Roll Comparisons & Shareable Metrics',
+    title:
+      'Weapon Roll Comparisons, Perk Filtering, Shareable Metrics & Unified Colors',
     summary:
-      'Compare weapon rolls head-to-head, filter Metrics by active trait perks, share exact filtered views, and flip map rankings.',
+      'Compare weapon rolls head-to-head, filter Metrics by active trait perks, share exact filtered views, flip map rankings, and enjoy unified status and rarity colors.',
     changes: [
+      {
+        type: 'improvement',
+        text: 'Live and active session indicators across Fireteam and Session pages now share a single orange accent so running sessions are easy to spot at a glance.',
+      },
+      {
+        type: 'improvement',
+        text: 'Exotic and Legendary weapon and armor names now use higher-contrast yellow and purple styling across loadouts, armor pieces, and tooltips in both Light and Dark mode.',
+      },
+      {
+        type: 'improvement',
+        text: 'Win Rate, K/D, Efficiency, match outcome banners, and Similar Loadout diff badges now follow consistent green, red, sky, and slate category colors while preserving true Exotic and Legendary weapon rarity.',
+      },
       {
         type: 'feature',
         text: 'Filter character Metrics by active weapon trait perks (such as Kill Clip, Precision Instrument, or Slideshot) globally or scoped to your selected weapon and weapon type, with shareable filter links.',

@@ -11,6 +11,7 @@ import type {
   ScoreboardParticipantEntry,
 } from '~/lib/match-scoreboard';
 import { cn, setBungieUrl } from '~/lib/utils';
+import { RARITY_BORDER_CLASSES } from '~/lib/weapon-rarity';
 
 import { ParticipantWeaponStrip } from './participant-weapon-strip';
 
@@ -193,7 +194,10 @@ function TrackedTriggerIcon({
         src={exoticIconSrc}
         alt={exoticArmor?.name ?? 'Exotic armor'}
         title={exoticArmor?.name}
-        className="h-5 w-5 shrink-0 rounded-sm border border-amber-400/70 object-cover"
+        className={cn(
+          'h-5 w-5 shrink-0 rounded-sm border object-cover',
+          RARITY_BORDER_CLASSES.exotic,
+        )}
       />
     );
   }

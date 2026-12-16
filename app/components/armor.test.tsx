@@ -1,31 +1,40 @@
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { TooltipProvider } from '~/components/ui/tooltip';
+import {
+  makeBaseItemInfo,
+  makeGunStat,
+  makeItemProperties,
+  makeItemSnapshot,
+  makeSocket,
+} from '~/test/loadout-fixtures';
 
 import { Armor, type ArmorProps } from './armor';
 
-const baseArmorProps = {
+const baseArmorProps: ArmorProps = makeItemSnapshot({
   instanceId: 'inst-1',
   name: 'Cyberserpent Null Vest',
   itemHash: 1n,
-  details: {
-    baseInfo: {
+  details: makeItemProperties({
+    baseInfo: makeBaseItemInfo({
       name: 'Cyberserpent Null Vest',
       icon: '/base-vest.jpg',
       itemTypeDisplayName: 'Chest Armor',
+      tierType: 5,
       tierTypeName: 'Legendary',
-      styleBasicInfo: {
+      styleBasicInfo: makeBaseItemInfo({
         name: 'Iron Companion Vest',
         icon: '/iron-companion-vest.jpg',
-      },
-    },
+      }),
+    }),
     stats: {
-      1: { hash: 1, name: 'Health', value: 22 },
+      1: makeGunStat({ hash: 1n, name: 'Health', value: 22n }),
     },
     perks: [],
     sockets: [
-      {
+      makeSocket({
         plugHash: 10,
         name: 'Unflinching Kinetic Aim',
         description: 'Reduces flinching from incoming fire.',
@@ -33,10 +42,10 @@ const baseArmorProps = {
         isEnabled: true,
         isVisible: true,
         itemTypeDisplayName: 'Chest Armor Mod',
-      },
+      }),
     ],
-  },
-} as unknown as ArmorProps;
+  }),
+});
 
 describe('Armor', () => {
   it('renders the transmog icon from styleBasicInfo while keeping the armor name', () => {
@@ -54,7 +63,8 @@ describe('Armor', () => {
     expect(screen.getByText('Cyberserpent Null Vest')).toBeInTheDocument();
   });
 
-  it('opens and closes armor stats tooltip on tap, and isolates nested mod socket taps', () => {
+  it('opens and closes armor stats tooltip on tap, and isolates nested mod socket taps', async () => {
+    const user = userEvent.setup();
     render(
       <TooltipProvider>
         <Armor {...baseArmorProps} />
@@ -69,27 +79,59 @@ describe('Armor', () => {
     expect(armorTrigger).not.toContainElement(modSocketTrigger);
     expect(screen.queryByText('Health')).not.toBeInTheDocument();
 
-    fireEvent.pointerDown(armorTrigger);
-    fireEvent.click(armorTrigger);
+    await user.click(armorTrigger);
     expect(screen.getAllByText('Health').length).toBeGreaterThan(0);
 
-    fireEvent.pointerDown(armorTrigger);
-    fireEvent.click(armorTrigger);
+    await user.click(armorTrigger);
     expect(screen.queryByText('Health')).not.toBeInTheDocument();
 
-    fireEvent.keyDown(armorTrigger, { key: 'Enter' });
-    fireEvent.click(armorTrigger);
+    armorTrigger.focus();
+    await user.keyboard('{Enter}');
     expect(screen.getAllByText('Health').length).toBeGreaterThan(0);
 
-    fireEvent.keyDown(armorTrigger, { key: 'Enter' });
-    fireEvent.click(armorTrigger);
+    await user.keyboard('{Enter}');
     expect(screen.queryByText('Health')).not.toBeInTheDocument();
 
-    fireEvent.pointerDown(modSocketTrigger);
-    fireEvent.click(modSocketTrigger);
+    await user.click(modSocketTrigger);
     expect(
       screen.getAllByText('Unflinching Kinetic Aim').length,
     ).toBeGreaterThan(0);
     expect(screen.queryByText('Health')).not.toBeInTheDocument();
+  });
+
+  it('marks Legendary and Exotic rarity states cleanly on armor items', () => {
+    const { container, rerender } = render(
+      <TooltipProvider>
+        <Armor {...baseArmorProps} />
+      </TooltipProvider>,
+    );
+
+    expect(
+      container.querySelector('[data-rarity="legendary"]'),
+    ).toBeInTheDocument();
+
+    const exoticArmorProps: ArmorProps = {
+      ...baseArmorProps,
+      name: 'St0mp-EE5',
+      details: {
+        ...baseArmorProps.details,
+        baseInfo: {
+          ...baseArmorProps.details.baseInfo,
+          name: 'St0mp-EE5',
+          tierType: 6,
+          tierTypeName: 'Exotic',
+        },
+      },
+    };
+
+    rerender(
+      <TooltipProvider>
+        <Armor {...exoticArmorProps} />
+      </TooltipProvider>,
+    );
+
+    expect(
+      container.querySelector('[data-rarity="exotic"]'),
+    ).toBeInTheDocument();
   });
 });

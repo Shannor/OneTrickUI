@@ -306,10 +306,23 @@ describe('SimilarLoadoutsView', () => {
     expect(screen.getByText('Base Similarity (1)')).toBeInTheDocument();
 
     expect(screen.getByText('Exotic Armor Match')).toBeInTheDocument();
-    expect(screen.getByText('Exotic: St0mp-EE5')).toBeInTheDocument();
-    expect(screen.getAllByText('Power: Hammerhead').length).toBe(2);
-    expect(screen.getByText('Health -10')).toBeInTheDocument();
-    expect(screen.getByText('Super +10')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Exotic: St0mp-EE5/i }),
+    ).toHaveAttribute('data-diff-kind', 'exotic');
+    const powerDiffButtons = screen.getAllByRole('button', {
+      name: /Power: Hammerhead/i,
+    });
+    expect(powerDiffButtons).toHaveLength(2);
+    expect(powerDiffButtons[0]).toHaveAttribute('data-diff-kind', 'power');
+    expect(powerDiffButtons[0]).toHaveAttribute('data-rarity', 'legendary');
+    expect(screen.getByRole('button', { name: 'Health -10' })).toHaveAttribute(
+      'data-delta-sign',
+      'negative',
+    );
+    expect(screen.getByRole('button', { name: 'Super +10' })).toHaveAttribute(
+      'data-delta-sign',
+      'positive',
+    );
 
     const selectAllBtn = screen.getByRole('button', {
       name: 'Select All High Similarity',
@@ -1129,5 +1142,47 @@ describe('SimilarLoadoutsView', () => {
     await user.click(screen.getByRole('button', { name: /switch target/i }));
 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('preserves Exotic rarity on Power Weapon diff badges for Exotic heavy weapons', () => {
+    const exoticPowerCandidate = buildTestSnapshot({
+      id: 'cand-exotic-power',
+      name: 'Pressure',
+      powerName: 'Legend of Acrius',
+      powerHash: 9901n,
+    });
+    const powerItem = exoticPowerCandidate.loadout?.[POWER_BUCKET];
+    if (powerItem) {
+      powerItem.details.baseInfo.tierType = 6;
+      powerItem.details.baseInfo.tierTypeName = 'Exotic';
+    }
+
+    const exoticPowerData: GetSimilarSnapshotsResponse = {
+      ...mockInitialData,
+      items: [
+        makeSimilarSnapshot({
+          snapshot: exoticPowerCandidate,
+          tier: 'high',
+          exoticArmorMatch: true,
+          powerWeaponMatch: false,
+          armorSetBonusMatch: true,
+        }),
+      ],
+    };
+
+    const router = createMemoryRouter([
+      {
+        path: '/',
+        element: <SimilarLoadoutsView initialData={exoticPowerData} />,
+      },
+    ]);
+
+    render(<RouterProvider router={router} />);
+
+    const powerDiffBtn = screen.getByRole('button', {
+      name: /Power: Legend of Acrius/i,
+    });
+    expect(powerDiffBtn).toHaveAttribute('data-diff-kind', 'power');
+    expect(powerDiffBtn).toHaveAttribute('data-rarity', 'exotic');
   });
 });

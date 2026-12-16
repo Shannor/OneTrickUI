@@ -53,12 +53,12 @@ export function ActiveMemberSession({
   return (
     <div className="flex flex-col gap-3 border-t border-border/70 pt-4 transition-colors">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2" data-status="active">
           <span className="relative flex h-2.5 w-2.5">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-            <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500" />
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary/75 opacity-75" />
+            <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-primary" />
           </span>
-          <span className="text-xs font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+          <span className="text-xs font-semibold uppercase tracking-wider text-orange-700 dark:text-orange-400">
             Active Session
           </span>
         </div>
@@ -176,9 +176,12 @@ export function InactiveMemberSession({
       </div>
 
       {otherActiveSession && otherSessionPath && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1.5 text-xs">
-          <span className="flex min-w-0 items-center gap-1.5 font-medium text-emerald-700 dark:text-emerald-300">
-            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
+        <div
+          data-status="active-other"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-primary/30 bg-primary/10 px-2.5 py-1.5 text-xs"
+        >
+          <span className="flex min-w-0 items-center gap-1.5 font-medium text-orange-700 dark:text-orange-400">
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
             <span className="truncate">
               Active session on{' '}
               {otherActiveCharacterClass || 'another Guardian'}
@@ -202,7 +205,7 @@ export function InactiveMemberSession({
               )}
             <Link
               to={otherSessionPath}
-              className="shrink-0 font-semibold text-emerald-700 underline-offset-2 hover:underline dark:text-emerald-300"
+              className="shrink-0 font-semibold text-orange-700 underline-offset-2 hover:underline dark:text-orange-400"
             >
               View
             </Link>

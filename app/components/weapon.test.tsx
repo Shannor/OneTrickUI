@@ -71,6 +71,10 @@ describe('Weapon (compact)', () => {
       screen.queryByRole('button', { name: /ace of spades/i }),
     ).not.toBeInTheDocument();
     expect(screen.getByText('Ace of Spades')).toBeInTheDocument();
+    expect(container.firstElementChild).toHaveAttribute(
+      'data-rarity',
+      'exotic',
+    );
     expect(container.firstElementChild).not.toHaveAttribute('data-enhanced');
   });
 
@@ -111,6 +115,10 @@ describe('Weapon (compact)', () => {
     );
 
     expect(screen.getByText('Rose')).toBeInTheDocument();
+    expect(container.firstElementChild).toHaveAttribute(
+      'data-rarity',
+      'legendary',
+    );
     expect(container.firstElementChild).toHaveAttribute(
       'data-enhanced',
       'true',
@@ -184,6 +192,10 @@ describe('Weapon (full)', () => {
     );
 
     expect(screen.getByText('Ace of Spades')).toBeInTheDocument();
+    expect(container.firstElementChild).toHaveAttribute(
+      'data-rarity',
+      'exotic',
+    );
     expect(container.firstElementChild).not.toHaveAttribute('data-enhanced');
     expect(container.firstElementChild).not.toHaveAttribute('data-catalyst');
     expect(

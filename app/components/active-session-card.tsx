@@ -20,6 +20,7 @@ import { SessionKillShare } from '~/components/session-kill-share';
 import { Badge } from '~/components/ui/badge';
 import { Card, CardContent } from '~/components/ui/card';
 import { useHydrated } from '~/hooks/use-hydrated';
+import { getKdColorClass, getWinRateColorClass } from '~/lib/semantic-colors';
 import { getSessionSummaryKillBreakdown } from '~/lib/session-kill-share';
 import { cn, setBungieUrl } from '~/lib/utils';
 import { getWeaponRarityClass } from '~/lib/weapon-rarity';
@@ -150,7 +151,7 @@ export function ActiveSessionCard({
 
             <div className="flex items-center justify-between text-muted-foreground">
               <span className="flex items-center gap-1.5 uppercase tracking-wider">
-                <Gamepad2 className="h-3.5 w-3.5 text-muted-foreground" />
+                <Gamepad2 className="h-3.5 w-3.5 text-primary" />
                 Matches
               </span>
               <span className="flex items-baseline gap-2">
@@ -170,10 +171,19 @@ export function ActiveSessionCard({
             {session.summary?.winRate != null && (
               <div className="flex items-center justify-between text-muted-foreground">
                 <span className="flex items-center gap-1.5 uppercase tracking-wider">
-                  <Trophy className="h-3.5 w-3.5 text-muted-foreground" />
+                  <Trophy className="h-3.5 w-3.5 text-primary" />
                   Win Rate
                 </span>
-                <span className="text-base font-bold tabular-nums text-foreground">
+                <span
+                  className={cn(
+                    'text-base font-bold tabular-nums',
+                    getWinRateColorClass(
+                      session.summary.winRate <= 1
+                        ? Math.round(session.summary.winRate * 100)
+                        : Math.round(session.summary.winRate),
+                    ),
+                  )}
+                >
                   {session.summary.winRate <= 1
                     ? Math.round(session.summary.winRate * 100)
                     : Math.round(session.summary.winRate)}
@@ -185,10 +195,15 @@ export function ActiveSessionCard({
             {session.summary?.kdRatio != null && (
               <div className="flex items-center justify-between text-muted-foreground">
                 <span className="flex items-center gap-1.5 uppercase tracking-wider">
-                  <Crosshair className="h-3.5 w-3.5 text-muted-foreground" />
+                  <Crosshair className="h-3.5 w-3.5 text-primary" />
                   K/D
                 </span>
-                <span className="text-base font-bold tabular-nums text-foreground">
+                <span
+                  className={cn(
+                    'text-base font-bold tabular-nums',
+                    getKdColorClass(session.summary.kdRatio),
+                  )}
+                >
                   {session.summary.kdRatio.toFixed(2)}
                 </span>
               </div>

@@ -22,6 +22,12 @@ import {
 } from '~/components/ui/tooltip';
 import { WinLossRecord } from '~/components/win-loss-record';
 import {
+  SEMANTIC_TEXT_CLASSES,
+  getEfficiencyColorClass,
+  getKdColorClass,
+  getWinRateColorClass,
+} from '~/lib/semantic-colors';
+import {
   type SessionKillBreakdown,
   getSessionSummaryKillBreakdown,
 } from '~/lib/session-kill-share';
@@ -161,15 +167,20 @@ export function SessionCardSummary({ summary }: { summary: SessionSummary }) {
             Win Rate
           </span>
           <div className="flex flex-wrap items-baseline gap-2">
-            <span className="text-xl font-bold tabular-nums tracking-tight text-foreground sm:text-2xl">
+            <span
+              className={cn(
+                'text-xl font-bold tabular-nums tracking-tight sm:text-2xl',
+                getWinRateColorClass(calculatedWinRate),
+              )}
+            >
               {calculatedWinRate}%
             </span>
             <span
               className={cn(
                 'text-xs font-semibold',
                 isPositiveWinRate
-                  ? 'text-emerald-600 dark:text-emerald-400'
-                  : 'text-red-600 dark:text-red-400',
+                  ? SEMANTIC_TEXT_CLASSES.positive
+                  : SEMANTIC_TEXT_CLASSES.negative,
               )}
             >
               {isPositiveWinRate ? 'Positive' : 'Negative'}
@@ -183,11 +194,21 @@ export function SessionCardSummary({ summary }: { summary: SessionSummary }) {
             K/D
           </span>
           <div className="flex flex-wrap items-baseline gap-2">
-            <span className="text-xl font-bold tabular-nums tracking-tight text-foreground sm:text-2xl">
+            <span
+              className={cn(
+                'text-xl font-bold tabular-nums tracking-tight sm:text-2xl',
+                getKdColorClass(summary.kdRatio),
+              )}
+            >
               {summary.kdRatio == null ? '--' : summary.kdRatio.toFixed(2)}
             </span>
             {summary.kdaRatio != null && (
-              <span className="text-xs text-muted-foreground">
+              <span
+                className={cn(
+                  'text-xs font-medium tabular-nums',
+                  getEfficiencyColorClass(summary.kdaRatio),
+                )}
+              >
                 ({summary.kdaRatio.toFixed(2)} Eff)
               </span>
             )}

@@ -59,6 +59,7 @@ describe('GearItemPill', () => {
     );
 
     const pillButton = screen.getByRole('button', { name: /rose/i });
+    expect(pillButton).toHaveAttribute('data-rarity', 'legendary');
     await user.click(pillButton);
 
     expect(onCardClick).not.toHaveBeenCalled();
@@ -173,6 +174,7 @@ describe('GearItemPill', () => {
     );
 
     const pillButton = screen.getByRole('button', { name: /ace of spades/i });
+    expect(pillButton).toHaveAttribute('data-rarity', 'exotic');
     expect(pillButton).toHaveAttribute('data-catalyst', 'active');
     expect(screen.getByText('Ace of Spades')).toBeInTheDocument();
     expect(screen.queryByText('Catalyst')).not.toBeInTheDocument();

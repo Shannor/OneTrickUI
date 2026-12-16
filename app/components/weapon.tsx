@@ -16,6 +16,11 @@ import {
   isEnhancedWeapon,
   isExoticCatalystSocket,
 } from '~/lib/weapon-enhancement';
+import {
+  RARITY_BORDER_CLASSES,
+  getItemRarity,
+  getRarityTextClass,
+} from '~/lib/weapon-rarity';
 
 interface WeaponSockets {
   intrinsic: Socket | null;
@@ -74,7 +79,7 @@ function WeaponAvatar({
       className={cn(
         'shrink-0 border bg-black/40',
         isCompact ? 'h-10 w-10 rounded' : 'h-12 w-12 rounded-md',
-        hasYellowBorder && 'border-yellow-500 dark:border-yellow-400',
+        hasYellowBorder && RARITY_BORDER_CLASSES.exoticSolid,
       )}
     >
       <AvatarImage src={icon} alt={`${name} image`} className="object-cover" />
@@ -93,7 +98,7 @@ function WeaponAvatar({
 interface CompactWeaponHeaderProps {
   icon?: string;
   name: string;
-  isExotic: boolean;
+  rarityTextClass?: string;
   hasYellowBorder: boolean;
   itemType?: string;
   canToggleSockets: boolean;
@@ -103,7 +108,7 @@ interface CompactWeaponHeaderProps {
 function CompactWeaponHeader({
   icon,
   name,
-  isExotic,
+  rarityTextClass,
   hasYellowBorder,
   itemType,
   canToggleSockets,
@@ -122,7 +127,7 @@ function CompactWeaponHeader({
         <span
           className={cn(
             'truncate text-base font-semibold tracking-tight sm:text-lg',
-            isExotic ? 'text-yellow-500' : 'text-purple-400',
+            rarityTextClass ?? 'text-foreground',
           )}
         >
           {name}
@@ -173,11 +178,13 @@ export const Weapon: React.FC<Props> = ({
   defaultSocketsOpen = false,
 }) => {
   const [socketsOpen, setSocketsOpen] = useState(defaultSocketsOpen);
-  const isExotic =
-    (sessionWeapon?.tierType ?? properties?.baseInfo?.tierType) === 6 ||
-    (
-      sessionWeapon?.tierTypeName ?? properties?.baseInfo?.tierTypeName
-    )?.toLowerCase() === 'exotic';
+  const rarity = getItemRarity({
+    tierType: sessionWeapon?.tierType ?? properties?.baseInfo?.tierType,
+    tierTypeName:
+      sessionWeapon?.tierTypeName ?? properties?.baseInfo?.tierTypeName,
+  });
+  const isExotic = rarity === 'exotic';
+  const rarityTextClass = getRarityTextClass(rarity);
   const sockets = sessionWeapon?.sockets ?? properties?.sockets;
 
   const weaponSockets: WeaponSockets = sockets?.reduce(
@@ -279,6 +286,7 @@ export const Weapon: React.FC<Props> = ({
 
     return (
       <div
+        data-rarity={rarity !== 'other' ? rarity : undefined}
         data-enhanced={enhanced ? 'true' : undefined}
         data-catalyst={catalystState !== 'none' ? catalystState : undefined}
         className={cn('flex flex-col gap-1.5 py-1', className)}
@@ -296,7 +304,7 @@ export const Weapon: React.FC<Props> = ({
             <CompactWeaponHeader
               icon={icon}
               name={name}
-              isExotic={isExotic}
+              rarityTextClass={rarityTextClass}
               hasYellowBorder={hasYellowBorder}
               itemType={itemType}
               canToggleSockets={canToggleSockets}
@@ -308,7 +316,7 @@ export const Weapon: React.FC<Props> = ({
             <CompactWeaponHeader
               icon={icon}
               name={name}
-              isExotic={isExotic}
+              rarityTextClass={rarityTextClass}
               hasYellowBorder={hasYellowBorder}
               itemType={itemType}
               canToggleSockets={canToggleSockets}
@@ -331,6 +339,7 @@ export const Weapon: React.FC<Props> = ({
 
   return (
     <div
+      data-rarity={rarity !== 'other' ? rarity : undefined}
       data-enhanced={enhanced ? 'true' : undefined}
       data-catalyst={catalystState !== 'none' ? catalystState : undefined}
       className={cn('flex w-full flex-col gap-3 py-1.5', className)}
@@ -349,7 +358,7 @@ export const Weapon: React.FC<Props> = ({
               <h5
                 className={cn(
                   'truncate text-xl font-bold tracking-wide sm:text-2xl',
-                  isExotic ? 'text-yellow-500' : 'text-purple-400',
+                  rarityTextClass ?? 'text-foreground',
                 )}
               >
                 {name}

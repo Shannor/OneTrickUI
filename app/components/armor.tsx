@@ -8,6 +8,12 @@ import {
   TooltipTrigger,
 } from '~/components/ui/tooltip';
 import { cn, getItemIconUrl } from '~/lib/utils';
+import {
+  RARITY_BORDER_CLASSES,
+  RARITY_SURFACE_CLASSES,
+  getItemRarity,
+  getRarityTextClass,
+} from '~/lib/weapon-rarity';
 
 export interface ArmorProps extends ItemSnapshotType {
   className?: string;
@@ -23,7 +29,9 @@ export const Armor: React.FC<ArmorProps> = (props) => {
 
   if (!sockets || sockets.length === 0) return null;
 
-  const isExotic = baseInfo.tierTypeName?.toLowerCase() === 'exotic';
+  const rarity = getItemRarity(baseInfo);
+  const isExotic = rarity === 'exotic';
+  const rarityTextClass = getRarityTextClass(rarity);
   const iconUrl = getItemIconUrl(details);
   const name = baseInfo.name || 'Armor Piece';
   const typeName =
@@ -40,10 +48,11 @@ export const Armor: React.FC<ArmorProps> = (props) => {
   return (
     <Tooltip>
       <div
+        data-rarity={rarity !== 'other' ? rarity : undefined}
         className={cn(
           'flex min-h-14 flex-col gap-2.5 rounded-lg border p-3 transition-colors sm:p-3.5',
           isExotic
-            ? 'border-amber-500/40 bg-amber-500/10 dark:bg-amber-500/15'
+            ? RARITY_SURFACE_CLASSES.exotic
             : 'border-border/60 bg-muted/20 hover:bg-muted/40',
           className,
         )}
@@ -59,7 +68,9 @@ export const Armor: React.FC<ArmorProps> = (props) => {
                 alt={name}
                 className={cn(
                   'h-10 w-10 shrink-0 rounded border object-cover',
-                  isExotic ? 'border-amber-400' : 'border-border/60',
+                  isExotic
+                    ? RARITY_BORDER_CLASSES.exoticSolid
+                    : 'border-border/60',
                 )}
               />
             ) : (
@@ -71,9 +82,7 @@ export const Armor: React.FC<ArmorProps> = (props) => {
               <span
                 className={cn(
                   'truncate text-sm font-semibold tracking-tight sm:text-base',
-                  isExotic
-                    ? 'text-amber-500 dark:text-amber-400'
-                    : 'text-foreground',
+                  rarityTextClass ?? 'text-foreground',
                 )}
               >
                 {name}
@@ -97,12 +106,7 @@ export const Armor: React.FC<ArmorProps> = (props) => {
       </div>
       <TooltipContent className="flex w-[calc(100vw-2rem)] flex-col gap-2 p-3 sm:w-auto sm:min-w-[230px]">
         <div className="flex flex-col gap-0.5">
-          <span
-            className={cn(
-              'text-sm font-semibold',
-              isExotic && 'text-amber-400',
-            )}
-          >
+          <span className={cn('text-sm font-semibold', rarityTextClass)}>
             {name}
           </span>
           <span className="text-xs text-muted-foreground">{typeName}</span>
