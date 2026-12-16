@@ -1,13 +1,18 @@
 import { Info } from 'lucide-react';
 import { Button } from '~/components/ui/button';
-import type { AnchorInsightGapReason } from '~/lib/metrics-gear-insights';
 
 import { formatMatchCountCompact } from './insight-formatters';
+
+export interface AnchorInsightEmptyReason {
+  kind: string;
+  label: string;
+  detail: string;
+}
 
 export interface AnchorInsightsEmptyNoticeProps {
   anchorLabel: string;
   matchCount: number;
-  unmetReasons: readonly AnchorInsightGapReason[];
+  unmetReasons: readonly AnchorInsightEmptyReason[];
   onExpandTimeWindow?: () => void;
   onExpandGameMode?: () => void;
 }

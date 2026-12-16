@@ -14,6 +14,7 @@ export interface GearFacetTriggerDisplay {
   prefix: string;
   text: string;
   icon?: string;
+  darkIconBackdrop?: boolean;
   rarityClass?: string;
   isActive: boolean;
 }
@@ -69,7 +70,11 @@ export function GearFacetPopover({
               <img
                 src={trigger.icon}
                 alt=""
-                className="size-5 shrink-0 rounded object-cover"
+                className={cn(
+                  'size-5 shrink-0 rounded object-cover',
+                  trigger.darkIconBackdrop &&
+                    'rounded-full bg-zinc-900 p-0.5 object-contain dark:bg-transparent dark:p-0',
+                )}
               />
             )}
             <span className="flex min-w-0 items-baseline gap-1.5">

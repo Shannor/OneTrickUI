@@ -36,6 +36,10 @@ import {
   type MapFitPivotSuggestion,
   deriveMetricsAnchorGearInsights,
 } from '~/lib/metrics-gear-insights';
+import {
+  type AnchorWeaponTarget,
+  deriveWeaponRollComparison,
+} from '~/lib/metrics-perk-insights';
 import { buildCharacterMetricsShareSearch } from '~/lib/metrics-url-filters';
 import { getSiteOrigin } from '~/lib/utils';
 
@@ -265,6 +269,58 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
     scopedBaselineMatches,
   ]);
 
+  const scopedGearMatchesWithoutRoll = useMemo(() => {
+    if (!gearFilters.filters.weaponRoll) {
+      return scopedGearMatches;
+    }
+    return filterTelemetryMatches(
+      customTime,
+      gearFilters.filteredMatchesWithoutRoll,
+      gameMode,
+    );
+  }, [
+    customTime,
+    gameMode,
+    gearFilters.filteredMatchesWithoutRoll,
+    gearFilters.filters.weaponRoll,
+    scopedGearMatches,
+  ]);
+
+  const rollComparison = useMemo(() => {
+    const anchorWeapons: AnchorWeaponTarget[] = [];
+    if (gearFilters.filters.kinetic) {
+      anchorWeapons.push({
+        slot: 'kinetic',
+        weaponHash: gearFilters.filters.kinetic,
+      });
+    }
+    if (gearFilters.filters.energy) {
+      anchorWeapons.push({
+        slot: 'energy',
+        weaponHash: gearFilters.filters.energy,
+      });
+    }
+    if (gearFilters.filters.power) {
+      anchorWeapons.push({
+        slot: 'power',
+        weaponHash: gearFilters.filters.power,
+      });
+    }
+    return deriveWeaponRollComparison({
+      matches: scopedGearMatchesWithoutRoll,
+      snapshots,
+      weapons,
+      anchorWeapons,
+    });
+  }, [
+    gearFilters.filters.energy,
+    gearFilters.filters.kinetic,
+    gearFilters.filters.power,
+    scopedGearMatchesWithoutRoll,
+    snapshots,
+    weapons,
+  ]);
+
   const anchorInsights = useMemo(() => {
     return deriveMetricsAnchorGearInsights({
       scopedBaselineMatches,
@@ -468,6 +524,8 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
               onPowerTypeChange={gearFilters.setPowerType}
               onClearPower={gearFilters.clearPower}
               onExoticArmorChange={gearFilters.setExoticArmor}
+              onTraitPerkChange={gearFilters.setTraitPerk}
+              onClearWeaponRoll={gearFilters.clearWeaponRoll}
               onClearFilters={gearFilters.clearGearFilters}
               matchedCount={matchSeries.points.length}
               totalCount={scopedBaselineMatches.length}
@@ -475,30 +533,43 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
           </div>
 
           {matchSeries.points.length === 0 ? (
-            <Empty
-              title="No Matches in Selected Filter"
-              description={emptyFilterDescription}
-            >
-              {gearFilters.hasActiveFilter && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="self-center"
-                  onClick={gearFilters.clearGearFilters}
-                >
-                  Clear gear filters
-                </Button>
+            <div className="flex flex-col gap-6">
+              {rollComparison.status === 'ready' && (
+                <MetricsAnchorInsights
+                  rollComparison={rollComparison}
+                  selectedRollKey={gearFilters.filters.weaponRoll}
+                  loadoutBasePath={loadoutBasePath}
+                  onSelectRoll={gearFilters.setWeaponRoll}
+                />
               )}
-            </Empty>
+              <Empty
+                title="No Matches in Selected Filter"
+                description={emptyFilterDescription}
+              >
+                {gearFilters.hasActiveFilter && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="self-center"
+                    onClick={gearFilters.clearGearFilters}
+                  >
+                    Clear gear filters
+                  </Button>
+                )}
+              </Empty>
+            </div>
           ) : (
             <div className="flex flex-col gap-6">
               <MetricsAnchorInsights
                 insights={anchorInsights}
+                rollComparison={rollComparison}
+                selectedRollKey={gearFilters.filters.weaponRoll}
                 loadoutBasePath={loadoutBasePath}
                 onSelectPartner={handleSelectPartner}
                 onSelectExoticArmor={gearFilters.setExoticArmor}
                 onApplyMapPivot={handleApplyMapPivot}
+                onSelectRoll={gearFilters.setWeaponRoll}
                 onExpandTimeWindow={
                   canExpandTimeWindow ? handleExpandTimeWindow : undefined
                 }

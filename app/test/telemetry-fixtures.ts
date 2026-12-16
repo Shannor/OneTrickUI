@@ -5,6 +5,7 @@ import type {
   PlayerGoal,
   TelemetryMatch,
   TelemetrySnapshotSummary,
+  TelemetryTraitPerk,
   TelemetryWeaponSummary,
 } from '~/api';
 
@@ -39,12 +40,24 @@ export function makeTelemetryWeaponSummary(
   };
 }
 
+export function makeTelemetryTraitPerk(
+  overrides: Partial<TelemetryTraitPerk> = {},
+): TelemetryTraitPerk {
+  return {
+    hash: 1015611457n,
+    name: 'Kill Clip',
+    icon: '/perks/kill-clip.png',
+    ...overrides,
+  };
+}
+
 export function makeTelemetrySnapshotSummary(
   overrides: Partial<TelemetrySnapshotSummary> = {},
 ): TelemetrySnapshotSummary {
   return {
     id: 'snap-1',
     name: 'Solar Hunter',
+    isFocused: false,
     ...overrides,
   };
 }

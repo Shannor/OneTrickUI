@@ -17,9 +17,10 @@ export const CHANGELOG: ReleaseNote[] = [
   {
     id: '2026-12-15',
     date: 'December 15, 2026',
-    title: 'Clearer Status & Rarity Colors, Shareable Metrics, and Map Sorting',
+    title:
+      'Weapon Roll Comparisons, Perk Filtering, Shareable Metrics & Unified Colors',
     summary:
-      'Unified orange live-session indicators, sharper gear rarity and metric contrast, shareable filtered Metrics links, and flexible map sorting.',
+      'Compare weapon rolls head-to-head, filter Metrics by active trait perks, share exact filtered views, flip map rankings, and enjoy unified status and rarity colors.',
     changes: [
       {
         type: 'improvement',
@@ -35,7 +36,15 @@ export const CHANGELOG: ReleaseNote[] = [
       },
       {
         type: 'feature',
-        text: 'Share filtered Metrics views with a single click—links now preserve your chosen date range, game mode, weapon and Exotic armor selections, and map filters so friends see the exact same slice.',
+        text: 'Filter character Metrics by active weapon trait perks (such as Kill Clip, Precision Instrument, or Slideshot) globally or scoped to your selected weapon and weapon type, with shareable filter links.',
+      },
+      {
+        type: 'feature',
+        text: 'Compare multiple rolls or toggled perk configurations of the same weapon head-to-head on Metrics with a new Roll vs. Roll insight card—complete with Comp/Trials vs. Control/Iron Banner mode leaders, weapon precision crit-kill percentages, and one-click roll focusing.',
+      },
+      {
+        type: 'feature',
+        text: 'Share filtered Metrics views with a single click—links now preserve your chosen date range, game mode, weapon, trait perk, roll, and Exotic armor selections, and map filters so friends see the exact same slice.',
       },
       {
         type: 'fix',

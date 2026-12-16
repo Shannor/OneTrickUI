@@ -96,6 +96,8 @@ const EMPTY_FILTER = {
   power: '',
   powerType: '',
   exoticArmor: '',
+  traitPerk: '',
+  weaponRoll: '',
 };
 
 const TRUTH = weapon(1009n, 'Truth', 'Rocket Launcher', 6, 953998645n);
@@ -104,6 +106,7 @@ const SNAPSHOTS: Record<string, TelemetrySnapshotSummary> = {
   'snap-scout-shotgun': {
     id: 'snap-scout-shotgun',
     name: 'Jade + Matador',
+    isFocused: false,
     kinetic: JADE_RABBIT,
     energy: MATADOR_64,
     power: CATAPHRACT,
@@ -112,6 +115,7 @@ const SNAPSHOTS: Record<string, TelemetrySnapshotSummary> = {
   'snap-merged-target': {
     id: 'snap-merged-target',
     name: 'Ace + Compact',
+    isFocused: false,
     kinetic: ACE_OF_SPADES,
     energy: COMPACT_DEFENDER,
     power: CATAPHRACT,
@@ -120,6 +124,7 @@ const SNAPSHOTS: Record<string, TelemetrySnapshotSummary> = {
   'snap-pre-merge-wormhusk': {
     id: 'snap-pre-merge-wormhusk',
     name: 'Ace + Compact (Wormhusk)',
+    isFocused: false,
     kinetic: ACE_OF_SPADES,
     energy: COMPACT_DEFENDER,
     power: CATAPHRACT,
@@ -128,12 +133,14 @@ const SNAPSHOTS: Record<string, TelemetrySnapshotSummary> = {
   'snap-partial-override': {
     id: 'snap-partial-override',
     name: 'Pre-merge Override Only',
+    isFocused: false,
     power: TRUTH,
     exoticArmor: WORMSHUSK,
   },
   'snap-rat-matador': {
     id: 'snap-rat-matador',
     name: 'Rat King + Matador',
+    isFocused: false,
     kinetic: RAT_KING,
     energy: MATADOR_64,
     exoticArmor: STOMPEES,
@@ -141,6 +148,7 @@ const SNAPSHOTS: Record<string, TelemetrySnapshotSummary> = {
   'snap-rat-icebreaker': {
     id: 'snap-rat-icebreaker',
     name: 'Rat King + Ice Breaker',
+    isFocused: false,
     kinetic: RAT_KING,
     energy: ICE_BREAKER,
     exoticArmor: WORMSHUSK,
@@ -526,6 +534,8 @@ describe('metrics-gear-filters', () => {
         power: '1005',
         powerType: '',
         exoticArmor: '2001',
+        traitPerk: '',
+        weaponRoll: '',
       });
 
       const invalidParsed = parseMetricsGearFilters(
@@ -675,6 +685,265 @@ describe('metrics-gear-filters', () => {
         ['Ace of Spades', 0],
       ]);
       expect(withZeroSelected.energy.weapons).toEqual([]);
+    });
+  });
+
+  describe('trait perk and roll filtering (OT-62)', () => {
+    const SLIDESHOT = {
+      hash: 3161816588n,
+      name: 'Slideshot',
+      icon: '/perks/slideshot.png',
+    };
+    const KILL_CLIP = {
+      hash: 1015611457n,
+      name: 'Kill Clip',
+      icon: '/perks/kill-clip.png',
+    };
+    const OPENING_SHOT = {
+      hash: 47981717n,
+      name: 'Opening Shot',
+      icon: '/perks/opening-shot.png',
+    };
+
+    const OPENING_SHOT_ENHANCED = {
+      hash: 1370847713n,
+      name: 'Opening Shot',
+      icon: '/perks/opening-shot-enh.png',
+    };
+
+    const perkSnapshots: Record<string, TelemetrySnapshotSummary> = {
+      'snap-rose-kc': {
+        id: 'snap-rose-kc',
+        name: 'Rose KC + Matador',
+        isFocused: false,
+        kinetic: {
+          ...ROSE,
+          instanceId: 'inst-rose-1',
+          traitPerks: [SLIDESHOT, KILL_CLIP],
+        },
+        energy: {
+          ...MATADOR_64,
+          instanceId: 'inst-mat-1',
+          traitPerks: [OPENING_SHOT],
+        },
+      },
+      'snap-rose-os-original': {
+        id: 'snap-rose-os-original',
+        name: 'Rose OS (Pre-merge)',
+        isFocused: false,
+        kinetic: {
+          ...ROSE,
+          instanceId: 'inst-rose-1',
+          traitPerks: [SLIDESHOT, OPENING_SHOT_ENHANCED],
+        },
+        energy: {
+          ...MATADOR_64,
+          instanceId: 'inst-mat-1',
+          traitPerks: [OPENING_SHOT],
+        },
+      },
+      'snap-ace-mat-slideshot': {
+        id: 'snap-ace-mat-slideshot',
+        name: 'Ace + Matador Slideshot',
+        isFocused: false,
+        kinetic: ACE_OF_SPADES,
+        energy: {
+          ...MATADOR_64,
+          instanceId: 'inst-mat-2',
+          traitPerks: [SLIDESHOT, OPENING_SHOT],
+        },
+      },
+    };
+
+    const perkMatches = [
+      makeMatch({
+        activityId: 'm-rose-kc',
+        snapshotId: 'snap-rose-kc',
+      }),
+      makeMatch({
+        activityId: 'm-rose-os-merged',
+        snapshotId: 'snap-rose-kc',
+        originalSnapshotId: 'snap-rose-os-original',
+      }),
+      makeMatch({
+        activityId: 'm-ace-mat-slideshot',
+        snapshotId: 'snap-ace-mat-slideshot',
+      }),
+    ];
+
+    it('preserves pre-merge weapon trait perks via originalSnapshotId, merges base+enhanced perk names, and scopes perk filters to the active anchor weapon', () => {
+      // Globally filtering by Slideshot matches all 3 (Rose has it in 2, Matador has it in 1)
+      expect(
+        filterTelemetryMatchesByGear(perkMatches, perkSnapshots, WEAPONS_MAP, {
+          ...EMPTY_FILTER,
+          traitPerk: 'Slideshot',
+        }).map((m) => m.activityId),
+      ).toEqual(['m-rose-kc', 'm-rose-os-merged', 'm-ace-mat-slideshot']);
+
+      // Scoped to Kinetic: Rose + Opening Shot matches ONLY the pre-merge originalSnapshotId match (even with Enhanced hash!)
+      expect(
+        filterTelemetryMatchesByGear(perkMatches, perkSnapshots, WEAPONS_MAP, {
+          ...EMPTY_FILTER,
+          kinetic: '1006',
+          traitPerk: 'Opening Shot',
+        }).map((m) => m.activityId),
+      ).toEqual(['m-rose-os-merged']);
+
+      // Scoped to Kinetic: Rose + Kill Clip excludes the pre-merge Opening Shot match
+      expect(
+        filterTelemetryMatchesByGear(perkMatches, perkSnapshots, WEAPONS_MAP, {
+          ...EMPTY_FILTER,
+          kinetic: '1006',
+          traitPerk: 'Kill Clip',
+        }).map((m) => m.activityId),
+      ).toEqual(['m-rose-kc']);
+
+      // Scoped to Kinetic Weapon Type (Hand Cannon) + Kill Clip matches only Rose KC
+      expect(
+        filterTelemetryMatchesByGear(perkMatches, perkSnapshots, WEAPONS_MAP, {
+          ...EMPTY_FILTER,
+          kineticType: 'Hand Cannon',
+          traitPerk: 'Kill Clip',
+        }).map((m) => m.activityId),
+      ).toEqual(['m-rose-kc']);
+    });
+
+    it('parses perk and roll URL parameters, enforces mutual exclusivity, and scopes trait perk options to selected weapons', () => {
+      const allOptions = extractMetricsGearFilterOptions(
+        perkMatches,
+        perkSnapshots,
+        WEAPONS_MAP,
+      );
+
+      // Base and Enhanced Opening Shot collapse into a single "Opening Shot" option
+      expect(allOptions.traitPerks.map((p) => [p.name, p.matchCount])).toEqual([
+        ['Opening Shot', 3],
+        ['Slideshot', 3],
+        ['Kill Clip', 1],
+      ]);
+
+      // Scoping to Kinetic: Rose narrows traitPerks to Rose's active traits (Opening Shot = 1, not 2 from Matador!)
+      const roseScoped = getScopedMetricsGearFilterOptions(
+        perkMatches,
+        perkSnapshots,
+        WEAPONS_MAP,
+        { ...EMPTY_FILTER, kinetic: '1006' },
+        allOptions,
+        allOptions,
+      );
+      expect(roseScoped.traitPerks.map((p) => [p.name, p.matchCount])).toEqual([
+        ['Slideshot', 2],
+        ['Kill Clip', 1],
+        ['Opening Shot', 1],
+      ]);
+
+      const roseKcRollKey = roseScoped.weaponRolls.find((r) =>
+        r.traitPerks.some((p) => p.hash === String(KILL_CLIP.hash)),
+      )?.rollKey;
+      expect(roseKcRollKey).toBeDefined();
+
+      // Valid perk param
+      const parsedPerk = parseMetricsGearFilters(
+        new URLSearchParams('kinetic=1006&perk=Kill+Clip'),
+        allOptions,
+      );
+      expect(parsedPerk.traitPerk).toBe('Kill Clip');
+      expect(parsedPerk.weaponRoll).toBe('');
+
+      // Roll param takes precedence over perk param when both exist
+      const parsedRoll = parseMetricsGearFilters(
+        new URLSearchParams(
+          `kinetic=1006&perk=Slideshot&roll=${encodeURIComponent(roseKcRollKey!)}`,
+        ),
+        allOptions,
+      );
+      expect(parsedRoll.weaponRoll).toBe(roseKcRollKey);
+      expect(parsedRoll.traitPerk).toBe('');
+
+      // Invalid perk / roll params are ignored
+      const parsedInvalid = parseMetricsGearFilters(
+        new URLSearchParams('perk=Not+A+Perk&roll=bogus'),
+        allOptions,
+      );
+      expect(parsedInvalid.traitPerk).toBe('');
+      expect(parsedInvalid.weaponRoll).toBe('');
+
+      // Filtering by weaponRoll matches only that exact roll
+      expect(
+        filterTelemetryMatchesByGear(perkMatches, perkSnapshots, WEAPONS_MAP, {
+          ...EMPTY_FILTER,
+          kinetic: '1006',
+          weaponRoll: roseKcRollKey!,
+        }).map((m) => m.activityId),
+      ).toEqual(['m-rose-kc']);
+    });
+
+    it('prevents cross-weapon roll key collisions when instanceId is absent and both weapon slots are filtered', () => {
+      const noInstanceSnapshots: Record<string, TelemetrySnapshotSummary> = {
+        'snap-kinetic-has-perks': {
+          id: 'snap-kinetic-has-perks',
+          name: 'Rose Perks + Matador Other',
+          isFocused: false,
+          kinetic: {
+            ...ROSE,
+            instanceId: undefined,
+            traitPerks: [SLIDESHOT, OPENING_SHOT],
+          },
+          energy: {
+            ...MATADOR_64,
+            instanceId: undefined,
+            traitPerks: [KILL_CLIP],
+          },
+        },
+        'snap-energy-has-perks': {
+          id: 'snap-energy-has-perks',
+          name: 'Rose Other + Matador Perks',
+          isFocused: false,
+          kinetic: {
+            ...ROSE,
+            instanceId: undefined,
+            traitPerks: [KILL_CLIP],
+          },
+          energy: {
+            ...MATADOR_64,
+            instanceId: undefined,
+            traitPerks: [SLIDESHOT, OPENING_SHOT],
+          },
+        },
+      };
+
+      const matches = [
+        makeMatch({
+          activityId: 'm-kinetic-match',
+          snapshotId: 'snap-kinetic-has-perks',
+        }),
+        makeMatch({
+          activityId: 'm-energy-only-same-perks',
+          snapshotId: 'snap-energy-has-perks',
+        }),
+      ];
+
+      const options = extractMetricsGearFilterOptions(
+        matches,
+        noInstanceSnapshots,
+        WEAPONS_MAP,
+      );
+      const roseRollKey = options.weaponRolls.find(
+        (roll) =>
+          roll.weaponHash === '1006' &&
+          roll.traitPerks.some((perk) => perk.name === 'Slideshot'),
+      )?.rollKey;
+      expect(roseRollKey).toBeDefined();
+
+      // With both Kinetic (Rose) and Energy (Matador) selected, focusing Rose's roll must NOT match the Energy-only roll
+      expect(
+        filterTelemetryMatchesByGear(matches, noInstanceSnapshots, WEAPONS_MAP, {
+          ...EMPTY_FILTER,
+          kinetic: '1006',
+          energy: '1003',
+          weaponRoll: roseRollKey!,
+        }).map((m) => m.activityId),
+      ).toEqual(['m-kinetic-match']);
     });
   });
 });

@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import type { MetricsAnchorGearInsights } from '~/lib/metrics-gear-insights';
+import type { WeaponRollComparisonEvaluation } from '~/lib/metrics-perk-insights';
 
 import { MetricsAnchorInsights } from './metrics-anchor-insights';
 
@@ -282,5 +283,469 @@ describe('MetricsAnchorInsights', () => {
       within(status).getByRole('button', { name: /switch to all modes/i }),
     );
     expect(onExpandGameMode).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders Roll vs. Roll comparison card with 3v3/6v6 mode divergence, crit kill %, and roll focusing', async () => {
+    const user = userEvent.setup();
+    const onSelectRoll = vi.fn();
+
+    const topCandidate = {
+      rollKey: '882778888:inst-kc:1015611457,3161816588',
+      instanceId: 'inst-kc',
+      traitPerks: [
+        { hash: '3161816588', name: 'Slideshot', icon: '/perks/slide.png' },
+        { hash: '1015611457', name: 'Kill Clip', icon: '/perks/kc.png' },
+      ],
+      differentiatingPerks: [
+        { hash: '1015611457', name: 'Kill Clip', icon: '/perks/kc.png' },
+      ],
+      overall: {
+        games: 7,
+        wins: 5,
+        losses: 2,
+        winPct: 71,
+        kd: 1.69,
+        weaponKills: 70,
+        precisionKills: 37,
+        critKillPct: 53,
+        meetsMinSample: true,
+        modes: ['trials', 'quickplay'] as const,
+      },
+      threeVsThree: {
+        games: 3,
+        wins: 1,
+        losses: 2,
+        winPct: 33,
+        kd: 1.0,
+        weaponKills: 30,
+        precisionKills: 15,
+        critKillPct: 50,
+        meetsMinSample: true,
+        modes: ['trials'] as const,
+      },
+      sixVsSix: {
+        games: 4,
+        wins: 4,
+        losses: 0,
+        winPct: 100,
+        kd: 2.2,
+        weaponKills: 40,
+        precisionKills: 22,
+        critKillPct: 55,
+        meetsMinSample: true,
+        modes: ['quickplay'] as const,
+      },
+    };
+    const altCandidate = {
+      rollKey: '882778888:inst-pi:3161816588,555281244',
+      instanceId: 'inst-pi',
+      traitPerks: [
+        { hash: '3161816588', name: 'Slideshot', icon: '/perks/slide.png' },
+        {
+          hash: '555281244',
+          name: 'Precision Instrument',
+          icon: '/perks/pi.png',
+        },
+      ],
+      differentiatingPerks: [
+        {
+          hash: '555281244',
+          name: 'Precision Instrument',
+          icon: '/perks/pi.png',
+        },
+      ],
+      overall: {
+        games: 7,
+        wins: 5,
+        losses: 2,
+        winPct: 71,
+        kd: 1.52,
+        weaponKills: 70,
+        precisionKills: 48,
+        critKillPct: 69,
+        meetsMinSample: true,
+        modes: ['trials', 'quickplay'] as const,
+      },
+      threeVsThree: {
+        games: 4,
+        wins: 4,
+        losses: 0,
+        winPct: 100,
+        kd: 2.0,
+        weaponKills: 40,
+        precisionKills: 30,
+        critKillPct: 75,
+        meetsMinSample: true,
+        modes: ['trials'] as const,
+      },
+      sixVsSix: {
+        games: 3,
+        wins: 1,
+        losses: 2,
+        winPct: 33,
+        kd: 1.0,
+        weaponKills: 30,
+        precisionKills: 18,
+        critKillPct: 60,
+        meetsMinSample: true,
+        modes: ['quickplay'] as const,
+      },
+    };
+
+    const rollComparison: WeaponRollComparisonEvaluation = {
+      status: 'ready',
+      insight: {
+        weaponHash: '882778888',
+        weaponName: 'Rose',
+        weaponIcon: '/icons/rose.png',
+        weaponTypeDisplayName: 'Hand Cannon',
+        weaponTierType: 5,
+        slot: 'kinetic',
+        totalAttributedMatches: 14,
+        unattributedMatches: 0,
+        qualifyingCount: 2,
+        sharedTraitPerks: [
+          { hash: '3161816588', name: 'Slideshot', icon: '/perks/slide.png' },
+        ],
+        top: {
+          ...topCandidate,
+          overall: { ...topCandidate.overall, modes: [...topCandidate.overall.modes] },
+          threeVsThree: {
+            ...topCandidate.threeVsThree,
+            modes: [...topCandidate.threeVsThree.modes],
+          },
+          sixVsSix: {
+            ...topCandidate.sixVsSix,
+            modes: [...topCandidate.sixVsSix.modes],
+          },
+        },
+        alternatives: [
+          {
+            ...altCandidate,
+            overall: { ...altCandidate.overall, modes: [...altCandidate.overall.modes] },
+            threeVsThree: {
+              ...altCandidate.threeVsThree,
+              modes: [...altCandidate.threeVsThree.modes],
+            },
+            sixVsSix: {
+              ...altCandidate.sixVsSix,
+              modes: [...altCandidate.sixVsSix.modes],
+            },
+          },
+        ],
+        winPctDelta: 0,
+        kdDelta: 0.17,
+        critKillPctDelta: -16,
+        threeVsThreeModes: ['trials'],
+        sixVsSixModes: ['quickplay'],
+        threeVsThreeWinner: {
+          mode: 'threeVsThree',
+          modes: ['trials'],
+          rollKey: altCandidate.rollKey,
+          candidate: {
+            ...altCandidate,
+            overall: { ...altCandidate.overall, modes: [...altCandidate.overall.modes] },
+            threeVsThree: {
+              ...altCandidate.threeVsThree,
+              modes: [...altCandidate.threeVsThree.modes],
+            },
+            sixVsSix: {
+              ...altCandidate.sixVsSix,
+              modes: [...altCandidate.sixVsSix.modes],
+            },
+          },
+          qualifyingCount: 2,
+          winPctDelta: 67,
+          kdDelta: 1.0,
+          critKillPctDelta: 25,
+        },
+        sixVsSixWinner: {
+          mode: 'sixVsSix',
+          modes: ['quickplay'],
+          rollKey: topCandidate.rollKey,
+          candidate: {
+            ...topCandidate,
+            overall: { ...topCandidate.overall, modes: [...topCandidate.overall.modes] },
+            threeVsThree: {
+              ...topCandidate.threeVsThree,
+              modes: [...topCandidate.threeVsThree.modes],
+            },
+            sixVsSix: {
+              ...topCandidate.sixVsSix,
+              modes: [...topCandidate.sixVsSix.modes],
+            },
+          },
+          qualifyingCount: 2,
+          winPctDelta: 67,
+          kdDelta: 1.2,
+          critKillPctDelta: -5,
+        },
+        hasModeSplitDivergence: true,
+      },
+    };
+
+    render(
+      <MemoryRouter>
+        <MetricsAnchorInsights
+          insights={{
+            anchorLabel: 'Rose',
+            matchCount: 14,
+            unmetReasons: [],
+          }}
+          rollComparison={rollComparison}
+          onSelectRoll={onSelectRoll}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.getByRole('heading', { name: /roll vs\. roll/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/mode-specific winners:/i)).toBeInTheDocument();
+    expect(screen.getByText(/leads Trials/i)).toBeInTheDocument();
+    expect(screen.getByText(/leads Control/i)).toBeInTheDocument();
+    expect(screen.getByText(/Crit \(37\/70\)/i)).toBeInTheDocument();
+    expect(screen.getByText('Trials')).toBeInTheDocument();
+    expect(screen.getByText('Control')).toBeInTheDocument();
+    expect(screen.getAllByText('+67% Win')).toHaveLength(2);
+    expect(screen.queryByText('Trials Best')).not.toBeInTheDocument();
+    expect(screen.queryByText('Control Best')).not.toBeInTheDocument();
+
+    const sharedTriggers = screen.getAllByRole('button', {
+      name: /view 1 shared trait across rolls/i,
+    });
+    expect(sharedTriggers.length).toBeGreaterThanOrEqual(1);
+    await user.click(sharedTriggers[0]);
+    expect(screen.getByText('Shared traits across rolls')).toBeInTheDocument();
+    expect(screen.getByText('Slideshot')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+
+    await user.click(screen.getByRole('button', { name: /focus top roll/i }));
+    expect(onSelectRoll).toHaveBeenCalledWith(
+      '882778888:inst-kc:1015611457,3161816588',
+    );
+
+    await user.click(
+      screen.getByRole('button', {
+        name: /focus roll precision instrument/i,
+      }),
+    );
+    expect(onSelectRoll).toHaveBeenCalledWith(
+      '882778888:inst-pi:3161816588,555281244',
+    );
+  });
+
+  it('renders a mode-winning roll outside alternatives and omits the +N shared popover for identical-trait copies', () => {
+    const identicalCopy1 = {
+      rollKey: '358190158:inst-1:100,200',
+      instanceId: 'inst-1',
+      copyIndex: 1,
+      traitPerks: [
+        { hash: '100', name: 'Discord', icon: '/perks/discord.png' },
+        { hash: '200', name: 'Master of Arms', icon: '/perks/moa.png' },
+      ],
+      differentiatingPerks: [],
+      overall: {
+        games: 10,
+        wins: 7,
+        losses: 3,
+        winPct: 70,
+        kd: 1.5,
+        weaponKills: 50,
+        precisionKills: 30,
+        critKillPct: 60,
+        meetsMinSample: true,
+        modes: ['quickplay'] as const,
+      },
+      threeVsThree: {
+        games: 0,
+        wins: 0,
+        losses: 0,
+        winPct: 0,
+        kd: 0,
+        weaponKills: 0,
+        precisionKills: 0,
+        critKillPct: null,
+        meetsMinSample: false,
+        modes: [] as const,
+      },
+      sixVsSix: {
+        games: 10,
+        wins: 7,
+        losses: 3,
+        winPct: 70,
+        kd: 1.5,
+        weaponKills: 50,
+        precisionKills: 30,
+        critKillPct: 60,
+        meetsMinSample: true,
+        modes: ['quickplay'] as const,
+      },
+    };
+    const offListTrialsWinner = {
+      rollKey: '358190158:inst-5:100,300',
+      instanceId: 'inst-5',
+      traitPerks: [
+        { hash: '100', name: 'Discord', icon: '/perks/discord.png' },
+        { hash: '300', name: 'Opening Shot', icon: '/perks/os.png' },
+      ],
+      differentiatingPerks: [],
+      overall: {
+        games: 5,
+        wins: 3,
+        losses: 2,
+        winPct: 60,
+        kd: 1.3,
+        weaponKills: 25,
+        precisionKills: 20,
+        critKillPct: 80,
+        meetsMinSample: true,
+        modes: ['trials'] as const,
+      },
+      threeVsThree: {
+        games: 5,
+        wins: 5,
+        losses: 0,
+        winPct: 100,
+        kd: 2.1,
+        weaponKills: 25,
+        precisionKills: 20,
+        critKillPct: 80,
+        meetsMinSample: true,
+        modes: ['trials'] as const,
+      },
+      sixVsSix: {
+        games: 0,
+        wins: 0,
+        losses: 0,
+        winPct: 0,
+        kd: 0,
+        weaponKills: 0,
+        precisionKills: 0,
+        critKillPct: null,
+        meetsMinSample: false,
+        modes: [] as const,
+      },
+    };
+
+    render(
+      <MemoryRouter>
+        <MetricsAnchorInsights
+          insights={{
+            anchorLabel: 'Drang',
+            matchCount: 15,
+            unmetReasons: [],
+          }}
+          rollComparison={{
+            status: 'ready',
+            insight: {
+              weaponHash: '358190158',
+              weaponName: 'Drang',
+              weaponTierType: 5,
+              slot: 'energy',
+              totalAttributedMatches: 15,
+              unattributedMatches: 0,
+              qualifyingCount: 5,
+              sharedTraitPerks: identicalCopy1.traitPerks,
+              top: {
+                ...identicalCopy1,
+                overall: {
+                  ...identicalCopy1.overall,
+                  modes: [...identicalCopy1.overall.modes],
+                },
+                threeVsThree: {
+                  ...identicalCopy1.threeVsThree,
+                  modes: [...identicalCopy1.threeVsThree.modes],
+                },
+                sixVsSix: {
+                  ...identicalCopy1.sixVsSix,
+                  modes: [...identicalCopy1.sixVsSix.modes],
+                },
+              },
+              alternatives: [],
+              winPctDelta: 10,
+              kdDelta: 0.2,
+              critKillPctDelta: -20,
+              threeVsThreeModes: ['trials'],
+              sixVsSixModes: ['quickplay'],
+              threeVsThreeWinner: {
+                mode: 'threeVsThree',
+                modes: ['trials'],
+                rollKey: offListTrialsWinner.rollKey,
+                candidate: {
+                  ...offListTrialsWinner,
+                  overall: {
+                    ...offListTrialsWinner.overall,
+                    modes: [...offListTrialsWinner.overall.modes],
+                  },
+                  threeVsThree: {
+                    ...offListTrialsWinner.threeVsThree,
+                    modes: [...offListTrialsWinner.threeVsThree.modes],
+                  },
+                  sixVsSix: {
+                    ...offListTrialsWinner.sixVsSix,
+                    modes: [...offListTrialsWinner.sixVsSix.modes],
+                  },
+                },
+                qualifyingCount: 2,
+                winPctDelta: 40,
+                kdDelta: 0.8,
+                critKillPctDelta: 20,
+              },
+              hasModeSplitDivergence: false,
+            },
+          }}
+        />
+      </MemoryRouter>,
+    );
+
+    // Off-list Trials winner renders instead of falling back to "Needs 3+ Trials matches"
+    expect(screen.getByText('Discord + Opening Shot')).toBeInTheDocument();
+    expect(screen.getByText('+40% Win')).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Needs 3\+ Trials matches/i),
+    ).not.toBeInTheDocument();
+    // Redundant "+2 shared" popover is hidden when differentiatingPerks is empty
+    expect(
+      screen.queryByRole('button', { name: /shared trait/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('includes Roll vs. Roll sample gap in the empty notice when no insight cards unlock', () => {
+    render(
+      <MemoryRouter>
+        <MetricsAnchorInsights
+          insights={{
+            anchorLabel: 'Rose',
+            matchCount: 6,
+            unmetReasons: [],
+          }}
+          rollComparison={{
+            status: 'insufficient_sample',
+            gap: {
+              code: 'single_qualifying_roll',
+              weaponHash: '882778888',
+              weaponName: 'Rose',
+              slot: 'kinetic',
+              totalMatches: 6,
+              attributedMatches: 6,
+              unattributedMatches: 0,
+              distinctRollCount: 2,
+              qualifyingCount: 1,
+              topRollGames: 5,
+              secondRollGames: 1,
+              minGamesRequired: 5,
+              minRollsRequired: 2,
+            },
+          }}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.getByText(
+        /Only 1 Rose roll has 5\+ matches \(next closest has 1\/5\)/i,
+      ),
+    ).toBeInTheDocument();
   });
 });

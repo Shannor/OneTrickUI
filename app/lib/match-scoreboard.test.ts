@@ -81,6 +81,7 @@ function makeSnapshot(
     characterId,
     createdAt: new Date('2026-11-26T00:00:00Z'),
     updatedAt: new Date('2026-11-26T00:00:00Z'),
+    isFocused: false,
     hash: 'hash-1',
     loadout: {},
     stats: {},

@@ -76,6 +76,7 @@ export function GearFacetPicker({
         prefix: `${label}:`,
         text: selectedItem ? selectedItem.label : allLabel,
         icon: setBungieUrl(selectedItem?.icon),
+        darkIconBackdrop: selectedItem?.darkIconBackdrop,
         rarityClass: selectedItem
           ? getWeaponRarityClass({ tierType: selectedItem.tierType })
           : undefined,

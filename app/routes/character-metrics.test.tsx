@@ -94,6 +94,7 @@ function makeCharacterMatch(
     originalSnapshotId?: string;
     estimatedGameMode?: GameMode;
     weaponKills?: Record<string, number>;
+    weaponPrecisionKills?: Record<string, number>;
   },
 ): TelemetryMatch {
   return makeTelemetryMatch({
@@ -110,6 +111,7 @@ function makeCharacterMatch(
     originalSnapshotId: options?.originalSnapshotId,
     snapshotConfidence: options?.snapshotId ? 'high' : undefined,
     weaponKills: options?.weaponKills,
+    weaponPrecisionKills: options?.weaponPrecisionKills,
   });
 }
 
@@ -871,6 +873,7 @@ describe('character-metrics route loader and component', () => {
       'snap-ace-matador-stomp': {
         id: 'snap-ace-matador-stomp',
         name: 'Ace Matador Stompees',
+        isFocused: false,
         kinetic: ace,
         energy: matador,
         exoticArmor: stompees,
@@ -878,6 +881,7 @@ describe('character-metrics route loader and component', () => {
       'snap-ace-beloved-worm': {
         id: 'snap-ace-beloved-worm',
         name: 'Ace Beloved Wormhusk',
+        isFocused: false,
         kinetic: ace,
         energy: beloved,
         exoticArmor: wormhusk,
@@ -885,6 +889,7 @@ describe('character-metrics route loader and component', () => {
       'snap-multimach-matador-stomp': {
         id: 'snap-multimach-matador-stomp',
         name: 'Multimach CQC',
+        isFocused: false,
         kinetic: multimach,
         energy: matador,
         exoticArmor: stompees,
@@ -1017,8 +1022,18 @@ describe('character-metrics route loader and component', () => {
       tierType: 5,
     };
     const snapshots: Record<string, TelemetrySnapshotSummary> = {
-      'snap-ace': { id: 'snap-ace', name: 'Ace Build', kinetic: ace },
-      'snap-rose': { id: 'snap-rose', name: 'Rose Build', kinetic: rose },
+      'snap-ace': {
+        id: 'snap-ace',
+        name: 'Ace Build',
+        isFocused: false,
+        kinetic: ace,
+      },
+      'snap-rose': {
+        id: 'snap-rose',
+        name: 'Rose Build',
+        isFocused: false,
+        kinetic: rose,
+      },
     };
 
     const now = new Date();
@@ -1122,6 +1137,7 @@ describe('character-metrics route loader and component', () => {
       'snap-ace-stomp': {
         id: 'snap-ace-stomp',
         name: 'Ace Stompees',
+        isFocused: false,
         kinetic: ace,
         energy: matador,
         exoticArmor: stompees,
@@ -1129,6 +1145,7 @@ describe('character-metrics route loader and component', () => {
       'snap-multi-worm-a': {
         id: 'snap-multi-worm-a',
         name: 'Multimach A',
+        isFocused: false,
         kinetic: multimach,
         energy: matador,
         exoticArmor: wormhusk,
@@ -1136,6 +1153,7 @@ describe('character-metrics route loader and component', () => {
       'snap-multi-worm-b': {
         id: 'snap-multi-worm-b',
         name: 'Multimach B',
+        isFocused: false,
         kinetic: multimach,
         energy: matador,
         exoticArmor: wormhusk,
@@ -1187,6 +1205,268 @@ describe('character-metrics route loader and component', () => {
     expect(
       screen.queryByText('No Matches in Selected Filter'),
     ).not.toBeInTheDocument();
+  });
+
+  it('filters by weapon trait perk and renders Roll vs. Roll comparison with 3v3/6v6 and crit-rate insights synced to URL params', async () => {
+    const user = userEvent.setup();
+    const slideshot = {
+      hash: 3161816588n,
+      name: 'Slideshot',
+      icon: '/perks/slideshot.png',
+    };
+    const killClip = {
+      hash: 1015611457n,
+      name: 'Kill Clip',
+      icon: '/perks/kill-clip.png',
+    };
+    const precisionInstrument = {
+      hash: 555281244n,
+      name: 'Precision Instrument',
+      icon: '/perks/pi.png',
+    };
+    const roseBase: TelemetryWeaponSummary = {
+      itemHash: 882778888n,
+      name: 'Rose',
+      bucketHash: 1498876634n,
+      itemTypeDisplayName: 'Hand Cannon',
+      tierType: 5,
+    };
+
+    const snapshots: Record<string, TelemetrySnapshotSummary> = {
+      'snap-rose-kc': {
+        id: 'snap-rose-kc',
+        name: 'Rose KC',
+        isFocused: false,
+        kinetic: {
+          ...roseBase,
+          instanceId: 'inst-rose-1',
+          traitPerks: [slideshot, killClip],
+        },
+      },
+      'snap-rose-pi-original': {
+        id: 'snap-rose-pi-original',
+        name: 'Rose PI Pre-Merge',
+        isFocused: false,
+        kinetic: {
+          ...roseBase,
+          instanceId: 'inst-rose-1',
+          traitPerks: [slideshot, precisionInstrument],
+        },
+      },
+    };
+
+    const matches: TelemetryMatch[] = [
+      ...Array.from({ length: 5 }, (_, idx) =>
+        makeCharacterMatch(`kc-${idx + 1}`, 'Javelin-4', 18, 9, idx < 4, {
+          snapshotId: 'snap-rose-kc',
+          estimatedGameMode: idx < 3 ? 'quickplay' : 'trials',
+          weaponKills: { '882778888': 10 },
+          weaponPrecisionKills: { '882778888': 5 },
+        }),
+      ),
+      ...Array.from({ length: 5 }, (_, idx) =>
+        makeCharacterMatch(`pi-${idx + 1}`, 'Burnout', 16, 8, idx < 3, {
+          snapshotId: 'snap-rose-kc',
+          originalSnapshotId: 'snap-rose-pi-original',
+          estimatedGameMode: idx < 3 ? 'trials' : 'quickplay',
+          weaponKills: { '882778888': 10 },
+          weaponPrecisionKills: { '882778888': 8 },
+        }),
+      ),
+    ];
+
+    render(
+      <MemoryRouter
+        initialEntries={['/profile/user-1/c/char-1/metrics?kinetic=882778888']}
+      >
+        <LocationSearchProbe />
+        <CharacterMetrics
+          {...makeCharacterMetricsProps({
+            matches,
+            snapshots,
+            weapons: { '882778888': roseBase },
+            hasWeaponTelemetry: true,
+            totalCount: matches.length,
+            truncated: false,
+            error: undefined,
+          })}
+        />
+      </MemoryRouter>,
+    );
+
+    // Roll vs. Roll card appears for the 2 rolls (including pre-merge originalSnapshotId)
+    expect(
+      screen.getByRole('heading', { name: /roll vs\. roll/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Crit \(25\/50\)/i)).toBeInTheDocument();
+    expect(screen.getByText('10 of 10 matches')).toBeInTheDocument();
+
+    // Filter by Trait Perk via the gear filter bar -> updates URL ?perk=... and narrows matches to 5
+    await user.click(
+      screen.getByRole('button', { name: 'Filter by Trait Perk' }),
+    );
+    await user.click(
+      screen.getByRole('option', { name: /Precision Instrument/i }),
+    );
+    expect(screen.getByText('5 of 10 matches')).toBeInTheDocument();
+    expect(screen.getByTestId('location-search')).toHaveTextContent(
+      'perk=Precision+Instrument',
+    );
+
+    // Clear Trait Perk -> returns to 10 matches and Roll vs. Roll card reappears
+    await user.click(
+      screen.getByRole('button', { name: 'Filter by Trait Perk' }),
+    );
+    await user.click(screen.getByRole('option', { name: 'All Perks' }));
+    expect(screen.getByText('10 of 10 matches')).toBeInTheDocument();
+
+    // Focus top roll directly from the Roll vs. Roll card -> syncs ?roll=... while keeping card interactive
+    await user.click(screen.getByRole('button', { name: /focus top roll/i }));
+    expect(screen.getByText('5 of 10 matches')).toBeInTheDocument();
+    expect(screen.getByTestId('location-search')).toHaveTextContent('roll=');
+    expect(
+      screen.getByRole('button', { name: 'Clear selected roll' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: /roll vs\. roll/i }),
+    ).toBeInTheDocument();
+
+    // Dismiss selected roll chip -> restores all 10 matches
+    await user.click(
+      screen.getByRole('button', { name: 'Clear selected roll' }),
+    );
+    expect(screen.getByText('10 of 10 matches')).toBeInTheDocument();
+    expect(screen.getByTestId('location-search')).not.toHaveTextContent(
+      'roll=',
+    );
+  });
+
+  it('keeps the ready Roll vs. Roll card interactive alongside the empty state when a focused roll has 0 matches in the selected mode', async () => {
+    const user = userEvent.setup();
+    const slideshot = {
+      hash: 3161816588n,
+      name: 'Slideshot',
+      icon: '/perks/slideshot.png',
+    };
+    const killClip = {
+      hash: 1015611457n,
+      name: 'Kill Clip',
+      icon: '/perks/kill-clip.png',
+    };
+    const precisionInstrument = {
+      hash: 555281244n,
+      name: 'Precision Instrument',
+      icon: '/perks/pi.png',
+    };
+    const loneWolf = {
+      hash: 3255172421n,
+      name: 'Lone Wolf',
+      icon: '/perks/lone-wolf.png',
+    };
+    const roseBase: TelemetryWeaponSummary = {
+      itemHash: 882778888n,
+      name: 'Rose',
+      bucketHash: 1498876634n,
+      itemTypeDisplayName: 'Hand Cannon',
+      tierType: 5,
+    };
+
+    const snapshots: Record<string, TelemetrySnapshotSummary> = {
+      'snap-kc': {
+        id: 'snap-kc',
+        name: 'Rose KC (Quickplay only)',
+        isFocused: false,
+        kinetic: {
+          ...roseBase,
+          instanceId: 'inst-kc',
+          traitPerks: [slideshot, killClip],
+        },
+      },
+      'snap-pi': {
+        id: 'snap-pi',
+        name: 'Rose PI (Trials)',
+        isFocused: false,
+        kinetic: {
+          ...roseBase,
+          instanceId: 'inst-pi',
+          traitPerks: [slideshot, precisionInstrument],
+        },
+      },
+      'snap-lw': {
+        id: 'snap-lw',
+        name: 'Rose LW (Trials)',
+        isFocused: false,
+        kinetic: {
+          ...roseBase,
+          instanceId: 'inst-lw',
+          traitPerks: [slideshot, loneWolf],
+        },
+      },
+    };
+
+    const matches: TelemetryMatch[] = [
+      // Focused roll has Quickplay matches only (0 Trials matches)
+      ...Array.from({ length: 5 }, (_, idx) =>
+        makeCharacterMatch(`qp-${idx + 1}`, 'Javelin-4', 18, 9, true, {
+          snapshotId: 'snap-kc',
+          estimatedGameMode: 'quickplay',
+        }),
+      ),
+      // Two other rolls both qualify in Trials
+      ...Array.from({ length: 5 }, (_, idx) =>
+        makeCharacterMatch(`pi-${idx + 1}`, 'Burnout', 17, 8, idx < 4, {
+          snapshotId: 'snap-pi',
+          estimatedGameMode: 'trials',
+        }),
+      ),
+      ...Array.from({ length: 5 }, (_, idx) =>
+        makeCharacterMatch(`lw-${idx + 1}`, 'Burnout', 12, 10, idx < 2, {
+          snapshotId: 'snap-lw',
+          estimatedGameMode: 'trials',
+        }),
+      ),
+    ];
+
+    const kcRollKey = '882778888:inst-kc:1015611457,3161816588';
+
+    render(
+      <MemoryRouter
+        initialEntries={[
+          `/profile/user-1/c/char-1/metrics?kinetic=882778888&roll=${encodeURIComponent(kcRollKey)}`,
+        ]}
+      >
+        <LocationSearchProbe />
+        <CharacterMetrics
+          {...makeCharacterMetricsProps({
+            matches,
+            snapshots,
+            weapons: { '882778888': roseBase },
+            hasWeaponTelemetry: true,
+            totalCount: matches.length,
+            truncated: false,
+            error: undefined,
+          })}
+        />
+      </MemoryRouter>,
+    );
+
+    // Switch game mode to Trials -> focused Quickplay roll now has 0 matches,
+    // while PI and LW rolls still qualify in Trials!
+    await user.click(screen.getByRole('button', { name: 'Trials' }));
+
+    expect(
+      screen.getByText('No Matches in Selected Filter'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: /roll vs\. roll/i }),
+    ).toBeInTheDocument();
+
+    // User can click straight into the top qualifying Trials roll from the card
+    await user.click(screen.getByRole('button', { name: /focus top roll/i }));
+    expect(
+      screen.queryByText('No Matches in Selected Filter'),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText('5 of 10 matches')).toBeInTheDocument();
   });
 
   it('syncs time, game mode, gear, and map filters (including sort direction) to URL and copies the shareable link', async () => {

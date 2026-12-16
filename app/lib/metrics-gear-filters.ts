@@ -5,6 +5,12 @@ import type {
 } from '~/api';
 import { EnergyBucket, KineticBucket, PowerBucket } from '~/constants/hashes';
 import {
+  type NormalizedTraitPerk,
+  buildWeaponRollKey,
+  normalizeTraitPerkNameKey,
+  normalizeWeaponTraitPerks,
+} from '~/lib/metrics-perk-insights';
+import {
   METRICS_ENERGY_PARAM,
   METRICS_ENERGY_TYPE_PARAM,
   METRICS_EXOTIC_ARMOR_PARAM,
@@ -12,6 +18,8 @@ import {
   METRICS_KINETIC_TYPE_PARAM,
   METRICS_POWER_PARAM,
   METRICS_POWER_TYPE_PARAM,
+  METRICS_TRAIT_PERK_PARAM,
+  METRICS_WEAPON_ROLL_PARAM,
 } from '~/lib/query-params';
 import type { SessionKillBreakdown } from '~/lib/session-kill-share';
 import { EXOTIC_TIER_TYPE } from '~/lib/weapon-rarity';
@@ -43,6 +51,24 @@ export interface MetricsGearFilterSelection {
   power: string;
   powerType: string;
   exoticArmor: string;
+  traitPerk: string;
+  weaponRoll: string;
+}
+
+export interface MetricsGearTraitPerkOption {
+  name: string;
+  icon?: string;
+  matchCount: number;
+  weaponCount: number;
+}
+
+export interface MetricsGearWeaponRollOption {
+  rollKey: string;
+  weaponHash: string;
+  weaponName: string;
+  slot: TelemetryWeaponSlot;
+  traitPerks: NormalizedTraitPerk[];
+  matchCount: number;
 }
 
 export interface MetricsGearWeaponOption {
@@ -83,6 +109,10 @@ export interface MetricsGearFilterOptions {
   power: MetricsGearSlotOptions;
   exoticArmor: MetricsGearExoticArmorOption[];
   exoticArmorHashes: ReadonlySet<string>;
+  traitPerks: MetricsGearTraitPerkOption[];
+  traitPerkNames: ReadonlySet<string>;
+  weaponRolls: MetricsGearWeaponRollOption[];
+  weaponRollKeys: ReadonlySet<string>;
 }
 
 export interface TelemetryKillBreakdownOptions {
@@ -98,6 +128,9 @@ export interface ResolvedWeaponSlot {
   itemTypeDisplayName?: string;
   tierType: number;
   slot?: TelemetryWeaponSlot;
+  instanceId?: string;
+  traitPerks: NormalizedTraitPerk[];
+  rollKey?: string;
 }
 
 interface SlotAccumulator {
@@ -174,15 +207,17 @@ export function resolveMatchGearSnapshot(
   if (!original) return primary;
   if (!primary) return original;
 
-  // Merge per-slot so partial pre-merge records (Exotic Armor / Power overrides) retain unchanged Kinetic/Energy slots from snapshotId
+  // Merge per-slot so pre-merge records preserve exact weapons/perks, Power, and Exotic Armor while falling back to snapshotId for omitted slots
   return {
     id: primary.id,
     name: primary.name,
-    kinetic: primary.kinetic ?? original.kinetic,
-    energy: primary.energy ?? original.energy,
+    isFocused: primary.isFocused,
+    focusedAt: primary.focusedAt,
+    kinetic: original.kinetic ?? primary.kinetic,
+    energy: original.energy ?? primary.energy,
     power: original.power ?? primary.power,
     exoticArmor: original.exoticArmor ?? primary.exoticArmor,
-    subclass: primary.subclass ?? original.subclass,
+    subclass: original.subclass ?? primary.subclass,
   };
 }
 
@@ -211,6 +246,11 @@ function normalizeWeaponSummary(
   secondary?: TelemetryWeaponSummary,
   slotHint?: TelemetryWeaponSlot,
 ): ResolvedWeaponSlot {
+  const traitPerks = normalizeWeaponTraitPerks(
+    primary?.traitPerks ?? secondary?.traitPerks,
+  );
+  const instanceId =
+    primary?.instanceId?.trim() || secondary?.instanceId?.trim() || undefined;
   return {
     itemHash: hash,
     name:
@@ -225,6 +265,9 @@ function normalizeWeaponSummary(
       slotHint ??
       resolveBucketWeaponSlot(primary?.bucketHash) ??
       resolveBucketWeaponSlot(secondary?.bucketHash),
+    instanceId,
+    traitPerks,
+    rollKey: buildWeaponRollKey(hash, instanceId, traitPerks),
   };
 }
 
@@ -336,6 +379,85 @@ function finalizeSlotOptions(
   };
 }
 
+interface TraitPerkAccumulator {
+  name: string;
+  icon?: string;
+  matchCount: number;
+  weaponHashes: Set<string>;
+}
+
+function finalizeTraitPerks(
+  perkMap: Map<string, TraitPerkAccumulator>,
+): MetricsGearTraitPerkOption[] {
+  return [...perkMap.values()]
+    .map((entry) => ({
+      name: entry.name,
+      icon: entry.icon,
+      matchCount: entry.matchCount,
+      weaponCount: entry.weaponHashes.size,
+    }))
+    .sort(compareByMatchCountAndName);
+}
+
+function finalizeWeaponRolls(
+  rollMap: Map<string, MetricsGearWeaponRollOption>,
+): MetricsGearWeaponRollOption[] {
+  return [...rollMap.values()].sort(
+    (a, b) =>
+      b.matchCount - a.matchCount ||
+      a.weaponName.localeCompare(b.weaponName) ||
+      a.rollKey.localeCompare(b.rollKey),
+  );
+}
+
+function recordWeaponPerksAndRoll(
+  item: ResolvedWeaponSlot,
+  perkMap: Map<string, TraitPerkAccumulator>,
+  seenPerkKeysInMatch: Set<string>,
+  rollMap: Map<string, MetricsGearWeaponRollOption>,
+  seenRollKeysInMatch: Set<string>,
+): void {
+  for (const perk of item.traitPerks) {
+    const key = normalizeTraitPerkNameKey(perk.name);
+    if (!key) {
+      continue;
+    }
+    let entry = perkMap.get(key);
+    if (!entry) {
+      entry = {
+        name: perk.name,
+        icon: perk.icon,
+        matchCount: 0,
+        weaponHashes: new Set(),
+      };
+      perkMap.set(key, entry);
+    }
+    entry.icon ||= perk.icon;
+    entry.weaponHashes.add(item.itemHash);
+    if (!seenPerkKeysInMatch.has(key)) {
+      seenPerkKeysInMatch.add(key);
+      entry.matchCount += 1;
+    }
+  }
+
+  if (item.rollKey && item.slot && !seenRollKeysInMatch.has(item.rollKey)) {
+    seenRollKeysInMatch.add(item.rollKey);
+    const existing = rollMap.get(item.rollKey);
+    if (existing) {
+      existing.matchCount += 1;
+    } else {
+      rollMap.set(item.rollKey, {
+        rollKey: item.rollKey,
+        weaponHash: item.itemHash,
+        weaponName: item.name,
+        slot: item.slot,
+        traitPerks: item.traitPerks,
+        matchCount: 1,
+      });
+    }
+  }
+}
+
 export function extractMetricsGearFilterOptions(
   matches: readonly TelemetryMatch[],
   snapshots: Record<string, TelemetrySnapshotSummary>,
@@ -347,6 +469,8 @@ export function extractMetricsGearFilterOptions(
     power: { weapons: new Map(), weaponTypes: new Map() },
   };
   const exoticMap = new Map<string, MetricsGearExoticArmorOption>();
+  const perkMap = new Map<string, TraitPerkAccumulator>();
+  const rollMap = new Map<string, MetricsGearWeaponRollOption>();
 
   for (const match of matches) {
     const seenTypesBySlot: Record<TelemetryWeaponSlot, Set<string>> = {
@@ -354,6 +478,8 @@ export function extractMetricsGearFilterOptions(
       energy: new Set(),
       power: new Set(),
     };
+    const seenPerkHashes = new Set<string>();
+    const seenRollKeys = new Set<string>();
 
     for (const item of resolveMatchWeapons(match, snapshots, weapons)) {
       if (!item.slot) {
@@ -365,6 +491,13 @@ export function extractMetricsGearFilterOptions(
         item,
         killsInMatch,
         seenTypesBySlot[item.slot],
+      );
+      recordWeaponPerksAndRoll(
+        item,
+        perkMap,
+        seenPerkHashes,
+        rollMap,
+        seenRollKeys,
       );
     }
 
@@ -382,6 +515,8 @@ export function extractMetricsGearFilterOptions(
   }
 
   const exoticArmor = [...exoticMap.values()].sort(compareByMatchCountAndName);
+  const traitPerks = finalizeTraitPerks(perkMap);
+  const weaponRolls = finalizeWeaponRolls(rollMap);
 
   return {
     kinetic: finalizeSlotOptions(accumulators.kinetic),
@@ -389,6 +524,10 @@ export function extractMetricsGearFilterOptions(
     power: finalizeSlotOptions(accumulators.power),
     exoticArmor,
     exoticArmorHashes: new Set(exoticArmor.map((item) => item.itemHash)),
+    traitPerks,
+    traitPerkNames: new Set(traitPerks.map((item) => item.name)),
+    weaponRolls,
+    weaponRollKeys: new Set(weaponRolls.map((item) => item.rollKey)),
   };
 }
 
@@ -433,6 +572,12 @@ export function parseMetricsGearFilters(
     options.power,
   );
   const rawExotic = searchParams.get(METRICS_EXOTIC_ARMOR_PARAM)?.trim() ?? '';
+  const rawPerk = searchParams.get(METRICS_TRAIT_PERK_PARAM)?.trim() ?? '';
+  const rawRoll = searchParams.get(METRICS_WEAPON_ROLL_PARAM)?.trim() ?? '';
+
+  const validRoll = options.weaponRollKeys.has(rawRoll) ? rawRoll : '';
+  const validPerk =
+    !validRoll && options.traitPerkNames.has(rawPerk) ? rawPerk : '';
 
   return {
     kinetic: kinetic.weapon,
@@ -442,6 +587,8 @@ export function parseMetricsGearFilters(
     power: power.weapon,
     powerType: power.weaponType,
     exoticArmor: options.exoticArmorHashes.has(rawExotic) ? rawExotic : '',
+    traitPerk: validPerk,
+    weaponRoll: validRoll,
   };
 }
 
@@ -455,7 +602,12 @@ function hasAnyWeaponFilter(filters: MetricsGearFilterSelection): boolean {
 export function hasActiveMetricsGearFilter(
   filters: MetricsGearFilterSelection,
 ): boolean {
-  return Boolean(filters.exoticArmor) || hasAnyWeaponFilter(filters);
+  return (
+    Boolean(filters.exoticArmor) ||
+    Boolean(filters.traitPerk) ||
+    Boolean(filters.weaponRoll) ||
+    hasAnyWeaponFilter(filters)
+  );
 }
 
 function matchesSlotWeaponFilter(
@@ -476,6 +628,28 @@ function matchesSlotWeaponFilter(
   });
 }
 
+export function getWeaponsInPerkScope(
+  matchWeapons: readonly ResolvedWeaponSlot[],
+  filters: MetricsGearFilterSelection,
+): ResolvedWeaponSlot[] {
+  if (!hasAnyWeaponFilter(filters)) {
+    return [...matchWeapons];
+  }
+
+  return matchWeapons.filter((item) => {
+    if (!item.slot) {
+      return false;
+    }
+    const { weapon, weaponType } = getSlotFilterPair(filters, item.slot);
+    if (!weapon && !weaponType) {
+      return false;
+    }
+    return weapon
+      ? item.itemHash === weapon
+      : item.itemTypeDisplayName === weaponType;
+  });
+}
+
 export function filterTelemetryMatchesByGear(
   matches: readonly TelemetryMatch[],
   snapshots: Record<string, TelemetrySnapshotSummary>,
@@ -487,19 +661,44 @@ export function filterTelemetryMatchesByGear(
   }
 
   const checkWeapons = hasAnyWeaponFilter(filters);
+  const checkPerksOrRoll = Boolean(filters.traitPerk || filters.weaponRoll);
 
   return matches.filter((match) => {
-    if (checkWeapons) {
+    if (checkWeapons || checkPerksOrRoll) {
       const matchWeapons = resolveMatchWeapons(match, snapshots, weapons);
-      const matchesAllSlots = WEAPON_SLOTS.every((slot) =>
-        matchesSlotWeaponFilter(
-          matchWeapons,
-          slot,
-          getSlotFilterPair(filters, slot),
-        ),
-      );
-      if (!matchesAllSlots) {
-        return false;
+      if (checkWeapons) {
+        const matchesAllSlots = WEAPON_SLOTS.every((slot) =>
+          matchesSlotWeaponFilter(
+            matchWeapons,
+            slot,
+            getSlotFilterPair(filters, slot),
+          ),
+        );
+        if (!matchesAllSlots) {
+          return false;
+        }
+      }
+
+      if (checkPerksOrRoll) {
+        const scopedWeapons = getWeaponsInPerkScope(matchWeapons, filters);
+        if (
+          filters.weaponRoll &&
+          !scopedWeapons.some((item) => item.rollKey === filters.weaponRoll)
+        ) {
+          return false;
+        }
+        if (
+          filters.traitPerk &&
+          !scopedWeapons.some((item) =>
+            item.traitPerks.some(
+              (perk) =>
+                normalizeTraitPerkNameKey(perk.name) ===
+                normalizeTraitPerkNameKey(filters.traitPerk),
+            ),
+          )
+        ) {
+          return false;
+        }
       }
     }
 
@@ -553,7 +752,10 @@ function scopeSlotOptions(
   windowOptions: MetricsGearFilterOptions,
   fallbackOptions: MetricsGearFilterOptions,
 ): MetricsGearSlotOptions {
-  const otherFilters = clearSlotFilter(filters, slot);
+  const otherFilters = {
+    ...clearSlotFilter(filters, slot),
+    weaponRoll: '',
+  };
   if (!hasActiveMetricsGearFilter(otherFilters)) {
     return preserveSelectedSlotOption(
       windowOptions[slot],
@@ -609,7 +811,11 @@ function scopeExoticArmorOptions(
   windowExotics: readonly MetricsGearExoticArmorOption[],
   fallbackExotics: readonly MetricsGearExoticArmorOption[],
 ): MetricsGearExoticArmorOption[] {
-  if (!hasAnyWeaponFilter(filters)) {
+  const nonExoticFilters: MetricsGearFilterSelection = {
+    ...filters,
+    exoticArmor: '',
+  };
+  if (!hasActiveMetricsGearFilter(nonExoticFilters)) {
     return preserveSelectedExoticOption(
       windowExotics,
       fallbackExotics,
@@ -621,7 +827,7 @@ function scopeExoticArmorOptions(
     matches,
     snapshots,
     weapons,
-    { ...filters, exoticArmor: '' },
+    nonExoticFilters,
   );
   const scoped = extractMetricsGearFilterOptions(
     weaponMatches,
@@ -634,6 +840,103 @@ function scopeExoticArmorOptions(
     fallbackExotics,
     filters.exoticArmor,
   );
+}
+
+function preserveSelectedTraitPerkOption(
+  scoped: readonly MetricsGearTraitPerkOption[],
+  fallbackPerks: readonly MetricsGearTraitPerkOption[],
+  selectedPerk: string,
+): MetricsGearTraitPerkOption[] {
+  const result = [...scoped];
+  if (selectedPerk && !result.some((item) => item.name === selectedPerk)) {
+    const fromAll = fallbackPerks.find((item) => item.name === selectedPerk);
+    if (fromAll) {
+      result.push({ ...fromAll, matchCount: 0 });
+    }
+  }
+  return result;
+}
+
+function preserveSelectedWeaponRollOption(
+  scoped: readonly MetricsGearWeaponRollOption[],
+  fallbackRolls: readonly MetricsGearWeaponRollOption[],
+  selectedRoll: string,
+): MetricsGearWeaponRollOption[] {
+  const result = [...scoped];
+  if (selectedRoll && !result.some((item) => item.rollKey === selectedRoll)) {
+    const fromAll = fallbackRolls.find((item) => item.rollKey === selectedRoll);
+    if (fromAll) {
+      result.push({ ...fromAll, matchCount: 0 });
+    }
+  }
+  return result;
+}
+
+function scopeTraitPerksAndRolls(
+  matches: readonly TelemetryMatch[],
+  snapshots: Record<string, TelemetrySnapshotSummary>,
+  weapons: Record<string, TelemetryWeaponSummary>,
+  filters: MetricsGearFilterSelection,
+  windowOptions: MetricsGearFilterOptions,
+  fallbackOptions: MetricsGearFilterOptions,
+): {
+  traitPerks: MetricsGearTraitPerkOption[];
+  weaponRolls: MetricsGearWeaponRollOption[];
+} {
+  const baseFilters: MetricsGearFilterSelection = {
+    ...filters,
+    traitPerk: '',
+    weaponRoll: '',
+  };
+
+  if (!hasActiveMetricsGearFilter(baseFilters)) {
+    return {
+      traitPerks: preserveSelectedTraitPerkOption(
+        windowOptions.traitPerks,
+        fallbackOptions.traitPerks,
+        filters.traitPerk,
+      ),
+      weaponRolls: preserveSelectedWeaponRollOption(
+        windowOptions.weaponRolls,
+        fallbackOptions.weaponRolls,
+        filters.weaponRoll,
+      ),
+    };
+  }
+
+  const scopedMatches = filterTelemetryMatchesByGear(
+    matches,
+    snapshots,
+    weapons,
+    baseFilters,
+  );
+  const perkMap = new Map<string, TraitPerkAccumulator>();
+  const rollMap = new Map<string, MetricsGearWeaponRollOption>();
+
+  for (const match of scopedMatches) {
+    const seenPerks = new Set<string>();
+    const seenRolls = new Set<string>();
+    const scopedWeapons = getWeaponsInPerkScope(
+      resolveMatchWeapons(match, snapshots, weapons),
+      baseFilters,
+    );
+    for (const item of scopedWeapons) {
+      recordWeaponPerksAndRoll(item, perkMap, seenPerks, rollMap, seenRolls);
+    }
+  }
+
+  return {
+    traitPerks: preserveSelectedTraitPerkOption(
+      finalizeTraitPerks(perkMap),
+      fallbackOptions.traitPerks,
+      filters.traitPerk,
+    ),
+    weaponRolls: preserveSelectedWeaponRollOption(
+      finalizeWeaponRolls(rollMap),
+      fallbackOptions.weaponRolls,
+      filters.weaponRoll,
+    ),
+  };
 }
 
 export function getScopedMetricsGearFilterOptions(
@@ -655,6 +958,14 @@ export function getScopedMetricsGearFilterOptions(
     filters,
     windowOptions.exoticArmor,
     fallbackOptions.exoticArmor,
+  );
+  const { traitPerks, weaponRolls } = scopeTraitPerksAndRolls(
+    matches,
+    snapshots,
+    weapons,
+    filters,
+    windowOptions,
+    fallbackOptions,
   );
 
   return {
@@ -687,6 +998,10 @@ export function getScopedMetricsGearFilterOptions(
     ),
     exoticArmor,
     exoticArmorHashes: new Set(exoticArmor.map((item) => item.itemHash)),
+    traitPerks,
+    traitPerkNames: new Set(traitPerks.map((item) => item.name)),
+    weaponRolls,
+    weaponRollKeys: new Set(weaponRolls.map((item) => item.rollKey)),
   };
 }
 

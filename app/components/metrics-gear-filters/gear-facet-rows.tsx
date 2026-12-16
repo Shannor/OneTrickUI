@@ -7,6 +7,7 @@ export interface GearFacetItem {
   label: string;
   subtitle?: string;
   icon?: string;
+  darkIconBackdrop?: boolean;
   tierType?: number;
   matchCount: number;
 }
@@ -43,7 +44,11 @@ export function GearFacetItemRow({
           <img
             src={iconUrl}
             alt=""
-            className="size-6 shrink-0 rounded object-cover"
+            className={cn(
+              'size-6 shrink-0 rounded object-cover',
+              item.darkIconBackdrop &&
+                'rounded-full bg-zinc-900 p-0.5 object-contain dark:bg-transparent dark:p-0',
+            )}
           />
         )}
         <span className="flex min-w-0 flex-col">

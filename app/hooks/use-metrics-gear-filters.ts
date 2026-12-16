@@ -25,6 +25,8 @@ import {
   METRICS_KINETIC_TYPE_PARAM,
   METRICS_POWER_PARAM,
   METRICS_POWER_TYPE_PARAM,
+  METRICS_TRAIT_PERK_PARAM,
+  METRICS_WEAPON_ROLL_PARAM,
 } from '~/lib/query-params';
 
 export interface UseMetricsGearFiltersOptions {
@@ -41,6 +43,7 @@ export interface MetricsGearFiltersState {
   filters: MetricsGearFilterSelection;
   hasActiveFilter: boolean;
   filteredMatches: TelemetryMatch[];
+  filteredMatchesWithoutRoll: TelemetryMatch[];
   setKinetic: (itemHash: string) => void;
   setKineticType: (typeName: string) => void;
   clearKinetic: () => void;
@@ -51,6 +54,9 @@ export interface MetricsGearFiltersState {
   setPowerType: (typeName: string) => void;
   clearPower: () => void;
   setExoticArmor: (itemHash: string) => void;
+  setTraitPerk: (perkHash: string) => void;
+  setWeaponRoll: (rollKey: string) => void;
+  clearWeaponRoll: () => void;
   replaceGearFilters: (next: Partial<MetricsGearFilterSelection>) => void;
   clearGearFilters: () => void;
 }
@@ -108,10 +114,21 @@ export function useMetricsGearFilters({
     [matches, snapshots, weapons, filters],
   );
 
+  const filteredMatchesWithoutRoll = useMemo(() => {
+    if (!filters.weaponRoll) {
+      return filteredMatches;
+    }
+    return filterTelemetryMatchesByGear(matches, snapshots, weapons, {
+      ...filters,
+      weaponRoll: '',
+    });
+  }, [filteredMatches, matches, snapshots, weapons, filters]);
+
   const setExclusiveParam = useCallback(
     (setKey: string, clearKey: string, value: string) => {
       applySearchMutation((next) => {
         next.delete(clearKey);
+        next.delete(METRICS_WEAPON_ROLL_PARAM);
         if (value) {
           next.set(setKey, value);
         } else {
@@ -146,6 +163,7 @@ export function useMetricsGearFilters({
     applySearchMutation((next) => {
       next.delete(METRICS_KINETIC_PARAM);
       next.delete(METRICS_KINETIC_TYPE_PARAM);
+      next.delete(METRICS_WEAPON_ROLL_PARAM);
     });
   }, [applySearchMutation]);
 
@@ -173,6 +191,7 @@ export function useMetricsGearFilters({
     applySearchMutation((next) => {
       next.delete(METRICS_ENERGY_PARAM);
       next.delete(METRICS_ENERGY_TYPE_PARAM);
+      next.delete(METRICS_WEAPON_ROLL_PARAM);
     });
   }, [applySearchMutation]);
 
@@ -200,6 +219,7 @@ export function useMetricsGearFilters({
     applySearchMutation((next) => {
       next.delete(METRICS_POWER_PARAM);
       next.delete(METRICS_POWER_TYPE_PARAM);
+      next.delete(METRICS_WEAPON_ROLL_PARAM);
     });
   }, [applySearchMutation]);
 
@@ -216,6 +236,40 @@ export function useMetricsGearFilters({
     [applySearchMutation],
   );
 
+  const setTraitPerk = useCallback(
+    (perkHash: string) => {
+      applySearchMutation((next) => {
+        next.delete(METRICS_WEAPON_ROLL_PARAM);
+        if (perkHash) {
+          next.set(METRICS_TRAIT_PERK_PARAM, perkHash);
+        } else {
+          next.delete(METRICS_TRAIT_PERK_PARAM);
+        }
+      });
+    },
+    [applySearchMutation],
+  );
+
+  const setWeaponRoll = useCallback(
+    (rollKey: string) => {
+      applySearchMutation((next) => {
+        next.delete(METRICS_TRAIT_PERK_PARAM);
+        if (rollKey) {
+          next.set(METRICS_WEAPON_ROLL_PARAM, rollKey);
+        } else {
+          next.delete(METRICS_WEAPON_ROLL_PARAM);
+        }
+      });
+    },
+    [applySearchMutation],
+  );
+
+  const clearWeaponRoll = useCallback(() => {
+    applySearchMutation((next) => {
+      next.delete(METRICS_WEAPON_ROLL_PARAM);
+    });
+  }, [applySearchMutation]);
+
   const replaceGearFilters = useCallback(
     (nextFilters: Partial<MetricsGearFilterSelection>) => {
       applySearchMutation((next) => {
@@ -226,6 +280,8 @@ export function useMetricsGearFilters({
         next.delete(METRICS_POWER_PARAM);
         next.delete(METRICS_POWER_TYPE_PARAM);
         next.delete(METRICS_EXOTIC_ARMOR_PARAM);
+        next.delete(METRICS_TRAIT_PERK_PARAM);
+        next.delete(METRICS_WEAPON_ROLL_PARAM);
 
         if (nextFilters.kinetic) {
           next.set(METRICS_KINETIC_PARAM, nextFilters.kinetic);
@@ -245,6 +301,11 @@ export function useMetricsGearFilters({
         if (nextFilters.exoticArmor) {
           next.set(METRICS_EXOTIC_ARMOR_PARAM, nextFilters.exoticArmor);
         }
+        if (nextFilters.weaponRoll) {
+          next.set(METRICS_WEAPON_ROLL_PARAM, nextFilters.weaponRoll);
+        } else if (nextFilters.traitPerk) {
+          next.set(METRICS_TRAIT_PERK_PARAM, nextFilters.traitPerk);
+        }
       });
     },
     [applySearchMutation],
@@ -259,6 +320,8 @@ export function useMetricsGearFilters({
       next.delete(METRICS_POWER_PARAM);
       next.delete(METRICS_POWER_TYPE_PARAM);
       next.delete(METRICS_EXOTIC_ARMOR_PARAM);
+      next.delete(METRICS_TRAIT_PERK_PARAM);
+      next.delete(METRICS_WEAPON_ROLL_PARAM);
     });
   }, [applySearchMutation]);
 
@@ -268,6 +331,7 @@ export function useMetricsGearFilters({
       filters,
       hasActiveFilter,
       filteredMatches,
+      filteredMatchesWithoutRoll,
       setKinetic,
       setKineticType,
       clearKinetic,
@@ -278,6 +342,9 @@ export function useMetricsGearFilters({
       setPowerType,
       clearPower,
       setExoticArmor,
+      setTraitPerk,
+      setWeaponRoll,
+      clearWeaponRoll,
       replaceGearFilters,
       clearGearFilters,
     }),
@@ -286,6 +353,7 @@ export function useMetricsGearFilters({
       filters,
       hasActiveFilter,
       filteredMatches,
+      filteredMatchesWithoutRoll,
       setKinetic,
       setKineticType,
       clearKinetic,
@@ -296,6 +364,9 @@ export function useMetricsGearFilters({
       setPowerType,
       clearPower,
       setExoticArmor,
+      setTraitPerk,
+      setWeaponRoll,
+      clearWeaponRoll,
       replaceGearFilters,
       clearGearFilters,
     ],

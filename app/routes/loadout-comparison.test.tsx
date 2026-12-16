@@ -52,6 +52,7 @@ function snapshot(id: string, name: string): CharacterSnapshot {
     hash: id,
     createdAt: new Date('2026-12-01'),
     updatedAt: new Date('2026-12-01'),
+    isFocused: false,
     loadout: {},
   };
 }

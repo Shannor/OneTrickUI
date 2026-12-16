@@ -16,6 +16,7 @@ const items: ComparedLoadout[] = ['First build', 'Second build'].map(
       loadout: {},
       createdAt: new Date('2026-01-01'),
       updatedAt: new Date('2026-01-01'),
+      isFocused: false,
     },
     matchesPlayed: 0,
     kd: null,

@@ -26,6 +26,8 @@ import {
   METRICS_POWER_TYPE_PARAM,
   METRICS_TIME_PARAM,
   METRICS_TO_PARAM,
+  METRICS_TRAIT_PERK_PARAM,
+  METRICS_WEAPON_ROLL_PARAM,
   parseGameMode,
 } from '~/lib/query-params';
 
@@ -292,6 +294,11 @@ export function buildCharacterMetricsShareSearch(options: {
   }
   if (options.gearFilters.exoticArmor) {
     clean.set(METRICS_EXOTIC_ARMOR_PARAM, options.gearFilters.exoticArmor);
+  }
+  if (options.gearFilters.weaponRoll) {
+    clean.set(METRICS_WEAPON_ROLL_PARAM, options.gearFilters.weaponRoll);
+  } else if (options.gearFilters.traitPerk) {
+    clean.set(METRICS_TRAIT_PERK_PARAM, options.gearFilters.traitPerk);
   }
 
   writeMapTelemetryFilters(clean, options.mapFilters);

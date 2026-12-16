@@ -242,6 +242,8 @@ describe('metrics-url-filters', () => {
           power: '',
           powerType: '',
           exoticArmor: '2001',
+          traitPerk: 'Kill Clip',
+          weaponRoll: '',
         },
         mapFilters: {
           filter: 'strong',
@@ -257,10 +259,36 @@ describe('metrics-url-filters', () => {
       expect(params.get('kinetic')).toBe('1001');
       expect(params.get('energyType')).toBe('Shotgun');
       expect(params.get('exotic')).toBe('2001');
+      expect(params.get('perk')).toBe('Kill Clip');
       expect(params.get('mapFilter')).toBe('strong');
       expect(params.get('mapSort')).toBe('winPct');
       expect(params.get('mapDir')).toBe('asc');
       expect(params.get('mapSearch')).toBe('Javelin');
+
+      const withRoll = buildCharacterMetricsShareSearch({
+        time: 'all-time',
+        gameMode: 'allGameModes',
+        gearFilters: {
+          kinetic: '1001',
+          kineticType: '',
+          energy: '',
+          energyType: '',
+          power: '',
+          powerType: '',
+          exoticArmor: '',
+          traitPerk: 'Kill Clip',
+          weaponRoll: '1001:inst-1:101,202',
+        },
+        mapFilters: {
+          filter: 'all',
+          sortBy: 'count',
+          sortDir: 'desc',
+          searchQuery: '',
+        },
+      });
+      const rollParams = new URLSearchParams(withRoll);
+      expect(rollParams.get('roll')).toBe('1001:inst-1:101,202');
+      expect(rollParams.get('perk')).toBeNull();
     });
   });
 });

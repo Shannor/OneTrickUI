@@ -34,6 +34,7 @@ const snapshot: CharacterSnapshot = {
   hash: 'build',
   createdAt: new Date('2026-01-01'),
   updatedAt: new Date('2026-01-01'),
+  isFocused: false,
   loadout: { [KineticBucket]: weapon },
 };
 

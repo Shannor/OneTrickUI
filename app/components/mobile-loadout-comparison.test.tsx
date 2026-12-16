@@ -55,6 +55,7 @@ function build(
       characterId: 'hunter',
       createdAt: new Date('2026-12-01'),
       updatedAt: new Date('2026-12-01'),
+      isFocused: false,
       stats: {
         health: {
           name: 'Health',
