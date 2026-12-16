@@ -10,6 +10,7 @@ import { Card, CardContent } from '~/components/ui/card';
 import VerticalBanner from '~/components/vertical-banner';
 import { WeaponHeader } from '~/components/weapon-header';
 import { formatActivityLabel } from '~/lib/activity-display';
+import { MATCH_OUTCOME_BANNER_CLASSES } from '~/lib/semantic-colors';
 import { cn } from '~/lib/utils';
 import { Performance, type StatItem } from '~/organisims/performance';
 
@@ -106,12 +107,12 @@ export function SessionMatchCard({
             {won ? (
               <VerticalBanner
                 label="Victory"
-                className="bg-green-200 text-green-800 dark:bg-green-800 dark:text-green-100"
+                className={MATCH_OUTCOME_BANNER_CLASSES.victory}
               />
             ) : (
               <VerticalBanner
                 label="Defeat"
-                className="bg-red-200 text-red-800 dark:bg-red-800 dark:text-red-100"
+                className={MATCH_OUTCOME_BANNER_CLASSES.defeat}
               />
             )}
             <img
@@ -125,12 +126,12 @@ export function SessionMatchCard({
               {won ? (
                 <HorizontalBanner
                   label="Victory"
-                  className="h-5 bg-green-200 text-green-800 dark:bg-green-800 dark:text-green-100"
+                  className={cn('h-5', MATCH_OUTCOME_BANNER_CLASSES.victory)}
                 />
               ) : (
                 <HorizontalBanner
                   label="Defeat"
-                  className="h-5 bg-red-200 text-red-800 dark:bg-red-800 dark:text-red-100"
+                  className={cn('h-5', MATCH_OUTCOME_BANNER_CLASSES.defeat)}
                 />
               )}
               <img

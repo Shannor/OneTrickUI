@@ -13,6 +13,7 @@ import {
   fetchHomeContext,
 } from '~/lib/home-context';
 import { cn } from '~/lib/utils';
+import { RARITY_TEXT_CLASSES } from '~/lib/weapon-rarity';
 
 const checkedAtFormat = new Intl.DateTimeFormat('en-US', {
   dateStyle: 'medium',
@@ -159,7 +160,7 @@ function BuildItem({ item }: { item: HomeBuildItem }) {
         <p
           className={cn(
             'text-sm font-medium',
-            item.isExotic && 'text-yellow-700 dark:text-yellow-400',
+            item.isExotic && RARITY_TEXT_CLASSES.exotic,
           )}
         >
           {item.name || 'Unknown item'}

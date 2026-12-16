@@ -409,12 +409,15 @@ export function Session({ loaderData, params }: Route.ComponentProps) {
     <div className="flex flex-col gap-4">
       <div className="flex w-full flex-col gap-4">
         {showActiveNotice && (
-          <Alert className="border-blue-500/40 bg-blue-500/10 text-blue-950 dark:border-blue-500/30 dark:bg-blue-950/40 dark:text-blue-100">
-            <Info className="h-4 w-4 text-blue-500 dark:text-blue-400" />
-            <AlertTitle className="font-semibold">
+          <Alert
+            data-status="active"
+            className="border-primary/40 bg-primary/10 text-foreground dark:border-primary/30 dark:bg-primary/15"
+          >
+            <Info className="h-4 w-4 text-primary" />
+            <AlertTitle className="font-semibold text-foreground">
               Session Active & Recording
             </AlertTitle>
-            <AlertDescription className="text-xs text-blue-900/80 dark:text-blue-200/80">
+            <AlertDescription className="text-xs text-foreground/80">
               Start playing Destiny 2 matches to automatically record your
               gameplay and stats. Tracking will automatically end after 2 hours
               of inactivity.

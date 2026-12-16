@@ -20,7 +20,14 @@ import { Card, CardContent } from '~/components/ui/card';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import { WeaponStats } from '~/components/weapon-stats';
 import { getDetailWeapons, getExotic, isExoticItem } from '~/hooks/use-loadout';
+import {
+  SEMANTIC_TEXT_CLASSES,
+  getEfficiencyColorClass,
+  getKdColorClass,
+  getWinRateColorClass,
+} from '~/lib/semantic-colors';
 import { cn } from '~/lib/utils';
+import { getWeaponRarityClass } from '~/lib/weapon-rarity';
 import { SubClassProvider } from '~/providers/sub-class-provider';
 
 export interface LoadoutCardProps {
@@ -186,8 +193,9 @@ export function LoadoutCardSummary({
   const winRatio = stats?.standing?.value ?? 0;
   const winPercentage = Math.round(winRatio * 100);
   const isPositiveWinRate = winRatio >= 0.5;
-  const statValueClassName = cn(
-    'font-bold tabular-nums tracking-tight text-foreground',
+  const hasStats = gamesCount > 0 || stats != null;
+  const statValueBaseClassName = cn(
+    'font-bold tabular-nums tracking-tight',
     compact ? 'text-lg sm:text-xl' : 'text-xl sm:text-2xl',
   );
 
@@ -204,7 +212,9 @@ export function LoadoutCardSummary({
           Matches
         </span>
         <div className="flex flex-wrap items-baseline gap-2">
-          <span className={statValueClassName}>{gamesCount}</span>
+          <span className={cn(statValueBaseClassName, 'text-foreground')}>
+            {gamesCount}
+          </span>
         </div>
       </div>
 
@@ -214,13 +224,22 @@ export function LoadoutCardSummary({
           Win Rate
         </span>
         <div className="flex flex-wrap items-baseline gap-1.5">
-          <span className={statValueClassName}>{winPercentage}%</span>
+          <span
+            className={cn(
+              statValueBaseClassName,
+              hasStats
+                ? getWinRateColorClass(winPercentage)
+                : 'text-foreground',
+            )}
+          >
+            {winPercentage}%
+          </span>
           <span
             className={cn(
               'text-xs font-semibold',
               isPositiveWinRate
-                ? 'text-emerald-600 dark:text-emerald-400'
-                : 'text-red-600 dark:text-red-400',
+                ? SEMANTIC_TEXT_CLASSES.positive
+                : SEMANTIC_TEXT_CLASSES.negative,
             )}
           >
             {isPositiveWinRate ? 'Positive' : 'Negative'}
@@ -234,7 +253,14 @@ export function LoadoutCardSummary({
           K/D
         </span>
         <div className="flex flex-wrap items-baseline gap-2">
-          <span className={statValueClassName}>{kd.toFixed(2)}</span>
+          <span
+            className={cn(
+              statValueBaseClassName,
+              hasStats ? getKdColorClass(kd) : 'text-foreground',
+            )}
+          >
+            {kd.toFixed(2)}
+          </span>
         </div>
       </div>
 
@@ -244,7 +270,14 @@ export function LoadoutCardSummary({
           Efficiency
         </span>
         <div className="flex flex-wrap items-baseline gap-2">
-          <span className={statValueClassName}>{kda.toFixed(2)}</span>
+          <span
+            className={cn(
+              statValueBaseClassName,
+              hasStats ? getEfficiencyColorClass(kda) : 'text-foreground',
+            )}
+          >
+            {kda.toFixed(2)}
+          </span>
         </div>
       </div>
     </div>
@@ -279,21 +312,17 @@ export function LoadoutCardGear({
         {gearItems.map((item) => {
           const isExotic = isExoticItem(item);
           const name = item.details?.baseInfo?.name || 'Gear Item';
+          const rarityClass = getWeaponRarityClass(item.details?.baseInfo);
 
           return (
             <GearItemPill
               key={`${item.itemHash}-${name}`}
               item={item}
               size={compact ? 'sm' : 'md'}
-              highlight={isExotic}
+              highlight={isExotic || undefined}
               tooltipContent={
                 <div className="flex flex-col gap-2">
-                  <span
-                    className={cn(
-                      'text-sm font-bold',
-                      isExotic && 'text-amber-400',
-                    )}
-                  >
+                  <span className={cn('text-sm font-bold', rarityClass)}>
                     {name}
                   </span>
                   {item.details?.stats &&

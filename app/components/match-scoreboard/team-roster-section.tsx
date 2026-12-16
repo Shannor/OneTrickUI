@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Badge } from '~/components/ui/badge';
 import type { ScoreboardTeamTone } from '~/lib/match-scoreboard';
+import { SEMANTIC_BADGE_CLASSES } from '~/lib/semantic-colors';
 import { cn } from '~/lib/utils';
 
 export interface TeamRosterSectionProps {
@@ -34,10 +35,10 @@ function getTeamHeaderAccentClass(teamTone: ScoreboardTeamTone): string {
 
 function getStandingBadgeClass(standing?: string): string {
   if (standing === 'Victory') {
-    return 'border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400';
+    return SEMANTIC_BADGE_CLASSES.positive;
   }
   if (standing === 'Defeat') {
-    return 'border-destructive/40 bg-destructive/10 text-destructive';
+    return SEMANTIC_BADGE_CLASSES.negative;
   }
   return 'border-border bg-muted text-muted-foreground';
 }

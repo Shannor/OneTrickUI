@@ -7,11 +7,16 @@ import {
 } from 'lucide-react';
 import { getWinLossColorClass } from '~/components/win-loss-record';
 import {
-  EVEN_KD_TARGET,
   EVEN_WIN_RATE_PCT,
   type MatchPoint,
   type TelemetrySummary,
 } from '~/lib/metrics';
+import {
+  SEMANTIC_TEXT_CLASSES,
+  getEfficiencyColorClass,
+  getKdColorClass,
+  getWinRateColorClass,
+} from '~/lib/semantic-colors';
 import { cn } from '~/lib/utils';
 
 import { type TrendMetricKey, formatSignedDelta } from './metrics-trend-config';
@@ -50,13 +55,10 @@ export function buildKpiItems(
       primaryValue: summary.kd.toFixed(2),
       subText: kdDeltaText,
       subPositive: (summary.kdDelta ?? 0) >= 0,
-      valueClassName:
-        summary.kd >= EVEN_KD_TARGET
-          ? 'text-emerald-600 dark:text-emerald-400'
-          : 'text-red-600 dark:text-red-400',
+      valueClassName: getKdColorClass(summary.kd),
       activeBorderClassName: 'border-b-emerald-500 md:bg-emerald-500/[0.04]',
       sparkValues: sparkSource.map((p) => p.rollingKd),
-      sparkColor: '#22c55e',
+      sparkColor: 'var(--chart-primary)',
     },
     {
       key: 'kda',
@@ -66,7 +68,7 @@ export function buildKpiItems(
       primaryValue: summary.kda.toFixed(2),
       subText: kdaDeltaText,
       subPositive: (summary.kdaDelta ?? 0) >= 0,
-      valueClassName: 'text-sky-600 dark:text-sky-400',
+      valueClassName: getEfficiencyColorClass(summary.kda),
       activeBorderClassName:
         'border-b-sky-500 md:bg-sky-500/[0.04] dark:border-b-sky-400 dark:md:bg-sky-400/[0.04]',
       sparkValues: sparkSource.map((p) => p.rollingKda),
@@ -81,14 +83,12 @@ export function buildKpiItems(
       subText: `${summary.wins}W–${summary.losses}L${winDeltaText ? ` (${winDeltaText})` : ''}`,
       subPositive: isPositiveWin,
       subClassName: getWinLossColorClass(summary.wins, summary.losses),
-      valueClassName: isPositiveWin
-        ? 'text-emerald-600 dark:text-emerald-400'
-        : 'text-red-600 dark:text-red-400',
+      valueClassName: getWinRateColorClass(summary.winPct),
       activeBorderClassName: isPositiveWin
         ? 'border-b-emerald-500 md:bg-emerald-500/[0.04]'
         : 'border-b-red-500 md:bg-red-500/[0.04]',
       sparkValues: sparkSource.map((p) => p.rollingWinPct),
-      sparkColor: isPositiveWin ? '#22c55e' : '#ef4444',
+      sparkColor: isPositiveWin ? 'var(--chart-primary)' : 'var(--chart-error)',
     },
     {
       key: 'combat',
@@ -118,8 +118,8 @@ export function KpiStatCellContent({
 }: KpiStatCellContentProps) {
   const Icon = item.icon;
   const defaultSubClassName = item.subPositive
-    ? 'text-emerald-600 dark:text-emerald-400'
-    : 'text-red-600 dark:text-red-400';
+    ? SEMANTIC_TEXT_CLASSES.positive
+    : SEMANTIC_TEXT_CLASSES.negative;
 
   const valueSizeClassName =
     item.key === 'combat'

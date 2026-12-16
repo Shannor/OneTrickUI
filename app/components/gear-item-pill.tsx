@@ -13,8 +13,13 @@ import {
   getExoticCatalystState,
   isEnhancedWeapon,
 } from '~/lib/weapon-enhancement';
-
-const exoticTextClass = 'text-yellow-700 dark:text-yellow-400';
+import {
+  type ItemRarity,
+  RARITY_BORDER_CLASSES,
+  RARITY_SURFACE_CLASSES,
+  getRarityTextClass,
+  getSnapshotItemRarity,
+} from '~/lib/weapon-rarity';
 
 export function getGearItemName(item?: ItemSnapshot): string {
   return item?.details?.baseInfo?.name || item?.name || 'None';
@@ -55,7 +60,8 @@ export function GearItemDetailsSummary({
     item.details?.baseInfo?.itemTypeAndTierDisplayName ||
     item.details?.baseInfo?.itemTypeDisplayName ||
     '';
-  const isExotic = isExoticItem(item);
+  const rarity = getSnapshotItemRarity(item);
+  const rarityTextClass = getRarityTextClass(rarity);
   const stats = item.details?.stats;
   const isArmor = hasArmorStats(item);
   const perks = (item.details?.perks ?? []).filter((p) => p?.name);
@@ -71,7 +77,7 @@ export function GearItemDetailsSummary({
         <span
           className={cn(
             'text-sm font-semibold',
-            isExotic ? exoticTextClass : 'text-foreground',
+            rarityTextClass ?? 'text-foreground',
           )}
         >
           {name}
@@ -109,7 +115,7 @@ interface GearItemPillIconProps {
   iconUrl?: string;
   name: string;
   size: 'sm' | 'md';
-  isExotic: boolean;
+  rarity: ItemRarity;
   hasYellowBorder: boolean;
 }
 
@@ -117,12 +123,14 @@ function GearItemPillIcon({
   iconUrl,
   name,
   size,
-  isExotic,
+  rarity,
   hasYellowBorder,
 }: GearItemPillIconProps) {
   const borderClass = hasYellowBorder
-    ? 'border-yellow-500 dark:border-yellow-400'
+    ? RARITY_BORDER_CLASSES.exoticSolid
     : 'border-border/60';
+  const fallbackTextClass =
+    getRarityTextClass(rarity) ?? 'text-muted-foreground';
 
   if (iconUrl) {
     return (
@@ -146,7 +154,7 @@ function GearItemPillIcon({
           ? 'h-9 w-9 text-sm sm:h-8 sm:w-8 sm:text-xs'
           : 'h-8 w-8 text-xs sm:h-7 sm:w-7 sm:text-[10px]',
         borderClass,
-        isExotic ? exoticTextClass : 'text-muted-foreground',
+        fallbackTextClass,
       )}
     >
       {name.charAt(0)}
@@ -175,7 +183,11 @@ export function GearItemPill({
   tooltipContent,
   className,
 }: GearItemPillProps) {
-  const isExotic = highlight ?? isExoticItem(item);
+  const snapshotRarity = getSnapshotItemRarity(item);
+  const rarity: ItemRarity =
+    highlight || isExoticItem(item) ? 'exotic' : snapshotRarity;
+  const isExotic = rarity === 'exotic';
+  const rarityTextClass = getRarityTextClass(rarity) ?? 'text-foreground';
   const enhanced = isEnhancedWeapon(item);
   const catalystState = getExoticCatalystState(item);
   const hasYellowBorder = enhanced || catalystState === 'active';
@@ -191,6 +203,7 @@ export function GearItemPill({
       <TooltipTrigger asChild>
         <button
           type="button"
+          data-rarity={rarity !== 'other' ? rarity : undefined}
           data-enhanced={enhanced ? 'true' : undefined}
           data-catalyst={catalystState !== 'none' ? catalystState : undefined}
           className={cn(
@@ -199,7 +212,7 @@ export function GearItemPill({
               ? 'min-h-11 gap-3 p-1.5 font-medium sm:min-h-0 sm:p-1'
               : 'min-h-11 p-1.5 sm:min-h-0 sm:p-1',
             isExotic
-              ? 'text-foreground hover:bg-amber-500/10'
+              ? cn('text-foreground', RARITY_SURFACE_CLASSES.exoticHover)
               : 'text-foreground hover:bg-muted/50',
             className,
           )}
@@ -208,7 +221,7 @@ export function GearItemPill({
             iconUrl={iconUrl}
             name={name}
             size={size}
-            isExotic={isExotic}
+            rarity={rarity}
             hasYellowBorder={hasYellowBorder}
           />
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -220,7 +233,7 @@ export function GearItemPill({
                 <span
                   className={cn(
                     'truncate text-sm font-semibold leading-tight',
-                    isExotic ? exoticTextClass : 'text-foreground',
+                    rarityTextClass,
                   )}
                 >
                   {name}
@@ -231,7 +244,7 @@ export function GearItemPill({
                 <span
                   className={cn(
                     'truncate text-sm font-semibold leading-tight',
-                    isExotic ? exoticTextClass : 'text-foreground',
+                    rarityTextClass,
                   )}
                 >
                   {name}

@@ -117,6 +117,9 @@ describe('ActiveMemberSession', () => {
     render(<RouterProvider router={router} />);
 
     expect(screen.getByText('Active Session')).toBeInTheDocument();
+    expect(
+      screen.getByText('Active Session').closest('[data-status="active"]'),
+    ).toBeInTheDocument();
     expect(screen.getByText('PvP Trials Grind')).toBeInTheDocument();
     expect(screen.getByText('3 games')).toBeInTheDocument();
 
@@ -187,6 +190,9 @@ describe('ActiveMemberSession', () => {
     render(<RouterProvider router={router} />);
 
     expect(screen.getByText('Active Session')).toBeInTheDocument();
+    expect(
+      screen.getByText('Active Session').closest('[data-status="active"]'),
+    ).toBeInTheDocument();
     expect(screen.getByText(/Started .* ago/i)).toBeInTheDocument();
     expect(screen.queryByText(/0 games/i)).not.toBeInTheDocument();
     expect(screen.getByText('Comp')).toBeInTheDocument();
@@ -252,6 +258,11 @@ describe('InactiveMemberSession', () => {
       render(<RouterProvider router={router} />);
 
       expect(screen.getByText('Active session on Warlock')).toBeInTheDocument();
+      expect(
+        screen
+          .getByText('Active session on Warlock')
+          .closest('[data-status="active-other"]'),
+      ).toBeInTheDocument();
       expect(screen.getByRole('link', { name: /^view$/i })).toHaveAttribute(
         'href',
         '/profile/user-1/c/char-warlock/sessions/sess-warlock',
@@ -276,6 +287,9 @@ describe('MemberSessionStatus', () => {
     });
 
     expect(screen.getByText('Active Session')).toBeInTheDocument();
+    expect(
+      screen.getByText('Active Session').closest('[data-status="active"]'),
+    ).toBeInTheDocument();
     expect(screen.getByText('PvP Trials Grind')).toBeInTheDocument();
   });
 

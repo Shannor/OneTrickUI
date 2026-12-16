@@ -15,6 +15,25 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
+    id: '2026-12-15',
+    date: 'December 15, 2026',
+    title: 'Clearer Status Badges, Gear Rarity Contrast, and Metric Colors',
+    changes: [
+      {
+        type: 'improvement',
+        text: 'Live and active session indicators across Fireteam and Session pages now share a single orange accent so running sessions are easy to spot at a glance.',
+      },
+      {
+        type: 'improvement',
+        text: 'Exotic and Legendary weapon and armor names now use higher-contrast yellow and purple styling across loadouts, armor pieces, and tooltips in both Light and Dark mode.',
+      },
+      {
+        type: 'improvement',
+        text: 'Win Rate, K/D, Efficiency, match outcome banners, and Similar Loadout diff badges now follow consistent green, red, sky, and slate category colors while preserving true Exotic and Legendary weapon rarity.',
+      },
+    ],
+  },
+  {
     id: '2026-12-14',
     date: 'December 14, 2026',
     title: 'Compare Loadouts, Manage Goals, and Steadier Fireteam Starts',

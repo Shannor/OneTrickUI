@@ -16,7 +16,16 @@ import {
   effectiveInstanceId,
   getExotic,
 } from '~/hooks/use-loadout';
+import {
+  SEMANTIC_BADGE_CLASSES,
+  SEMANTIC_TEXT_CLASSES,
+} from '~/lib/semantic-colors';
 import { cn } from '~/lib/utils';
+import {
+  RARITY_SURFACE_CLASSES,
+  getRarityTextClass,
+  getSnapshotItemRarity,
+} from '~/lib/weapon-rarity';
 
 import { ArmorSetBonusDiffBadge } from './armor-set-bonus-diff-badge';
 import { extractClassStatMap } from './similar-loadouts-utils';
@@ -63,6 +72,8 @@ export function SimilarLoadoutCandidateDiffBadges({
 
   const candidatePower = snapshot.loadout?.[POWER_BUCKET];
   const candidatePowerName = getGearItemName(candidatePower);
+  const candidatePowerRarity = getSnapshotItemRarity(candidatePower);
+  const candidatePowerRarityClass = getRarityTextClass(candidatePowerRarity);
   const targetPowerName = getGearItemName(targetPowerWeapon);
   const isSamePowerNameDiffRoll =
     !item.powerWeaponMatch &&
@@ -100,9 +111,11 @@ export function SimilarLoadoutCandidateDiffBadges({
           ) : (
             <button
               type="button"
+              data-diff-kind="exotic"
               className={cn(
                 badgeVariants({ variant: 'outline' }),
-                'min-h-7 cursor-pointer touch-manipulation gap-1.5 border-amber-500/50 bg-amber-500/10 px-2.5 py-1 text-xs text-amber-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary dark:text-amber-400 sm:min-h-0 sm:py-0.5',
+                'min-h-7 cursor-pointer touch-manipulation gap-1.5 px-2.5 py-1 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:min-h-0 sm:py-0.5',
+                RARITY_SURFACE_CLASSES.exoticBadge,
               )}
             >
               <ShieldIcon className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
@@ -166,13 +179,26 @@ export function SimilarLoadoutCandidateDiffBadges({
           ) : (
             <button
               type="button"
+              data-diff-kind="power"
+              data-rarity={
+                candidatePowerRarity !== 'other'
+                  ? candidatePowerRarity
+                  : undefined
+              }
               className={cn(
                 badgeVariants({ variant: 'outline' }),
-                'min-h-7 cursor-pointer touch-manipulation gap-1.5 border-primary/40 bg-primary/10 px-2.5 py-1 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:min-h-0 sm:py-0.5',
+                'min-h-7 cursor-pointer touch-manipulation gap-1.5 border-slate-400/60 bg-slate-500/10 px-2.5 py-1 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary dark:border-slate-500/50 dark:bg-slate-500/15 sm:min-h-0 sm:py-0.5',
               )}
             >
-              <SwordsIcon className="h-3.5 w-3.5 text-primary sm:h-3 sm:w-3" />
-              <span>Power: {candidatePowerName}</span>
+              <SwordsIcon className="h-3.5 w-3.5 text-slate-600 dark:text-slate-300 sm:h-3 sm:w-3" />
+              <span>
+                <span className="text-muted-foreground">Power:</span>{' '}
+                <span
+                  className={cn('font-semibold', candidatePowerRarityClass)}
+                >
+                  {candidatePowerName}
+                </span>
+              </span>
               {isSamePowerNameDiffRoll && (
                 <span className="text-xs text-muted-foreground sm:text-[10px]">
                   (Different Roll)
@@ -223,12 +249,13 @@ export function SimilarLoadoutCandidateDiffBadges({
               <TooltipTrigger asChild>
                 <button
                   type="button"
+                  data-delta-sign={delta > 0 ? 'positive' : 'negative'}
                   className={cn(
                     badgeVariants({ variant: 'outline' }),
                     'min-h-7 cursor-pointer touch-manipulation px-2.5 py-1 text-xs tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:min-h-0 sm:py-0.5',
                     delta > 0
-                      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-                      : 'border-rose-500/40 bg-rose-500/10 text-rose-600 dark:text-rose-400',
+                      ? SEMANTIC_BADGE_CLASSES.positive
+                      : SEMANTIC_BADGE_CLASSES.negative,
                   )}
                 >
                   {statName} {delta > 0 ? `+${delta}` : delta}
@@ -248,8 +275,8 @@ export function SimilarLoadoutCandidateDiffBadges({
                   className={cn(
                     'font-semibold',
                     delta > 0
-                      ? 'text-emerald-600 dark:text-emerald-400'
-                      : 'text-rose-600 dark:text-rose-400',
+                      ? SEMANTIC_TEXT_CLASSES.positive
+                      : SEMANTIC_TEXT_CLASSES.negative,
                   )}
                 >
                   {delta > 0
