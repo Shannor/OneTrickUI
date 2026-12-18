@@ -3,18 +3,19 @@ import { describe, expect, it } from 'vitest';
 import type { FireteamMember, FireteamSessionResult } from '~/api';
 
 import {
-  MAX_FIRETEAM_PREFERENCE_ENTRIES,
   type TrackedFireteamSessionResult,
   attachExpectedSessionIds,
-  buildFireteamCharacterMap,
+  buildFireteamDefaultCharacterMap,
   buildFireteamViewModel,
   findMemberBulkOutcome,
   formatBulkStartSummary,
   getMemberActiveSessions,
   isFailedFireteamActionResult,
-  mergeFireteamCharacterPreferences,
   mergeTrackedFireteamSessionEntries,
+  parseRetryAfterHeader,
+  parseRetryAfterSeconds,
   reconcileTrackedFireteamSessionEntries,
+  resolveFireteamCooldownSeconds,
   resolveMemberDefaultCharacterId,
 } from './fireteam-sessions';
 
@@ -47,15 +48,10 @@ const baseMember: FireteamMember = {
 };
 
 describe('resolveMemberDefaultCharacterId', () => {
-  it('prefers saved preference when valid', () => {
-    expect(
-      resolveMemberDefaultCharacterId(baseMember, { 'user-1': 'char-warlock' }),
-    ).toBe('char-warlock');
-  });
-
-  it('prefers active session character when no preference is saved', () => {
+  it('prefers active session character when present', () => {
     const memberWithActive: FireteamMember = {
       ...baseMember,
+      currentCharacterId: 'char-hunter',
       activeSessions: [
         {
           sessionId: 'sess-w',
@@ -70,26 +66,43 @@ describe('resolveMemberDefaultCharacterId', () => {
     );
   });
 
-  it('falls back to first character when neither preference nor active session exists', () => {
-    expect(resolveMemberDefaultCharacterId(baseMember)).toBe('char-hunter');
+  it('uses currentCharacterId for inactive caller when present and valid', () => {
+    const callerWithCurrent: FireteamMember = {
+      ...baseMember,
+      currentCharacterId: 'char-warlock',
+    };
+
+    expect(resolveMemberDefaultCharacterId(callerWithCurrent)).toBe(
+      'char-warlock',
+    );
   });
 
-  it('ignores stale preference that no longer matches member characters', () => {
+  it('returns undefined (Auto) for inactive teammates without currentCharacterId or when currentCharacterId is stale', () => {
+    expect(resolveMemberDefaultCharacterId(baseMember)).toBeUndefined();
     expect(
-      resolveMemberDefaultCharacterId(baseMember, { 'user-1': 'char-deleted' }),
-    ).toBe('char-hunter');
+      resolveMemberDefaultCharacterId({
+        ...baseMember,
+        currentCharacterId: 'char-deleted',
+      }),
+    ).toBeUndefined();
   });
 });
 
-describe('buildFireteamCharacterMap', () => {
-  it('maps both id and membershipId to each member default character', () => {
-    const result = buildFireteamCharacterMap([baseMember], {
-      'user-1': 'char-warlock',
-    });
+describe('buildFireteamDefaultCharacterMap', () => {
+  it('maps each member key to active session, currentCharacterId, or undefined for Auto', () => {
+    const result = buildFireteamDefaultCharacterMap([
+      { ...baseMember, currentCharacterId: 'char-warlock' },
+      {
+        id: 'user-2',
+        membershipId: 'mem-2',
+        displayName: 'AutoTeammate',
+        characters: baseMember.characters,
+      },
+    ]);
 
     expect(result).toEqual({
       'user-1': 'char-warlock',
-      'mem-1': 'char-warlock',
+      'user-2': undefined,
     });
   });
 });
@@ -391,10 +404,6 @@ describe('buildFireteamViewModel', () => {
 
     const viewModel = buildFireteamViewModel({
       members: [activeMember, inactiveMember],
-      fireteamMemWithCharacters: {
-        'user-1': 'char-warlock',
-        'user-2': 'char-titan',
-      },
       draftCharacters: {
         'user-1': 'char-hunter',
       },
@@ -412,15 +421,17 @@ describe('buildFireteamViewModel', () => {
     expect(viewModel.activeSelectedCount).toBe(0);
     expect(viewModel.selectedTargets).toEqual([
       { userId: 'user-1', characterId: 'char-hunter' },
-      { userId: 'user-2', characterId: 'char-titan' },
+      { userId: 'user-2' },
     ]);
 
     expect(viewModel.memberViews[0].selectedActiveSession).toBeUndefined();
     expect(viewModel.memberViews[0].otherActiveSession?.id).toBe('sess-w');
     expect(viewModel.memberViews[0].otherActiveCharacterClass).toBe('Warlock');
+    expect(viewModel.memberViews[1].isAutoTarget).toBe(true);
+    expect(viewModel.memberViews[1].effectiveCharId).toBeUndefined();
   });
 
-  it('resolves pre-indexed bulkResults and visibleResults matched by member id or membershipId', () => {
+  it('reconciles Auto targets with resolved characterIds from bulkResults immediately', () => {
     const secondMember: FireteamMember = {
       id: 'user-2',
       membershipId: 'mem-2',
@@ -470,18 +481,16 @@ describe('buildFireteamViewModel', () => {
 
     const viewModel = buildFireteamViewModel({
       members: [baseMember, secondMember],
-      fireteamMemWithCharacters: {
-        'user-1': 'char-hunter',
-        'user-2': 'char-titan',
-      },
       draftCharacters: {},
       excludedMemberIds: {},
       bulkResults,
       visibleResults: bulkResults,
     });
 
+    expect(viewModel.memberViews[0].effectiveCharId).toBe('char-hunter');
     expect(viewModel.memberViews[0].selectedActiveSession?.id).toBe('sess-h');
     expect(viewModel.memberViews[0].bulkOutcome).toBe('started');
+    expect(viewModel.memberViews[1].effectiveCharId).toBe('char-titan');
     expect(viewModel.memberViews[1].selectedActiveSession?.id).toBe('sess-t');
     expect(viewModel.memberViews[1].bulkOutcome).toBe('skipped_active');
     expect(viewModel.activeHeaderCount).toBe(2);
@@ -545,52 +554,41 @@ describe('formatBulkStartSummary', () => {
   });
 });
 
-describe('mergeFireteamCharacterPreferences', () => {
-  it('preserves existing teammate character preferences while applying updates', () => {
+describe('parseRetryAfterHeader & parseRetryAfterSeconds & resolveFireteamCooldownSeconds', () => {
+  it('parses integer seconds and HTTP-date Retry-After headers', () => {
+    const nowMs = Date.parse('2026-12-18T00:00:00.000Z');
+    expect(parseRetryAfterHeader('15', nowMs)).toBe(15);
     expect(
-      mergeFireteamCharacterPreferences(
-        { 'user-1': 'char-1', 'user-3': 'char-3-saved' },
-        { 'user-1': 'char-1-next', 'user-2': 'char-2' },
+      parseRetryAfterHeader('Fri, 18 Dec 2026 00:00:25 GMT', nowMs),
+    ).toBe(25);
+    expect(parseRetryAfterHeader('0', nowMs)).toBeUndefined();
+    expect(parseRetryAfterHeader('invalid', nowMs)).toBeUndefined();
+  });
+
+  it('prefers Retry-After header and falls back to error.retryAfterSeconds', () => {
+    expect(
+      parseRetryAfterSeconds(
+        { retryAfterSeconds: 10 },
+        new Response(null, { status: 503, headers: { 'Retry-After': '18' } }),
       ),
-    ).toEqual({
-      'user-1': 'char-1-next',
-      'user-2': 'char-2',
-      'user-3': 'char-3-saved',
-    });
-  });
-
-  it('handles undefined existing preferences cleanly', () => {
+    ).toBe(18);
     expect(
-      mergeFireteamCharacterPreferences(undefined, { 'user-1': 'char-1' }),
-    ).toEqual({
-      'user-1': 'char-1',
-    });
+      parseRetryAfterSeconds(
+        { retryAfterSeconds: 12 },
+        new Response(null, { status: 503 }),
+      ),
+    ).toBe(12);
+    expect(
+      parseRetryAfterSeconds({}, new Response(null, { status: 503 })),
+    ).toBeUndefined();
   });
 
-  it('bounds merged history to maxEntries and evicts oldest entries while refreshing updated keys', () => {
-    const existing: Record<string, string> = {};
-    for (let i = 1; i <= MAX_FIRETEAM_PREFERENCE_ENTRIES; i += 1) {
-      existing[`teammate-${i}`] = `char-${i}`;
-    }
-
-    const merged = mergeFireteamCharacterPreferences(existing, {
-      'teammate-1': 'char-1-updated',
-      'teammate-new-a': 'char-a',
-      'teammate-new-b': 'char-b',
-    });
-
-    const keys = Object.keys(merged);
-    expect(keys).toHaveLength(MAX_FIRETEAM_PREFERENCE_ENTRIES);
-    expect(merged['teammate-2']).toBeUndefined();
-    expect(merged['teammate-3']).toBeUndefined();
-    expect(merged['teammate-1']).toBe('char-1-updated');
-    expect(merged['teammate-new-a']).toBe('char-a');
-    expect(merged['teammate-new-b']).toBe('char-b');
-    expect(keys.slice(-3)).toEqual([
-      'teammate-1',
-      'teammate-new-a',
-      'teammate-new-b',
-    ]);
+  it('uses explicit retryAfterSeconds when present and steps 10 -> 20 -> 30 on consecutive fallbacks', () => {
+    expect(resolveFireteamCooldownSeconds(14, 1)).toBe(14);
+    expect(resolveFireteamCooldownSeconds(undefined, 1)).toBe(10);
+    expect(resolveFireteamCooldownSeconds(undefined, 2)).toBe(20);
+    expect(resolveFireteamCooldownSeconds(undefined, 3)).toBe(30);
+    expect(resolveFireteamCooldownSeconds(undefined, 5)).toBe(30);
   });
 });
 

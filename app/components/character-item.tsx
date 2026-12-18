@@ -6,6 +6,7 @@ interface Props {
   character: Character;
   isChecked: boolean;
   compactWhenUnchecked?: boolean;
+  name?: string;
   onClick?(character: Character): void;
 }
 
@@ -13,6 +14,7 @@ export const CharacterItem: FC<Props> = ({
   character,
   isChecked,
   compactWhenUnchecked = false,
+  name = 'characterId',
   onClick,
 }) => {
   const isCompactUnchecked = compactWhenUnchecked && !isChecked;
@@ -27,7 +29,7 @@ export const CharacterItem: FC<Props> = ({
         id={character.id}
         checked={isChecked}
         onChange={() => onClick?.(character)}
-        name="characterId"
+        name={name}
       />
       <CharacterPlate
         character={character}

@@ -1,14 +1,13 @@
-import { data, isRouteErrorResponse } from 'react-router';
+import { isRouteErrorResponse } from 'react-router';
 import { getAuth } from '~/.server/auth';
 import { handleDevMockBulkStart } from '~/.server/dev-fireteam-mock';
-import { saveFireteamMemberPreferences } from '~/.server/fireteam-preferences';
 import { getRequestLogger } from '~/.server/logger';
+import { type FireteamSessionMemberTarget, startFireteamSessions } from '~/api';
 import {
-  type FireteamSessionMemberTarget,
-  type FireteamSessionResult,
-  startFireteamSessions,
-} from '~/api';
-import type { StartFireteamSessionsActionData } from '~/lib/fireteam-sessions';
+  HTTP_SERVICE_UNAVAILABLE,
+  type StartFireteamSessionsActionData,
+  parseRetryAfterSeconds,
+} from '~/lib/fireteam-sessions';
 
 import type { Route } from './+types/start-fireteam-sessions';
 
@@ -34,26 +33,33 @@ function parseMemberTargets(
         'userId' in item && typeof item.userId === 'string'
           ? item.userId.trim()
           : '';
-      const characterId =
-        'characterId' in item && typeof item.characterId === 'string'
-          ? item.characterId.trim()
-          : '';
+      if (!userId) continue;
 
-      if (!userId || !characterId) continue;
+      const hasCharacterId =
+        'characterId' in item && item.characterId !== undefined;
+      const characterId =
+        hasCharacterId && typeof item.characterId === 'string'
+          ? item.characterId.trim()
+          : undefined;
+      if (hasCharacterId && !characterId) continue;
+
+      const hasExpectedSessionId =
+        'expectedSessionId' in item && item.expectedSessionId !== undefined;
       const expectedSessionId =
-        'expectedSessionId' in item &&
-        typeof item.expectedSessionId === 'string'
+        hasExpectedSessionId && typeof item.expectedSessionId === 'string'
           ? item.expectedSessionId.trim()
           : undefined;
-      if ('expectedSessionId' in item && !expectedSessionId) continue;
+      if (hasExpectedSessionId && (!expectedSessionId || !characterId)) {
+        continue;
+      }
 
-      const dedupeKey = `${userId}:${characterId}`;
+      const dedupeKey = `${userId}:${characterId ?? 'auto'}`;
       if (seen.has(dedupeKey)) continue;
       seen.add(dedupeKey);
 
       targets.push({
         userId,
-        characterId,
+        ...(characterId ? { characterId } : {}),
         ...(expectedSessionId ? { expectedSessionId } : {}),
       });
     }
@@ -87,26 +93,10 @@ function getApiErrorMessage(error: unknown): string {
   return 'Failed to start fireteam sessions. Please try again.';
 }
 
-async function completeBulkStart(
-  request: Request,
-  members: FireteamSessionMemberTarget[],
-  results: FireteamSessionResult[],
-) {
-  const preferences = members.filter((target) => !target.expectedSessionId);
-  const headers = preferences.length
-    ? await saveFireteamMemberPreferences(request, preferences)
-    : undefined;
-
-  return data({ ok: true as const, results }, { ...headers });
-}
-
 export async function action({
   request,
   context,
-}: Route.ActionArgs): Promise<
-  | StartFireteamSessionsActionData
-  | ReturnType<typeof data<StartFireteamSessionsActionData>>
-> {
+}: Route.ActionArgs): Promise<StartFireteamSessionsActionData> {
   const log = getRequestLogger(context);
   log.set({
     action: 'startFireteamSessions',
@@ -131,9 +121,13 @@ export async function action({
   }
 
   if (import.meta.env.DEV) {
-    const mockResults = handleDevMockBulkStart(formData, members, trackComp);
-    if (mockResults) {
-      return completeBulkStart(request, members, mockResults);
+    const mockActionResult = handleDevMockBulkStart(
+      formData,
+      members,
+      trackComp,
+    );
+    if (mockActionResult) {
+      return mockActionResult;
     }
   }
 
@@ -151,7 +145,11 @@ export async function action({
   });
 
   try {
-    const { data: responseData, error } = await startFireteamSessions({
+    const {
+      data: responseData,
+      error,
+      response,
+    } = await startFireteamSessions({
       body: {
         members,
         trackComp,
@@ -165,13 +163,28 @@ export async function action({
 
     if (error) {
       const errorMessage = getApiErrorMessage(error);
+      const isServiceUnavailable =
+        response?.status === HTTP_SERVICE_UNAVAILABLE;
+      const retryAfterSeconds = isServiceUnavailable
+        ? parseRetryAfterSeconds(error, response)
+        : undefined;
       log.error('Failed to start fireteam sessions', {
         fireteamBulkStart: {
           memberCount: members.length,
           trackComp,
+          status: response?.status,
+          retryAfterSeconds,
           error: errorMessage,
         },
       });
+      if (isServiceUnavailable) {
+        return {
+          ok: false,
+          error: errorMessage,
+          status: HTTP_SERVICE_UNAVAILABLE,
+          ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}),
+        };
+      }
       return { ok: false, error: errorMessage };
     }
 
@@ -199,7 +212,7 @@ export async function action({
       },
     });
 
-    return await completeBulkStart(request, members, results);
+    return { ok: true, results };
   } catch (err: unknown) {
     const errorMessage =
       err instanceof Error
@@ -231,6 +244,9 @@ export async function clientAction({
       return {
         ok: false,
         error: `Failed to start fireteam sessions (${statusDetail}). Please try again.`,
+        ...(err.status === HTTP_SERVICE_UNAVAILABLE
+          ? { status: HTTP_SERVICE_UNAVAILABLE }
+          : {}),
       };
     }
     return {

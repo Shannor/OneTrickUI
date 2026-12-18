@@ -8,6 +8,7 @@ import type {
 import { toast } from '~/components/ui/sonner';
 import {
   type DevFireteamMockScenario,
+  HTTP_SERVICE_UNAVAILABLE,
   type StartFireteamSessionsActionData,
   type TrackedFireteamSessionEntry,
   type TrackedFireteamSessionResult,
@@ -17,6 +18,8 @@ import {
   mergeTrackedFireteamSessionEntries,
   reconcileTrackedFireteamSessionEntries,
 } from '~/lib/fireteam-sessions';
+
+import { useFireteamCooldown } from './use-fireteam-cooldown';
 
 export function buildBulkStartFormData(
   targets: FireteamSessionMemberTarget[],
@@ -32,25 +35,9 @@ export function buildBulkStartFormData(
   return formData;
 }
 
-export interface FireteamMemberStartCallbacks {
-  onSettled?: () => void;
-  onSuccess?: () => void;
-}
-
-export interface FireteamMemberStartController {
-  state: 'idle' | 'loading' | 'submitting';
-  data?: StartFireteamSessionsActionData;
-  targetKey?: string;
-  submit: (
-    target: FireteamSessionMemberTarget,
-    trackComp: boolean,
-    callbacks?: FireteamMemberStartCallbacks,
-  ) => void;
-  clearError: () => void;
-}
-
 export interface UseFireteamBulkStartResult {
   isBulkSubmitting: boolean;
+  cooldownSecondsRemaining: number;
   bulkResults?: TrackedFireteamSessionResult[];
   visibleResults?: FireteamSessionResult[];
   errorMessage?: string;
@@ -58,7 +45,6 @@ export interface UseFireteamBulkStartResult {
     targets: FireteamSessionMemberTarget[],
     trackComp: boolean,
   ) => void;
-  memberStart: FireteamMemberStartController;
   dismissResults: () => void;
 }
 
@@ -69,7 +55,8 @@ export function useFireteamBulkStart(
   members: FireteamMember[] = EMPTY_MEMBERS,
 ): UseFireteamBulkStartResult {
   const bulkFetcher = useFetcher<StartFireteamSessionsActionData>();
-  const memberFetcher = useFetcher<StartFireteamSessionsActionData>();
+  const { cooldownSecondsRemaining, recordThrottle, resetThrottle } =
+    useFireteamCooldown();
   const [dismissedData, setDismissedData] = useState<
     StartFireteamSessionsActionData | undefined
   >(undefined);
@@ -79,56 +66,33 @@ export function useFireteamBulkStart(
   const [submittedTargets, setSubmittedTargets] = useState<
     FireteamSessionMemberTarget[]
   >([]);
-  const [appliedMemberData, setAppliedMemberData] = useState<
-    StartFireteamSessionsActionData | undefined
-  >(undefined);
-  const [dismissedMemberData, setDismissedMemberData] = useState<
-    StartFireteamSessionsActionData | undefined
-  >(undefined);
-  const [memberSubmittedTarget, setMemberSubmittedTarget] = useState<
-    FireteamSessionMemberTarget | undefined
-  >(undefined);
   const [sessionEntries, setSessionEntries] = useState<
     TrackedFireteamSessionEntry[] | undefined
   >(undefined);
   const [lastMembers, setLastMembers] = useState<FireteamMember[]>(members);
   const { data, state } = bulkFetcher;
-  const {
-    data: memberData,
-    state: memberState,
-    submit: submitMember,
-  } = memberFetcher;
   const notifiedData = useRef(data);
-  const notifiedMemberData = useRef(memberData);
-  const memberCallbacksRef = useRef<FireteamMemberStartCallbacks | undefined>(
-    undefined,
-  );
 
   if (data !== appliedBulkData) {
     setAppliedBulkData(data);
     if (data?.ok) {
+      resetThrottle();
       const enriched = attachExpectedSessionIds(data.results, submittedTargets);
       setSessionEntries((prev) =>
         mergeTrackedFireteamSessionEntries(prev, enriched, members),
       );
+    } else if (data?.ok === false) {
+      if (data.status === HTTP_SERVICE_UNAVAILABLE) {
+        recordThrottle(data.retryAfterSeconds);
+      } else {
+        resetThrottle();
+      }
     }
   }
 
-  if (memberData !== appliedMemberData) {
-    setAppliedMemberData(memberData);
-    if (memberData?.ok) {
-      const enriched = memberSubmittedTarget
-        ? attachExpectedSessionIds(memberData.results, [memberSubmittedTarget])
-        : memberData.results;
-      setSessionEntries((prev) =>
-        mergeTrackedFireteamSessionEntries(prev, enriched, members),
-      );
-    }
-  }
+  const isFetcherIdle = state === 'idle';
 
-  const areFetchersIdle = state === 'idle' && memberState === 'idle';
-
-  if (members !== lastMembers && areFetchersIdle) {
+  if (members !== lastMembers && isFetcherIdle) {
     setLastMembers(members);
     if (!devMockScenario && sessionEntries?.length) {
       const reconciled = reconcileTrackedFireteamSessionEntries(
@@ -151,37 +115,16 @@ export function useFireteamBulkStart(
       const summary = formatBulkStartSummary(data.results);
       toast.success(summary.title);
     } else {
-      toast.error(data.error);
+      toast.error(getStartSessionErrorMessage(data.error));
     }
   }, [data, state]);
 
-  useEffect(() => {
-    if (
-      memberState === 'submitting' ||
-      !memberData ||
-      memberData === notifiedMemberData.current
-    ) {
-      return;
-    }
-
-    notifiedMemberData.current = memberData;
-    const callbacks = memberCallbacksRef.current;
-    memberCallbacksRef.current = undefined;
-    callbacks?.onSettled?.();
-    if (memberData.ok) {
-      toast.success(formatBulkStartSummary(memberData.results).title);
-      callbacks?.onSuccess?.();
-    } else {
-      toast.error(getStartSessionErrorMessage(memberData.error));
-    }
-  }, [memberData, memberState]);
-
   const effectiveEntries = useMemo(
     () =>
-      !devMockScenario && areFetchersIdle
+      !devMockScenario && isFetcherIdle
         ? reconcileTrackedFireteamSessionEntries(sessionEntries, members)
         : sessionEntries,
-    [areFetchersIdle, devMockScenario, members, sessionEntries],
+    [devMockScenario, isFetcherIdle, members, sessionEntries],
   );
 
   const bulkResults = useMemo(
@@ -198,13 +141,19 @@ export function useFireteamBulkStart(
       : undefined;
   const errorMessage =
     bulkFetcher.state === 'idle' && bulkFetcher.data?.ok === false
-      ? bulkFetcher.data.error
+      ? getStartSessionErrorMessage(bulkFetcher.data.error)
       : undefined;
 
   const { submit } = bulkFetcher;
   const submitBulkStart = useCallback(
     (targets: FireteamSessionMemberTarget[], trackComp: boolean) => {
-      if (targets.length === 0 || isBulkSubmitting) return;
+      if (
+        targets.length === 0 ||
+        isBulkSubmitting ||
+        cooldownSecondsRemaining > 0
+      ) {
+        return;
+      }
       setDismissedData(undefined);
       setSubmittedTargets(targets);
       const formData = buildBulkStartFormData(
@@ -217,58 +166,7 @@ export function useFireteamBulkStart(
         action: '/action/start-fireteam-sessions',
       });
     },
-    [devMockScenario, isBulkSubmitting, submit],
-  );
-
-  const isMemberSubmitting = memberState !== 'idle';
-  const submitMemberStart = useCallback(
-    (
-      target: FireteamSessionMemberTarget,
-      trackComp: boolean,
-      callbacks?: FireteamMemberStartCallbacks,
-    ) => {
-      if (isMemberSubmitting) return;
-      memberCallbacksRef.current = callbacks;
-      setDismissedMemberData(undefined);
-      setMemberSubmittedTarget(target);
-      const formData = buildBulkStartFormData(
-        [target],
-        trackComp,
-        devMockScenario,
-      );
-      void submitMember(formData, {
-        method: 'post',
-        action: '/action/start-fireteam-sessions',
-      });
-    },
-    [devMockScenario, isMemberSubmitting, submitMember],
-  );
-
-  const clearMemberError = useCallback(() => {
-    setDismissedMemberData(memberData);
-  }, [memberData]);
-
-  const memberTargetKey = memberSubmittedTarget
-    ? `${memberSubmittedTarget.userId}:${memberSubmittedTarget.characterId}`
-    : undefined;
-  const activeMemberData =
-    memberData && dismissedMemberData !== memberData ? memberData : undefined;
-
-  const memberStart = useMemo<FireteamMemberStartController>(
-    () => ({
-      state: memberState,
-      data: activeMemberData,
-      targetKey: memberTargetKey,
-      submit: submitMemberStart,
-      clearError: clearMemberError,
-    }),
-    [
-      activeMemberData,
-      clearMemberError,
-      memberState,
-      memberTargetKey,
-      submitMemberStart,
-    ],
+    [cooldownSecondsRemaining, devMockScenario, isBulkSubmitting, submit],
   );
 
   const dismissResults = useCallback(() => {
@@ -277,11 +175,11 @@ export function useFireteamBulkStart(
 
   return {
     isBulkSubmitting,
+    cooldownSecondsRemaining,
     bulkResults,
     visibleResults,
     errorMessage,
     submitBulkStart,
-    memberStart,
     dismissResults,
   };
 }

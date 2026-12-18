@@ -96,7 +96,6 @@ export default [
   route('action/set-theme', 'actions/set-theme.ts'),
   route('action/set-preference', 'actions/set-preference.ts'),
   route('action/logout', 'actions/logout.ts'),
-  route('action/set-fireteam', 'actions/set-fireteam.ts'),
   route('action/start-session', 'actions/start-session.ts'),
   route('action/goals/:userId/:characterId', 'actions/create-player-goal.ts'),
   route(

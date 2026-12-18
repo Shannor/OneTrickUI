@@ -15,13 +15,11 @@ import { useIsNavigating } from '~/hooks/use-route-loaders';
 import {
   type DevFireteamMockScenario,
   type FireteamMemberView,
+  buildFireteamDefaultCharacterMap,
   buildFireteamViewModel,
 } from '~/lib/fireteam-sessions';
 
-import {
-  type FireteamMemberStartController,
-  useFireteamBulkStart,
-} from './use-fireteam-bulk-start';
+import { useFireteamBulkStart } from './use-fireteam-bulk-start';
 import { useFireteamSelection } from './use-fireteam-selection';
 
 export interface FireteamContextValue {
@@ -38,10 +36,10 @@ export interface FireteamContextValue {
   setTrackComp: (trackComp: boolean) => void;
   isBulkSubmitting: boolean;
   isSubmitting: boolean;
+  cooldownSecondsRemaining: number;
   visibleResults?: FireteamSessionResult[];
   errorMessage?: string;
   submitBulkStart: () => void;
-  memberStart?: FireteamMemberStartController;
   dismissResults: () => void;
   toggleMemberBulkSelect: (memberKey: string, selected: boolean) => void;
   selectMemberCharacter: (
@@ -62,14 +60,12 @@ export function useFireteam(): FireteamContextValue {
 
 export interface FireteamProviderProps {
   members: FireteamMember[];
-  fireteamMemWithCharacters: Record<string, string>;
   devMockScenario?: DevFireteamMockScenario;
   children: ReactNode;
 }
 
 export function FireteamProvider({
   members,
-  fireteamMemWithCharacters,
   devMockScenario,
   children,
 }: FireteamProviderProps) {
@@ -78,26 +74,30 @@ export function FireteamProvider({
 
   const {
     isBulkSubmitting,
+    cooldownSecondsRemaining,
     bulkResults,
     visibleResults,
     errorMessage,
     submitBulkStart: submitBulkStartRequest,
-    memberStart,
     dismissResults,
   } = useFireteamBulkStart(devMockScenario, members);
+
+  const defaultCharacters = useMemo(
+    () => buildFireteamDefaultCharacterMap(members, bulkResults),
+    [members, bulkResults],
+  );
 
   const {
     draftCharacters,
     excludedMemberIds,
     toggleMemberBulkSelect,
     selectMemberCharacter,
-  } = useFireteamSelection(fireteamMemWithCharacters);
+  } = useFireteamSelection(defaultCharacters);
 
   const viewModel = useMemo(
     () =>
       buildFireteamViewModel({
         members,
-        fireteamMemWithCharacters,
         draftCharacters,
         excludedMemberIds,
         bulkResults,
@@ -106,7 +106,6 @@ export function FireteamProvider({
       }),
     [
       members,
-      fireteamMemWithCharacters,
       draftCharacters,
       excludedMemberIds,
       bulkResults,
@@ -129,10 +128,10 @@ export function FireteamProvider({
       setTrackComp,
       isBulkSubmitting,
       isSubmitting,
+      cooldownSecondsRemaining,
       visibleResults,
       errorMessage,
       submitBulkStart,
-      memberStart,
       dismissResults,
       toggleMemberBulkSelect,
       selectMemberCharacter,
@@ -143,10 +142,10 @@ export function FireteamProvider({
       trackComp,
       isBulkSubmitting,
       isSubmitting,
+      cooldownSecondsRemaining,
       visibleResults,
       errorMessage,
       submitBulkStart,
-      memberStart,
       dismissResults,
       toggleMemberBulkSelect,
       selectMemberCharacter,

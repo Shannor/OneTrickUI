@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getAuth } from '~/.server/auth';
-import { getPreferences, setPreferences } from '~/.server/preferences';
 import { type FireteamSessionResult, startFireteamSessions } from '~/api';
 import {
   apiError,
@@ -20,11 +19,6 @@ vi.mock('~/.server/auth', () => ({
   getAuth: vi.fn(),
 }));
 
-vi.mock('~/.server/preferences', () => ({
-  getPreferences: vi.fn(),
-  setPreferences: vi.fn(),
-}));
-
 vi.mock('~/api', () => ({
   startFireteamSessions: vi.fn(),
 }));
@@ -32,10 +26,6 @@ vi.mock('~/api', () => ({
 describe('start-fireteam-sessions action', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(getPreferences).mockResolvedValue({ fireteam: {} });
-    vi.mocked(setPreferences).mockResolvedValue({
-      headers: { 'Set-Cookie': 'prefs=ok' },
-    });
   });
 
   it('returns an error when no members are provided', async () => {
@@ -52,12 +42,29 @@ describe('start-fireteam-sessions action', () => {
     expect(startFireteamSessions).not.toHaveBeenCalled();
   });
 
+  it('rejects targets with expectedSessionId when characterId is omitted', async () => {
+    const request = makeFormRequest(
+      'http://localhost/action/start-fireteam-sessions',
+      {
+        members: JSON.stringify([
+          { userId: 'user-1', expectedSessionId: 'sess-existing' },
+        ]),
+      },
+    );
+
+    const result = await action(makeActionArgs({ request }));
+    expect(result).toEqual({
+      ok: false,
+      error: 'Select at least one fireteam member to start.',
+    });
+    expect(startFireteamSessions).not.toHaveBeenCalled();
+  });
+
   it('returns an error when member count exceeds MAX_FIRETEAM_SESSION_MEMBERS', async () => {
     const tooManyMembers = Array.from(
       { length: MAX_FIRETEAM_SESSION_MEMBERS + 1 },
       (_, index) => ({
         userId: `user-${index}`,
-        characterId: `char-${index}`,
       }),
     );
 
@@ -79,7 +86,7 @@ describe('start-fireteam-sessions action', () => {
 
     const request = makeFormRequest(
       'http://localhost/action/start-fireteam-sessions',
-      { members: JSON.stringify([{ userId: 'u1', characterId: 'c1' }]) },
+      { members: JSON.stringify([{ userId: 'u1' }]) },
     );
 
     const result = await action(makeActionArgs({ request }));
@@ -87,7 +94,7 @@ describe('start-fireteam-sessions action', () => {
     expect(startFireteamSessions).not.toHaveBeenCalled();
   });
 
-  it('returns API error message when POST /fireteam/sessions fails', async () => {
+  it('returns API error message when POST /fireteam/sessions fails with 403', async () => {
     vi.mocked(getAuth).mockResolvedValueOnce(
       makeAuthResponse({
         id: 'user-1',
@@ -119,12 +126,106 @@ describe('start-fireteam-sessions action', () => {
     });
   });
 
+  it('forwards HTTP 503 status and Retry-After header when Bungie throttles start resolution', async () => {
+    vi.mocked(getAuth).mockResolvedValueOnce(
+      makeAuthResponse({
+        id: 'user-1',
+        accessToken: 'token-abc',
+        primaryMembershipId: 'mem-1',
+      }),
+    );
+
+    vi.mocked(startFireteamSessions).mockResolvedValueOnce(
+      apiError(
+        makeOneTrickError({
+          message: 'Destiny 2 servers are throttling requests',
+          retryAfterSeconds: 10,
+        }),
+        503,
+        { 'Retry-After': '15' },
+      ),
+    );
+
+    const request = makeFormRequest(
+      'http://localhost/action/start-fireteam-sessions',
+      {
+        members: JSON.stringify([{ userId: 'user-2' }]),
+      },
+    );
+
+    const result = await action(makeActionArgs({ request }));
+    expect(result).toEqual({
+      ok: false,
+      error: 'Destiny 2 servers are throttling requests',
+      status: 503,
+      retryAfterSeconds: 15,
+    });
+  });
+
+  it('falls back to error.retryAfterSeconds on 503 when Retry-After header is absent, and omits it when neither is present', async () => {
+    vi.mocked(getAuth).mockResolvedValue(
+      makeAuthResponse({
+        id: 'user-1',
+        accessToken: 'token-abc',
+        primaryMembershipId: 'mem-1',
+      }),
+    );
+
+    vi.mocked(startFireteamSessions).mockResolvedValueOnce(
+      apiError(
+        makeOneTrickError({
+          message: 'Destiny 2 servers are temporarily unavailable',
+          retryAfterSeconds: 12,
+        }),
+        503,
+      ),
+    );
+
+    const firstResult = await action(
+      makeActionArgs({
+        request: makeFormRequest(
+          'http://localhost/action/start-fireteam-sessions',
+          { members: JSON.stringify([{ userId: 'user-2' }]) },
+        ),
+      }),
+    );
+    expect(firstResult).toEqual({
+      ok: false,
+      error: 'Destiny 2 servers are temporarily unavailable',
+      status: 503,
+      retryAfterSeconds: 12,
+    });
+
+    vi.mocked(startFireteamSessions).mockResolvedValueOnce(
+      apiError(
+        makeOneTrickError({
+          message: 'Destiny 2 servers are temporarily unavailable',
+        }),
+        503,
+      ),
+    );
+
+    const secondResult = await action(
+      makeActionArgs({
+        request: makeFormRequest(
+          'http://localhost/action/start-fireteam-sessions',
+          { members: JSON.stringify([{ userId: 'user-2' }]) },
+        ),
+      }),
+    );
+    expect(secondResult).toEqual({
+      ok: false,
+      error: 'Destiny 2 servers are temporarily unavailable',
+      status: 503,
+    });
+  });
+
   it.each([
     'comp_tracking_enabled',
     'comp_tracking_already_enabled',
     'stale_session',
   ] as const)(
-    'preserves Guardian preferences for an explicit upgrade with outcome %s',
+    'forwards mixed Auto, pinned, and explicit upgrade targets without writing cookies for outcome %s',
     async (outcome) => {
       vi.mocked(getAuth).mockResolvedValueOnce(
         makeAuthResponse({
@@ -133,10 +234,6 @@ describe('start-fireteam-sessions action', () => {
           primaryMembershipId: 'mem-1',
         }),
       );
-
-      vi.mocked(getPreferences).mockResolvedValueOnce({
-        fireteam: { 'user-0': 'char-0', 'user-1': 'char-preferred' },
-      });
 
       const startedAt = new Date('2026-11-25T00:00:00.000Z');
       const backendResults: FireteamSessionResult[] = [
@@ -160,12 +257,12 @@ describe('start-fireteam-sessions action', () => {
         },
         {
           userId: 'user-2',
-          characterId: 'char-2',
+          characterId: 'char-2-resolved',
           outcome: 'started',
           session: makeSession({
             id: 'sess-new-2',
             userId: 'user-2',
-            characterId: 'char-2',
+            characterId: 'char-2-resolved',
             startedAt,
             status: 'pending',
             aggregateIds: [],
@@ -201,8 +298,8 @@ describe('start-fireteam-sessions action', () => {
               characterId: 'char-1',
               expectedSessionId: 'sess-existing',
             },
-            { userId: 'user-2', characterId: 'char-2' },
-            { userId: 'user-2', characterId: 'char-2' },
+            { userId: 'user-2' },
+            { userId: 'user-2' },
             { userId: 'user-3', characterId: 'char-3' },
           ]),
           trackComp: 'true',
@@ -220,7 +317,7 @@ describe('start-fireteam-sessions action', () => {
               characterId: 'char-1',
               expectedSessionId: 'sess-existing',
             },
-            { userId: 'user-2', characterId: 'char-2' },
+            { userId: 'user-2' },
             { userId: 'user-3', characterId: 'char-3' },
           ],
           trackComp: true,
@@ -232,22 +329,10 @@ describe('start-fireteam-sessions action', () => {
         },
       });
 
-      expect(setPreferences).toHaveBeenCalledWith(request, {
-        fireteam: {
-          'user-0': 'char-0',
-          'user-1': 'char-preferred',
-          'user-2': 'char-2',
-          'user-3': 'char-3',
-        },
+      expect(result).toEqual({
+        ok: true,
+        results: backendResults,
       });
-
-      expect('data' in result).toBe(true);
-      if ('data' in result) {
-        expect(result.data).toEqual({
-          ok: true,
-          results: backendResults,
-        });
-      }
     },
   );
 });

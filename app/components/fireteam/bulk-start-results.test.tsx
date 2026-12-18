@@ -27,6 +27,7 @@ function makeContextValue(
     setTrackComp: vi.fn(),
     isBulkSubmitting: false,
     isSubmitting: false,
+    cooldownSecondsRemaining: 0,
     submitBulkStart: vi.fn(),
     dismissResults: vi.fn(),
     toggleMemberBulkSelect: vi.fn(),

@@ -1,4 +1,4 @@
-import { Play, SwordsIcon } from 'lucide-react';
+import { Clock, Play, SwordsIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { LoadingButton } from '~/components/loading-button';
 import { cn } from '~/lib/utils';
@@ -79,10 +79,29 @@ export function TrackCompToggle() {
   );
 }
 
+function getStartFireteamButtonLabel(
+  selectedCount: number,
+  cooldownSecondsRemaining: number,
+): string {
+  if (cooldownSecondsRemaining > 0) {
+    return `Retry in ${cooldownSecondsRemaining}s`;
+  }
+  if (selectedCount > 0) {
+    return `Start Fireteam (${selectedCount})`;
+  }
+  return 'Start Fireteam';
+}
+
 export function StartFireteamButton() {
-  const { selectedTargets, isBulkSubmitting, submitBulkStart } = useFireteam();
+  const {
+    selectedTargets,
+    isBulkSubmitting,
+    cooldownSecondsRemaining,
+    submitBulkStart,
+  } = useFireteam();
   const selectedCount = selectedTargets.length;
-  const isDisabled = selectedCount === 0 || isBulkSubmitting;
+  const isCoolingDown = cooldownSecondsRemaining > 0;
+  const isDisabled = selectedCount === 0 || isBulkSubmitting || isCoolingDown;
 
   return (
     <LoadingButton
@@ -93,11 +112,13 @@ export function StartFireteamButton() {
       isLoading={isBulkSubmitting}
       className="w-full justify-center gap-2 font-medium sm:w-auto"
     >
-      <Play className="h-4 w-4" />
+      {isCoolingDown ? (
+        <Clock className="h-4 w-4" />
+      ) : (
+        <Play className="h-4 w-4" />
+      )}
       <span>
-        {selectedCount > 0
-          ? `Start Fireteam (${selectedCount})`
-          : 'Start Fireteam'}
+        {getStartFireteamButtonLabel(selectedCount, cooldownSecondsRemaining)}
       </span>
     </LoadingButton>
   );

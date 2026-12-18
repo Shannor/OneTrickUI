@@ -14,6 +14,7 @@ describe('dev-fireteam-mock', () => {
     expect(parseDevFireteamMockScenario('race')).toBe('race');
     expect(parseDevFireteamMockScenario('all-active')).toBe('all-active');
     expect(parseDevFireteamMockScenario('all-inactive')).toBe('all-inactive');
+    expect(parseDevFireteamMockScenario('throttled')).toBe('throttled');
     expect(parseDevFireteamMockScenario('invalid')).toBeUndefined();
     expect(parseDevFireteamMockScenario(null)).toBeUndefined();
   });
@@ -161,15 +162,28 @@ describe('dev-fireteam-mock', () => {
     expect(results[1].session?.compTracking?.enabled).toBe(true);
   });
 
-  it('handles bulk start mock formData only when a valid mockScenario is present', () => {
-    const members = [{ userId: 'u1', characterId: 'c1' }];
+  it('handles bulk start mock formData only when a valid mockScenario is present, including auto targets and throttled 503', () => {
+    const members = [{ userId: 'PKmxjnMbBeDkGyzp2ICa' }];
     const emptyForm = new FormData();
     expect(handleDevMockBulkStart(emptyForm, members, false)).toBeUndefined();
 
     const mockForm = new FormData();
     mockForm.append('mockScenario', 'mixed');
-    const results = handleDevMockBulkStart(mockForm, members, false);
-    expect(results).toHaveLength(1);
-    expect(results?.[0].session?.name).toBe('Crucible Fireteam Session');
+    const result = handleDevMockBulkStart(mockForm, members, false);
+    expect(result?.ok).toBe(true);
+    if (result?.ok) {
+      expect(result.results).toHaveLength(1);
+      expect(result.results[0].characterId).toBe('2305843009319907556');
+      expect(result.results[0].session?.name).toBe('Crucible Fireteam Session');
+    }
+
+    const throttledForm = new FormData();
+    throttledForm.append('mockScenario', 'throttled');
+    const throttled = handleDevMockBulkStart(throttledForm, members, false);
+    expect(throttled).toMatchObject({
+      ok: false,
+      status: 503,
+      retryAfterSeconds: 5,
+    });
   });
 });

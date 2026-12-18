@@ -1,6 +1,5 @@
 import '@testing-library/jest-dom';
 import { render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import type { FireteamMember } from '~/api';
@@ -37,8 +36,10 @@ function renderWithContext(viewOverrides: Partial<FireteamMemberView> = {}) {
   const view: FireteamMemberView = {
     member: mockMember,
     memberKey: 'user-1',
-    savedCharId: 'char-100',
+    defaultCharId: 'char-100',
     effectiveCharId: 'char-100',
+    isAutoTarget: false,
+    isPinned: false,
     activeSessions: [],
     isSelectedCharActive: false,
     hasAnyActive: false,
@@ -60,6 +61,7 @@ function renderWithContext(viewOverrides: Partial<FireteamMemberView> = {}) {
     setTrackComp: vi.fn(),
     isBulkSubmitting: false,
     isSubmitting: false,
+    cooldownSecondsRemaining: 0,
     submitBulkStart: vi.fn(),
     dismissResults: vi.fn(),
     toggleMemberBulkSelect: vi.fn(),
@@ -205,29 +207,20 @@ describe('ActiveMemberSession', () => {
 });
 
 describe('InactiveMemberSession', () => {
-  it('renders inactive status and opens StartSessionDialog when Start a Session is clicked', async () => {
+  it('renders inactive status without a redundant per-card Start a Session button', () => {
     const router = createMemoryRouter([
       {
         path: '/',
-        element: (
-          <InactiveMemberSession userId="user-1" characterId="char-100" />
-        ),
+        element: <InactiveMemberSession userId="user-1" />,
       },
     ]);
 
     render(<RouterProvider router={router} />);
 
     expect(screen.getByText('Inactive')).toBeInTheDocument();
-    const startButton = screen.getByRole('button', {
-      name: /start a session/i,
-    });
-    expect(startButton).toBeInTheDocument();
-
-    await userEvent.setup().click(startButton);
-
     expect(
-      screen.getByRole('checkbox', { name: /track competitive score/i }),
-    ).toBeInTheDocument();
+      screen.queryByRole('button', { name: /start a session/i }),
+    ).not.toBeInTheDocument();
   });
 
   it.each([true, false])(
@@ -249,7 +242,6 @@ describe('InactiveMemberSession', () => {
               otherActiveSession={otherActive}
               otherActiveCharacterClass="Warlock"
               userId="user-1"
-              characterId="char-hunter"
             />
           ),
         },

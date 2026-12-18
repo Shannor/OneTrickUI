@@ -8,7 +8,11 @@ import type {
 } from '~/api';
 
 export type DevFireteamMockScenario =
-  'mixed' | 'race' | 'all-active' | 'all-inactive';
+  | 'mixed'
+  | 'race'
+  | 'all-active'
+  | 'all-inactive'
+  | 'throttled';
 
 export interface MemberSessionData {
   id: string;
@@ -30,9 +34,79 @@ export type StartFireteamSessionsActionData =
   | {
       ok: false;
       error: string;
+      status?: number;
+      retryAfterSeconds?: number;
     };
 
-export const MAX_FIRETEAM_PREFERENCE_ENTRIES = 24;
+export const HTTP_SERVICE_UNAVAILABLE = 503;
+export const FALLBACK_COOLDOWN_STEPS_SECONDS = [10, 20, 30] as const;
+
+const MS_PER_SECOND = 1000;
+
+export function parseRetryAfterHeader(
+  headerValue: string | null | undefined,
+  nowMs: number = Date.now(),
+): number | undefined {
+  if (!headerValue) return undefined;
+  const trimmed = headerValue.trim();
+  if (!trimmed) return undefined;
+
+  if (/^\d+$/.test(trimmed)) {
+    const parsed = Number.parseInt(trimmed, 10);
+    return Number.isFinite(parsed) && parsed >= 1 ? parsed : undefined;
+  }
+
+  const parsedDateMs = Date.parse(trimmed);
+  if (Number.isNaN(parsedDateMs)) return undefined;
+  const deltaSeconds = Math.ceil((parsedDateMs - nowMs) / MS_PER_SECOND);
+  return deltaSeconds >= 1 ? deltaSeconds : undefined;
+}
+
+export function parseRetryAfterSeconds(
+  error: unknown,
+  response?: Pick<Response, 'headers'>,
+  nowMs: number = Date.now(),
+): number | undefined {
+  const fromHeader = parseRetryAfterHeader(
+    response?.headers.get('Retry-After'),
+    nowMs,
+  );
+  if (fromHeader !== undefined) {
+    return fromHeader;
+  }
+
+  if (
+    error &&
+    typeof error === 'object' &&
+    'retryAfterSeconds' in error &&
+    typeof error.retryAfterSeconds === 'number' &&
+    Number.isFinite(error.retryAfterSeconds) &&
+    error.retryAfterSeconds >= 1
+  ) {
+    return Math.ceil(error.retryAfterSeconds);
+  }
+
+  return undefined;
+}
+
+export function resolveFireteamCooldownSeconds(
+  explicitRetryAfterSeconds: number | undefined,
+  consecutive503Count: number,
+): number {
+  if (
+    typeof explicitRetryAfterSeconds === 'number' &&
+    Number.isFinite(explicitRetryAfterSeconds) &&
+    explicitRetryAfterSeconds >= 1
+  ) {
+    return Math.ceil(explicitRetryAfterSeconds);
+  }
+
+  const stepIndex = Math.min(
+    Math.max(consecutive503Count - 1, 0),
+    FALLBACK_COOLDOWN_STEPS_SECONDS.length - 1,
+  );
+  return FALLBACK_COOLDOWN_STEPS_SECONDS[stepIndex];
+}
 
 const NOT_IN_FIRETEAM_RAW_ERROR = 'target user is not in your current fireteam';
 const NOT_IN_FIRETEAM_USER_MESSAGE =
@@ -86,76 +160,57 @@ export function getMemberKey(
 
 export function resolveMemberDefaultCharacterId(
   member: FireteamMember,
-  selectedCharacters?: Record<string, string>,
+  activeSessions?: MemberSessionData[],
 ): string | undefined {
-  const prefChar =
-    (member.id ? selectedCharacters?.[member.id] : undefined) ??
-    (member.membershipId
-      ? selectedCharacters?.[member.membershipId]
-      : undefined);
-
   const characters = member.characters ?? [];
-  if (
-    prefChar &&
-    (characters.length === 0 || characters.some((c) => c.id === prefChar))
-  ) {
-    return prefChar;
+  const isKnownCharacter = (characterId: string) =>
+    characters.length === 0 || characters.some((c) => c.id === characterId);
+
+  const sessions =
+    activeSessions ??
+    (member.activeSessions ?? []).map((session) =>
+      toMemberSessionData(getMemberKey(member), session),
+    );
+  const pendingSessions = sessions.filter(
+    (session) => session.status === 'pending' && Boolean(session.characterId),
+  );
+  const activeSessionChar =
+    pendingSessions.find((session) => isKnownCharacter(session.characterId))
+      ?.characterId ?? pendingSessions[0]?.characterId;
+
+  if (activeSessionChar) {
+    return activeSessionChar;
   }
 
-  const activeSessionChar = member.activeSessions?.find(
-    (s) =>
-      Boolean(s.characterId) &&
-      (characters.length === 0 ||
-        characters.some((c) => c.id === s.characterId)),
-  )?.characterId;
+  if (
+    member.currentCharacterId &&
+    isKnownCharacter(member.currentCharacterId)
+  ) {
+    return member.currentCharacterId;
+  }
 
-  return activeSessionChar ?? characters[0]?.id;
+  return undefined;
 }
 
-export function buildFireteamCharacterMap(
+export function buildFireteamDefaultCharacterMap(
   members: FireteamMember[],
-  selectedCharacters?: Record<string, string>,
-): Record<string, string> {
-  const withCharacters: Record<string, string> = {};
+  bulkResults?: TrackedFireteamSessionResult[],
+): Record<string, string | undefined> {
+  const bulkResultsByUserId = indexBulkResultsByUserId(bulkResults);
+  const defaults: Record<string, string | undefined> = {};
 
   for (const member of members) {
     const memberKey = getMemberKey(member);
-    const charId = resolveMemberDefaultCharacterId(member, selectedCharacters);
-    if (!charId || !memberKey) continue;
-
-    if (member.id) {
-      withCharacters[member.id] = charId;
-    }
-    if (member.membershipId) {
-      withCharacters[member.membershipId] = charId;
-    }
+    if (!memberKey) continue;
+    const memberBulkResults = lookupMemberResults(member, bulkResultsByUserId);
+    const activeSessions = getMemberActiveSessions(member, memberBulkResults);
+    defaults[memberKey] = resolveMemberDefaultCharacterId(
+      member,
+      activeSessions,
+    );
   }
 
-  return withCharacters;
-}
-
-export function mergeFireteamCharacterPreferences(
-  existing: Record<string, string> | undefined,
-  updates: Record<string, string>,
-  maxEntries: number = MAX_FIRETEAM_PREFERENCE_ENTRIES,
-): Record<string, string> {
-  if (maxEntries <= 0) {
-    return {};
-  }
-
-  const updateEntries = Object.entries(updates).filter(([key, value]) =>
-    Boolean(key && value),
-  );
-  const updateKeys = new Set(updateEntries.map(([key]) => key));
-  const retainedExisting = Object.entries(existing ?? {}).filter(
-    ([key, value]) => Boolean(key && value) && !updateKeys.has(key),
-  );
-
-  const combined = [...retainedExisting, ...updateEntries];
-  const bounded =
-    combined.length > maxEntries ? combined.slice(-maxEntries) : combined;
-
-  return Object.fromEntries(bounded);
+  return defaults;
 }
 
 function unwrapActionPayload(actionResult: unknown): unknown {
@@ -199,7 +254,7 @@ export function attachExpectedSessionIds(
   }
   const expectedByPair = new Map<string, string>();
   for (const target of targets) {
-    if (target.expectedSessionId) {
+    if (target.expectedSessionId && target.characterId) {
       expectedByPair.set(
         `${target.userId}:${target.characterId}`,
         target.expectedSessionId,
@@ -433,8 +488,10 @@ function lookupMemberResults(
 export interface FireteamMemberView {
   member: FireteamMember;
   memberKey: string;
-  savedCharId?: string;
+  defaultCharId?: string;
   effectiveCharId?: string;
+  isAutoTarget: boolean;
+  isPinned: boolean;
   activeSessions: MemberSessionData[];
   selectedActiveSession?: MemberSessionData;
   otherActiveSession?: MemberSessionData;
@@ -460,7 +517,6 @@ export interface FireteamViewModel {
 
 export interface BuildFireteamViewModelInput {
   members: FireteamMember[];
-  fireteamMemWithCharacters: Record<string, string>;
   draftCharacters: Record<string, string>;
   excludedMemberIds: Record<string, boolean>;
   bulkResults?: TrackedFireteamSessionResult[];
@@ -470,7 +526,6 @@ export interface BuildFireteamViewModelInput {
 
 export function buildFireteamViewModel({
   members,
-  fireteamMemWithCharacters,
   draftCharacters,
   excludedMemberIds,
   bulkResults,
@@ -501,18 +556,19 @@ export function buildFireteamViewModel({
       memberNames[member.membershipId] = member.displayName;
     }
 
-    const savedCharId =
-      (member.id ? fireteamMemWithCharacters[member.id] : undefined) ??
-      (member.membershipId
-        ? fireteamMemWithCharacters[member.membershipId]
-        : undefined);
-    const effectiveCharId = draftCharacters[memberKey] ?? savedCharId;
     const memberBulkResults = lookupMemberResults(member, bulkResultsByUserId);
     const memberVisibleResults = lookupMemberResults(
       member,
       visibleResultsByUserId,
     );
     const activeSessions = getMemberActiveSessions(member, memberBulkResults);
+    const defaultCharId = resolveMemberDefaultCharacterId(
+      member,
+      activeSessions,
+    );
+    const pinnedCharId = draftCharacters[memberKey];
+    const effectiveCharId = pinnedCharId ?? defaultCharId;
+    const isPinned = Boolean(pinnedCharId && pinnedCharId !== defaultCharId);
 
     const selectedActiveSession = effectiveCharId
       ? activeSessions.find(
@@ -529,9 +585,11 @@ export function buildFireteamViewModel({
 
     const isSelectedCharActive = Boolean(selectedActiveSession);
     const hasAnyActive = isSelectedCharActive || Boolean(otherActiveSession);
+    const isAutoTarget = !hasAnyActive && !effectiveCharId;
     const isReadyToStart =
-      !(trackComp ? hasAnyActive : isSelectedCharActive) &&
-      Boolean(effectiveCharId);
+      Boolean(memberKey) &&
+      (!hasAnyActive ||
+        (!trackComp && !isSelectedCharActive && Boolean(effectiveCharId)));
     const activeSession = selectedActiveSession ?? otherActiveSession;
     const canEnableComp = Boolean(
       activeSession &&
@@ -539,9 +597,6 @@ export function buildFireteamViewModel({
       !activeSession.compTracking?.enabled,
     );
     const willEnableComp = trackComp && canEnableComp;
-    const targetCharId = willEnableComp
-      ? activeSession?.characterId
-      : effectiveCharId;
     const isSelectedForBulk =
       (isReadyToStart || willEnableComp) && !excludedMemberIds[memberKey];
     const bulkOutcome = findMemberBulkOutcome(
@@ -563,27 +618,29 @@ export function buildFireteamViewModel({
     if (isSelectedCharActive) {
       activeSelectedCount += 1;
     }
-    if (
-      isSelectedForBulk &&
-      targetCharId &&
-      memberKey &&
-      !targetsByMember.has(memberKey)
-    ) {
-      targetsByMember.set(memberKey, {
-        userId: memberKey,
-        characterId: targetCharId,
-        ...(willEnableComp && activeSession
-          ? { expectedSessionId: activeSession.id }
-          : {}),
-      });
-      if (willEnableComp) selectedCompUpgradeCount += 1;
+    if (isSelectedForBulk && memberKey && !targetsByMember.has(memberKey)) {
+      if (willEnableComp && activeSession?.characterId) {
+        targetsByMember.set(memberKey, {
+          userId: memberKey,
+          characterId: activeSession.characterId,
+          expectedSessionId: activeSession.id,
+        });
+        selectedCompUpgradeCount += 1;
+      } else if (isReadyToStart) {
+        targetsByMember.set(memberKey, {
+          userId: memberKey,
+          ...(effectiveCharId ? { characterId: effectiveCharId } : {}),
+        });
+      }
     }
 
     memberViews.push({
       member,
       memberKey,
-      savedCharId,
+      defaultCharId,
       effectiveCharId,
+      isAutoTarget,
+      isPinned,
       activeSessions,
       selectedActiveSession,
       otherActiveSession,

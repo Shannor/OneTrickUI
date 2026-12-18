@@ -15,6 +15,31 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
+    id: '2026-12-17',
+    date: 'December 17, 2026',
+    title: 'Smarter Fireteam Guardian Detection & Retry Cooldown',
+    summary:
+      'Start Fireteam sessions on everyone’s active online Guardian automatically, pin a specific Guardian for a run when needed, and see clear retry countdowns if Destiny 2 servers throttle requests.',
+    changes: [
+      {
+        type: 'feature',
+        text: 'Fireteam overview now pre-selects your active online Guardian automatically and defaults inactive teammates to Auto (Online Guardian) so sessions start on the Guardian each player is actually playing instead of yesterday’s selection.',
+      },
+      {
+        type: 'improvement',
+        text: 'Pin a specific Guardian on any inactive teammate card for a single Fireteam start and reset back to Auto (Online Guardian) in one click.',
+      },
+      {
+        type: 'improvement',
+        text: 'Streamlined Fireteam starts around the single Start Fireteam bar and per-card Include toggles, removing redundant per-card Start buttons.',
+      },
+      {
+        type: 'improvement',
+        text: 'When Destiny 2 servers throttle or reject a Fireteam start request, Start Fireteam displays a live retry countdown until it is safe to try again.',
+      },
+    ],
+  },
+  {
     id: '2026-12-15',
     date: 'December 15, 2026',
     title:

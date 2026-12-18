@@ -1,12 +1,15 @@
 import { subMinutes } from 'date-fns';
-import { getPreferences } from '~/.server/preferences';
 import type {
   FireteamMember,
   FireteamSessionMemberTarget,
   FireteamSessionOutcome,
   FireteamSessionResult,
 } from '~/api';
-import type { DevFireteamMockScenario } from '~/lib/fireteam-sessions';
+import {
+  type DevFireteamMockScenario,
+  HTTP_SERVICE_UNAVAILABLE,
+  type StartFireteamSessionsActionData,
+} from '~/lib/fireteam-sessions';
 
 export type { DevFireteamMockScenario };
 
@@ -15,10 +18,12 @@ const VALID_SCENARIOS = new Set<DevFireteamMockScenario>([
   'race',
   'all-active',
   'all-inactive',
+  'throttled',
 ]);
 
 const MIXED_ACTIVE_MINUTES_AGO = 12;
 const ALL_ACTIVE_STAGGER_MINUTES = 9;
+const MOCK_THROTTLE_RETRY_AFTER_SECONDS = 5;
 
 export function isDevMockAllowed(): boolean {
   return Boolean(
@@ -65,6 +70,7 @@ function buildBaseMockMembers(): FireteamMember[] {
       id: 'TTXWDT9pzDEA0XiO1iAc',
       membershipId: '4611686018434106050',
       displayName: 'Zone 6 Weegee',
+      currentCharacterId: '2305843009261519028',
       characters: [
         {
           id: '2305843009261519028',
@@ -187,7 +193,7 @@ export function getDevMockFireteamMembers(
   const now = new Date();
   const members = buildBaseMockMembers();
 
-  if (scenario === 'all-inactive') {
+  if (scenario === 'all-inactive' || scenario === 'throttled') {
     return members;
   }
 
@@ -236,11 +242,17 @@ export function buildDevMockBulkStartResults(
       (member) =>
         member.id === target.userId || member.membershipId === target.userId,
     );
+    const resolvedCharacterId =
+      target.characterId ??
+      mockMember?.activeSessions?.[0]?.characterId ??
+      mockMember?.currentCharacterId ??
+      mockMember?.characters[0]?.id ??
+      '';
     const activeSession = mockMember?.activeSessions?.find(
-      (session) => session.characterId === target.characterId,
+      (session) => session.characterId === resolvedCharacterId,
     );
     const hasCharacter = Boolean(
-      mockMember?.characters.some((char) => char.id === target.characterId),
+      mockMember?.characters.some((char) => char.id === resolvedCharacterId),
     );
     const defaultMockSessionId = mockMember
       ? MOCK_SESSION_IDS_BY_USER[mockMember.id]
@@ -250,11 +262,11 @@ export function buildDevMockBulkStartResults(
       mockMember?.activeSessions?.some(
         (session) =>
           session.sessionId === defaultMockSessionId &&
-          session.characterId !== target.characterId,
+          session.characterId !== resolvedCharacterId,
       ),
     );
     const startedMockSessionId = isDefaultSessionOnOtherChar
-      ? `mock-started-${target.characterId}`
+      ? `mock-started-${resolvedCharacterId}`
       : (defaultMockSessionId ?? `mock-started-${index + 1}`);
     const matchesStartedMockSession =
       hasCharacter &&
@@ -273,7 +285,7 @@ export function buildDevMockBulkStartResults(
       if (!matchesActive && !matchesStartedMockSession) {
         return {
           userId: target.userId,
-          characterId: target.characterId,
+          characterId: resolvedCharacterId,
           outcome: 'stale_session',
         };
       }
@@ -284,7 +296,7 @@ export function buildDevMockBulkStartResults(
 
     return {
       userId: target.userId,
-      characterId: target.characterId,
+      characterId: resolvedCharacterId,
       outcome,
       session: {
         id:
@@ -292,7 +304,7 @@ export function buildDevMockBulkStartResults(
           activeSession?.sessionId ??
           startedMockSessionId,
         userId: target.userId,
-        characterId: target.characterId,
+        characterId: resolvedCharacterId,
         startedAt: activeSession?.startedAt ?? now,
         status: 'pending',
         name: getMockSessionName(outcome, trackComp),
@@ -313,24 +325,20 @@ export function buildDevMockBulkStartResults(
   });
 }
 
-export async function loadDevMockFireteam(request: Request): Promise<
+export function loadDevMockFireteam(request: Request):
   | {
       members: FireteamMember[];
-      selectedCharacters?: Record<string, string>;
       devMockScenario: DevFireteamMockScenario;
     }
-  | undefined
-> {
+  | undefined {
   const url = new URL(request.url);
   const devMockScenario = parseDevFireteamMockScenario(
     url.searchParams.get('mock'),
   );
   if (!devMockScenario) return undefined;
 
-  const prefs = await getPreferences(request);
   return {
     members: getDevMockFireteamMembers(devMockScenario),
-    selectedCharacters: prefs.fireteam,
     devMockScenario,
   };
 }
@@ -339,10 +347,22 @@ export function handleDevMockBulkStart(
   formData: FormData,
   members: FireteamSessionMemberTarget[],
   trackComp: boolean,
-): FireteamSessionResult[] | undefined {
+): StartFireteamSessionsActionData | undefined {
   const mockScenario = parseDevFireteamMockScenario(
     formData.get('mockScenario')?.toString(),
   );
   if (!mockScenario) return undefined;
-  return buildDevMockBulkStartResults(mockScenario, members, trackComp);
+  if (mockScenario === 'throttled') {
+    return {
+      ok: false,
+      error:
+        'Destiny 2 servers are temporarily throttling requests. Please wait before retrying.',
+      status: HTTP_SERVICE_UNAVAILABLE,
+      retryAfterSeconds: MOCK_THROTTLE_RETRY_AFTER_SECONDS,
+    };
+  }
+  return {
+    ok: true,
+    results: buildDevMockBulkStartResults(mockScenario, members, trackComp),
+  };
 }
