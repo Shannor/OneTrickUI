@@ -15,10 +15,8 @@ import {
 } from '~/.server/cache-control';
 import { getFireteamData } from '~/.server/fireteam';
 import { getRequestLogger } from '~/.server/logger';
-import { loadPlayerGoals } from '~/.server/player-goals';
 import { type Session as SessionData, getSessionDetail } from '~/api';
 import { Empty } from '~/components/empty';
-import { PlayerGoals } from '~/components/player-goals';
 import { SessionCompanionsBar } from '~/components/session-companions';
 import { SessionDate } from '~/components/session-date';
 import { SessionHeaderActions } from '~/components/session-header-actions';
@@ -112,12 +110,6 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     error: undefined,
     path,
     isFireteamMember,
-    goals:
-      session.status === 'complete' &&
-      session.userId === id &&
-      session.characterId === characterId
-        ? loadPlayerGoals(request, id, characterId)
-        : undefined,
   };
 }
 
@@ -474,13 +466,6 @@ export function Session({ loaderData, params }: Route.ComponentProps) {
           matchSeries={matchSeries}
           killsFiltered={isFiltered}
           {...killsAndBreakdown}
-        />
-        <PlayerGoals
-          type={type}
-          goals={loaderData.goals}
-          userId={params.id}
-          characterId={characterId}
-          recap
         />
 
         <div className="mt-6 flex flex-wrap items-center justify-between gap-2 sm:mt-8">

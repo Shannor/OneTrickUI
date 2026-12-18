@@ -29,7 +29,6 @@ function makeSessionRouteData(
     error: undefined,
     path: 'https://d2onetrick.com/profile/user-1/c/char-1/sessions/session-1',
     isFireteamMember: false,
-    goals: undefined,
     ...overrides,
   };
 }

@@ -16,7 +16,6 @@ import {
   EMPTY_TOP_LOADOUTS,
   type TopLoadoutsResult,
 } from '~/components/top-loadouts-section';
-import * as homeContext from '~/lib/home-context';
 import {
   apiError,
   apiOk,
@@ -34,7 +33,6 @@ import {
 } from '~/test/loadout-fixtures';
 import { makeLoaderArgs, makeRouterContext } from '~/test/router-helpers';
 import { makeSession } from '~/test/session-fixtures';
-import { makeCharacterGoals } from '~/test/telemetry-fixtures';
 
 import Home, { loader } from './home';
 
@@ -66,18 +64,10 @@ vi.mock('~/api', async (importOriginal) => {
 type HomeLoaderData = ComponentProps<typeof Home>['loaderData'];
 type HomeLoadedData = Extract<HomeLoaderData, { error: undefined }>;
 
-const pendingGoals = new Promise<undefined>(() => {});
-
 function renderHomeRoute(
-  loaderData: Omit<HomeLoadedData, 'goals'> & {
-    goals?: HomeLoadedData['goals'];
-  },
+  loaderData: HomeLoadedData,
   entry = '/profile/user-1/c/char-1',
 ) {
-  const fullLoaderData: HomeLoadedData = {
-    goals: pendingGoals,
-    ...loaderData,
-  };
   const Stub = createRoutesStub([
     {
       id: 'home',
@@ -93,7 +83,7 @@ function renderHomeRoute(
   return render(
     <Stub
       initialEntries={[entry]}
-      hydrationData={{ loaderData: { home: fullLoaderData } }}
+      hydrationData={{ loaderData: { home: loaderData } }}
     />,
   );
 }
@@ -380,96 +370,6 @@ describe('Home Page Route Component', () => {
       }),
       character: hunter,
     });
-  });
-
-  it('refreshes cold starter goals after the baseline arrives without blocking Start Session', async () => {
-    const baseline = createDeferred<homeContext.HomeContextResult>();
-    const fetchContext = vi
-      .spyOn(homeContext, 'fetchHomeContext')
-      .mockImplementation((path) =>
-        path.endsWith('/baseline')
-          ? baseline.promise
-          : Promise.resolve({ section: 'unavailable' }),
-      );
-    const pageLoader = vi
-      .fn<() => HomeLoaderData>()
-      .mockReturnValueOnce({
-        sessions: [],
-        loadouts: emptyLoadoutsResult,
-        goals: Promise.resolve(
-          makeCharacterGoals({
-            goals: [],
-            suggestions: [],
-            needsTrackedMatches: true,
-          }),
-        ),
-        error: undefined,
-      })
-      .mockReturnValue({
-        sessions: [],
-        loadouts: emptyLoadoutsResult,
-        goals: Promise.resolve(
-          makeCharacterGoals({
-            goals: [],
-            suggestions: [
-              {
-                type: 'rolling_kd',
-                target: 1,
-                window: 20,
-                baselineValue: 0.88,
-              },
-            ],
-            needsTrackedMatches: false,
-          }),
-        ),
-        error: undefined,
-      });
-
-    try {
-      const Stub = createRoutesStub([
-        {
-          path: '/profile/:id/c/:characterId',
-          Component: Home,
-          loader: pageLoader,
-        },
-        {
-          path: '/resources/home/:userId/:characterId/:section',
-          loader: () => ({ section: 'unavailable' }),
-        },
-      ]);
-      render(<Stub initialEntries={['/profile/user-1/c/char-1']} />);
-
-      expect(
-        await screen.findByRole('button', {
-          name: 'Start a session',
-        }),
-      ).toBeEnabled();
-      expect(
-        await screen.findByText(
-          /Track Crucible matches to get starter targets/,
-        ),
-      ).toBeVisible();
-      expect(pageLoader).toHaveBeenCalledTimes(1);
-
-      await act(async () => {
-        baseline.resolve({
-          section: 'baseline',
-          baseline: { matchesPlayed: 20, kd: 0.88, winRate: 0.5 },
-        });
-      });
-
-      expect(
-        await screen.findByRole('button', {
-          name: 'Adopt 1.00 rolling K/D goal',
-        }),
-      ).toBeEnabled();
-      expect(
-        screen.queryByText(/Track Crucible matches to get starter targets/),
-      ).not.toBeInTheDocument();
-      expect(pageLoader).toHaveBeenCalledTimes(2);
-    } finally {
-      fetchContext.mockRestore();
-    }
   });
 
   it('renders RecentFormPulse immediately with Top Loadouts skeleton while loadouts promise is pending, then streams cards on resolve', async () => {
@@ -797,14 +697,12 @@ describe('Home Page Route Component', () => {
         },
         error: undefined,
       },
-      goals: pendingGoals,
       error: undefined,
     };
 
     const char2LoaderData: HomeLoaderData = {
       sessions: [char2Session],
       loadouts: char2LoadoutsDeferred.promise,
-      goals: pendingGoals,
       error: undefined,
     };
 
