@@ -55,18 +55,10 @@ type SessionsLoadedData = Extract<
   { characterId: string }
 >;
 
-const pendingGoals = new Promise<undefined>(() => {});
-
 function renderSessionsRoute(
-  loaderData: Omit<SessionsLoadedData, 'goals'> & {
-    goals?: SessionsLoadedData['goals'];
-  },
+  loaderData: SessionsLoadedData,
   entry = '/profile/123/c/char-1/sessions',
 ) {
-  const fullLoaderData: SessionsLoadedData = {
-    goals: pendingGoals,
-    ...loaderData,
-  };
   const Stub = createRoutesStub([
     {
       id: 'sessions',
@@ -78,7 +70,7 @@ function renderSessionsRoute(
   return render(
     <Stub
       initialEntries={[entry]}
-      hydrationData={{ loaderData: { sessions: fullLoaderData } }}
+      hydrationData={{ loaderData: { sessions: loaderData } }}
     />,
   );
 }

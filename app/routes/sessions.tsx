@@ -10,11 +10,9 @@ import {
   optOutPublicCache,
 } from '~/.server/cache-control';
 import { getRequestLogger } from '~/.server/logger';
-import { loadPlayerGoals } from '~/.server/player-goals';
 import { type Session, getUserSessions } from '~/api';
 import { Empty } from '~/components/empty';
 import { LoadingButton } from '~/components/loading-button';
-import { PlayerGoals } from '~/components/player-goals';
 import { SessionCard } from '~/components/session-card';
 import { StartSessionDialog } from '~/components/start-session-dialog';
 import { Button } from '~/components/ui/button';
@@ -89,7 +87,6 @@ export async function loader({ params, request, context }: Route.LoaderArgs) {
 
   return {
     data: res.data,
-    goals: loadPlayerGoals(request, id, characterId),
     current,
     page,
     characterId,
@@ -177,13 +174,6 @@ export function Sessions({ params, loaderData }: Route.ComponentProps) {
           </div>
         )}
       </div>
-      <PlayerGoals
-        type={type}
-        goals={loaderData.goals}
-        userId={userId}
-        characterId={characterId}
-        activeSessionId={current?.id}
-      />
       <CurrentSession
         data={current}
         onClick={() => navigate(`${current?.id}`)}

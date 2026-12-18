@@ -156,7 +156,6 @@ function makeSessionLoaderData(
     error: undefined,
     path: 'http://localhost/test',
     isFireteamMember: false,
-    goals: undefined,
     ...overrides,
   };
 }
