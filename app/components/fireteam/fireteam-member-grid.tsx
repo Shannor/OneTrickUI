@@ -2,7 +2,7 @@ import { useFireteam } from './fireteam-context';
 import {
   FireteamMemberCard,
   MemberCardHeader,
-  MemberCharacterForm,
+  MemberCharacterSelector,
 } from './fireteam-member-card';
 import { FireteamMemberProvider } from './fireteam-member-context';
 import { MemberSessionStatus } from './member-session-status';
@@ -20,7 +20,7 @@ export function FireteamMemberGrid() {
           <FireteamMemberCard>
             <div className="flex flex-col gap-4">
               <MemberCardHeader />
-              <MemberCharacterForm />
+              <MemberCharacterSelector />
             </div>
             <MemberSessionStatus />
           </FireteamMemberCard>

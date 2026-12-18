@@ -177,59 +177,6 @@ describe('useFireteamBulkStart', () => {
     );
   });
 
-  it('merges memberStart results alongside bulk start results without showing bulk banner for single-card starts', async () => {
-    const actionSpy = vi.fn(async ({ request }: { request: Request }) => {
-      const formData = await request.formData();
-      const [target] = JSON.parse(String(formData.get('members')));
-      return {
-        ok: true,
-        results: [
-          {
-            userId: target.userId,
-            characterId: target.characterId,
-            outcome: 'started',
-            session: {
-              id: `sess-${target.userId}`,
-              userId: target.userId,
-              characterId: target.characterId,
-              startedAt: new Date('2026-11-25T00:00:00Z'),
-              status: 'pending',
-              aggregateIds: [],
-            },
-          },
-        ],
-      };
-    });
-
-    const { result } = renderHook(() => useFireteamBulkStart('mixed'), {
-      wrapper: createRouterWrapper(actionSpy),
-    });
-
-    act(() => {
-      result.current.memberStart.submit(
-        { userId: 'u1', characterId: 'c1' },
-        false,
-      );
-    });
-
-    await waitFor(() => {
-      expect(result.current.bulkResults).toHaveLength(1);
-    });
-    expect(result.current.visibleResults).toBeUndefined();
-
-    act(() => {
-      result.current.submitBulkStart(
-        [{ userId: 'u2', characterId: 'c2' }],
-        false,
-      );
-    });
-
-    await waitFor(() => {
-      expect(result.current.bulkResults).toHaveLength(2);
-    });
-    expect(result.current.visibleResults).toHaveLength(1);
-  });
-
   it('bridges initial refresh gap and prunes cached live results once loader members show the session ended or replaced', async () => {
     const initialMembers = [
       {
@@ -301,5 +248,175 @@ describe('useFireteamBulkStart', () => {
     ];
     rerender({ members: endedMembers });
     expect(result.current.bulkResults).toBeUndefined();
+  });
+
+  it('enters countdown cooldown on 503 using retryAfterSeconds and steps 10s -> 20s -> 30s without an explicit value', async () => {
+    vi.useFakeTimers();
+    try {
+      let attempt = 0;
+      const actionSpy = vi.fn(async () => {
+        attempt += 1;
+        if (attempt === 1) {
+          return {
+            ok: false,
+            error: 'Destiny 2 servers are throttling requests',
+            status: 503,
+            retryAfterSeconds: 3,
+          };
+        }
+        if (attempt === 2) {
+          return {
+            ok: false,
+            error: 'Destiny 2 servers are throttling requests',
+            status: 503,
+          };
+        }
+        if (attempt === 3) {
+          return {
+            ok: false,
+            error: 'Destiny 2 servers are throttling requests',
+            status: 503,
+          };
+        }
+        return {
+          ok: true,
+          results: [
+            {
+              userId: 'u1',
+              characterId: 'c1',
+              outcome: 'started',
+              session: {
+                id: 'sess-1',
+                userId: 'u1',
+                characterId: 'c1',
+                startedAt: new Date('2026-12-14T00:00:00Z'),
+                status: 'pending',
+                aggregateIds: [],
+              },
+            },
+          ],
+        };
+      });
+
+      const { result } = renderHook(() => useFireteamBulkStart(), {
+        wrapper: createRouterWrapper(actionSpy),
+      });
+
+      await act(async () => {
+        result.current.submitBulkStart([{ userId: 'u1' }], false);
+      });
+      expect(result.current.cooldownSecondsRemaining).toBe(3);
+
+      // Blocked during cooldown
+      await act(async () => {
+        result.current.submitBulkStart([{ userId: 'u1' }], false);
+      });
+      expect(actionSpy).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(result.current.cooldownSecondsRemaining).toBe(2);
+
+      await act(async () => {
+        vi.advanceTimersByTime(2000);
+      });
+      expect(result.current.cooldownSecondsRemaining).toBe(0);
+
+      // 2nd consecutive 503 without explicit retryAfterSeconds -> 20s
+      await act(async () => {
+        result.current.submitBulkStart([{ userId: 'u1' }], false);
+      });
+      expect(result.current.cooldownSecondsRemaining).toBe(20);
+
+      await act(async () => {
+        vi.advanceTimersByTime(20_000);
+      });
+      expect(result.current.cooldownSecondsRemaining).toBe(0);
+
+      // 3rd consecutive 503 without explicit retryAfterSeconds -> 30s
+      await act(async () => {
+        result.current.submitBulkStart([{ userId: 'u1' }], false);
+      });
+      expect(result.current.cooldownSecondsRemaining).toBe(30);
+
+      await act(async () => {
+        vi.advanceTimersByTime(30_000);
+      });
+      expect(result.current.cooldownSecondsRemaining).toBe(0);
+
+      // Success clears streak
+      await act(async () => {
+        result.current.submitBulkStart([{ userId: 'u1' }], false);
+      });
+      expect(result.current.cooldownSecondsRemaining).toBe(0);
+      expect(result.current.bulkResults).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('immediately applies full cooldown on a fresh 503 after an earlier 503 expired and a non-503 result reset throttle state', async () => {
+    vi.useFakeTimers();
+    try {
+      let attempt = 0;
+      const actionSpy = vi.fn(async () => {
+        attempt += 1;
+        if (attempt === 1) {
+          return {
+            ok: false,
+            error: 'Destiny 2 servers are throttling requests',
+            status: 503,
+            retryAfterSeconds: 2,
+          };
+        }
+        if (attempt === 2) {
+          return {
+            ok: false,
+            error: 'Target user is not in your current fireteam',
+          };
+        }
+        return {
+          ok: false,
+          error: 'Destiny 2 servers are throttling requests',
+          status: 503,
+          retryAfterSeconds: 5,
+        };
+      });
+
+      const { result } = renderHook(() => useFireteamBulkStart(), {
+        wrapper: createRouterWrapper(actionSpy),
+      });
+
+      // 1st 503 -> expires to remainingSeconds: 0 in tickState
+      await act(async () => {
+        result.current.submitBulkStart([{ userId: 'u1' }], false);
+      });
+      expect(result.current.cooldownSecondsRemaining).toBe(2);
+
+      await act(async () => {
+        vi.advanceTimersByTime(2000);
+      });
+      expect(result.current.cooldownSecondsRemaining).toBe(0);
+
+      // Non-503 error resets throttle state
+      await act(async () => {
+        result.current.submitBulkStart([{ userId: 'u1' }], false);
+      });
+      expect(result.current.cooldownSecondsRemaining).toBe(0);
+
+      // Fresh 503 must IMMEDIATELY show 5s before any interval tick and block retries
+      await act(async () => {
+        result.current.submitBulkStart([{ userId: 'u1' }], false);
+      });
+      expect(result.current.cooldownSecondsRemaining).toBe(5);
+
+      await act(async () => {
+        result.current.submitBulkStart([{ userId: 'u1' }], false);
+      });
+      expect(actionSpy).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

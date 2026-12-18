@@ -14,8 +14,6 @@ import { cn } from '~/lib/utils';
 
 import { useFireteam } from './fireteam-context';
 import { useFireteamMember } from './fireteam-member-context';
-import { FireteamMemberStartDialog } from './fireteam-member-start-dialog';
-import type { FireteamMemberStartController } from './use-fireteam-bulk-start';
 
 function formatStartedRelative(startedAt?: Date | string): string | undefined {
   if (!startedAt) return undefined;
@@ -149,9 +147,6 @@ export interface InactiveMemberSessionProps {
   otherActiveCharacterClass?: string;
   devMockScenario?: DevFireteamMockScenario;
   userId: string;
-  characterId?: string;
-  isSubmitting?: boolean;
-  memberStart?: FireteamMemberStartController;
 }
 
 export function InactiveMemberSession({
@@ -159,9 +154,6 @@ export function InactiveMemberSession({
   otherActiveCharacterClass,
   devMockScenario,
   userId,
-  characterId,
-  isSubmitting = false,
-  memberStart,
 }: InactiveMemberSessionProps) {
   const otherSessionPath =
     otherActiveSession?.id && otherActiveSession.characterId
@@ -212,20 +204,12 @@ export function InactiveMemberSession({
           </div>
         </div>
       )}
-
-      <FireteamMemberStartDialog
-        characterId={characterId}
-        userId={userId}
-        disabled={isSubmitting || !characterId}
-        isLoading={isSubmitting}
-        memberStart={memberStart}
-      />
     </div>
   );
 }
 
 export function MemberSessionStatus() {
-  const { isSubmitting, devMockScenario, memberStart } = useFireteam();
+  const { devMockScenario } = useFireteam();
   const {
     memberKey,
     effectiveCharId,
@@ -253,9 +237,6 @@ export function MemberSessionStatus() {
       otherActiveCharacterClass={otherActiveCharacterClass}
       devMockScenario={devMockScenario}
       userId={memberKey}
-      characterId={effectiveCharId}
-      isSubmitting={isSubmitting}
-      memberStart={memberStart}
     />
   );
 }

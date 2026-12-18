@@ -1,23 +1,18 @@
 import { getAuth } from '~/.server/auth';
 import { getRequestLogger } from '~/.server/logger';
-import { getPreferences } from '~/.server/preferences';
 import { type FireteamMember, getFireteam } from '~/api';
 
-// The failure response
 interface FailureResponse {
   status: 'error';
   error: string;
   fireteam?: never;
   characters?: never;
-  selectedCharacters?: never;
 }
 
-// The success response
 interface SuccessResponse {
   status: 'success';
   error?: never;
   fireteam: FireteamMember[];
-  selectedCharacters: Record<string, string> | undefined;
 }
 
 type Response = SuccessResponse | FailureResponse;
@@ -54,12 +49,10 @@ export async function getFireteamData(request: Request): Promise<Response> {
         error: errorMessage,
       };
     }
-    const { fireteam: selectedCharacters } = await getPreferences(request);
     const fireteamMembers = Array.isArray(fireteam) ? fireteam : [];
     log.set({ fireteam: { count: fireteamMembers.length } });
     return {
       fireteam: fireteamMembers,
-      selectedCharacters,
       status: 'success',
     };
   } catch (err: unknown) {

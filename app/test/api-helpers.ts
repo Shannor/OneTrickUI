@@ -28,6 +28,7 @@ export function apiOk<TData>(
 export function apiError<TError = OneTrickError>(
   error: TError,
   status = 500,
+  headers?: HeadersInit,
 ): {
   data: undefined;
   error: TError;
@@ -38,7 +39,7 @@ export function apiError<TError = OneTrickError>(
     data: undefined,
     error,
     request: new Request('http://localhost/api'),
-    response: new Response(null, { status }),
+    response: new Response(null, { status, headers }),
   };
 }
 

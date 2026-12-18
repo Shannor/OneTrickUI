@@ -19,6 +19,10 @@ export type OneTrickError = {
      */
     message: string;
     status: InternalError;
+    /**
+     * Suggested wait time in seconds before retrying a throttled or unavailable request
+     */
+    retryAfterSeconds?: number;
 };
 
 export type Color = {
@@ -98,14 +102,21 @@ export type FireteamMember = {
     membershipId: string;
     displayName: string;
     characters: Array<Character>;
+    /**
+     * Live Current Character ID (max dateLastPlayed) for the caller when resolvable from Bungie.
+     */
+    currentCharacterId?: string;
     activeSessions?: Array<FireteamActiveSession>;
 };
 
 export type FireteamSessionMemberTarget = {
     userId: string;
-    characterId: string;
     /**
-     * Enable Competitive tracking only on this specific active session for the target user and character.
+     * Optional explicit override; omit to auto-resolve the member's Current Character.
+     */
+    characterId?: string;
+    /**
+     * Enable Competitive tracking only on this specific active session for the target user and character. Requires characterId.
      */
     expectedSessionId?: string;
 };
@@ -1497,7 +1508,11 @@ export type GetFireteamData = {
 
 export type GetFireteamErrors = {
     /**
-     * Destiny 2 fireteam is private
+     * Missing, invalid, or expired Bungie credentials
+     */
+    401: OneTrickError;
+    /**
+     * Destiny 2 fireteam is private or identity headers do not match authenticated user
      */
     403: OneTrickError;
     /**
@@ -1567,7 +1582,7 @@ export type StartFireteamSessionsErrors = {
      */
     500: OneTrickError;
     /**
-     * Destiny 2 servers are currently unavailable
+     * Destiny 2 servers are currently unavailable or throttling requests
      */
     503: OneTrickError;
 };

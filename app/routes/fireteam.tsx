@@ -9,7 +9,6 @@ import { optOutPublicCache } from '~/.server/cache-control';
 import { loadDevMockFireteam } from '~/.server/dev-fireteam-mock';
 import { getFireteamData } from '~/.server/fireteam';
 import { getRequestLogger } from '~/.server/logger';
-import { setPreferences } from '~/.server/preferences';
 import type { FireteamMember } from '~/api';
 import { Empty } from '~/components/empty';
 import {
@@ -25,9 +24,7 @@ import {
 import { buttonVariants } from '~/components/ui/button';
 import {
   type DevFireteamMockScenario,
-  buildFireteamCharacterMap,
   isFailedFireteamActionResult,
-  mergeFireteamCharacterPreferences,
 } from '~/lib/fireteam-sessions';
 import { cn } from '~/lib/utils';
 
@@ -41,6 +38,7 @@ const DEV_MOCK_SCENARIOS: Array<{
   { id: 'race', label: 'Race (Started + Skipped)' },
   { id: 'all-inactive', label: 'All Ready' },
   { id: 'all-active', label: 'All Active' },
+  { id: 'throttled', label: 'Throttled (503)' },
 ];
 
 interface DevFireteamMockBannerProps {
@@ -92,16 +90,14 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   log.set({ route: 'routes/fireteam' });
 
   let members: FireteamMember[] = [];
-  let selectedCharacters: Record<string, string> | undefined;
   let devMockScenario: DevFireteamMockScenario | undefined;
 
   const devMock = import.meta.env.DEV
-    ? await loadDevMockFireteam(request)
+    ? loadDevMockFireteam(request)
     : undefined;
 
   if (devMock) {
     members = devMock.members;
-    selectedCharacters = devMock.selectedCharacters;
     devMockScenario = devMock.devMockScenario;
     log.set({
       fireteam: {
@@ -116,43 +112,24 @@ export async function loader({ request, context }: Route.LoaderArgs) {
         response.error !== 'Not authenticated' ? response.error : undefined;
       return data({
         members: [] as FireteamMember[],
-        fireteamMemWithCharacters: {} as Record<string, string>,
         devMockScenario: undefined as DevFireteamMockScenario | undefined,
         loadError,
       });
     }
     members = Array.isArray(response.fireteam) ? response.fireteam : [];
-    selectedCharacters = response.selectedCharacters;
     log.set({ fireteam: { memberCount: members.length } });
   }
 
-  const withCharacters = buildFireteamCharacterMap(members, selectedCharacters);
-  const persistedPreferences = mergeFireteamCharacterPreferences(
-    selectedCharacters,
-    withCharacters,
-  );
-
-  const headers = await setPreferences(request, {
-    fireteam: persistedPreferences,
+  return data({
+    members,
+    devMockScenario,
+    loadError: undefined as string | undefined,
   });
-
-  return data(
-    {
-      members,
-      fireteamMemWithCharacters: withCharacters,
-      devMockScenario,
-      loadError: undefined as string | undefined,
-    },
-    {
-      ...headers,
-    },
-  );
 }
 
 export function shouldRevalidate({
   actionResult,
   actionStatus,
-  formAction,
   formMethod,
   defaultShouldRevalidate,
 }: ShouldRevalidateFunctionArgs): boolean {
@@ -160,16 +137,12 @@ export function shouldRevalidate({
     if (isFailedFireteamActionResult(actionResult, actionStatus)) {
       return false;
     }
-    if (formAction === '/action/set-fireteam' && actionResult === null) {
-      return false;
-    }
   }
   return defaultShouldRevalidate;
 }
 
 export function Fireteam({ loaderData, params }: Route.ComponentProps) {
-  const { members, fireteamMemWithCharacters, devMockScenario, loadError } =
-    loaderData;
+  const { members, devMockScenario, loadError } = loaderData;
   const location = useLocation();
   const { id, characterId } = params ?? {};
 
@@ -213,7 +186,6 @@ export function Fireteam({ loaderData, params }: Route.ComponentProps) {
   return (
     <FireteamProvider
       members={members}
-      fireteamMemWithCharacters={fireteamMemWithCharacters}
       devMockScenario={import.meta.env.DEV ? devMockScenario : undefined}
     >
       <div className="flex w-full flex-col gap-6">

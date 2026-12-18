@@ -53,7 +53,7 @@ export const getFireteam = <ThrowOnError extends boolean = false>(options: Optio
 });
 
 /**
- * Start sessions and enable Competitive tracking for multiple fireteam members in one request. Targets with expectedSessionId request an upgrade of that exact active session, even when trackComp is omitted or false. These targets return comp_tracking_enabled, comp_tracking_already_enabled, or stale_session. For targets without expectedSessionId, trackComp applies to new or existing pending sessions, and already-active pairs return skipped_active.
+ * Start sessions and enable Competitive tracking for multiple fireteam members in one request. Targets with expectedSessionId require characterId and request an upgrade of that exact active session, even when trackComp is omitted or false. These targets return comp_tracking_enabled, comp_tracking_already_enabled, or stale_session. For targets without expectedSessionId, omitting characterId resolves the member's live Current Character before writing any sessions; trackComp applies to new or existing pending sessions, and already-active pairs return skipped_active.
  */
 export const startFireteamSessions = <ThrowOnError extends boolean = false>(options: Options<StartFireteamSessionsData, ThrowOnError>) => (options.client ?? client).post<StartFireteamSessionsResponses, StartFireteamSessionsErrors, ThrowOnError>({
     responseTransformer: startFireteamSessionsResponseTransformer,
