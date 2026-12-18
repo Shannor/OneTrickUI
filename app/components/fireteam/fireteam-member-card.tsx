@@ -200,16 +200,22 @@ function ResolvedMemberCharacterSelector() {
     !isPinned &&
     Boolean(member.currentCharacterId) &&
     effectiveCharId === member.currentCharacterId;
-  const resetLabel = hasAnyActive
-    ? 'Back to Active Guardian'
-    : 'Reset to Online Guardian';
 
   return (
     <div className="flex w-full flex-col gap-3">
-      {isLiveCurrentCharacter && (
-        <div className="flex items-center gap-1.5 text-xs font-medium text-primary">
-          <Radio className="h-3.5 w-3.5 shrink-0" />
-          <span>Online Guardian</span>
+      {isLiveCurrentCharacter && !isExpanded && (
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <span className="flex items-center gap-1.5 font-medium text-primary">
+            <Radio className="h-3.5 w-3.5 shrink-0" />
+            <span>Online Guardian</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => selectMemberCharacter(memberKey, null)}
+            className="font-medium text-muted-foreground transition-colors hover:text-foreground hover:underline"
+          >
+            Use Auto
+          </button>
         </div>
       )}
 
@@ -220,13 +226,36 @@ function ResolvedMemberCharacterSelector() {
           </span>
           <button
             type="button"
-            onClick={() => selectMemberCharacter(memberKey, defaultCharId)}
+            onClick={() =>
+              selectMemberCharacter(memberKey, hasAnyActive ? defaultCharId : null)
+            }
             className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
           >
             <RotateCcw className="h-3 w-3" />
-            <span>{resetLabel}</span>
+            <span>
+              {hasAnyActive
+                ? 'Back to Active Guardian'
+                : 'Reset to Auto (Online Guardian)'}
+            </span>
           </button>
         </div>
+      )}
+
+      {!hasAnyActive && isExpanded && (
+        <button
+          type="button"
+          onClick={() => {
+            selectMemberCharacter(memberKey, null);
+            setIsExpanded(false);
+          }}
+          className="flex w-full items-center justify-between gap-2 rounded-lg border border-border bg-muted/30 px-3 py-2 text-left text-xs transition-colors hover:border-border/80 hover:text-foreground"
+        >
+          <span className="flex items-center gap-2 font-semibold text-foreground">
+            <Radio className="h-3.5 w-3.5 shrink-0 text-primary" />
+            <span>Auto (Online Guardian)</span>
+          </span>
+          <span className="text-muted-foreground">Detect at start</span>
+        </button>
       )}
 
       <div className="flex flex-col justify-center gap-3">
@@ -279,9 +308,9 @@ function ResolvedMemberCharacterSelector() {
 }
 
 export function MemberCharacterSelector() {
-  const { defaultCharId } = useFireteamMember();
+  const { defaultCharId, isAutoTarget } = useFireteamMember();
 
-  if (!defaultCharId) {
+  if (!defaultCharId || isAutoTarget) {
     return <AutoMemberCharacterSelector />;
   }
 

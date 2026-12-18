@@ -1,17 +1,25 @@
 import { useCallback, useMemo, useState } from 'react';
+import type { FireteamMemberDefaultState } from '~/lib/fireteam-sessions';
 
 export interface DraftCharacterEntry {
-  characterId: string;
-  baseDefaultCharId?: string;
+  characterId: string | null;
+  baseDefaultKey: string;
 }
 
 export function updateDraftCharacters(
   prev: Record<string, DraftCharacterEntry>,
   memberKey: string,
-  defaultCharId: string | undefined,
+  defaultState: FireteamMemberDefaultState | undefined,
   nextCharId?: string | null,
 ): Record<string, DraftCharacterEntry> {
-  if (!nextCharId || nextCharId === defaultCharId) {
+  const defaultCharId = defaultState?.characterId;
+  const baseDefaultKey = defaultState?.key ?? 'auto';
+  const clearsToDefault =
+    nextCharId === undefined ||
+    (nextCharId === null && defaultCharId === undefined) ||
+    (typeof nextCharId === 'string' && nextCharId === defaultCharId);
+
+  if (clearsToDefault) {
     if (!(memberKey in prev)) return prev;
     const next = { ...prev };
     delete next[memberKey];
@@ -22,30 +30,50 @@ export function updateDraftCharacters(
     ...prev,
     [memberKey]: {
       characterId: nextCharId,
-      baseDefaultCharId: defaultCharId,
+      baseDefaultKey,
     },
   };
 }
 
+export function evictStaleDraftEntries(
+  drafts: Record<string, DraftCharacterEntry>,
+  defaultStates: Record<string, FireteamMemberDefaultState>,
+): Record<string, DraftCharacterEntry> {
+  let changed = false;
+  const retained: Record<string, DraftCharacterEntry> = {};
+
+  for (const [memberKey, entry] of Object.entries(drafts)) {
+    const currentState = defaultStates[memberKey];
+    const currentKey = currentState?.key ?? 'auto';
+    const matchesDefaultChar =
+      entry.characterId === null
+        ? currentState?.characterId === undefined
+        : entry.characterId === currentState?.characterId;
+
+    if (currentKey === entry.baseDefaultKey && !matchesDefaultChar) {
+      retained[memberKey] = entry;
+    } else {
+      changed = true;
+    }
+  }
+
+  return changed ? retained : drafts;
+}
+
 export function pruneStaleDraftCharacters(
   drafts: Record<string, DraftCharacterEntry>,
-  defaultCharacters: Record<string, string | undefined>,
-): Record<string, string> {
-  const active: Record<string, string> = {};
-  for (const [memberKey, entry] of Object.entries(drafts)) {
-    const currentDefault = defaultCharacters[memberKey];
-    if (
-      currentDefault === entry.baseDefaultCharId &&
-      entry.characterId !== currentDefault
-    ) {
-      active[memberKey] = entry.characterId;
-    }
+  defaultStates: Record<string, FireteamMemberDefaultState>,
+): Record<string, string | null> {
+  const retained = evictStaleDraftEntries(drafts, defaultStates);
+  const active: Record<string, string | null> = {};
+  for (const [memberKey, entry] of Object.entries(retained)) {
+    active[memberKey] = entry.characterId;
   }
   return active;
 }
 
 export interface UseFireteamSelectionResult {
-  draftCharacters: Record<string, string>;
+  draftCharacters: Record<string, string | null>;
   excludedMemberIds: Record<string, boolean>;
   toggleMemberBulkSelect: (memberKey: string, selected: boolean) => void;
   selectMemberCharacter: (
@@ -55,7 +83,7 @@ export interface UseFireteamSelectionResult {
 }
 
 export function useFireteamSelection(
-  defaultCharacters: Record<string, string | undefined>,
+  defaultStates: Record<string, FireteamMemberDefaultState>,
 ): UseFireteamSelectionResult {
   const [draftEntries, setDraftEntries] = useState<
     Record<string, DraftCharacterEntry>
@@ -64,10 +92,18 @@ export function useFireteamSelection(
     Record<string, boolean>
   >({});
 
-  const draftCharacters = useMemo(
-    () => pruneStaleDraftCharacters(draftEntries, defaultCharacters),
-    [draftEntries, defaultCharacters],
-  );
+  const retainedEntries = evictStaleDraftEntries(draftEntries, defaultStates);
+  if (retainedEntries !== draftEntries) {
+    setDraftEntries(retainedEntries);
+  }
+
+  const draftCharacters = useMemo(() => {
+    const active: Record<string, string | null> = {};
+    for (const [memberKey, entry] of Object.entries(retainedEntries)) {
+      active[memberKey] = entry.characterId;
+    }
+    return active;
+  }, [retainedEntries]);
 
   const toggleMemberBulkSelect = useCallback(
     (memberKey: string, selected: boolean) => {
@@ -81,12 +117,12 @@ export function useFireteamSelection(
 
   const selectMemberCharacter = useCallback(
     (memberKey: string, nextCharId?: string | null) => {
-      const defaultCharId = defaultCharacters[memberKey];
+      const defaultState = defaultStates[memberKey];
       setDraftEntries((prev) =>
-        updateDraftCharacters(prev, memberKey, defaultCharId, nextCharId),
+        updateDraftCharacters(prev, memberKey, defaultState, nextCharId),
       );
     },
-    [defaultCharacters],
+    [defaultStates],
   );
 
   return {

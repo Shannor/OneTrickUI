@@ -15,7 +15,7 @@ import { useIsNavigating } from '~/hooks/use-route-loaders';
 import {
   type DevFireteamMockScenario,
   type FireteamMemberView,
-  buildFireteamDefaultCharacterMap,
+  buildFireteamDefaultStateMap,
   buildFireteamViewModel,
 } from '~/lib/fireteam-sessions';
 
@@ -82,8 +82,8 @@ export function FireteamProvider({
     dismissResults,
   } = useFireteamBulkStart(devMockScenario, members);
 
-  const defaultCharacters = useMemo(
-    () => buildFireteamDefaultCharacterMap(members, bulkResults),
+  const defaultStates = useMemo(
+    () => buildFireteamDefaultStateMap(members, bulkResults),
     [members, bulkResults],
   );
 
@@ -92,7 +92,7 @@ export function FireteamProvider({
     excludedMemberIds,
     toggleMemberBulkSelect,
     selectMemberCharacter,
-  } = useFireteamSelection(defaultCharacters);
+  } = useFireteamSelection(defaultStates);
 
   const viewModel = useMemo(
     () =>

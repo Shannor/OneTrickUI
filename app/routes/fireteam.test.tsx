@@ -280,7 +280,7 @@ describe('Fireteam Route shouldRevalidate', () => {
 
 describe('Fireteam Route Component', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     vi.mocked(getAuth).mockResolvedValue(
       makeAuthResponse({
         id: 'user-1',
@@ -642,6 +642,194 @@ describe('Fireteam Route Component', () => {
     expect(
       await screen.findByRole('button', { name: 'Retry in 30s' }),
     ).toBeDisabled();
+  });
+
+  it('allows an inactive caller to reset a pin or switch directly to Auto (Online Guardian), submitting only userId and reconciling resolved characterId', async () => {
+    const user = userEvent.setup();
+    const callerInactive = makeFireteamMember({
+      id: 'user-1',
+      membershipId: 'mem-1',
+      displayName: 'CallerGuardian',
+      currentCharacterId: 'char-1-titan',
+      characters: [
+        makeFireteamCharacter('char-1-hunter', 'Hunter', 'Flawless'),
+        makeFireteamCharacter('char-1-titan', 'Titan', 'Conqueror'),
+      ],
+    });
+
+    vi.mocked(startFireteamSessions).mockResolvedValueOnce(
+      apiOk({
+        results: [
+          {
+            userId: 'user-1',
+            characterId: 'char-1-titan',
+            outcome: 'started',
+            session: makeSession({
+              id: 'sess-caller-auto',
+              userId: 'user-1',
+              characterId: 'char-1-titan',
+              startedAt: new Date('2026-12-18T00:00:00Z'),
+              status: 'pending',
+              aggregateIds: [],
+            }),
+          },
+        ],
+      }),
+    );
+
+    renderFireteamRoute(
+      {
+        members: [callerInactive],
+      },
+      { useRealAction: true },
+    );
+
+    // Pre-selected to currentCharacterId (Titan / Conqueror)
+    expect(screen.getByText('Online Guardian')).toBeInTheDocument();
+    expect(screen.getByText('Conqueror')).toBeInTheDocument();
+
+    // Pin Hunter, then reset back to Auto (Online Guardian)
+    await user.click(screen.getByRole('button', { name: /swap guardian/i }));
+    await user.click(screen.getByText('Flawless'));
+    expect(screen.getByText('Pinned for this start')).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole('button', { name: /reset to auto \(online guardian\)/i }),
+    );
+    expect(
+      screen.getByRole('button', { name: /auto \(online guardian\)/i }),
+    ).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(
+      screen.getByRole('button', { name: /start fireteam \(1\)/i }),
+    );
+
+    await waitFor(() => {
+      expect(startFireteamSessions).toHaveBeenCalledTimes(1);
+    });
+    expect(startFireteamSessions).toHaveBeenCalledWith({
+      body: {
+        members: [{ userId: 'user-1' }],
+        trackComp: false,
+      },
+      headers: {
+        Authorization: 'Bearer token-abc',
+        'X-Membership-ID': 'mem-1',
+        'X-User-ID': 'user-1',
+      },
+    });
+
+    // Even when Bungie resolves back to the same characterId as initial currentCharacterId,
+    // card immediately reconciles to Active Session on that Guardian.
+    await waitFor(() => {
+      expect(screen.getByText('1 Active')).toBeInTheDocument();
+    });
+    expect(
+      screen.getByRole('link', { name: /view live session/i }),
+    ).toHaveAttribute(
+      'href',
+      '/profile/user-1/c/char-1-titan/sessions/sess-caller-auto',
+    );
+  });
+
+  it('evicts an ephemeral pin after a session starts so ending that session returns the teammate to Auto rather than resurrecting the old pin', async () => {
+    const user = userEvent.setup();
+    let phase: 'initial' | 'active' | 'ended' = 'initial';
+
+    const routeLoader = vi.fn(async () => ({
+      members: [
+        phase === 'active'
+          ? withActiveSession(
+              mixedMembers[1],
+              'sess-pinned-titan',
+              'char-2-titan',
+              false,
+            )
+          : mixedMembers[1],
+      ],
+      devMockScenario: undefined,
+      loadError: undefined,
+    }));
+
+    const bulkAction = vi.fn(async ({ request }: { request: Request }) => {
+      const formData = await request.formData();
+      const submittedMembers = JSON.parse(String(formData.get('members')));
+      if (phase === 'initial') {
+        expect(submittedMembers).toEqual([
+          { userId: 'user-2', characterId: 'char-2-titan' },
+        ]);
+        phase = 'active';
+        return {
+          ok: true,
+          results: [
+            {
+              userId: 'user-2',
+              characterId: 'char-2-titan',
+              outcome: 'started',
+              session: makeSession({
+                id: 'sess-pinned-titan',
+                userId: 'user-2',
+                characterId: 'char-2-titan',
+                startedAt: new Date('2026-12-18T00:00:00Z'),
+                status: 'pending',
+                aggregateIds: [],
+              }),
+            },
+          ],
+        };
+      }
+
+      expect(submittedMembers).toEqual([{ userId: 'user-2' }]);
+      return {
+        ok: true,
+        results: [
+          {
+            userId: 'user-2',
+            characterId: 'char-2-warlock',
+            outcome: 'started',
+            session: makeSession({
+              id: 'sess-auto-warlock',
+              userId: 'user-2',
+              characterId: 'char-2-warlock',
+              startedAt: new Date('2026-12-18T00:10:00Z'),
+              status: 'pending',
+              aggregateIds: [],
+            }),
+          },
+        ],
+      };
+    });
+
+    const router = renderLiveFireteamRoute(routeLoader, bulkAction);
+
+    expect(await screen.findByText('ReadyTitan')).toBeInTheDocument();
+
+    // Pin Titan and start
+    await user.click(screen.getByText('Iron Lord'));
+    await user.click(
+      screen.getByRole('button', { name: /start fireteam \(1\)/i }),
+    );
+    await waitFor(() => {
+      expect(screen.getByText('1 Active')).toBeInTheDocument();
+    });
+
+    // Session ends and loader revalidates -> teammate must return to Auto, NOT Titan
+    phase = 'ended';
+    await act(async () => {
+      await router.revalidate();
+    });
+
+    const autoButton = await screen.findByRole('button', {
+      name: /auto \(online guardian\)/i,
+    });
+    expect(autoButton).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(
+      screen.getByRole('button', { name: /start fireteam \(1\)/i }),
+    );
+    await waitFor(() => {
+      expect(bulkAction).toHaveBeenCalledTimes(2);
+    });
   });
 
   it.each([

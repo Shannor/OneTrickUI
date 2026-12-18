@@ -355,4 +355,68 @@ describe('useFireteamBulkStart', () => {
       vi.useRealTimers();
     }
   });
+
+  it('immediately applies full cooldown on a fresh 503 after an earlier 503 expired and a non-503 result reset throttle state', async () => {
+    vi.useFakeTimers();
+    try {
+      let attempt = 0;
+      const actionSpy = vi.fn(async () => {
+        attempt += 1;
+        if (attempt === 1) {
+          return {
+            ok: false,
+            error: 'Destiny 2 servers are throttling requests',
+            status: 503,
+            retryAfterSeconds: 2,
+          };
+        }
+        if (attempt === 2) {
+          return {
+            ok: false,
+            error: 'Target user is not in your current fireteam',
+          };
+        }
+        return {
+          ok: false,
+          error: 'Destiny 2 servers are throttling requests',
+          status: 503,
+          retryAfterSeconds: 5,
+        };
+      });
+
+      const { result } = renderHook(() => useFireteamBulkStart(), {
+        wrapper: createRouterWrapper(actionSpy),
+      });
+
+      // 1st 503 -> expires to remainingSeconds: 0 in tickState
+      await act(async () => {
+        result.current.submitBulkStart([{ userId: 'u1' }], false);
+      });
+      expect(result.current.cooldownSecondsRemaining).toBe(2);
+
+      await act(async () => {
+        vi.advanceTimersByTime(2000);
+      });
+      expect(result.current.cooldownSecondsRemaining).toBe(0);
+
+      // Non-503 error resets throttle state
+      await act(async () => {
+        result.current.submitBulkStart([{ userId: 'u1' }], false);
+      });
+      expect(result.current.cooldownSecondsRemaining).toBe(0);
+
+      // Fresh 503 must IMMEDIATELY show 5s before any interval tick and block retries
+      await act(async () => {
+        result.current.submitBulkStart([{ userId: 'u1' }], false);
+      });
+      expect(result.current.cooldownSecondsRemaining).toBe(5);
+
+      await act(async () => {
+        result.current.submitBulkStart([{ userId: 'u1' }], false);
+      });
+      expect(actionSpy).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

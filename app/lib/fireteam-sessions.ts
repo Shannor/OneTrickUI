@@ -192,24 +192,48 @@ export function resolveMemberDefaultCharacterId(
   return undefined;
 }
 
-export function buildFireteamDefaultCharacterMap(
+export interface FireteamMemberDefaultState {
+  characterId?: string;
+  key: string;
+}
+
+export function buildFireteamDefaultStateMap(
   members: FireteamMember[],
   bulkResults?: TrackedFireteamSessionResult[],
-): Record<string, string | undefined> {
+): Record<string, FireteamMemberDefaultState> {
   const bulkResultsByUserId = indexBulkResultsByUserId(bulkResults);
-  const defaults: Record<string, string | undefined> = {};
+  const defaults: Record<string, FireteamMemberDefaultState> = {};
 
   for (const member of members) {
     const memberKey = getMemberKey(member);
     if (!memberKey) continue;
     const memberBulkResults = lookupMemberResults(member, bulkResultsByUserId);
     const activeSessions = getMemberActiveSessions(member, memberBulkResults);
-    defaults[memberKey] = resolveMemberDefaultCharacterId(
-      member,
-      activeSessions,
+    const hasPendingActive = activeSessions.some(
+      (session) => session.status === 'pending',
     );
+    const characterId = resolveMemberDefaultCharacterId(member, activeSessions);
+    let key = 'auto';
+    if (hasPendingActive && characterId) {
+      key = `active:${characterId}`;
+    } else if (characterId) {
+      key = `current:${characterId}`;
+    }
+    defaults[memberKey] = { characterId, key };
   }
 
+  return defaults;
+}
+
+export function buildFireteamDefaultCharacterMap(
+  members: FireteamMember[],
+  bulkResults?: TrackedFireteamSessionResult[],
+): Record<string, string | undefined> {
+  const states = buildFireteamDefaultStateMap(members, bulkResults);
+  const defaults: Record<string, string | undefined> = {};
+  for (const [memberKey, state] of Object.entries(states)) {
+    defaults[memberKey] = state.characterId;
+  }
   return defaults;
 }
 
@@ -517,7 +541,7 @@ export interface FireteamViewModel {
 
 export interface BuildFireteamViewModelInput {
   members: FireteamMember[];
-  draftCharacters: Record<string, string>;
+  draftCharacters: Record<string, string | null>;
   excludedMemberIds: Record<string, boolean>;
   bulkResults?: TrackedFireteamSessionResult[];
   visibleResults?: FireteamSessionResult[];
@@ -566,9 +590,18 @@ export function buildFireteamViewModel({
       member,
       activeSessions,
     );
-    const pinnedCharId = draftCharacters[memberKey];
-    const effectiveCharId = pinnedCharId ?? defaultCharId;
-    const isPinned = Boolean(pinnedCharId && pinnedCharId !== defaultCharId);
+    const hasDraftOverride = Object.prototype.hasOwnProperty.call(
+      draftCharacters,
+      memberKey,
+    );
+    const draftOverride = hasDraftOverride
+      ? draftCharacters[memberKey]
+      : undefined;
+    const effectiveCharId = hasDraftOverride
+      ? (draftOverride ?? undefined)
+      : defaultCharId;
+    const isPinned =
+      typeof draftOverride === 'string' && draftOverride !== defaultCharId;
 
     const selectedActiveSession = effectiveCharId
       ? activeSessions.find(

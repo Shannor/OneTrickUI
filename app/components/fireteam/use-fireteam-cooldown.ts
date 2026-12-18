@@ -34,6 +34,7 @@ export interface UseFireteamCooldownResult {
 
 export function useFireteamCooldown(): UseFireteamCooldownResult {
   const [consecutive503Count, setConsecutive503Count] = useState(0);
+  const [requestSeq, setRequestSeq] = useState(0);
   const [cooldownRequest, setCooldownRequest] =
     useState<CooldownRequest | null>(null);
   const [tickState, setTickState] = useState<CooldownTickState | null>(null);
@@ -60,17 +61,19 @@ export function useFireteamCooldown(): UseFireteamCooldownResult {
   const recordThrottle = useCallback(
     (explicitRetryAfterSeconds?: number) => {
       const nextCount = consecutive503Count + 1;
+      const nextId = requestSeq + 1;
       const durationSeconds = resolveFireteamCooldownSeconds(
         explicitRetryAfterSeconds,
         nextCount,
       );
       setConsecutive503Count(nextCount);
-      setCooldownRequest((prev) => ({
-        id: (prev?.id ?? 0) + 1,
+      setRequestSeq(nextId);
+      setCooldownRequest({
+        id: nextId,
         durationSeconds,
-      }));
+      });
     },
-    [consecutive503Count],
+    [consecutive503Count, requestSeq],
   );
 
   const resetThrottle = useCallback(() => {
@@ -80,7 +83,10 @@ export function useFireteamCooldown(): UseFireteamCooldownResult {
     if (cooldownRequest !== null) {
       setCooldownRequest(null);
     }
-  }, [consecutive503Count, cooldownRequest]);
+    if (tickState !== null) {
+      setTickState(null);
+    }
+  }, [consecutive503Count, cooldownRequest, tickState]);
 
   const cooldownSecondsRemaining = getRemainingCooldownSeconds(
     cooldownRequest,
