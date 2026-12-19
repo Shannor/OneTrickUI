@@ -59,6 +59,10 @@ function renderSidebar({
             path: 'profile/:id/c/:characterId/sessions',
             element: <div>Character Sessions</div>,
           },
+          {
+            path: 'profile/:id/c/:characterId/sessions/:sessionId',
+            element: <div>Session Detail</div>,
+          },
         ],
       },
       {
@@ -216,13 +220,13 @@ describe('Sidebar layout', () => {
     );
   });
 
-  it('shows inspected player links and Return to My Profile pointing to the signed-in user cached character', () => {
+  it('shows framed inspection navigation and mobile context bar when a signed-in user views another player', () => {
     saveActiveCharacterCache('owner-1', 'owner-cached-char');
     mockUseRootData.mockReturnValue({
       user: {
         id: 'owner-1',
         displayName: 'Zone 6 Weegee',
-        characters: [{ id: 'owner-default-char' }],
+        characters: [{ id: 'owner-default-char' }, { id: 'owner-cached-char' }],
       },
     });
     mockUseOptionalProfileData.mockReturnValue({
@@ -236,21 +240,321 @@ describe('Sidebar layout', () => {
       auth: { id: 'owner-1' },
     });
 
-    renderSidebar({ initialEntry: '/profile/rival-2/c/rival-titan' });
+    const { sidebar } = renderSidebar({
+      initialEntry: '/profile/rival-2/c/rival-titan',
+    });
+
+    const sidebarLinks = within(sidebar).getAllByRole('link');
+    const searchIndex = sidebarLinks.findIndex(
+      (link) => link.textContent === 'Search',
+    );
+    const backIndex = sidebarLinks.findIndex(
+      (link) => link.textContent === 'Back to My Profile',
+    );
+    expect(searchIndex).toBeGreaterThanOrEqual(0);
+    expect(backIndex).toBe(searchIndex + 1);
+    expect(sidebarLinks[backIndex]).toHaveAttribute(
+      'href',
+      '/profile/owner-1/c/owner-cached-char',
+    );
+
+    const inspectingGroup = sidebar.querySelector<HTMLElement>(
+      '[data-inspecting-group="true"]',
+    );
+    expect(inspectingGroup).not.toBeNull();
+    expect(
+      within(inspectingGroup!).getByText('Inspecting'),
+    ).toBeInTheDocument();
+    expect(
+      within(inspectingGroup!).getByText('Rival Guardian'),
+    ).toBeInTheDocument();
+    expect(
+      within(inspectingGroup!).getByRole('link', { name: 'Overview' }),
+    ).toHaveAttribute('href', '/profile/rival-2/c/rival-titan');
+    expect(
+      within(inspectingGroup!).getByRole('link', { name: 'Sessions' }),
+    ).toHaveAttribute('href', '/profile/rival-2/c/rival-titan/sessions');
+    expect(
+      within(inspectingGroup!).getByRole('link', { name: 'Loadouts' }),
+    ).toHaveAttribute('href', '/profile/rival-2/c/rival-titan/loadouts');
+    expect(
+      within(inspectingGroup!).getByRole('link', { name: 'Metrics' }),
+    ).toHaveAttribute('href', '/profile/rival-2/c/rival-titan/metrics');
+
+    expect(within(sidebar).queryByText('Guardians')).not.toBeInTheDocument();
+    expect(
+      within(sidebar).queryByRole('link', { name: 'Fireteam' }),
+    ).not.toBeInTheDocument();
+
+    const contextBar = screen.getByRole('region', {
+      name: "Viewing Rival Guardian's profile",
+    });
+    expect(contextBar).toHaveTextContent("Viewing Rival Guardian's profile");
+    expect(
+      within(contextBar).getByRole('link', { name: 'Return to My Profile' }),
+    ).toHaveAttribute('href', '/profile/owner-1/c/owner-cached-char');
+  });
+
+  it.each(['sessions', 'sessions/session-1'])(
+    'marks only the inspected Sessions link as current on %s',
+    (subroute) => {
+      mockUseRootData.mockReturnValue({
+        user: {
+          id: 'owner-1',
+          displayName: 'Zone 6 Weegee',
+          characters: [{ id: 'owner-default-char' }],
+        },
+      });
+      mockUseOptionalProfileData.mockReturnValue({
+        type: 'viewer',
+        isSignedIn: true,
+        profile: {
+          id: 'rival-2',
+          displayName: 'Rival Guardian',
+          characters: [{ id: 'rival-titan' }],
+        },
+        auth: { id: 'owner-1' },
+      });
+
+      const { sidebar } = renderSidebar({
+        initialEntry: `/profile/rival-2/c/rival-titan/${subroute}`,
+      });
+
+      const inspectingGroup = sidebar.querySelector<HTMLElement>(
+        '[data-inspecting-group="true"]',
+      );
+      const links = within(inspectingGroup!);
+      expect(links.queryAllByRole('link', { current: 'page' })).toEqual([
+        links.getByRole('link', { name: 'Sessions' }),
+      ]);
+    },
+  );
+
+  it.each([
+    {
+      scenario: 'the cached Guardian was deleted and other Guardians remain',
+      cachedId: 'owner-deleted-char',
+      characters: [{ id: 'owner-default-char' }, { id: 'owner-other-char' }],
+      returnUrl: '/profile/owner-1/c/owner-default-char',
+    },
+    {
+      scenario: 'the cached Guardian was deleted and no Guardians remain',
+      cachedId: 'owner-deleted-char',
+      characters: [],
+      returnUrl: '/profile/owner-1',
+    },
+    {
+      scenario: 'the player has no cached or available Guardians',
+      cachedId: undefined,
+      characters: [],
+      returnUrl: '/profile/owner-1',
+    },
+  ])(
+    'falls back on both return links when $scenario',
+    ({ cachedId, characters, returnUrl }) => {
+      if (cachedId) {
+        saveActiveCharacterCache('owner-1', cachedId);
+      }
+      mockUseRootData.mockReturnValue({
+        user: {
+          id: 'owner-1',
+          displayName: 'New Light',
+          characters,
+        },
+      });
+      mockUseOptionalProfileData.mockReturnValue({
+        type: 'viewer',
+        isSignedIn: true,
+        profile: {
+          id: 'rival-2',
+          displayName: 'Rival Guardian',
+          characters: [{ id: 'rival-titan' }],
+        },
+        auth: { id: 'owner-1' },
+      });
+
+      const { sidebar } = renderSidebar({
+        initialEntry: '/profile/rival-2/c/rival-titan',
+      });
+
+      expect(
+        within(sidebar).getByRole('link', { name: 'Back to My Profile' }),
+      ).toHaveAttribute('href', returnUrl);
+      expect(
+        screen.getByRole('link', { name: 'Return to My Profile' }),
+      ).toHaveAttribute('href', returnUrl);
+    },
+  );
+
+  it('returns to the signed-in owner Overview when clicking the desktop or mobile return button', async () => {
+    const user = userEvent.setup();
+    saveActiveCharacterCache('owner-1', 'owner-cached-char');
+    mockUseRootData.mockReturnValue({
+      user: {
+        id: 'owner-1',
+        displayName: 'Zone 6 Weegee',
+        characters: [{ id: 'owner-default-char' }, { id: 'owner-cached-char' }],
+      },
+    });
+    mockUseOptionalProfileData.mockReturnValue({
+      type: 'viewer',
+      isSignedIn: true,
+      profile: {
+        id: 'rival-2',
+        displayName: 'Rival Guardian',
+        characters: [{ id: 'rival-titan' }],
+      },
+      auth: { id: 'owner-1' },
+    });
+
+    const { router, sidebar } = renderSidebar({
+      initialEntry: '/profile/rival-2/c/rival-titan',
+    });
+
+    await user.click(
+      within(sidebar).getByRole('link', { name: 'Back to My Profile' }),
+    );
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(
+        '/profile/owner-1/c/owner-cached-char',
+      );
+    });
+
+    mockUseOptionalProfileData.mockReturnValue({
+      type: 'owner',
+      isSignedIn: true,
+      profile: {
+        id: 'owner-1',
+        displayName: 'Zone 6 Weegee',
+        characters: [{ id: 'owner-cached-char' }],
+      },
+      auth: { id: 'owner-1' },
+    });
+    await act(async () => {
+      await router.navigate('/profile/owner-1/c/owner-cached-char');
+    });
 
     expect(
-      screen.getByRole('link', { name: "Rival Guardian's Overview" }),
-    ).toHaveAttribute('href', '/profile/rival-2/c/rival-titan');
-    expect(screen.getByRole('link', { name: 'Loadouts' })).toHaveAttribute(
-      'href',
-      '/profile/rival-2/c/rival-titan/loadouts',
-    );
+      screen.queryByRole('region', { name: /viewing .* profile/i }),
+    ).not.toBeInTheDocument();
     expect(
+      sidebar.querySelector('[data-inspecting-group="true"]'),
+    ).not.toBeInTheDocument();
+    expect(
+      within(sidebar).queryByRole('link', { name: 'Back to My Profile' }),
+    ).not.toBeInTheDocument();
+    expect(within(sidebar).getByText('Profile')).toBeInTheDocument();
+    expect(within(sidebar).getByText('Guardians')).toBeInTheDocument();
+    expect(
+      within(sidebar).getByRole('link', { name: 'Fireteam' }),
+    ).toBeInTheDocument();
+
+    mockUseOptionalProfileData.mockReturnValue({
+      type: 'viewer',
+      isSignedIn: true,
+      profile: {
+        id: 'rival-2',
+        displayName: 'Rival Guardian',
+        characters: [{ id: 'rival-titan' }],
+      },
+      auth: { id: 'owner-1' },
+    });
+    await act(async () => {
+      await router.navigate('/profile/rival-2/c/rival-titan');
+    });
+
+    await user.click(
       screen.getByRole('link', { name: 'Return to My Profile' }),
+    );
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(
+        '/profile/owner-1/c/owner-cached-char',
+      );
+    });
+  });
+
+  it('keeps return actions visible without mislabeled nav sections on another player character-select route', () => {
+    saveActiveCharacterCache('owner-1', 'owner-cached-char');
+    mockUseRootData.mockReturnValue({
+      user: {
+        id: 'owner-1',
+        displayName: 'Zone 6 Weegee',
+        characters: [{ id: 'owner-default-char' }, { id: 'owner-cached-char' }],
+      },
+    });
+    mockUseOptionalProfileData.mockReturnValue({
+      type: 'viewer',
+      isSignedIn: true,
+      profile: {
+        id: 'rival-2',
+        displayName: 'Rival Guardian',
+        characters: [{ id: 'rival-titan' }],
+      },
+      auth: { id: 'owner-1' },
+    });
+
+    const { sidebar } = renderSidebar({
+      initialEntry: '/profile/rival-2',
+    });
+
+    expect(
+      within(sidebar).getByRole('link', { name: 'Back to My Profile' }),
     ).toHaveAttribute('href', '/profile/owner-1/c/owner-cached-char');
     expect(
-      screen.queryByRole('link', { name: 'Fireteam' }),
+      screen.getByRole('region', { name: "Viewing Rival Guardian's profile" }),
+    ).toBeInTheDocument();
+    expect(
+      sidebar.querySelector('[data-inspecting-group="true"]'),
     ).not.toBeInTheDocument();
+    expect(within(sidebar).queryByText('Profile')).not.toBeInTheDocument();
+    expect(within(sidebar).queryByText('Guardians')).not.toBeInTheDocument();
+  });
+
+  it('shows public profile links without inspection chrome for signed-out viewers', () => {
+    mockUseOptionalProfileData.mockReturnValue({
+      type: 'viewer',
+      isSignedIn: false,
+      profile: {
+        id: 'rival-2',
+        displayName: 'Rival Guardian',
+        characters: [{ id: 'rival-titan' }],
+      },
+    });
+
+    const { sidebar } = renderSidebar({
+      initialEntry: '/profile/rival-2/c/rival-titan',
+    });
+
+    expect(
+      screen.queryByRole('region', { name: /viewing .* profile/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      sidebar.querySelector('[data-inspecting-group="true"]'),
+    ).not.toBeInTheDocument();
+    expect(
+      within(sidebar).queryByRole('link', { name: 'Back to My Profile' }),
+    ).not.toBeInTheDocument();
+    expect(within(sidebar).queryByText('Profile')).not.toBeInTheDocument();
+    expect(within(sidebar).queryByText('Guardians')).not.toBeInTheDocument();
+    const profileGroup = within(sidebar)
+      .getByText('Rival Guardian')
+      .closest<HTMLElement>('[data-sidebar="group"]');
+    expect(profileGroup).not.toBeNull();
+    expect(
+      within(profileGroup!).getByRole('link', { name: 'Overview' }),
+    ).toHaveAttribute('href', '/profile/rival-2/c/rival-titan');
+    expect(
+      within(profileGroup!).getByRole('link', { name: 'Sessions' }),
+    ).toHaveAttribute('href', '/profile/rival-2/c/rival-titan/sessions');
+    expect(
+      within(profileGroup!).getByRole('link', { name: 'Loadouts' }),
+    ).toHaveAttribute('href', '/profile/rival-2/c/rival-titan/loadouts');
+    expect(
+      within(profileGroup!).getByRole('link', { name: 'Metrics' }),
+    ).toHaveAttribute('href', '/profile/rival-2/c/rival-titan/metrics');
+    expect(
+      within(sidebar).getByRole('link', { name: 'Sign In' }),
+    ).toHaveAttribute('href', '/login');
   });
 
   it('submits POST /action/logout when clicking Log out from the user menu', async () => {
