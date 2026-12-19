@@ -91,7 +91,7 @@ export function SimilarLoadoutCandidateCard({
             variant="ghost"
             size="sm"
             className={cn(
-              'min-h-10 touch-manipulation gap-1.5 px-3 text-xs font-semibold text-primary hover:bg-primary/10 hover:text-primary sm:min-h-9 sm:text-sm',
+              'min-h-10 touch-manipulation gap-1.5 px-3 text-xs font-semibold text-orange-700 hover:bg-primary/10 hover:text-orange-800 dark:text-orange-400 dark:hover:text-orange-300 sm:min-h-9 sm:text-sm',
               isMerging && 'pointer-events-none opacity-50',
             )}
           >

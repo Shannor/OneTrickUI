@@ -43,6 +43,7 @@ function PaginationControl({
     ? 'min-h-11 min-w-11 shrink-0 touch-manipulation gap-1 px-2.5 text-xs sm:min-h-8 sm:min-w-8'
     : 'min-h-11 shrink-0 touch-manipulation gap-1 px-4 text-sm sm:min-h-10';
   const labelClasses = compact ? 'hidden sm:inline' : undefined;
+  const resolvedAriaLabel = ariaLabel ?? (compact ? label : undefined);
 
   const content =
     direction === 'prev' ? (
@@ -60,7 +61,7 @@ function PaginationControl({
   if (href) {
     return (
       <Button asChild variant="outline" size="sm" className={sizeClasses}>
-        <Link to={href} aria-label={ariaLabel}>
+        <Link to={href} aria-label={resolvedAriaLabel}>
           {content}
         </Link>
       </Button>
@@ -74,7 +75,7 @@ function PaginationControl({
         variant="outline"
         size="sm"
         onClick={onClick}
-        aria-label={ariaLabel}
+        aria-label={resolvedAriaLabel}
         className={sizeClasses}
       >
         {content}
@@ -88,7 +89,7 @@ function PaginationControl({
       disabled
       variant="outline"
       size="sm"
-      aria-label={ariaLabel}
+      aria-label={resolvedAriaLabel}
       className={sizeClasses}
     >
       {content}

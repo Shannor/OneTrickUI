@@ -80,4 +80,27 @@ describe('PaginationStepper', () => {
     await user.click(screen.getByRole('button', { name: 'Next map page' }));
     expect(onNext).toHaveBeenCalledTimes(1);
   });
+
+  it('falls back to control labels for aria-label in compact mode when custom labels are omitted', () => {
+    render(
+      <MemoryRouter>
+        <PaginationStepper
+          ariaLabel="Compact pagination"
+          page={2}
+          prevHref="/items?page=1"
+          onNext={() => {}}
+          compact
+        />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole('link', { name: 'Previous' })).toHaveAttribute(
+      'aria-label',
+      'Previous',
+    );
+    expect(screen.getByRole('button', { name: 'Next' })).toHaveAttribute(
+      'aria-label',
+      'Next',
+    );
+  });
 });
