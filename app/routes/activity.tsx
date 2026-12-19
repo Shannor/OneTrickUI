@@ -218,16 +218,16 @@ export function Activity({ loaderData, params }: Route.ComponentProps) {
       </Card>
 
       {viewModel.counts.participantCount === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-4">
-          <p className="text-lg font-medium">
-            No participants found for this activity.
-          </p>
+        <Empty
+          title="No Participants Found"
+          description="No participants were recorded for this activity."
+        >
           <Button asChild variant="outline">
             <Link to={backHref}>
               {sessionId ? 'Back to Session' : 'View Sessions'}
             </Link>
           </Button>
-        </div>
+        </Empty>
       ) : (
         <MatchScoreboard key={activity.instanceId} viewModel={viewModel} />
       )}

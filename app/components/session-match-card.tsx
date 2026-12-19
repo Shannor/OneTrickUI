@@ -37,7 +37,7 @@ export function SessionMatchLoadoutHeader({
     <div className="flex flex-col gap-3 pb-2 pt-4">
       <Link
         to={loadoutPath}
-        className="group inline-flex min-h-11 w-full touch-manipulation items-center justify-between gap-2 rounded-lg border border-border/60 bg-muted/30 px-3.5 py-2 text-base font-semibold text-foreground transition-colors hover:border-primary/50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:min-h-0 sm:w-fit sm:justify-start sm:rounded-md sm:px-2.5 sm:py-1 sm:text-sm"
+        className="group inline-flex min-h-11 w-full touch-manipulation items-center justify-between gap-2 rounded-md border border-border/70 bg-card px-3.5 py-2 text-base font-semibold text-foreground transition-colors hover:border-primary/50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:min-h-0 sm:w-fit sm:justify-start sm:px-2.5 sm:py-1 sm:text-sm"
       >
         <span className="truncate group-hover:underline">
           {loadout.name || 'Snapshot'}

@@ -170,7 +170,7 @@ export function InactiveMemberSession({
       {otherActiveSession && otherSessionPath && (
         <div
           data-status="active-other"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-primary/30 bg-primary/10 px-2.5 py-1.5 text-xs"
+          className="flex flex-wrap items-center justify-between gap-2 border-t border-border/50 pt-2.5 text-xs"
         >
           <span className="flex min-w-0 items-center gap-1.5 font-medium text-orange-700 dark:text-orange-400">
             <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />

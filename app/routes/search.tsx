@@ -3,6 +3,7 @@ import { Link, useNavigation } from 'react-router';
 import { getAuth } from '~/.server/auth';
 import { getRequestLogger } from '~/.server/logger';
 import { type SearchUserResult, search } from '~/api';
+import { Empty } from '~/components/empty';
 import { SearchForm } from '~/components/search-form';
 import {
   SearchPagination,
@@ -169,34 +170,25 @@ export function SearchPageHeader() {
 
 export function SearchInitialPrompt({ isSignedIn }: { isSignedIn: boolean }) {
   return (
-    <div className="flex min-h-[260px] flex-col items-center justify-center rounded-lg border border-dashed bg-card/40 px-6 py-10 text-center">
-      <Users
-        aria-hidden="true"
-        className="mb-4 h-11 w-11 text-muted-foreground/60"
+    <Empty
+      icon={<Users aria-hidden="true" className="h-10 w-10" />}
+      title="Look up any Destiny 2 Guardian"
+      description="Enter a Bungie Name above to jump straight into recorded 1 Trick profiles, or invite friends who have not started recording yet."
+    >
+      {!isSignedIn && (
+        <Button asChild size="sm" className="w-full sm:w-auto">
+          <Link to="/login">
+            <LogIn className="h-4 w-4" />
+            <span>Start Recording</span>
+          </Link>
+        </Button>
+      )}
+      <ShareSiteButton
+        variant="outline"
+        size="sm"
+        className="w-full sm:w-auto"
       />
-      <h2 className="font-sans text-lg font-semibold sm:text-xl">
-        Look up any Destiny 2 Guardian
-      </h2>
-      <p className="mt-2 max-w-lg text-balance text-sm text-muted-foreground">
-        Enter a Bungie Name above to jump straight into recorded 1 Trick
-        profiles, or invite friends who have not started recording yet.
-      </p>
-      <div className="mt-6 flex w-full flex-col items-center justify-center gap-2 sm:w-auto sm:flex-row">
-        {!isSignedIn && (
-          <Button asChild size="sm" className="w-full sm:w-auto">
-            <Link to="/login">
-              <LogIn className="h-4 w-4" />
-              <span>Start Recording</span>
-            </Link>
-          </Button>
-        )}
-        <ShareSiteButton
-          variant="outline"
-          size="sm"
-          className="w-full sm:w-auto"
-        />
-      </div>
-    </div>
+    </Empty>
   );
 }
 
@@ -240,40 +232,30 @@ export function SearchNoResults({
   isSignedIn: boolean;
 }) {
   return (
-    <div className="flex min-h-[260px] flex-col items-center justify-center rounded-lg border border-dashed bg-card/40 px-6 py-10 text-center">
-      <SearchIcon
-        aria-hidden="true"
-        className="mb-4 h-11 w-11 text-muted-foreground/60"
-      />
-      <h2 className="font-sans text-lg font-semibold sm:text-xl">
-        No Guardians found for &ldquo;{query}&rdquo;
-      </h2>
-      <p className="mt-2 max-w-lg text-balance text-sm text-muted-foreground">
-        Double-check the Bungie Name spelling or include the four-digit
-        discriminator (e.g. Guardian#1234). 1 Trick only supports profiles for
-        Guardians who have recorded their data in our system.
-      </p>
-      <div className="mt-6 flex w-full flex-col items-center justify-center gap-2 sm:w-auto sm:flex-row">
-        {!isSignedIn && (
-          <Button
-            asChild
-            variant="default"
-            size="sm"
-            className="w-full sm:w-auto"
-          >
-            <Link to="/login">
-              <LogIn className="h-4 w-4" />
-              <span>Start Recording</span>
-            </Link>
-          </Button>
-        )}
-        <ShareSiteButton
-          variant={isSignedIn ? 'default' : 'outline'}
+    <Empty
+      icon={<SearchIcon aria-hidden="true" className="h-10 w-10" />}
+      title={`No Guardians found for "${query}"`}
+      description="Double-check the Bungie Name spelling or include the four-digit discriminator (e.g. Guardian#1234). 1 Trick only supports profiles for Guardians who have recorded their data in our system."
+    >
+      {!isSignedIn && (
+        <Button
+          asChild
+          variant="default"
           size="sm"
           className="w-full sm:w-auto"
-        />
-      </div>
-    </div>
+        >
+          <Link to="/login">
+            <LogIn className="h-4 w-4" />
+            <span>Start Recording</span>
+          </Link>
+        </Button>
+      )}
+      <ShareSiteButton
+        variant={isSignedIn ? 'default' : 'outline'}
+        size="sm"
+        className="w-full sm:w-auto"
+      />
+    </Empty>
   );
 }
 

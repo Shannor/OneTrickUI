@@ -62,7 +62,7 @@ export function BulkStartResultsSummary() {
           <X className="h-3.5 w-3.5" />
         </Button>
       </div>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
         {visibleResults.map((result) => {
           const displayName = memberNames[result.userId] || result.userId;
           const key = `${result.userId}-${result.characterId}`;
@@ -71,7 +71,7 @@ export function BulkStartResultsSummary() {
             return (
               <span
                 key={key}
-                className="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
               >
                 {displayName} · {outcomeLabels[outcome]}
               </span>
@@ -87,10 +87,10 @@ export function BulkStartResultsSummary() {
               key={key}
               to={sessionPath}
               className={cn(
-                'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors',
+                'inline-flex items-center gap-1.5 text-xs font-medium transition-colors hover:underline',
                 isStarted
-                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300'
-                  : 'border-sky-500/30 bg-sky-500/10 text-sky-700 hover:bg-sky-500/20 dark:text-sky-300',
+                  ? 'text-emerald-700 dark:text-emerald-300'
+                  : 'text-sky-700 dark:text-sky-300',
               )}
             >
               {isStarted ? (

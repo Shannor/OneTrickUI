@@ -288,7 +288,7 @@ export function SessionCardTopWeapons({
             <span>Top Guns</span>
           </SessionKillShare>
         </span>
-        <div className="flex flex-wrap items-center gap-2 md:gap-3 lg:gap-4">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 md:gap-x-4">
           {weapons.slice(0, 3).map((weapon, idx) => {
             const iconUrl = setBungieUrl(weapon.icon);
             const name = weapon.name || 'Weapon';
@@ -297,7 +297,7 @@ export function SessionCardTopWeapons({
                 <TooltipTrigger asChild>
                   <button
                     type="button"
-                    className="inline-flex min-h-9 min-w-0 shrink-0 cursor-pointer touch-manipulation items-center gap-1.5 rounded-md bg-muted/30 px-2 py-1 text-xs font-medium transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary md:text-sm lg:text-base"
+                    className="inline-flex min-h-9 min-w-0 shrink-0 cursor-pointer touch-manipulation items-center gap-1.5 py-0.5 text-xs font-medium transition-colors hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:min-h-0 md:text-sm lg:text-base"
                   >
                     {iconUrl ? (
                       <img

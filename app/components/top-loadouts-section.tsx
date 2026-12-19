@@ -1,4 +1,4 @@
-import { AlertCircleIcon, SwordsIcon } from 'lucide-react';
+import { AlertCircleIcon, ArrowRightIcon, SwordsIcon } from 'lucide-react';
 import { Suspense } from 'react';
 import { Await, Link } from 'react-router';
 import type { GetBestPerformingLoadoutsResponse } from '~/api';
@@ -144,9 +144,10 @@ function TopLoadoutsHeader({
       {showViewAll && (
         <Link
           to={viewAllTo}
-          className="inline-flex min-h-11 shrink-0 touch-manipulation items-center whitespace-nowrap rounded-md px-2.5 py-1.5 text-sm font-semibold text-primary hover:underline sm:min-h-10"
+          className="inline-flex min-h-11 shrink-0 touch-manipulation items-center gap-1 whitespace-nowrap rounded-md px-2.5 py-1.5 text-sm font-semibold text-primary hover:underline sm:min-h-10"
         >
-          View all loadouts
+          <span>View all loadouts</span>
+          <ArrowRightIcon className="h-3.5 w-3.5" aria-hidden="true" />
         </Link>
       )}
     </div>

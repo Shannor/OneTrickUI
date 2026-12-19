@@ -65,15 +65,18 @@ export function LoadoutDetails() {
 
   return (
     <TooltipProvider>
-      <div className="flex flex-col gap-10 sm:gap-14 lg:gap-20">
+      <div className="flex flex-col gap-10 sm:gap-12">
         {metaTags}
-        <div className="flex flex-col gap-8 sm:gap-10 lg:flex-row lg:items-center">
+        <section className="flex flex-col gap-8 sm:gap-10 lg:flex-row lg:items-center">
           <SubClassProvider snapshot={snapshot}>
             <SubClassDetails />
           </SubClassProvider>
           <ClassStatsRadar data={values} className="lg:flex-1" />
-        </div>
-        <div className="col-span-12 flex flex-col gap-4">
+        </section>
+        <section className="flex flex-col gap-4 border-t border-border/60 pt-8 sm:pt-10">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground sm:text-sm">
+            Weapons
+          </h2>
           <div className="grid grid-cols-1 gap-8 sm:gap-10 xl:grid-cols-3 xl:gap-12">
             {data.map((item) => (
               <Weapon
@@ -84,10 +87,13 @@ export function LoadoutDetails() {
               />
             ))}
           </div>
-        </div>
-        <div className="flex w-full flex-col">
+        </section>
+        <section className="flex w-full flex-col gap-4 border-t border-border/60 pt-8 sm:pt-10">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground sm:text-sm">
+            Armor
+          </h2>
           <ArmorSet snapshot={snapshot} />
-        </div>
+        </section>
       </div>
     </TooltipProvider>
   );

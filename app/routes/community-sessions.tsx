@@ -8,6 +8,7 @@ import {
 import { getRequestLogger } from '~/.server/logger';
 import { type Profile, type Session, getSessions } from '~/api';
 import { ActiveSessionCard } from '~/components/active-session-card';
+import { Empty } from '~/components/empty';
 import { PaginationStepper } from '~/components/pagination-stepper';
 import { Button, buttonVariants } from '~/components/ui/button';
 import { useNavigationState } from '~/hooks/use-route-loaders';
@@ -303,6 +304,12 @@ export function CommunitySessionsHeader({
   );
 }
 
+const COMMUNITY_STATUS_FILTERS = [
+  { value: 'all', label: 'All Sessions' },
+  { value: 'pending', label: 'Active Only' },
+  { value: 'complete', label: 'Completed Only' },
+] as const;
+
 export function CommunitySessionsFilterTabs({
   status,
   page,
@@ -314,44 +321,29 @@ export function CommunitySessionsFilterTabs({
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-4 border-b pb-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <Link
-          to={buildFilterUrl('all')}
-          className={cn(
-            buttonVariants({
-              variant: status === 'all' ? 'default' : 'outline',
-              size: 'sm',
-            }),
-            'min-h-11 touch-manipulation sm:min-h-9',
-          )}
-        >
-          All Sessions
-        </Link>
-        <Link
-          to={buildFilterUrl('pending')}
-          className={cn(
-            buttonVariants({
-              variant: status === 'pending' ? 'default' : 'outline',
-              size: 'sm',
-            }),
-            'min-h-11 touch-manipulation sm:min-h-9',
-          )}
-        >
-          Active Only
-        </Link>
-        <Link
-          to={buildFilterUrl('complete')}
-          className={cn(
-            buttonVariants({
-              variant: status === 'complete' ? 'default' : 'outline',
-              size: 'sm',
-            }),
-            'min-h-11 touch-manipulation sm:min-h-9',
-          )}
-        >
-          Completed Only
-        </Link>
-      </div>
+      <nav
+        aria-label="Filter community sessions by status"
+        className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-border bg-secondary/40 p-1"
+      >
+        {COMMUNITY_STATUS_FILTERS.map((filter) => {
+          const isActive = status === filter.value;
+          return (
+            <Link
+              key={filter.value}
+              to={buildFilterUrl(filter.value)}
+              aria-current={isActive ? 'page' : undefined}
+              className={cn(
+                'inline-flex min-h-11 touch-manipulation items-center rounded-md px-3 py-1.5 text-xs font-medium transition-colors sm:min-h-8',
+                isActive
+                  ? 'bg-primary font-semibold text-primary-foreground shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground',
+              )}
+            >
+              {filter.label}
+            </Link>
+          );
+        })}
+      </nav>
 
       <span className="text-xs font-medium text-muted-foreground">
         Page {page}
@@ -378,40 +370,36 @@ export function CommunitySessionsGrid({
   buildPageUrl: (page: number) => string;
 }) {
   if (sessions.length === 0) {
-    return (
-      <div className="flex min-h-[300px] flex-col items-center justify-center rounded-lg border border-dashed p-8 text-center">
-        <Users className="mb-4 h-12 w-12 text-muted-foreground/50" />
-        <h3 className="text-xl font-semibold">No Sessions Found</h3>
-        <p className="mt-2 max-w-md text-balance text-sm text-muted-foreground">
-          {page > 1
-            ? 'No sessions found on this page. Try navigating back to earlier pages.'
-            : auth
-              ? 'No community sessions found matching your filter. Head over to your sessions page to start tracking!'
-              : 'No community sessions found matching your filter. Sign in to start your own tracking session!'}
-        </p>
+    const description =
+      page > 1
+        ? 'No sessions found on this page. Try navigating back to earlier pages.'
+        : auth
+          ? 'No community sessions found matching your filter. Head over to your sessions page to start tracking!'
+          : 'No community sessions found matching your filter. Sign in to start your own tracking session!';
 
-        <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-          {page > 1 && (
-            <Button asChild variant="outline">
-              <Link to={buildPageUrl(1)}>Back to Page 1</Link>
-            </Button>
-          )}
-          <Link
-            to={actionUrl}
-            className={cn(
-              buttonVariants({ variant: 'default' }),
-              'font-medium',
-            )}
-          >
-            {actionLabel}
-          </Link>
-        </div>
-      </div>
+    return (
+      <Empty
+        icon={<Users className="h-10 w-10" aria-hidden="true" />}
+        title="No Sessions Found"
+        description={description}
+      >
+        {page > 1 && (
+          <Button asChild variant="outline">
+            <Link to={buildPageUrl(1)}>Back to Page 1</Link>
+          </Button>
+        )}
+        <Link
+          to={actionUrl}
+          className={cn(buttonVariants({ variant: 'default' }), 'font-medium')}
+        >
+          {actionLabel}
+        </Link>
+      </Empty>
     );
   }
 
   return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {sessions.map((session) => (
         <ActiveSessionCard
           key={session.id}
