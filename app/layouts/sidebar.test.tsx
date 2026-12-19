@@ -291,6 +291,40 @@ describe('Sidebar layout', () => {
     ).toHaveAttribute('href', '/profile/owner-1/c/owner-cached-char');
   });
 
+  it('marks only the current inspected subroute as the current page', () => {
+    mockUseRootData.mockReturnValue({
+      user: {
+        id: 'owner-1',
+        displayName: 'Zone 6 Weegee',
+        characters: [{ id: 'owner-default-char' }],
+      },
+    });
+    mockUseOptionalProfileData.mockReturnValue({
+      type: 'viewer',
+      isSignedIn: true,
+      profile: {
+        id: 'rival-2',
+        displayName: 'Rival Guardian',
+        characters: [{ id: 'rival-titan' }],
+      },
+      auth: { id: 'owner-1' },
+    });
+
+    const { sidebar } = renderSidebar({
+      initialEntry: '/profile/rival-2/c/rival-titan/sessions',
+    });
+
+    const inspectingGroup = sidebar.querySelector<HTMLElement>(
+      '[data-inspecting-group="true"]',
+    );
+    expect(
+      within(inspectingGroup!).getByRole('link', { name: 'Sessions' }),
+    ).toHaveAttribute('aria-current', 'page');
+    expect(
+      within(inspectingGroup!).getByRole('link', { name: 'Overview' }),
+    ).not.toHaveAttribute('aria-current');
+  });
+
   it('falls back to /profile/:userId on return links when the signed-in viewer has no character', () => {
     mockUseRootData.mockReturnValue({
       user: {

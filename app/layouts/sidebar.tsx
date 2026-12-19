@@ -79,6 +79,47 @@ function getUserCharacters(
   return [];
 }
 
+type NavItem = {
+  name: string;
+  title: string;
+  url: string;
+  icon: typeof Home;
+};
+
+function buildProfileLinks(
+  userId: string,
+  characterId: string | undefined,
+  sessionsLabel: string,
+): NavItem[] {
+  const baseUrl = characterId
+    ? `/profile/${userId}/c/${characterId}`
+    : `/profile/${userId}`;
+  const subRoute = (path: string) =>
+    characterId ? `${baseUrl}/${path}` : baseUrl;
+
+  return [
+    { name: 'Overview', title: 'Overview', url: baseUrl, icon: Gamepad2 },
+    {
+      name: sessionsLabel,
+      title: sessionsLabel,
+      url: subRoute('sessions'),
+      icon: Hourglass,
+    },
+    {
+      name: 'Loadouts',
+      title: 'Loadouts',
+      url: subRoute('loadouts'),
+      icon: SquareLibrary,
+    },
+    {
+      name: 'Metrics',
+      title: 'Metrics',
+      url: subRoute('metrics'),
+      icon: BarChart3,
+    },
+  ];
+}
+
 export function Sidebar() {
   const { submit } = useFetcher();
   const params = useParams();
@@ -179,40 +220,6 @@ export function Sidebar() {
         }
       : undefined;
 
-  const buildProfileLinks = (
-    userId: string,
-    charId: string,
-    sessionsLabel: string,
-  ) => {
-    const baseUrl = `/profile/${userId}/c/${charId}`;
-    return [
-      {
-        name: 'Overview',
-        title: 'Overview',
-        url: baseUrl,
-        icon: Gamepad2,
-      },
-      {
-        name: sessionsLabel,
-        title: sessionsLabel,
-        url: `${baseUrl}/sessions`,
-        icon: Hourglass,
-      },
-      {
-        name: 'Loadouts',
-        title: 'Loadouts',
-        url: `${baseUrl}/loadouts`,
-        icon: SquareLibrary,
-      },
-      {
-        name: 'Metrics',
-        title: 'Metrics',
-        url: `${baseUrl}/metrics`,
-        icon: BarChart3,
-      },
-    ];
-  };
-
   if (isInspectingOther && profileResponse) {
     if (characterId) {
       projectsNav = buildProfileLinks(
@@ -235,34 +242,11 @@ export function Sidebar() {
       ? `/profile/${signedInUserId}/c/${activeUserCharacterId}`
       : `/profile/${signedInUserId}`;
 
-    projectsNav = activeUserCharacterId
-      ? buildProfileLinks(signedInUserId, activeUserCharacterId, 'My Sessions')
-      : [
-          {
-            name: 'Overview',
-            title: 'Overview',
-            url: baseUrl,
-            icon: Gamepad2,
-          },
-          {
-            name: 'My Sessions',
-            title: 'My Sessions',
-            url: baseUrl,
-            icon: Hourglass,
-          },
-          {
-            name: 'Loadouts',
-            title: 'Loadouts',
-            url: baseUrl,
-            icon: SquareLibrary,
-          },
-          {
-            name: 'Metrics',
-            title: 'Metrics',
-            url: baseUrl,
-            icon: BarChart3,
-          },
-        ];
+    projectsNav = buildProfileLinks(
+      signedInUserId,
+      activeUserCharacterId,
+      'My Sessions',
+    );
 
     friendsNav = [
       {

@@ -112,8 +112,10 @@ export function InspectingNavGroup({
                   <NavLink
                     to={item.url}
                     prefetch="intent"
-                    className={({ isActive: isNavActive }) =>
-                      active || isNavActive
+                    end
+                    aria-current={active ? 'page' : undefined}
+                    className={
+                      active
                         ? 'font-semibold text-sky-700 dark:text-sky-300'
                         : 'text-sidebar-foreground'
                     }
