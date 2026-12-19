@@ -1,10 +1,9 @@
 import {
   ArrowDownWideNarrow,
   ArrowUpNarrowWide,
-  ChevronLeft,
-  ChevronRight,
   Search,
 } from 'lucide-react';
+import { PaginationStepper } from '~/components/pagination-stepper';
 import { Button } from '~/components/ui/button';
 import { Input } from '~/components/ui/input';
 import {
@@ -129,7 +128,7 @@ export function MapFilterToolbar({
         <div
           role="tablist"
           aria-label="Filter maps by performance signal"
-          className="hidden items-center gap-1 rounded-lg border border-border bg-secondary/40 p-0.5 xl:inline-flex"
+          className="hidden items-center gap-1 rounded-lg bg-muted p-1 xl:inline-flex"
         >
           {filterTabs.map((tab) => {
             const active = filter === tab.key;
@@ -141,9 +140,9 @@ export function MapFilterToolbar({
                 aria-selected={active}
                 onClick={() => onFilterChange(tab.key)}
                 className={cn(
-                  'whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
+                  'whitespace-nowrap rounded-sm px-2.5 py-1 text-xs font-medium transition-colors',
                   active
-                    ? 'bg-secondary font-semibold text-foreground'
+                    ? 'bg-background font-semibold text-foreground shadow-sm'
                     : 'text-muted-foreground hover:text-foreground',
                 )}
               >
@@ -221,42 +220,31 @@ export function MapPaginationFooter({
   const endIdx = Math.min(startIdx + pageSize, totalItems);
 
   return (
-    <div className="flex items-center justify-between gap-3 border-t border-border/60 px-4 py-3 text-xs text-muted-foreground xl:px-5">
-      <span className="whitespace-nowrap">
-        <span className="hidden sm:inline">Showing </span>
-        <strong className="font-semibold text-foreground">
-          {startIdx + 1}–{endIdx}
-        </strong>{' '}
-        of{' '}
-        <strong className="font-semibold text-foreground">{totalItems}</strong>
-        <span className="hidden sm:inline"> maps</span>
-      </span>
-
-      <div className="inline-flex shrink-0 items-center gap-1.5">
-        <button
-          type="button"
-          disabled={page <= 1}
-          onClick={() => onPageChange(Math.max(1, page - 1))}
-          aria-label="Previous map page"
-          className="inline-flex min-h-11 min-w-11 shrink-0 touch-manipulation items-center justify-center gap-1 rounded-md border border-border px-2.5 py-1 font-medium text-foreground transition-colors hover:bg-secondary/40 disabled:pointer-events-none disabled:opacity-40 sm:min-h-8 sm:min-w-8"
-        >
-          <ChevronLeft className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">Prev</span>
-        </button>
-        <span className="min-w-[3.25rem] whitespace-nowrap text-center font-medium tabular-nums">
-          {page} / {totalPages}
-        </span>
-        <button
-          type="button"
-          disabled={page >= totalPages}
-          onClick={() => onPageChange(Math.min(totalPages, page + 1))}
-          aria-label="Next map page"
-          className="inline-flex min-h-11 min-w-11 shrink-0 touch-manipulation items-center justify-center gap-1 rounded-md border border-border px-2.5 py-1 font-medium text-foreground transition-colors hover:bg-secondary/40 disabled:pointer-events-none disabled:opacity-40 sm:min-h-8 sm:min-w-8"
-        >
-          <span className="hidden sm:inline">Next</span>
-          <ChevronRight className="h-3.5 w-3.5" />
-        </button>
-      </div>
-    </div>
+    <PaginationStepper
+      ariaLabel="Map telemetry pagination"
+      page={page}
+      totalPages={totalPages}
+      prevLabel="Prev"
+      prevAriaLabel="Previous map page"
+      nextAriaLabel="Next map page"
+      onPrev={page > 1 ? () => onPageChange(Math.max(1, page - 1)) : undefined}
+      onNext={
+        page < totalPages
+          ? () => onPageChange(Math.min(totalPages, page + 1))
+          : undefined
+      }
+      compact
+      summary={
+        <>
+          <span className="hidden sm:inline">Showing </span>
+          <strong className="font-semibold text-foreground">
+            {startIdx + 1}–{endIdx}
+          </strong>{' '}
+          of{' '}
+          <strong className="font-semibold text-foreground">{totalItems}</strong>
+          <span className="hidden sm:inline"> maps</span>
+        </>
+      }
+    />
   );
 }

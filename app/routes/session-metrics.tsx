@@ -256,7 +256,7 @@ export function SessionMetrics({ params }: Route.ComponentProps) {
           <h3 className="scroll-m-20 border-b border-border pb-2 font-heading text-2xl font-normal tracking-wide text-foreground sm:text-3xl">
             By Loadout
           </h3>
-          <div className="flex flex-col gap-16">
+          <div className="flex flex-col gap-10 divide-y divide-border/60">
             {data.map(
               ({
                 snapshotId,
@@ -272,10 +272,13 @@ export function SessionMetrics({ params }: Route.ComponentProps) {
                 }
 
                 return (
-                  <div className="flex flex-col gap-5" key={snapshotId}>
+                  <div
+                    className="flex flex-col gap-5 pt-10 first:pt-0"
+                    key={snapshotId}
+                  >
                     <Link
                       to={`${loadoutBasePath}/${snapshotId}`}
-                      className="group inline-flex min-h-11 w-full touch-manipulation items-center justify-between gap-2 rounded-lg border border-border/60 bg-muted/30 px-3.5 py-2 text-base font-semibold text-foreground transition-colors hover:border-primary/50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:min-h-0 sm:w-fit sm:justify-start sm:rounded-md sm:px-2.5 sm:py-1 sm:text-sm"
+                      className="group inline-flex min-h-11 w-full touch-manipulation items-center justify-between gap-2 rounded-md border border-border/70 bg-card px-3.5 py-2 text-base font-semibold text-foreground transition-colors hover:border-primary/50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:min-h-0 sm:w-fit sm:justify-start sm:px-2.5 sm:py-1 sm:text-sm"
                     >
                       <span className="truncate group-hover:underline">
                         {loadout.name || 'Snapshot'}

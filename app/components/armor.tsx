@@ -53,7 +53,7 @@ export const Armor: React.FC<ArmorProps> = (props) => {
           'flex min-h-14 flex-col gap-2.5 rounded-lg border p-3 transition-colors sm:p-3.5',
           isExotic
             ? RARITY_SURFACE_CLASSES.exotic
-            : 'border-border/60 bg-muted/20 hover:bg-muted/40',
+            : 'border-border bg-card hover:border-primary/40',
           className,
         )}
       >

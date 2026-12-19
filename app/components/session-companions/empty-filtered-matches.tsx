@@ -1,11 +1,7 @@
 import type { SessionCompanion } from '~/api';
 import { Empty } from '~/components/empty';
 import { Button } from '~/components/ui/button';
-import {
-  formatCompanionFilterPhrase,
-  formatSelectedCompanionNames,
-} from '~/lib/session-companions';
-import { cn } from '~/lib/utils';
+import { formatCompanionFilterPhrase, formatSelectedCompanionNames } from '~/lib/session-companions';
 
 export interface EmptyFilteredMatchesProps {
   selectedCompanions: SessionCompanion[];
@@ -65,8 +61,7 @@ export function EmptyFilteredMatches({
   );
 
   return (
-    <div className={cn('flex flex-col items-center gap-3', className)}>
-      <Empty title={title} description={description} />
+    <Empty title={title} description={description} className={className}>
       <Button
         type="button"
         variant="outline"
@@ -75,6 +70,6 @@ export function EmptyFilteredMatches({
       >
         Show All Matches
       </Button>
-    </div>
+    </Empty>
   );
 }

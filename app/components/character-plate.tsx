@@ -22,14 +22,14 @@ export function CharacterPlate({ character, options }: CharacterPlateProps) {
   return (
     <div
       className={cn(
-        'group relative flex w-full min-w-0 flex-row items-center justify-between overflow-hidden rounded-md border-2 bg-zinc-900 p-2 transition-all',
+        'group relative flex w-full min-w-0 flex-row items-center justify-between overflow-hidden rounded-md bg-zinc-900 p-2 transition-all',
         isCompact
           ? 'h-12 pl-12 pr-2.5 sm:h-14 sm:pl-20 sm:pr-4 xl:h-[75px] xl:pl-24'
           : 'h-[75px] pl-16 pr-3 sm:pl-24 sm:pr-4',
         isChecked
-          ? 'border-primary shadow-md'
+          ? 'shadow-md ring-2 ring-primary'
           : cn(
-              'border-transparent hover:border-muted-foreground/40',
+              'hover:ring-1 hover:ring-muted-foreground/40',
               interactive && 'cursor-pointer',
             ),
       )}

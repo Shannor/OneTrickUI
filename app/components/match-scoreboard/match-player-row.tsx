@@ -105,7 +105,7 @@ function ParticipantStatCells({ stats }: ParticipantStatCellsProps) {
   ];
 
   return (
-    <dl className="grid grid-cols-5 divide-x divide-border/50 rounded-md bg-muted/25 py-1 text-center sm:gap-2 sm:divide-x-0 sm:bg-transparent sm:py-0">
+    <dl className="grid grid-cols-5 divide-x divide-border/50 border-t border-border/40 pt-2 text-center sm:gap-2 sm:divide-x-0 sm:border-t-0 sm:pt-0">
       {items.map((item) => (
         <div
           key={item.key}

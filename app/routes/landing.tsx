@@ -16,6 +16,7 @@ import { getRequestLogger } from '~/.server/logger';
 import { getPreferences } from '~/.server/preferences';
 import { type Profile, type Session, getSessions } from '~/api';
 import { ActiveSessionCard } from '~/components/active-session-card';
+import { Empty } from '~/components/empty';
 import { LoadingButton } from '~/components/loading-button';
 import { Logo } from '~/components/logo';
 import { buttonVariants } from '~/components/ui/button';
@@ -419,26 +420,18 @@ export function Landing({ loaderData }: Route.ComponentProps) {
           </div>
 
           {activeSessions.length === 0 ? (
-            <Card className="border-dashed p-8 text-center">
-              <CardContent className="flex flex-col items-center justify-center p-0">
-                <Activity className="mb-3 h-10 w-10 text-muted-foreground/50" />
-                <h4 className="font-semibold text-foreground">
-                  No Active Sessions
-                </h4>
-                <p className="mt-1 max-w-sm text-xs text-muted-foreground">
-                  Be the first Guardian to start a tracking session right now!
-                </p>
-                <Link
-                  to="/login"
-                  className={cn(
-                    buttonVariants({ variant: 'default', size: 'sm' }),
-                    'mt-4',
-                  )}
-                >
-                  Start a Session
-                </Link>
-              </CardContent>
-            </Card>
+            <Empty
+              icon={<Activity className="h-10 w-10" aria-hidden="true" />}
+              title="No Active Sessions"
+              description="Be the first Guardian to start a tracking session right now!"
+            >
+              <Link
+                to="/login"
+                className={cn(buttonVariants({ variant: 'default', size: 'sm' }))}
+              >
+                Start a Session
+              </Link>
+            </Empty>
           ) : (
             <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {activeSessions.map((s) => (
@@ -468,9 +461,11 @@ export function Landing({ loaderData }: Route.ComponentProps) {
           </div>
 
           {recent.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              No completed sessions yet. Start your own session to be featured!
-            </p>
+            <Empty
+              icon={<Swords className="h-10 w-10" aria-hidden="true" />}
+              title="No Completed Sessions Yet"
+              description="No completed sessions yet. Start your own session to be featured!"
+            />
           ) : (
             <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {recent.map((s) => (

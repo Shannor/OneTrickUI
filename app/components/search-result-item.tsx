@@ -139,7 +139,7 @@ export function CharacterQuickLink({
   return (
     <Link
       to={`/profile/${userId}/c/${character.id}`}
-      className="inline-flex min-w-0 items-center gap-2 rounded-md border bg-muted/40 px-2.5 py-1.5 text-xs font-medium transition-colors hover:border-primary/50 hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="inline-flex min-h-9 min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-xs font-medium transition-colors hover:bg-muted/60 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0"
     >
       {emblemUrl ? (
         <img
@@ -257,7 +257,7 @@ export function UnrecordedPlayerResult({
           </div>
         </div>
 
-        <div className="flex items-start gap-2.5 rounded-md border border-border/70 bg-muted/40 p-3 text-xs text-muted-foreground sm:text-sm">
+        <div className="flex items-start gap-2.5 border-t border-border/60 pt-3 text-xs text-muted-foreground sm:text-sm">
           <Info
             aria-hidden="true"
             className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground"

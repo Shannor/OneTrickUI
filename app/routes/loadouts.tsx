@@ -421,8 +421,8 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
       <div
         aria-busy={isUpdating}
         className={cn(
-          'grid grid-cols-1 transition-opacity duration-150',
-          isSelecting ? 'gap-2 xl:grid-cols-2' : 'gap-4',
+          'grid grid-cols-1 transition-opacity duration-150 xl:grid-cols-2',
+          isSelecting ? 'gap-2' : 'gap-4',
           isUpdating && 'opacity-60',
         )}
       >
@@ -457,6 +457,7 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
               snapshot={snapshot}
               stats={stats}
               gamesCount={matches}
+              compact
               similarCount={
                 isOwner ? (loadouts?.similarCounts?.[snapshot.id] ?? 0) : 0
               }

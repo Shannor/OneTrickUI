@@ -1,4 +1,4 @@
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { useMemo } from 'react';
 import { Link } from 'react-router';
 import type {
@@ -91,7 +91,7 @@ export function SimilarLoadoutCandidateCard({
             variant="ghost"
             size="sm"
             className={cn(
-              'min-h-10 touch-manipulation gap-1.5 px-3 text-xs text-muted-foreground hover:text-foreground sm:min-h-9 sm:text-sm',
+              'min-h-10 touch-manipulation gap-1.5 px-3 text-xs font-semibold text-primary hover:bg-primary/10 hover:text-primary sm:min-h-9 sm:text-sm',
               isMerging && 'pointer-events-none opacity-50',
             )}
           >
@@ -101,7 +101,7 @@ export function SimilarLoadoutCandidateCard({
               tabIndex={isMerging ? -1 : undefined}
             >
               <span>View Loadout</span>
-              <ArrowUpRight className="h-4 w-4" />
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
           </Button>
         )}
