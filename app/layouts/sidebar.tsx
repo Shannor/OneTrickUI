@@ -2,7 +2,6 @@ import { log } from 'evlog';
 import {
   Activity,
   ArrowLeft,
-  ArrowLeftFromLine,
   BarChart3,
   Gamepad2,
   Home,
@@ -24,6 +23,10 @@ import {
 import { AppSidebar } from '~/components/app-sidebar';
 import { AppBreadcrumbs } from '~/components/breadcrumbs';
 import { ChangelogModal } from '~/components/changelog-modal';
+import {
+  type InspectionContext,
+  InspectionContextBar,
+} from '~/components/inspection-context';
 import { Logo } from '~/components/logo';
 import { ModeToggle } from '~/components/mode-toggle';
 import { NavUser } from '~/components/nav-user';
@@ -70,7 +73,10 @@ function getUserCharacters(
   if (signedInUser?.characters && signedInUser.characters.length > 0) {
     return signedInUser.characters;
   }
-  return profileResponse?.profile?.characters ?? [];
+  if (profileResponse?.type === 'owner') {
+    return profileResponse.profile?.characters ?? [];
+  }
+  return [];
 }
 
 export function Sidebar() {
@@ -150,62 +156,36 @@ export function Sidebar() {
     icon: typeof Home;
   }> = [];
 
-  const isInspectingOther =
-    profileResponse &&
-    profileResponse.type === 'viewer' &&
-    signedInUserId &&
-    profileResponse.profile.id !== signedInUserId;
+  let projectsLabel: string | undefined;
 
-  if (isInspectingOther && characterId) {
-    // Viewing another player's profile
-    const { profile } = profileResponse;
-    projectsNav = [
-      {
-        name: `${profile.displayName}'s Overview`,
-        title: `${profile.displayName}'s Overview`,
-        url: `/profile/${profile.id}/c/${characterId}`,
-        icon: Gamepad2,
-      },
-      {
-        name: 'Sessions',
-        title: 'Sessions',
-        url: `/profile/${profile.id}/c/${characterId}/sessions`,
-        icon: Hourglass,
-      },
-      {
-        name: 'Loadouts',
-        title: 'Loadouts',
-        url: `/profile/${profile.id}/c/${characterId}/loadouts`,
-        icon: SquareLibrary,
-      },
-      {
-        name: 'Metrics',
-        title: 'Metrics',
-        url: `/profile/${profile.id}/c/${characterId}/metrics`,
-        icon: BarChart3,
-      },
-    ];
+  const isViewingPublicProfile = Boolean(
+    profileResponse && profileResponse.type === 'viewer',
+  );
 
-    if (signedInUserId) {
-      const returnUrl = activeUserCharacterId
-        ? `/profile/${signedInUserId}/c/${activeUserCharacterId}`
-        : `/profile/${signedInUserId}`;
-      friendsNav = [
-        {
-          name: 'Return to My Profile',
-          title: 'Return to My Profile',
-          url: returnUrl,
-          icon: ArrowLeftFromLine,
-        },
-      ];
-    }
-  } else if (signedInUserId) {
-    // Signed-in user view (on public page OR own profile)
-    const baseUrl = activeUserCharacterId
-      ? `/profile/${signedInUserId}/c/${activeUserCharacterId}`
-      : `/profile/${signedInUserId}`;
+  const isInspectingOther = Boolean(
+    isViewingPublicProfile &&
+      profileResponse &&
+      signedInUserId &&
+      profileResponse.profile.id !== signedInUserId,
+  );
 
-    projectsNav = [
+  const inspecting: InspectionContext | undefined =
+    isInspectingOther && profileResponse && signedInUserId
+      ? {
+          displayName: profileResponse.profile.displayName,
+          returnUrl: activeUserCharacterId
+            ? `/profile/${signedInUserId}/c/${activeUserCharacterId}`
+            : `/profile/${signedInUserId}`,
+        }
+      : undefined;
+
+  const buildProfileLinks = (
+    userId: string,
+    charId: string,
+    sessionsLabel: string,
+  ) => {
+    const baseUrl = `/profile/${userId}/c/${charId}`;
+    return [
       {
         name: 'Overview',
         title: 'Overview',
@@ -213,30 +193,76 @@ export function Sidebar() {
         icon: Gamepad2,
       },
       {
-        name: 'My Sessions',
-        title: 'My Sessions',
-        url: activeUserCharacterId
-          ? `${baseUrl}/sessions`
-          : `/profile/${signedInUserId}`,
+        name: sessionsLabel,
+        title: sessionsLabel,
+        url: `${baseUrl}/sessions`,
         icon: Hourglass,
       },
       {
         name: 'Loadouts',
         title: 'Loadouts',
-        url: activeUserCharacterId
-          ? `${baseUrl}/loadouts`
-          : `/profile/${signedInUserId}`,
+        url: `${baseUrl}/loadouts`,
         icon: SquareLibrary,
       },
       {
         name: 'Metrics',
         title: 'Metrics',
-        url: activeUserCharacterId
-          ? `${baseUrl}/metrics`
-          : `/profile/${signedInUserId}`,
+        url: `${baseUrl}/metrics`,
         icon: BarChart3,
       },
     ];
+  };
+
+  if (isInspectingOther && profileResponse) {
+    if (characterId) {
+      projectsNav = buildProfileLinks(
+        profileResponse.profile.id,
+        characterId,
+        'Sessions',
+      );
+    }
+  } else if (isViewingPublicProfile && profileResponse && !signedInUserId) {
+    if (characterId) {
+      projectsLabel = profileResponse.profile.displayName;
+      projectsNav = buildProfileLinks(
+        profileResponse.profile.id,
+        characterId,
+        'Sessions',
+      );
+    }
+  } else if (signedInUserId) {
+    const baseUrl = activeUserCharacterId
+      ? `/profile/${signedInUserId}/c/${activeUserCharacterId}`
+      : `/profile/${signedInUserId}`;
+
+    projectsNav = activeUserCharacterId
+      ? buildProfileLinks(signedInUserId, activeUserCharacterId, 'My Sessions')
+      : [
+          {
+            name: 'Overview',
+            title: 'Overview',
+            url: baseUrl,
+            icon: Gamepad2,
+          },
+          {
+            name: 'My Sessions',
+            title: 'My Sessions',
+            url: baseUrl,
+            icon: Hourglass,
+          },
+          {
+            name: 'Loadouts',
+            title: 'Loadouts',
+            url: baseUrl,
+            icon: SquareLibrary,
+          },
+          {
+            name: 'Metrics',
+            title: 'Metrics',
+            url: baseUrl,
+            icon: BarChart3,
+          },
+        ];
 
     friendsNav = [
       {
@@ -253,6 +279,7 @@ export function Sidebar() {
   const navigationData = {
     base: baseNav,
     projects: projectsNav,
+    projectsLabel,
     friends: friendsNav,
   };
 
@@ -260,6 +287,7 @@ export function Sidebar() {
     <SidebarProvider>
       <AppSidebar
         navigationData={navigationData}
+        inspecting={inspecting}
         headerProps={{
           onClick: () => navigate(`/`),
         }}
@@ -333,6 +361,12 @@ export function Sidebar() {
             <ModeToggle />
           </div>
         </header>
+        {inspecting && (
+          <InspectionContextBar
+            displayName={inspecting.displayName}
+            returnUrl={inspecting.returnUrl}
+          />
+        )}
         <div className="relative flex w-full min-w-0 max-w-full flex-1 flex-col overflow-y-auto overflow-x-hidden px-2.5 pb-4 sm:px-6 xl:mx-auto 2xl:max-w-[1440px] 2xl:p-6">
           <NavigationPendingIndicator scope={navigationState.scope} />
           <Outlet />

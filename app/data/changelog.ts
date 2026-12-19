@@ -15,6 +15,27 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
+    id: '2026-12-18',
+    date: 'December 18, 2026',
+    title: 'Clearer Profile Inspection & One-Tap Return',
+    summary:
+      'Always know when you are viewing another Guardian’s profile and jump straight back to your own Overview on desktop or mobile.',
+    changes: [
+      {
+        type: 'improvement',
+        text: 'When signed in and browsing another Guardian’s profile on desktop, their navigation links are now framed in a blue Inspecting panel with a prominent Back to My Profile button right below Search.',
+      },
+      {
+        type: 'improvement',
+        text: 'On mobile, a slim sticky banner stays pinned beneath the header while viewing another player’s profile so you can always see whose stats are on screen and tap Return to My Profile.',
+      },
+      {
+        type: 'fix',
+        text: 'Signed-out visitors browsing a public profile can now jump between that Guardian’s Overview, Sessions, Loadouts, and Metrics directly from the sidebar.',
+      },
+    ],
+  },
+  {
     id: '2026-12-17',
     date: 'December 17, 2026',
     title: 'Smarter Fireteam Guardian Detection & Retry Cooldown',

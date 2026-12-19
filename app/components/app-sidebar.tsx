@@ -1,5 +1,10 @@
 import type { LucideIcon } from 'lucide-react';
 import type * as React from 'react';
+import {
+  BackToProfileNavItem,
+  type InspectionContext,
+  InspectingNavGroup,
+} from '~/components/inspection-context';
 import { NavProjects } from '~/components/nav-projects';
 import {
   Sidebar,
@@ -23,10 +28,12 @@ type NavigationItem = {
 type NavigationData = {
   base: NavigationItem[];
   projects: NavigationItem[];
+  projectsLabel?: string;
   friends: NavigationItem[];
 };
 interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
   navigationData: NavigationData;
+  inspecting?: InspectionContext;
   children?: React.ReactNode;
   header?: React.ReactNode;
   footer?: React.ReactNode;
@@ -35,6 +42,7 @@ interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
 export function AppSidebar({
   children,
   navigationData,
+  inspecting,
   header,
   headerProps,
   ...props
@@ -56,8 +64,32 @@ export function AppSidebar({
       </SidebarHeader>
       <SidebarContent>
         <NavProjects projects={navigationData.base} />
-        <NavProjects projects={navigationData.projects} label="Profile" />
-        <NavProjects projects={navigationData.friends} label="Guardians" />
+        {inspecting ? (
+          <>
+            <BackToProfileNavItem returnUrl={inspecting.returnUrl} />
+            {navigationData.projects.length > 0 && (
+              <InspectingNavGroup
+                displayName={inspecting.displayName}
+                items={navigationData.projects}
+              />
+            )}
+          </>
+        ) : (
+          <>
+            {navigationData.projects.length > 0 && (
+              <NavProjects
+                projects={navigationData.projects}
+                label={navigationData.projectsLabel ?? 'Profile'}
+              />
+            )}
+            {navigationData.friends.length > 0 && (
+              <NavProjects
+                projects={navigationData.friends}
+                label="Guardians"
+              />
+            )}
+          </>
+        )}
       </SidebarContent>
       <SidebarFooter>{props.footer}</SidebarFooter>
       <SidebarRail />

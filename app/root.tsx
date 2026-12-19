@@ -247,7 +247,7 @@ export function App() {
         <PreventFlashOnWrongTheme ssrTheme={Boolean(data.theme)} />
         <Links />
       </head>
-      <body className="min-h-screen w-full max-w-full overflow-x-hidden bg-background font-sans text-foreground antialiased">
+      <body className="min-h-screen w-full max-w-full overflow-x-clip bg-background font-sans text-foreground antialiased">
         <PreviewEnvironmentBadge
           env={data.ENV}
           activeUserId={data.previewUserId}
