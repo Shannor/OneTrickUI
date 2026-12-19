@@ -605,6 +605,119 @@ describe('loadout route loader and component', () => {
     expect(await rejectResult.sessionCount).toBe(0);
   });
 
+  it('redirects merged snapshots to the replacement loadout and preserves the Sessions tab', async () => {
+    vi.mocked(getAuth).mockResolvedValue(makeAuthResponse({ id: 'user-1' }));
+    vi.mocked(getSnapshot).mockResolvedValue(
+      apiOk(makeSnapshot({ ...mockSnapshot, mergedIntoId: 'snap-target-999' })),
+    );
+
+    const sessionsRedirect = await loader(
+      makeLoaderArgs({
+        request:
+          'http://localhost/profile/user-1/c/char-1/loadouts/snap-archived/sessions',
+        params: DEFAULT_PARAMS,
+      }),
+    );
+    expect(sessionsRedirect).toBeInstanceOf(Response);
+    expect((sessionsRedirect as Response).headers.get('Location')).toBe(
+      '/profile/user-1/c/char-1/loadouts/snap-target-999/sessions',
+    );
+
+    const sessionsDataRedirect = await loader(
+      makeLoaderArgs({
+        request:
+          'http://localhost/profile/user-1/c/char-1/loadouts/snap-archived/sessions.data',
+        params: DEFAULT_PARAMS,
+      }),
+    );
+    expect((sessionsDataRedirect as Response).headers.get('Location')).toBe(
+      '/profile/user-1/c/char-1/loadouts/snap-target-999/sessions',
+    );
+  });
+
+  it('does not fetch or expose a session count when the snapshot belongs to a different profile', async () => {
+    vi.mocked(getAuth).mockResolvedValue(undefined);
+    vi.mocked(getSnapshot).mockResolvedValue(
+      apiOk(makeSnapshot({ ...mockSnapshot, userId: 'someone-else' })),
+    );
+
+    const result = expectLoaderData(
+      await loader(
+        makeLoaderArgs({
+          request:
+            'http://localhost/profile/user-1/c/char-1/loadouts/snap-archived',
+          params: DEFAULT_PARAMS,
+        }),
+      ),
+    );
+
+    expect(result.sessionCount).toBe(0);
+    expect(getSnapshotSessions).not.toHaveBeenCalled();
+  });
+
+  it('shows the Sessions child route item count in the tab badge when the initial parent count was stale', async () => {
+    const props = makeLoadoutProps({
+      snapshot: mockSnapshot,
+      error: undefined,
+      path: 'https://d2onetrick.com/profile/user-1/c/char-1/loadouts/snap-archived',
+      similarCount: 0,
+      sessionCount: 0,
+    });
+
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/profile/:id/c/:characterId/loadouts/:snapshotId',
+          element: (
+            <TooltipProvider>
+              <Loadout {...props} />
+            </TooltipProvider>
+          ),
+          children: [
+            {
+              index: true,
+              element: <div>Details</div>,
+            },
+            {
+              path: 'sessions',
+              id: 'loadout-sessions',
+              loader: () => ({
+                items: [
+                  makeSession({ id: 'sess-1' }),
+                  makeSession({ id: 'sess-2' }),
+                  makeSession({ id: 'sess-3' }),
+                ],
+                loadoutStats: {},
+                error: null,
+              }),
+              element: <div>Sessions list</div>,
+            },
+          ],
+        },
+      ],
+      {
+        initialEntries: ['/profile/user-1/c/char-1/loadouts/snap-archived'],
+      },
+    );
+
+    render(<RouterProvider router={router} />);
+    expect(screen.getByRole('tab', { name: /sessions/i })).toHaveTextContent(
+      /^Sessions$/,
+    );
+
+    await act(async () => {
+      await router.navigate(
+        '/profile/user-1/c/char-1/loadouts/snap-archived/sessions',
+      );
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole('tab', { name: /sessions/i })).toHaveTextContent(
+        'Sessions3',
+      );
+    });
+  });
+
   it('renders "Sessions" tab immediately while sessionCount is pending and streams the badge for guests', async () => {
     mockUseProfileData.mockReturnValue({
       type: 'public',

@@ -11,6 +11,7 @@ import {
   redirect,
   useLocation,
   useParams,
+  useRouteLoaderData,
 } from 'react-router';
 import { getAuth } from '~/.server/auth';
 import {
@@ -20,11 +21,12 @@ import {
 import { getRequestLogger, runWithForkedLogger } from '~/.server/logger';
 import {
   getCachedSimilarSnapshots,
+  getCachedSnapshot,
   getCachedSnapshotSessions,
   requestTargetsSessionsRoute,
   requestTargetsSimilarRoute,
+  snapshotBelongsToProfile,
 } from '~/.server/snapshots';
-import { getSnapshot } from '~/api';
 import { Empty } from '~/components/empty';
 import { LoadoutHeaderActions } from '~/components/loadout-header-actions';
 import { LoadoutUpdateForm } from '~/components/loadout-update-form';
@@ -34,6 +36,7 @@ import { buildDimLoadoutUrl } from '~/hooks/use-loadout';
 import { useNavigationState, useProfileData } from '~/hooks/use-route-loaders';
 import { buildLoadoutMetricsShareSearch } from '~/lib/metrics-url-filters';
 import { cn } from '~/lib/utils';
+import type { loader as sessionsLoader } from '~/routes/loadout-sessions';
 
 import type { Route } from './+types/loadout';
 
@@ -56,9 +59,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
 
   const [auth, { data: snapshot, error }] = await Promise.all([
     request ? getAuth(request) : Promise.resolve(undefined),
-    getSnapshot({
-      path: { snapshotId },
-    }),
+    getCachedSnapshot(request, snapshotId),
   ]);
   const isOwner = Boolean(auth?.id && auth.id === id);
 
@@ -87,18 +88,19 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     };
   }
 
-  if (snapshot.mergedIntoId) {
-    return redirect(
-      `/profile/${id}/c/${characterId}/loadouts/${snapshot.mergedIntoId}`,
-    );
-  }
-
   const targetsSimilarRoute = Boolean(
     request && requestTargetsSimilarRoute(request),
   );
   const targetsSessionsRoute = Boolean(
     request && requestTargetsSessionsRoute(request),
   );
+
+  if (snapshot.mergedIntoId) {
+    const mergedPath = `/profile/${id}/c/${characterId}/loadouts/${snapshot.mergedIntoId}`;
+    return redirect(
+      targetsSessionsRoute ? `${mergedPath}/sessions` : mergedPath,
+    );
+  }
 
   const fetchSimilarCount = async (
     targetLog: AuditableLogger,
@@ -176,9 +178,15 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
       : runWithForkedLogger(log, 'loadout.similar_count', fetchSimilarCount)
     : 0;
 
-  const sessionCount: number | Promise<number> = targetsSessionsRoute
-    ? await fetchSessionCount(log)
-    : runWithForkedLogger(log, 'loadout.session_count', fetchSessionCount);
+  const sessionCount: number | Promise<number> = !snapshotBelongsToProfile(
+    snapshot,
+    id,
+    characterId,
+  )
+    ? 0
+    : targetsSessionsRoute
+      ? await fetchSessionCount(log)
+      : runWithForkedLogger(log, 'loadout.session_count', fetchSessionCount);
 
   if (!auth) {
     markPublicCacheable(context);
@@ -282,6 +290,8 @@ export function Loadout({ loaderData }: Route.ComponentProps) {
   } = loaderData;
   const { profile, character, type } = useProfileData();
   const { id, characterId } = useParams();
+  const sessionsData =
+    useRouteLoaderData<typeof sessionsLoader>('loadout-sessions');
   const isOwner = type === 'owner';
   const location = useLocation();
   const { isSubTab: isSwitchingTab, nextLocation } = useNavigationState();
@@ -290,6 +300,10 @@ export function Loadout({ loaderData }: Route.ComponentProps) {
     () => resolveLoadoutTab(location.pathname),
     [location.pathname],
   );
+  const displayedSessionCount =
+    currentTab === 'sessions' && sessionsData && !sessionsData.error
+      ? sessionsData.items.length
+      : sessionCount;
   const dimLoadoutUrl = React.useMemo(
     () =>
       buildDimLoadoutUrl({
@@ -414,7 +428,7 @@ export function Loadout({ loaderData }: Route.ComponentProps) {
                 <SessionCountBadge
                   key={snapshot.id}
                   snapshotId={snapshot.id}
-                  sessionCount={sessionCount}
+                  sessionCount={displayedSessionCount}
                 />
               )}
             </NavLink>

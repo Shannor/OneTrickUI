@@ -1,14 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getSimilarSnapshots, getSnapshotSessions } from '~/api';
+import { getSimilarSnapshots, getSnapshot, getSnapshotSessions } from '~/api';
 import { apiOk } from '~/test/api-helpers';
 import { makeSnapshot } from '~/test/loadout-fixtures';
 import { makeSession } from '~/test/session-fixtures';
 
 import {
   getCachedSimilarSnapshots,
+  getCachedSnapshot,
   getCachedSnapshotSessions,
   requestTargetsSessionsRoute,
   requestTargetsSimilarRoute,
+  snapshotBelongsToProfile,
 } from './snapshots';
 
 vi.mock('~/api', async (importOriginal) => {
@@ -16,6 +18,7 @@ vi.mock('~/api', async (importOriginal) => {
   return {
     ...actual,
     getSimilarSnapshots: vi.fn(),
+    getSnapshot: vi.fn(),
     getSnapshotSessions: vi.fn(),
   };
 });
@@ -297,6 +300,33 @@ describe('snapshots server helpers', () => {
       expect(getSnapshotSessions).toHaveBeenCalledWith({
         path: { snapshotId: 'snap-1' },
       });
+    });
+  });
+  describe('getCachedSnapshot', () => {
+    it('shares one lookup per Request and snapshot', async () => {
+      vi.mocked(getSnapshot).mockImplementation(() =>
+        Promise.resolve(apiOk(makeSnapshot({ id: 'snap-1' }))),
+      );
+      const req = new Request(
+        'http://localhost/profile/u1/c/c1/loadouts/snap-1',
+      );
+
+      const p1 = getCachedSnapshot(req, 'snap-1');
+      expect(getCachedSnapshot(req, 'snap-1')).toBe(p1);
+      await p1;
+      expect(getSnapshot).toHaveBeenCalledTimes(1);
+
+      await getCachedSnapshot(new Request(req.url), 'snap-1');
+      expect(getSnapshot).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('snapshotBelongsToProfile', () => {
+    it('requires both the user and the character to match', () => {
+      const snapshot = makeSnapshot({ userId: 'u1', characterId: 'c1' });
+      expect(snapshotBelongsToProfile(snapshot, 'u1', 'c1')).toBe(true);
+      expect(snapshotBelongsToProfile(snapshot, 'u2', 'c1')).toBe(false);
+      expect(snapshotBelongsToProfile(snapshot, 'u1', 'c2')).toBe(false);
     });
   });
 });

@@ -5,7 +5,11 @@ import {
   optOutPublicCache,
 } from '~/.server/cache-control';
 import { getRequestLogger } from '~/.server/logger';
-import { getCachedSnapshotSessions } from '~/.server/snapshots';
+import {
+  getCachedSnapshot,
+  getCachedSnapshotSessions,
+  snapshotBelongsToProfile,
+} from '~/.server/snapshots';
 import type { LoadoutSessionStats, Session } from '~/api';
 import { Empty } from '~/components/empty';
 import { SessionCard } from '~/components/session-card';
@@ -16,6 +20,7 @@ import {
   useOptionalProfileData,
 } from '~/hooks/use-route-loaders';
 import { getKdColorClass } from '~/lib/semantic-colors';
+import { isSessionStillChanging } from '~/lib/session-status';
 import { cn } from '~/lib/utils';
 
 import type { Route } from './+types/loadout-sessions';
@@ -29,10 +34,52 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   });
 
   try {
-    const { data, error } = await getCachedSnapshotSessions(
-      request,
-      snapshotId,
-    );
+    const [snapshotRes, sessionsRes] = await Promise.all([
+      getCachedSnapshot(request, snapshotId),
+      getCachedSnapshotSessions(request, snapshotId),
+    ]);
+
+    if (snapshotRes.error) {
+      optOutPublicCache(context);
+      log.error('Failed to fetch snapshot in loadout sessions loader', {
+        snapshot: {
+          id: snapshotId,
+          userId,
+          characterId,
+          error: snapshotRes.error,
+        },
+      });
+      return {
+        items: [] as Session[],
+        loadoutStats: {} as Record<string, LoadoutSessionStats>,
+        error: 'Failed to load loadout sessions',
+      };
+    }
+
+    const snapshot = snapshotRes.data;
+    if (!snapshot || !snapshotBelongsToProfile(snapshot, userId, characterId)) {
+      optOutPublicCache(context);
+      log.set({
+        snapshot: {
+          id: snapshotId,
+          userId,
+          characterId,
+          ownershipMismatch: true,
+        },
+      });
+      throw new Response('Loadout Not Found', { status: 404 });
+    }
+
+    if (snapshot.mergedIntoId) {
+      optOutPublicCache(context);
+      return {
+        items: [] as Session[],
+        loadoutStats: {} as Record<string, LoadoutSessionStats>,
+        error: null,
+      };
+    }
+
+    const { data, error } = sessionsRes;
 
     if (error || !data) {
       optOutPublicCache(context);
@@ -60,7 +107,11 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
       },
     });
 
-    markPublicCacheable(context);
+    if (items.some(isSessionStillChanging)) {
+      optOutPublicCache(context);
+    } else {
+      markPublicCacheable(context);
+    }
 
     return {
       items,
@@ -68,6 +119,9 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
       error: null,
     };
   } catch (err) {
+    if (err instanceof Response) {
+      throw err;
+    }
     optOutPublicCache(context);
     log.error(
       err instanceof Error

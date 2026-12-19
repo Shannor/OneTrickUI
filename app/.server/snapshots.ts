@@ -1,4 +1,14 @@
-import { getSimilarSnapshots, getSnapshotSessions } from '~/api';
+import {
+  type CharacterSnapshot,
+  getSimilarSnapshots,
+  getSnapshot,
+  getSnapshotSessions,
+} from '~/api';
+
+const snapshotFetchCache = new WeakMap<
+  Request,
+  Map<string, ReturnType<typeof getSnapshot<false>>>
+>();
 
 const similarFetchCache = new WeakMap<
   Request,
@@ -9,6 +19,44 @@ const snapshotSessionsFetchCache = new WeakMap<
   Request,
   Map<string, ReturnType<typeof getSnapshotSessions<false>>>
 >();
+
+export function snapshotBelongsToProfile(
+  snapshot: Pick<CharacterSnapshot, 'userId' | 'characterId'>,
+  userId: string,
+  characterId: string,
+): boolean {
+  return snapshot.userId === userId && snapshot.characterId === characterId;
+}
+
+/**
+ * Per-request deduplicated fetch for `getSnapshot` so parent and child loadout
+ * loaders share one backend lookup when they verify snapshot ownership.
+ */
+export function getCachedSnapshot(
+  request: Request | undefined,
+  snapshotId: string,
+) {
+  const callApi = () => getSnapshot({ path: { snapshotId } });
+
+  if (!request) {
+    return callApi();
+  }
+
+  let map = snapshotFetchCache.get(request);
+  if (!map) {
+    map = new Map();
+    snapshotFetchCache.set(request, map);
+  }
+
+  const existing = map.get(snapshotId);
+  if (existing) {
+    return existing;
+  }
+
+  const promise = callApi();
+  map.set(snapshotId, promise);
+  return promise;
+}
 
 export function requestTargetsSimilarRoute(request: Request): boolean {
   try {

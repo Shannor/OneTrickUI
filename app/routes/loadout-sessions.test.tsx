@@ -5,6 +5,7 @@ import type { ComponentProps } from 'react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getAuth } from '~/.server/auth';
+import { cacheControlContext } from '~/.server/cache-control';
 import {
   type CharacterSnapshot,
   getSnapshot,
@@ -19,7 +20,7 @@ import {
   makeProfile,
 } from '~/test/api-helpers';
 import { makeSnapshot } from '~/test/loadout-fixtures';
-import { makeLoaderArgs } from '~/test/router-helpers';
+import { makeLoaderArgs, makeRouterContext } from '~/test/router-helpers';
 import { makeLoadoutSessionStats, makeSession } from '~/test/session-fixtures';
 
 import { loader as loadoutLoader } from './loadout';
@@ -89,6 +90,110 @@ describe('loadout-sessions route loader and component', () => {
       snapshot: targetSnapshot,
       path: 'https://d2onetrick.com/profile/user-1/c/char-1/loadouts/snap-target',
     });
+    vi.mocked(getSnapshot).mockResolvedValue(apiOk(targetSnapshot));
+  });
+
+  function makeCacheContext() {
+    const state = { publicEligible: false, optOut: false };
+    const context = makeRouterContext((ctx) => {
+      ctx.set(cacheControlContext, state);
+    });
+    return { state, context };
+  }
+
+  it('throws 404 without exposing sessions when the snapshot belongs to another profile or character', async () => {
+    vi.mocked(getSnapshotSessions).mockResolvedValue(
+      apiOk({
+        items: [makeSession({ id: 'sess-other' })],
+        loadoutStats: {},
+      }),
+    );
+
+    for (const params of [
+      { ...DEFAULT_PARAMS, id: 'someone-else' },
+      { ...DEFAULT_PARAMS, characterId: 'char-other' },
+    ]) {
+      const { state, context } = makeCacheContext();
+      const thrown = await loader(
+        makeLoaderArgs({
+          request: `http://localhost/profile/${params.id}/c/${params.characterId}/loadouts/snap-target/sessions`,
+          params,
+          context,
+        }),
+      ).catch((err: unknown) => err);
+
+      expect(thrown).toBeInstanceOf(Response);
+      expect((thrown as Response).status).toBe(404);
+      expect(state.optOut).toBe(true);
+    }
+  });
+
+  it('returns no sessions for a merged snapshot so the parent redirect wins', async () => {
+    vi.mocked(getSnapshot).mockResolvedValue(
+      apiOk(makeSnapshot({ ...targetSnapshot, mergedIntoId: 'snap-new' })),
+    );
+    vi.mocked(getSnapshotSessions).mockResolvedValue(
+      apiOk({ items: [makeSession()], loadoutStats: {} }),
+    );
+
+    const result = await loader(
+      makeLoaderArgs({
+        request:
+          'http://localhost/profile/user-1/c/char-1/loadouts/snap-target/sessions',
+        params: DEFAULT_PARAMS,
+      }),
+    );
+
+    expect(result).toEqual({ items: [], loadoutStats: {}, error: null });
+  });
+
+  it('opts out of the public cache while a session is active or competitive tracking is finalizing', async () => {
+    const cases = [
+      makeSession({ id: 'live', status: 'pending' }),
+      makeSession({
+        id: 'finalizing',
+        status: 'complete',
+        compTracking: { enabled: true, start: { points: 10 } },
+      }),
+    ];
+
+    for (const session of cases) {
+      vi.mocked(getSnapshotSessions).mockResolvedValueOnce(
+        apiOk({ items: [session], loadoutStats: {} }),
+      );
+      const { state, context } = makeCacheContext();
+      await loader(
+        makeLoaderArgs({
+          request:
+            'http://localhost/profile/user-1/c/char-1/loadouts/snap-target/sessions',
+          params: DEFAULT_PARAMS,
+          context,
+        }),
+      );
+      expect(state.optOut).toBe(true);
+    }
+  });
+
+  it('marks the response public-cacheable when every session is settled', async () => {
+    vi.mocked(getSnapshotSessions).mockResolvedValueOnce(
+      apiOk({
+        items: [makeSession({ id: 'done', status: 'complete' })],
+        loadoutStats: {},
+      }),
+    );
+    const { state, context } = makeCacheContext();
+
+    await loader(
+      makeLoaderArgs({
+        request:
+          'http://localhost/profile/user-1/c/char-1/loadouts/snap-target/sessions',
+        params: DEFAULT_PARAMS,
+        context,
+      }),
+    );
+
+    expect(state.publicEligible).toBe(true);
+    expect(state.optOut).toBe(false);
   });
 
   it('deduplicates getSnapshotSessions across parent loadout and child loadout-sessions loaders on the same request', async () => {
@@ -125,6 +230,7 @@ describe('loadout-sessions route loader and component', () => {
     ]);
 
     expect(getSnapshotSessions).toHaveBeenCalledTimes(1);
+    expect(getSnapshot).toHaveBeenCalledTimes(1);
     expect(getSnapshotSessions).toHaveBeenCalledWith({
       path: { snapshotId: 'snap-target' },
     });
