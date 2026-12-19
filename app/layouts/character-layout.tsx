@@ -70,6 +70,7 @@ export function CharacterLayout() {
         characters={characters}
         activeCharacterId={characterId}
         buildCharacterHref={buildCharacterHref}
+        isInspecting={response.type === 'viewer' && response.isSignedIn}
       />
 
       <Outlet />

@@ -1,39 +1,15 @@
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { RouterProvider, createMemoryRouter } from 'react-router';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import {
+  makeAuthResponse,
+  makeCharacter,
+  makeProfile,
+} from '~/test/api-helpers';
 
 import { CharacterLayout, buildCharacterSwitchHref } from './character-layout';
-
-vi.mock('~/hooks/use-route-loaders', () => ({
-  useProfileData: () => ({
-    type: 'owner',
-    profile: {
-      id: 'user-123',
-      displayName: 'TestGuardian',
-      characters: [
-        {
-          id: 'char-1',
-          class: 'Hunter',
-          race: 'Human',
-          light: 2000n,
-          emblemURL: '/logo.svg',
-          emblemBackgroundURL: '/hero-landing.svg',
-          currentTitle: 'Flawless',
-        },
-        {
-          id: 'char-2',
-          class: 'Warlock',
-          race: 'Awoken',
-          light: 1995n,
-          emblemURL: '/logo.svg',
-          emblemBackgroundURL: '/hero-landing.svg',
-          currentTitle: 'Conqueror',
-        },
-      ],
-    },
-  }),
-}));
 
 describe('buildCharacterSwitchHref', () => {
   it('preserves top-level loadouts, sessions, metrics, and fireteam sub-routes with search params', () => {
@@ -94,27 +70,63 @@ describe('buildCharacterSwitchHref', () => {
 });
 
 describe('CharacterLayout', () => {
-  it('renders the active character banner, stepped crest tab, and swap popover', () => {
-    const router = createMemoryRouter(
-      [
+  it.each([
+    ['profile owner', 'owner', 'user-123', false],
+    ['signed-in viewer', 'viewer', 'another-user', true],
+    ['signed-out visitor', 'viewer', undefined, false],
+  ] as const)(
+    'keeps the emblem inspection state for a %s after swapping Guardians',
+    async (_label, type, viewerId, isInspected) => {
+      const user = userEvent.setup();
+      const router = createMemoryRouter(
+        [
+          {
+            id: 'routes/profile-state',
+            path: '/profile/:id/c/:characterId',
+            element: <CharacterLayout />,
+            HydrateFallback: () => null,
+            loader: () => ({
+              type,
+              isSignedIn: Boolean(viewerId),
+              auth: viewerId ? makeAuthResponse({ id: viewerId }) : undefined,
+              profile: makeProfile({
+                id: 'user-123',
+                characters: [
+                  makeCharacter(),
+                  makeCharacter({
+                    id: 'char-2',
+                    class: 'Warlock',
+                    light: 1995n,
+                  }),
+                ],
+              }),
+            }),
+          },
+        ],
         {
-          path: '/profile/:id/c/:characterId',
-          element: <CharacterLayout />,
+          initialEntries: ['/profile/user-123/c/char-1'],
         },
-      ],
-      {
-        initialEntries: ['/profile/user-123/c/char-1'],
-      },
-    );
+      );
 
-    render(<RouterProvider router={router} />);
+      render(<RouterProvider router={router} />);
 
-    expect(screen.getByRole('heading', { name: 'Hunter' })).toBeInTheDocument();
-    expect(
-      screen.getByRole('link', { name: 'Switch to Warlock (1995)' }),
-    ).toHaveAttribute('href', '/profile/user-123/c/char-2');
+      const hunter = await screen.findByRole('heading', { name: 'Hunter' });
+      expect(hunter.closest('[data-inspected]')).toHaveAttribute(
+        'data-inspected',
+        String(isInspected),
+      );
+      expect(
+        screen.getByRole('link', { name: 'Switch to Warlock (1995)' }),
+      ).toHaveAttribute('href', '/profile/user-123/c/char-2');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Swap Guardian' }));
-    expect(screen.getByText('Warlock')).toBeInTheDocument();
-  });
+      await user.click(screen.getByRole('button', { name: 'Swap Guardian' }));
+      await user.click(screen.getByRole('link', { name: /^Warlock/ }));
+
+      const warlock = await screen.findByRole('heading', { name: 'Warlock' });
+      expect(warlock.closest('[data-inspected]')).toHaveAttribute(
+        'data-inspected',
+        String(isInspected),
+      );
+    },
+  );
 });
