@@ -149,16 +149,13 @@ export function Sidebar() {
     }
   }, [characterId, signedInUserId, profileResponse?.type]);
 
-  // Determine user characters
   const userCharacters = getUserCharacters(signedInUser, profileResponse);
+  const cachedCharacter = userCharacters.find(({ id }) => id === cachedCharId);
 
-  const defaultCharacterId = userCharacters[0]?.id;
-
-  // Active character ID for signed-in user's own profile routes
   const activeUserCharacterId =
     (profileResponse?.type === 'owner' && characterId) ||
-    cachedCharId ||
-    defaultCharacterId;
+    cachedCharacter?.id ||
+    userCharacters[0]?.id;
 
   const userDisplayName = getUserDisplayName(signedInUser, profileResponse);
 

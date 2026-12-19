@@ -1,5 +1,5 @@
 import { ArrowLeftFromLine, Eye, type LucideIcon } from 'lucide-react';
-import { Link, NavLink, useLocation } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { isRouteActive } from '~/components/nav-projects';
 import { buttonVariants } from '~/components/ui/button';
 import {
@@ -109,10 +109,9 @@ export function InspectingNavGroup({
                     }
                   }}
                 >
-                  <NavLink
+                  <Link
                     to={item.url}
                     prefetch="intent"
-                    end
                     aria-current={active ? 'page' : undefined}
                     className={
                       active
@@ -126,7 +125,7 @@ export function InspectingNavGroup({
                       }
                     />
                     <span>{item.name}</span>
-                  </NavLink>
+                  </Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>
             );

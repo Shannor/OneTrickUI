@@ -59,6 +59,10 @@ function renderSidebar({
             path: 'profile/:id/c/:characterId/sessions',
             element: <div>Character Sessions</div>,
           },
+          {
+            path: 'profile/:id/c/:characterId/sessions/:sessionId',
+            element: <div>Session Detail</div>,
+          },
         ],
       },
       {
@@ -222,7 +226,7 @@ describe('Sidebar layout', () => {
       user: {
         id: 'owner-1',
         displayName: 'Zone 6 Weegee',
-        characters: [{ id: 'owner-default-char' }],
+        characters: [{ id: 'owner-default-char' }, { id: 'owner-cached-char' }],
       },
     });
     mockUseOptionalProfileData.mockReturnValue({
@@ -291,70 +295,96 @@ describe('Sidebar layout', () => {
     ).toHaveAttribute('href', '/profile/owner-1/c/owner-cached-char');
   });
 
-  it('marks only the current inspected subroute as the current page', () => {
-    mockUseRootData.mockReturnValue({
-      user: {
-        id: 'owner-1',
-        displayName: 'Zone 6 Weegee',
-        characters: [{ id: 'owner-default-char' }],
-      },
-    });
-    mockUseOptionalProfileData.mockReturnValue({
-      type: 'viewer',
-      isSignedIn: true,
-      profile: {
-        id: 'rival-2',
-        displayName: 'Rival Guardian',
-        characters: [{ id: 'rival-titan' }],
-      },
-      auth: { id: 'owner-1' },
-    });
+  it.each(['sessions', 'sessions/session-1'])(
+    'marks only the inspected Sessions link as current on %s',
+    (subroute) => {
+      mockUseRootData.mockReturnValue({
+        user: {
+          id: 'owner-1',
+          displayName: 'Zone 6 Weegee',
+          characters: [{ id: 'owner-default-char' }],
+        },
+      });
+      mockUseOptionalProfileData.mockReturnValue({
+        type: 'viewer',
+        isSignedIn: true,
+        profile: {
+          id: 'rival-2',
+          displayName: 'Rival Guardian',
+          characters: [{ id: 'rival-titan' }],
+        },
+        auth: { id: 'owner-1' },
+      });
 
-    const { sidebar } = renderSidebar({
-      initialEntry: '/profile/rival-2/c/rival-titan/sessions',
-    });
+      const { sidebar } = renderSidebar({
+        initialEntry: `/profile/rival-2/c/rival-titan/${subroute}`,
+      });
 
-    const inspectingGroup = sidebar.querySelector<HTMLElement>(
-      '[data-inspecting-group="true"]',
-    );
-    expect(
-      within(inspectingGroup!).getByRole('link', { name: 'Sessions' }),
-    ).toHaveAttribute('aria-current', 'page');
-    expect(
-      within(inspectingGroup!).getByRole('link', { name: 'Overview' }),
-    ).not.toHaveAttribute('aria-current');
-  });
+      const inspectingGroup = sidebar.querySelector<HTMLElement>(
+        '[data-inspecting-group="true"]',
+      );
+      const links = within(inspectingGroup!);
+      expect(links.queryAllByRole('link', { current: 'page' })).toEqual([
+        links.getByRole('link', { name: 'Sessions' }),
+      ]);
+    },
+  );
 
-  it('falls back to /profile/:userId on return links when the signed-in viewer has no character', () => {
-    mockUseRootData.mockReturnValue({
-      user: {
-        id: 'owner-empty',
-        displayName: 'New Light',
-        characters: [],
-      },
-    });
-    mockUseOptionalProfileData.mockReturnValue({
-      type: 'viewer',
-      isSignedIn: true,
-      profile: {
-        id: 'rival-2',
-        displayName: 'Rival Guardian',
-        characters: [{ id: 'rival-titan' }],
-      },
-      auth: { id: 'owner-empty' },
-    });
+  it.each([
+    {
+      scenario: 'the cached Guardian was deleted and other Guardians remain',
+      cachedId: 'owner-deleted-char',
+      characters: [{ id: 'owner-default-char' }, { id: 'owner-other-char' }],
+      returnUrl: '/profile/owner-1/c/owner-default-char',
+    },
+    {
+      scenario: 'the cached Guardian was deleted and no Guardians remain',
+      cachedId: 'owner-deleted-char',
+      characters: [],
+      returnUrl: '/profile/owner-1',
+    },
+    {
+      scenario: 'the player has no cached or available Guardians',
+      cachedId: undefined,
+      characters: [],
+      returnUrl: '/profile/owner-1',
+    },
+  ])(
+    'falls back on both return links when $scenario',
+    ({ cachedId, characters, returnUrl }) => {
+      if (cachedId) {
+        saveActiveCharacterCache('owner-1', cachedId);
+      }
+      mockUseRootData.mockReturnValue({
+        user: {
+          id: 'owner-1',
+          displayName: 'New Light',
+          characters,
+        },
+      });
+      mockUseOptionalProfileData.mockReturnValue({
+        type: 'viewer',
+        isSignedIn: true,
+        profile: {
+          id: 'rival-2',
+          displayName: 'Rival Guardian',
+          characters: [{ id: 'rival-titan' }],
+        },
+        auth: { id: 'owner-1' },
+      });
 
-    const { sidebar } = renderSidebar({
-      initialEntry: '/profile/rival-2/c/rival-titan',
-    });
+      const { sidebar } = renderSidebar({
+        initialEntry: '/profile/rival-2/c/rival-titan',
+      });
 
-    expect(
-      within(sidebar).getByRole('link', { name: 'Back to My Profile' }),
-    ).toHaveAttribute('href', '/profile/owner-empty');
-    expect(
-      screen.getByRole('link', { name: 'Return to My Profile' }),
-    ).toHaveAttribute('href', '/profile/owner-empty');
-  });
+      expect(
+        within(sidebar).getByRole('link', { name: 'Back to My Profile' }),
+      ).toHaveAttribute('href', returnUrl);
+      expect(
+        screen.getByRole('link', { name: 'Return to My Profile' }),
+      ).toHaveAttribute('href', returnUrl);
+    },
+  );
 
   it('returns to the signed-in owner Overview when clicking the desktop or mobile return button', async () => {
     const user = userEvent.setup();
@@ -363,7 +393,7 @@ describe('Sidebar layout', () => {
       user: {
         id: 'owner-1',
         displayName: 'Zone 6 Weegee',
-        characters: [{ id: 'owner-default-char' }],
+        characters: [{ id: 'owner-default-char' }, { id: 'owner-cached-char' }],
       },
     });
     mockUseOptionalProfileData.mockReturnValue({
@@ -449,7 +479,7 @@ describe('Sidebar layout', () => {
       user: {
         id: 'owner-1',
         displayName: 'Zone 6 Weegee',
-        characters: [{ id: 'owner-default-char' }],
+        characters: [{ id: 'owner-default-char' }, { id: 'owner-cached-char' }],
       },
     });
     mockUseOptionalProfileData.mockReturnValue({
