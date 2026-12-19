@@ -15,6 +15,23 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
+    id: '2026-12-19',
+    date: 'December 19, 2026',
+    title: 'Loadout Sessions History Tab',
+    summary:
+      'Jump straight from any loadout to every tracked session where you or another Guardian ran it, complete with match usage and loadout-specific results.',
+    changes: [
+      {
+        type: 'feature',
+        text: 'Open the new Sessions tab on any loadout page to browse every active and completed session that used that loadout, visible to both profile owners and visitors.',
+      },
+      {
+        type: 'feature',
+        text: 'See how many matches in each session used that loadout alongside its W-L record and K/D so multi-loadout sessions stay easy to read.',
+      },
+    ],
+  },
+  {
     id: '2026-12-18',
     date: 'December 18, 2026',
     title: 'Cleaner Cards, Responsive Grids & Unified Controls',

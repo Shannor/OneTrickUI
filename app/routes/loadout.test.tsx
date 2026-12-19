@@ -11,6 +11,7 @@ import {
   type CharacterSnapshot,
   getSimilarSnapshots,
   getSnapshot,
+  getSnapshotSessions,
 } from '~/api';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import {
@@ -30,6 +31,7 @@ import {
   makeSocket,
 } from '~/test/loadout-fixtures';
 import { makeLoaderArgs, makeRouterContext } from '~/test/router-helpers';
+import { makeSession } from '~/test/session-fixtures';
 
 import { Loadout, loader } from './loadout';
 
@@ -87,6 +89,7 @@ vi.mock('~/api', async (importOriginal) => {
     ...actual,
     getSnapshot: vi.fn(),
     getSimilarSnapshots: vi.fn(),
+    getSnapshotSessions: vi.fn(),
   };
 });
 
@@ -121,6 +124,9 @@ describe('loadout route loader and component', () => {
       isScopedPending: false,
       nextLocation: undefined,
     });
+    vi.mocked(getSnapshotSessions).mockResolvedValue(
+      apiOk({ items: [], loadoutStats: {} }),
+    );
   });
 
   it('redirects synchronously to target loadout route when snapshot.mergedIntoId is present without calling getSimilarSnapshots even for owners', async () => {
@@ -153,6 +159,7 @@ describe('loadout route loader and component', () => {
       '/profile/user-1/c/char-1/loadouts/snap-target-999',
     );
     expect(getSimilarSnapshots).not.toHaveBeenCalled();
+    expect(getSnapshotSessions).not.toHaveBeenCalled();
   });
 
   it('returns immediately on non-/similar routes while getSimilarSnapshots is pending with includeStats: false, and skips for non-owners', async () => {
@@ -304,6 +311,7 @@ describe('loadout route loader and component', () => {
       error: undefined,
       path: 'https://d2onetrick.com/profile/user-1/c/char-1/loadouts/snap-archived',
       similarCount: deferredCount.promise,
+      sessionCount: 0,
     });
 
     const router = createMemoryRouter(
@@ -351,6 +359,7 @@ describe('loadout route loader and component', () => {
       error: undefined,
       path: 'https://d2onetrick.com/profile/user-1/c/char-1/loadouts/snap-archived',
       similarCount: deferredCount.promise,
+      sessionCount: 0,
     });
 
     const router = createMemoryRouter(
@@ -389,6 +398,7 @@ describe('loadout route loader and component', () => {
       error: undefined,
       path: 'https://d2onetrick.com/profile/user-1/c/char-1/loadouts/snap-archived',
       similarCount: 4,
+      sessionCount: 2,
     });
 
     const router = createMemoryRouter(
@@ -439,6 +449,9 @@ describe('loadout route loader and component', () => {
     expect(
       screen.queryByRole('tab', { name: /similar/i }),
     ).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /sessions/i })).toHaveTextContent(
+      'Sessions2',
+    );
   });
 
   it('forks evlog logger when streaming similarCount on non-/similar routes and uses direct logger on /similar', async () => {
@@ -478,9 +491,13 @@ describe('loadout route loader and component', () => {
       ),
     );
 
-    expect(forkSpy).toHaveBeenCalledTimes(1);
+    expect(forkSpy).toHaveBeenCalledTimes(2);
     expect(forkSpy).toHaveBeenCalledWith(
       'loadout.similar_count',
+      expect.any(Function),
+    );
+    expect(forkSpy).toHaveBeenCalledWith(
+      'loadout.session_count',
       expect.any(Function),
     );
     expect(await detailsRes.similarCount).toBe(1);
@@ -498,8 +515,255 @@ describe('loadout route loader and component', () => {
       ),
     );
 
-    expect(forkSpy).not.toHaveBeenCalled();
+    expect(forkSpy).not.toHaveBeenCalledWith(
+      'loadout.similar_count',
+      expect.any(Function),
+    );
     expect(similarRes.similarCount).toBe(1);
+
+    forkSpy.mockClear();
+    vi.mocked(getSnapshotSessions).mockResolvedValueOnce(
+      apiOk({ items: [makeSession({ id: 'sess-1' })], loadoutStats: {} }),
+    );
+
+    const sessionsRes = expectLoaderData(
+      await loader(
+        makeLoaderArgs({
+          request:
+            'http://localhost/profile/user-1/c/char-1/loadouts/snap-archived/sessions',
+          params: DEFAULT_PARAMS,
+          context,
+        }),
+      ),
+    );
+
+    expect(forkSpy).not.toHaveBeenCalledWith(
+      'loadout.session_count',
+      expect.any(Function),
+    );
+    expect(sessionsRes.sessionCount).toBe(1);
+  });
+
+  it('streams sessionCount for guests without blocking and resolves to 0 on API errors or rejections', async () => {
+    const sessionsDeferred =
+      createDeferred<Awaited<ReturnType<typeof getSnapshotSessions<false>>>>();
+    vi.mocked(getAuth).mockResolvedValueOnce(undefined);
+    vi.mocked(getSnapshot).mockResolvedValueOnce(apiOk(mockSnapshot));
+    vi.mocked(getSnapshotSessions).mockReturnValueOnce(
+      sessionsDeferred.promise,
+    );
+
+    const guestResult = expectLoaderData(
+      await loader(
+        makeLoaderArgs({
+          request:
+            'http://localhost/profile/user-1/c/char-1/loadouts/snap-archived',
+          params: DEFAULT_PARAMS,
+        }),
+      ),
+    );
+
+    expect(guestResult.sessionCount).toBeInstanceOf(Promise);
+    sessionsDeferred.resolve(
+      apiOk({
+        items: [makeSession({ id: 'sess-1' }), makeSession({ id: 'sess-2' })],
+        loadoutStats: {},
+      }),
+    );
+    expect(await guestResult.sessionCount).toBe(2);
+
+    vi.mocked(getAuth).mockResolvedValueOnce(undefined);
+    vi.mocked(getSnapshot).mockResolvedValueOnce(apiOk(mockSnapshot));
+    vi.mocked(getSnapshotSessions).mockResolvedValueOnce(
+      apiError(makeOneTrickError({ message: 'failed' })),
+    );
+
+    const errResult = expectLoaderData(
+      await loader(
+        makeLoaderArgs({
+          request:
+            'http://localhost/profile/user-1/c/char-1/loadouts/snap-archived',
+          params: DEFAULT_PARAMS,
+        }),
+      ),
+    );
+    expect(await errResult.sessionCount).toBe(0);
+
+    vi.mocked(getAuth).mockResolvedValueOnce(undefined);
+    vi.mocked(getSnapshot).mockResolvedValueOnce(apiOk(mockSnapshot));
+    vi.mocked(getSnapshotSessions).mockRejectedValueOnce(new Error('offline'));
+
+    const rejectResult = expectLoaderData(
+      await loader(
+        makeLoaderArgs({
+          request:
+            'http://localhost/profile/user-1/c/char-1/loadouts/snap-archived',
+          params: DEFAULT_PARAMS,
+        }),
+      ),
+    );
+    expect(await rejectResult.sessionCount).toBe(0);
+  });
+
+  it('redirects merged snapshots to the replacement loadout and preserves the Sessions tab', async () => {
+    vi.mocked(getAuth).mockResolvedValue(makeAuthResponse({ id: 'user-1' }));
+    vi.mocked(getSnapshot).mockResolvedValue(
+      apiOk(makeSnapshot({ ...mockSnapshot, mergedIntoId: 'snap-target-999' })),
+    );
+
+    const sessionsRedirect = await loader(
+      makeLoaderArgs({
+        request:
+          'http://localhost/profile/user-1/c/char-1/loadouts/snap-archived/sessions',
+        params: DEFAULT_PARAMS,
+      }),
+    );
+    expect(sessionsRedirect).toBeInstanceOf(Response);
+    expect((sessionsRedirect as Response).headers.get('Location')).toBe(
+      '/profile/user-1/c/char-1/loadouts/snap-target-999/sessions',
+    );
+
+    const sessionsDataRedirect = await loader(
+      makeLoaderArgs({
+        request:
+          'http://localhost/profile/user-1/c/char-1/loadouts/snap-archived/sessions.data',
+        params: DEFAULT_PARAMS,
+      }),
+    );
+    expect((sessionsDataRedirect as Response).headers.get('Location')).toBe(
+      '/profile/user-1/c/char-1/loadouts/snap-target-999/sessions',
+    );
+  });
+
+  it('does not fetch or expose a session count when the snapshot belongs to a different profile', async () => {
+    vi.mocked(getAuth).mockResolvedValue(undefined);
+    vi.mocked(getSnapshot).mockResolvedValue(
+      apiOk(makeSnapshot({ ...mockSnapshot, userId: 'someone-else' })),
+    );
+
+    const result = expectLoaderData(
+      await loader(
+        makeLoaderArgs({
+          request:
+            'http://localhost/profile/user-1/c/char-1/loadouts/snap-archived',
+          params: DEFAULT_PARAMS,
+        }),
+      ),
+    );
+
+    expect(result.sessionCount).toBe(0);
+    expect(getSnapshotSessions).not.toHaveBeenCalled();
+  });
+
+  it('shows the Sessions child route item count in the tab badge when the initial parent count was stale', async () => {
+    const props = makeLoadoutProps({
+      snapshot: mockSnapshot,
+      error: undefined,
+      path: 'https://d2onetrick.com/profile/user-1/c/char-1/loadouts/snap-archived',
+      similarCount: 0,
+      sessionCount: 0,
+    });
+
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/profile/:id/c/:characterId/loadouts/:snapshotId',
+          element: (
+            <TooltipProvider>
+              <Loadout {...props} />
+            </TooltipProvider>
+          ),
+          children: [
+            {
+              index: true,
+              element: <div>Details</div>,
+            },
+            {
+              path: 'sessions',
+              id: 'loadout-sessions',
+              loader: () => ({
+                items: [
+                  makeSession({ id: 'sess-1' }),
+                  makeSession({ id: 'sess-2' }),
+                  makeSession({ id: 'sess-3' }),
+                ],
+                loadoutStats: {},
+                error: null,
+              }),
+              element: <div>Sessions list</div>,
+            },
+          ],
+        },
+      ],
+      {
+        initialEntries: ['/profile/user-1/c/char-1/loadouts/snap-archived'],
+      },
+    );
+
+    render(<RouterProvider router={router} />);
+    expect(screen.getByRole('tab', { name: /sessions/i })).toHaveTextContent(
+      /^Sessions$/,
+    );
+
+    await act(async () => {
+      await router.navigate(
+        '/profile/user-1/c/char-1/loadouts/snap-archived/sessions',
+      );
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole('tab', { name: /sessions/i })).toHaveTextContent(
+        'Sessions3',
+      );
+    });
+  });
+
+  it('renders "Sessions" tab immediately while sessionCount is pending and streams the badge for guests', async () => {
+    mockUseProfileData.mockReturnValue({
+      type: 'public',
+      profile: ownerProfile,
+      character: hunterCharacter,
+    });
+    const deferredCount = createDeferred<number>();
+    const props = makeLoadoutProps({
+      snapshot: mockSnapshot,
+      error: undefined,
+      path: 'https://d2onetrick.com/profile/user-1/c/char-1/loadouts/snap-archived',
+      similarCount: 0,
+      sessionCount: deferredCount.promise,
+    });
+
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/profile/:id/c/:characterId/loadouts/:snapshotId',
+          element: (
+            <TooltipProvider>
+              <Loadout {...props} />
+            </TooltipProvider>
+          ),
+        },
+      ],
+      {
+        initialEntries: ['/profile/user-1/c/char-1/loadouts/snap-archived'],
+      },
+    );
+
+    render(<RouterProvider router={router} />);
+
+    expect(screen.getByRole('tab', { name: /sessions/i })).toHaveTextContent(
+      /^Sessions$/,
+    );
+
+    await act(async () => {
+      deferredCount.resolve(5);
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole('tab', { name: /sessions/i })).toHaveTextContent(
+        'Sessions5',
+      );
+    });
   });
 
   it('resets SimilarCountBadge Suspense boundary when navigating between loadouts inside startTransition', async () => {
@@ -534,6 +798,7 @@ describe('loadout route loader and component', () => {
         error: undefined,
         path: `https://d2onetrick.com/profile/user-1/c/char-1/loadouts/${state.snapshot.id}`,
         similarCount: state.similarCount,
+        sessionCount: 0,
       });
 
       return (
@@ -600,6 +865,7 @@ describe('loadout route loader and component', () => {
       error: undefined,
       path: 'https://d2onetrick.com/profile/user-1/c/char-1/loadouts/snap-archived',
       similarCount: 3,
+      sessionCount: 0,
     });
 
     const router = createMemoryRouter(
@@ -737,6 +1003,7 @@ describe('loadout route loader and component', () => {
       error: undefined,
       path: 'https://d2onetrick.com/profile/user-1/c/char-1/loadouts/snap-archived',
       similarCount: 0,
+      sessionCount: 0,
     });
 
     const ownerRouter = createMemoryRouter(
@@ -836,6 +1103,7 @@ describe('loadout route loader and component', () => {
       error: undefined,
       path: 'https://d2onetrick.com/profile/user-1/c/char-1/loadouts/snap-1',
       similarCount: 0,
+      sessionCount: 0,
     });
 
     const router = createMemoryRouter(

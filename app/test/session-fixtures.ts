@@ -1,5 +1,6 @@
 import type {
   ActivityHistory,
+  LoadoutSessionStats,
   Session,
   SessionDetailResponse,
   SessionLoadout,
@@ -7,6 +8,22 @@ import type {
   SessionMatch,
   SessionMatchCompanion,
 } from '~/api';
+
+export function makeLoadoutSessionStats(
+  overrides: Partial<LoadoutSessionStats> = {},
+): LoadoutSessionStats {
+  return {
+    matchesPlayed: 4,
+    wins: 3,
+    losses: 1,
+    kills: 48,
+    deaths: 32,
+    assists: 16,
+    kdRatio: 1.5,
+    winRate: 0.75,
+    ...overrides,
+  };
+}
 
 export function makeSession(overrides: Partial<Session> = {}): Session {
   return {

@@ -11,6 +11,7 @@ import {
   redirect,
   useLocation,
   useParams,
+  useRouteLoaderData,
 } from 'react-router';
 import { getAuth } from '~/.server/auth';
 import {
@@ -20,9 +21,12 @@ import {
 import { getRequestLogger, runWithForkedLogger } from '~/.server/logger';
 import {
   getCachedSimilarSnapshots,
+  getCachedSnapshot,
+  getCachedSnapshotSessions,
+  requestTargetsSessionsRoute,
   requestTargetsSimilarRoute,
+  snapshotBelongsToProfile,
 } from '~/.server/snapshots';
-import { getSnapshot } from '~/api';
 import { Empty } from '~/components/empty';
 import { LoadoutHeaderActions } from '~/components/loadout-header-actions';
 import { LoadoutUpdateForm } from '~/components/loadout-update-form';
@@ -32,6 +36,7 @@ import { buildDimLoadoutUrl } from '~/hooks/use-loadout';
 import { useNavigationState, useProfileData } from '~/hooks/use-route-loaders';
 import { buildLoadoutMetricsShareSearch } from '~/lib/metrics-url-filters';
 import { cn } from '~/lib/utils';
+import type { loader as sessionsLoader } from '~/routes/loadout-sessions';
 
 import type { Route } from './+types/loadout';
 
@@ -54,9 +59,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
 
   const [auth, { data: snapshot, error }] = await Promise.all([
     request ? getAuth(request) : Promise.resolve(undefined),
-    getSnapshot({
-      path: { snapshotId },
-    }),
+    getCachedSnapshot(request, snapshotId),
   ]);
   const isOwner = Boolean(auth?.id && auth.id === id);
 
@@ -70,6 +73,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
       error: 'Failed to load loadout',
       path,
       similarCount: 0 as number | Promise<number>,
+      sessionCount: 0 as number | Promise<number>,
     };
   }
   if (!snapshot) {
@@ -80,18 +84,23 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
       error: 'Loadout Not Found',
       path,
       similarCount: 0 as number | Promise<number>,
+      sessionCount: 0 as number | Promise<number>,
     };
-  }
-
-  if (snapshot.mergedIntoId) {
-    return redirect(
-      `/profile/${id}/c/${characterId}/loadouts/${snapshot.mergedIntoId}`,
-    );
   }
 
   const targetsSimilarRoute = Boolean(
     request && requestTargetsSimilarRoute(request),
   );
+  const targetsSessionsRoute = Boolean(
+    request && requestTargetsSessionsRoute(request),
+  );
+
+  if (snapshot.mergedIntoId) {
+    const mergedPath = `/profile/${id}/c/${characterId}/loadouts/${snapshot.mergedIntoId}`;
+    return redirect(
+      targetsSessionsRoute ? `${mergedPath}/sessions` : mergedPath,
+    );
+  }
 
   const fetchSimilarCount = async (
     targetLog: AuditableLogger,
@@ -128,11 +137,56 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     }
   };
 
+  const fetchSessionCount = async (
+    targetLog: AuditableLogger,
+  ): Promise<number> => {
+    try {
+      const res = await getCachedSnapshotSessions(request, snapshotId);
+      if (res.error) {
+        targetLog.error(
+          'Failed to fetch snapshot sessions count in loadout loader',
+          {
+            snapshot: { id: snapshotId, error: res.error },
+          },
+        );
+        return 0;
+      }
+      const count = res.data?.items?.length ?? 0;
+      targetLog.set({
+        snapshot: {
+          id: snapshotId,
+          userId: id,
+          characterId,
+          sessionCount: count,
+        },
+      });
+      return count;
+    } catch (err) {
+      targetLog.error(
+        err instanceof Error
+          ? err
+          : 'Failed to fetch snapshot sessions count in loadout loader',
+        { snapshot: { id: snapshotId, userId: id, characterId } },
+      );
+      return 0;
+    }
+  };
+
   const similarCount: number | Promise<number> = isOwner
     ? targetsSimilarRoute
       ? await fetchSimilarCount(log)
       : runWithForkedLogger(log, 'loadout.similar_count', fetchSimilarCount)
     : 0;
+
+  const sessionCount: number | Promise<number> = !snapshotBelongsToProfile(
+    snapshot,
+    id,
+    characterId,
+  )
+    ? 0
+    : targetsSessionsRoute
+      ? await fetchSessionCount(log)
+      : runWithForkedLogger(log, 'loadout.session_count', fetchSessionCount);
 
   if (!auth) {
     markPublicCacheable(context);
@@ -143,6 +197,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     error: undefined,
     path,
     similarCount,
+    sessionCount,
   };
 }
 
@@ -168,20 +223,20 @@ export function shouldRevalidate({
   return currentParams.snapshotId !== nextParams.snapshotId;
 }
 
-export function SimilarCountBadge({
+function TabCountBadge({
   snapshotId,
-  similarCount,
+  count,
 }: {
   snapshotId?: string;
-  similarCount: number | Promise<number>;
+  count: number | Promise<number>;
 }) {
   return (
     <Suspense key={snapshotId} fallback={null}>
-      <Await resolve={similarCount} errorElement={<></>}>
-        {(count) =>
-          count > 0 ? (
+      <Await resolve={count} errorElement={<></>}>
+        {(resolvedCount) =>
+          resolvedCount > 0 ? (
             <span className="rounded-full bg-primary/15 px-1.5 py-0.5 text-xs font-semibold text-primary">
-              {count}
+              {resolvedCount}
             </span>
           ) : null
         }
@@ -190,9 +245,30 @@ export function SimilarCountBadge({
   );
 }
 
+export function SimilarCountBadge({
+  snapshotId,
+  similarCount,
+}: {
+  snapshotId?: string;
+  similarCount: number | Promise<number>;
+}) {
+  return <TabCountBadge snapshotId={snapshotId} count={similarCount} />;
+}
+
+export function SessionCountBadge({
+  snapshotId,
+  sessionCount,
+}: {
+  snapshotId?: string;
+  sessionCount: number | Promise<number>;
+}) {
+  return <TabCountBadge snapshotId={snapshotId} count={sessionCount} />;
+}
+
 function resolveLoadoutTab(pathname: string): string {
   const tabPatterns = {
     metrics: /\/metrics\/?$/,
+    sessions: /\/sessions\/?$/,
     similar: /\/similar\/?$/,
     loadout: /.*/,
   };
@@ -205,9 +281,17 @@ function resolveLoadoutTab(pathname: string): string {
 }
 
 export function Loadout({ loaderData }: Route.ComponentProps) {
-  const { snapshot, error, path, similarCount = 0 } = loaderData;
+  const {
+    snapshot,
+    error,
+    path,
+    similarCount = 0,
+    sessionCount = 0,
+  } = loaderData;
   const { profile, character, type } = useProfileData();
   const { id, characterId } = useParams();
+  const sessionsData =
+    useRouteLoaderData<typeof sessionsLoader>('loadout-sessions');
   const isOwner = type === 'owner';
   const location = useLocation();
   const { isSubTab: isSwitchingTab, nextLocation } = useNavigationState();
@@ -216,6 +300,10 @@ export function Loadout({ loaderData }: Route.ComponentProps) {
     () => resolveLoadoutTab(location.pathname),
     [location.pathname],
   );
+  const displayedSessionCount =
+    currentTab === 'sessions' && sessionsData && !sessionsData.error
+      ? sessionsData.items.length
+      : sessionCount;
   const dimLoadoutUrl = React.useMemo(
     () =>
       buildDimLoadoutUrl({
@@ -301,13 +389,13 @@ export function Loadout({ loaderData }: Route.ComponentProps) {
         )}
       </div>
       <Tabs value={currentTab}>
-        <TabsList>
+        <TabsList className="max-w-full justify-start overflow-x-auto sm:justify-center">
           <TabsTrigger value="loadout" asChild>
             <NavLink
               to="."
               end
               prefetch="intent"
-              className="flex items-center gap-1.5"
+              className="flex items-center gap-1.5 px-2.5 sm:px-3"
             >
               <span>Loadout</span>
               {pendingTab === 'loadout' && (
@@ -319,11 +407,29 @@ export function Loadout({ loaderData }: Route.ComponentProps) {
             <NavLink
               to="metrics"
               prefetch="intent"
-              className="flex items-center gap-1.5"
+              className="flex items-center gap-1.5 px-2.5 sm:px-3"
             >
               <span>Metrics</span>
               {pendingTab === 'metrics' && (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              )}
+            </NavLink>
+          </TabsTrigger>
+          <TabsTrigger value="sessions" asChild>
+            <NavLink
+              to="sessions"
+              prefetch="intent"
+              className="flex items-center gap-1.5 px-2.5 sm:px-3"
+            >
+              <span>Sessions</span>
+              {pendingTab === 'sessions' ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <SessionCountBadge
+                  key={snapshot.id}
+                  snapshotId={snapshot.id}
+                  sessionCount={displayedSessionCount}
+                />
               )}
             </NavLink>
           </TabsTrigger>
@@ -332,7 +438,7 @@ export function Loadout({ loaderData }: Route.ComponentProps) {
               <NavLink
                 to="similar"
                 prefetch="intent"
-                className="flex items-center gap-1.5"
+                className="flex items-center gap-1.5 px-2.5 sm:px-3"
               >
                 <span>Similar</span>
                 {pendingTab === 'similar' ? (

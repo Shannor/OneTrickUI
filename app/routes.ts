@@ -38,6 +38,9 @@ export default [
           route('metrics', 'routes/loadout-metrics.tsx', {
             id: 'loadout-metrics',
           }),
+          route('sessions', 'routes/loadout-sessions.tsx', {
+            id: 'loadout-sessions',
+          }),
           route('similar', 'routes/loadout-similar.tsx', {
             id: 'loadout-similar',
           }),
