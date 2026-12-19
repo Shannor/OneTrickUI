@@ -7,6 +7,7 @@ import {
   SwordsIcon,
   TrophyIcon,
 } from 'lucide-react';
+import type { ReactNode } from 'react';
 import type { Session, SessionSummary, SessionWeaponSummary } from '~/api';
 import { SessionCompTrackingBanner } from '~/components/comp-tracking';
 import { SessionCardCompanions } from '~/components/session-companions';
@@ -38,9 +39,15 @@ export interface SessionCardProps {
   onClick: () => void | Promise<void>;
   session: Session;
   classname?: string;
+  context?: ReactNode;
 }
 
-export function SessionCard({ session, classname, onClick }: SessionCardProps) {
+export function SessionCard({
+  session,
+  classname,
+  onClick,
+  context,
+}: SessionCardProps) {
   const isPending = session.status === 'pending';
   const hasSummary = Boolean(session.summary);
 
@@ -60,6 +67,8 @@ export function SessionCard({ session, classname, onClick }: SessionCardProps) {
           isPending={isPending}
           variant="inline"
         />
+
+        {context}
 
         {hasSummary && session.summary ? (
           <SessionCardSummary summary={session.summary} />

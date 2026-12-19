@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getSimilarSnapshots } from '~/api';
+import { getSimilarSnapshots, getSnapshotSessions } from '~/api';
 import { apiOk } from '~/test/api-helpers';
 import { makeSnapshot } from '~/test/loadout-fixtures';
+import { makeSession } from '~/test/session-fixtures';
 
 import {
   getCachedSimilarSnapshots,
+  getCachedSnapshotSessions,
+  requestTargetsSessionsRoute,
   requestTargetsSimilarRoute,
 } from './snapshots';
 
@@ -13,6 +16,7 @@ vi.mock('~/api', async (importOriginal) => {
   return {
     ...actual,
     getSimilarSnapshots: vi.fn(),
+    getSnapshotSessions: vi.fn(),
   };
 });
 
@@ -191,6 +195,107 @@ describe('snapshots server helpers', () => {
       expect(getSimilarSnapshots).toHaveBeenLastCalledWith({
         path: { snapshotId: 'snap-1' },
         query: { includeStats: true },
+      });
+    });
+  });
+
+  describe('requestTargetsSessionsRoute', () => {
+    it('matches /sessions, /sessions/, and /sessions.data routes', () => {
+      expect(
+        requestTargetsSessionsRoute(
+          new Request(
+            'http://localhost/profile/u1/c/c1/loadouts/snap-1/sessions',
+          ),
+        ),
+      ).toBe(true);
+      expect(
+        requestTargetsSessionsRoute(
+          new Request(
+            'http://localhost/profile/u1/c/c1/loadouts/snap-1/sessions/',
+          ),
+        ),
+      ).toBe(true);
+      expect(
+        requestTargetsSessionsRoute(
+          new Request(
+            'http://localhost/profile/u1/c/c1/loadouts/snap-1/sessions.data',
+          ),
+        ),
+      ).toBe(true);
+    });
+
+    it('returns false for non-sessions loadout routes and invalid URLs', () => {
+      expect(
+        requestTargetsSessionsRoute(
+          new Request('http://localhost/profile/u1/c/c1/loadouts/snap-1'),
+        ),
+      ).toBe(false);
+      expect(
+        requestTargetsSessionsRoute(
+          new Request(
+            'http://localhost/profile/u1/c/c1/loadouts/snap-1/similar',
+          ),
+        ),
+      ).toBe(false);
+      expect(
+        requestTargetsSessionsRoute(
+          new Request(
+            'http://localhost/profile/u1/c/c1/loadouts/snap-1/sessions/extra',
+          ),
+        ),
+      ).toBe(false);
+      expect(
+        requestTargetsSessionsRoute({ url: 'not-a-valid-url' } as Request),
+      ).toBe(false);
+    });
+  });
+
+  describe('getCachedSnapshotSessions', () => {
+    it('deduplicates calls within the same Request and isolates separate Requests and snapshots', async () => {
+      vi.mocked(getSnapshotSessions).mockImplementation(({ path }) =>
+        Promise.resolve(
+          apiOk({
+            items: [makeSession({ id: `session-${path.snapshotId}` })],
+            loadoutStats: {},
+          }),
+        ),
+      );
+
+      const req1 = new Request(
+        'http://localhost/profile/u1/c/c1/loadouts/snap-1/sessions',
+      );
+      const p1 = getCachedSnapshotSessions(req1, 'snap-1');
+      const p2 = getCachedSnapshotSessions(req1, 'snap-1');
+
+      expect(p1).toBe(p2);
+      await Promise.all([p1, p2]);
+      expect(getSnapshotSessions).toHaveBeenCalledTimes(1);
+      expect(getSnapshotSessions).toHaveBeenCalledWith({
+        path: { snapshotId: 'snap-1' },
+      });
+
+      const pOtherSnapshot = getCachedSnapshotSessions(req1, 'snap-2');
+      expect(pOtherSnapshot).not.toBe(p1);
+      await pOtherSnapshot;
+      expect(getSnapshotSessions).toHaveBeenCalledTimes(2);
+
+      const req2 = new Request(
+        'http://localhost/profile/u1/c/c1/loadouts/snap-1/sessions',
+      );
+      const p3 = getCachedSnapshotSessions(req2, 'snap-1');
+      expect(p3).not.toBe(p1);
+      await p3;
+      expect(getSnapshotSessions).toHaveBeenCalledTimes(3);
+    });
+
+    it('calls getSnapshotSessions directly when request is undefined', async () => {
+      vi.mocked(getSnapshotSessions).mockResolvedValueOnce(
+        apiOk({ items: [], loadoutStats: {} }),
+      );
+
+      await getCachedSnapshotSessions(undefined, 'snap-1');
+      expect(getSnapshotSessions).toHaveBeenCalledWith({
+        path: { snapshotId: 'snap-1' },
       });
     });
   });
