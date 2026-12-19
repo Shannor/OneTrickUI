@@ -34,10 +34,22 @@ export const CHANGELOG: ReleaseNote[] = [
   {
     id: '2026-12-18',
     date: 'December 18, 2026',
-    title: 'Cleaner Cards, Responsive Grids & Unified Controls',
+    title: 'Clearer Profile Inspection & One-Tap Return. Plus UI Enhancements',
     summary:
-      'Simplified layouts remove cluttered nested boxes across Fireteam, Search, Session, and Scoreboard views while improving card readability and grid balance in both Light and Dark mode.',
+      'Always know when you are viewing another Guardian’s profile and jump straight back to your own Overview on desktop or mobile.',
     changes: [
+      {
+        type: 'improvement',
+        text: 'When signed in and browsing another Guardian’s profile on desktop, their navigation links are now framed in a blue Inspecting panel with a prominent Back to My Profile button right below Search.',
+      },
+      {
+        type: 'improvement',
+        text: 'On mobile, a slim sticky banner stays pinned beneath the header while viewing another player’s profile so you can always see whose stats are on screen and tap Return to My Profile.',
+      },
+      {
+        type: 'fix',
+        text: 'Signed-out visitors browsing a public profile can now jump between that Guardian’s Overview, Sessions, Loadouts, and Metrics directly from the sidebar.',
+      },
       {
         type: 'improvement',
         text: 'Simplified Search results, Fireteam cards, Session cards, Similar Loadout headers, and mobile Scoreboards so key stats and actions stand out cleanly without nested boxes.',
