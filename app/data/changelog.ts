@@ -29,6 +29,10 @@ export const CHANGELOG: ReleaseNote[] = [
         type: 'feature',
         text: 'See how many matches in each session used that loadout alongside its W-L record and K/D so multi-loadout sessions stay easy to read.',
       },
+      {
+        type: 'improvement',
+        text: 'While signed in, spot when you’re viewing another player’s profile by the sky-blue border around their active Guardian’s emblem.',
+      },
     ],
   },
   {

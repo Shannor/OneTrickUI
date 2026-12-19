@@ -14,6 +14,7 @@ export interface CharacterSwitcherProps {
   characters: Character[];
   activeCharacterId?: string;
   buildCharacterHref: (characterId: string) => string;
+  isInspecting?: boolean;
 }
 
 export function getCharacterStackOrder(
@@ -40,17 +41,20 @@ export interface ActiveEmblemBannerProps {
   character: Character;
   className?: string;
   rightSlot?: ReactNode;
+  isInspecting?: boolean;
 }
 
 export function ActiveEmblemBanner({
   character,
   className,
   rightSlot,
+  isInspecting = false,
 }: ActiveEmblemBannerProps) {
   const stackTitleOnMobile = Boolean(rightSlot);
 
   return (
     <div
+      data-inspected={isInspecting}
       style={{
         backgroundImage: character.emblemBackgroundURL
           ? `url(${character.emblemBackgroundURL})`
@@ -59,7 +63,7 @@ export function ActiveEmblemBanner({
         backgroundPosition: 'left center',
       }}
       className={cn(
-        'relative flex h-[64px] w-full min-w-0 items-center justify-between gap-1.5 overflow-hidden rounded-md border-2 border-primary bg-zinc-900 pl-16 pr-2 shadow-md sm:h-[76px] sm:gap-2 sm:pl-24 sm:pr-4',
+        'relative flex h-[64px] w-full min-w-0 items-center justify-between gap-1.5 overflow-hidden rounded-md border-2 border-primary bg-zinc-900 pl-16 pr-2 shadow-md data-[inspected=true]:border-sky-500/75 dark:data-[inspected=true]:border-sky-400 sm:h-[76px] sm:gap-2 sm:pl-24 sm:pr-4',
         className,
       )}
     >
@@ -327,6 +331,7 @@ export function CharacterSwitcher({
   characters,
   activeCharacterId,
   buildCharacterHref,
+  isInspecting,
 }: CharacterSwitcherProps) {
   const [open, setOpen] = useState(false);
   const { active, inactive } = getCharacterStackOrder(
@@ -346,6 +351,7 @@ export function CharacterSwitcher({
             <div className="relative z-30 min-w-0 flex-1">
               <ActiveEmblemBanner
                 character={active}
+                isInspecting={isInspecting}
                 rightSlot={
                   inactive.length > 0 ? (
                     <PopoverTrigger asChild>
