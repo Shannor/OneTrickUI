@@ -17,28 +17,7 @@ export const CHANGELOG: ReleaseNote[] = [
   {
     id: '2026-12-18',
     date: 'December 18, 2026',
-    title: 'Cleaner Cards, Responsive Grids & Unified Controls',
-    summary:
-      'Simplified layouts remove cluttered nested boxes across Fireteam, Search, Session, and Scoreboard views while improving card readability and grid balance in both Light and Dark mode.',
-    changes: [
-      {
-        type: 'improvement',
-        text: 'Simplified Search results, Fireteam cards, Session cards, Similar Loadout headers, and mobile Scoreboards so key stats and actions stand out cleanly without nested boxes.',
-      },
-      {
-        type: 'improvement',
-        text: 'Community Sessions now display in a roomier 3-column desktop grid, Loadouts scale to 2 columns on wider screens, and Armor sets transition smoothly across tablet and desktop widths.',
-      },
-      {
-        type: 'improvement',
-        text: 'Pagination controls, empty states, section links, and filter bars now share a consistent look and behavior across Sessions, Loadouts, Search, Map Telemetry, and Community pages.',
-      },
-    ],
-  },
-  {
-    id: '2026-12-18',
-    date: 'December 18, 2026',
-    title: 'Clearer Profile Inspection & One-Tap Return',
+    title: 'Clearer Profile Inspection & One-Tap Return. Plus UI Enhancements',
     summary:
       'Always know when you are viewing another Guardian’s profile and jump straight back to your own Overview on desktop or mobile.',
     changes: [
@@ -53,6 +32,18 @@ export const CHANGELOG: ReleaseNote[] = [
       {
         type: 'fix',
         text: 'Signed-out visitors browsing a public profile can now jump between that Guardian’s Overview, Sessions, Loadouts, and Metrics directly from the sidebar.',
+      },
+      {
+        type: 'improvement',
+        text: 'Simplified Search results, Fireteam cards, Session cards, Similar Loadout headers, and mobile Scoreboards so key stats and actions stand out cleanly without nested boxes.',
+      },
+      {
+        type: 'improvement',
+        text: 'Community Sessions now display in a roomier 3-column desktop grid, Loadouts scale to 2 columns on wider screens, and Armor sets transition smoothly across tablet and desktop widths.',
+      },
+      {
+        type: 'improvement',
+        text: 'Pagination controls, empty states, section links, and filter bars now share a consistent look and behavior across Sessions, Loadouts, Search, Map Telemetry, and Community pages.',
       },
     ],
   },
