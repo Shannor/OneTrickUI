@@ -10,6 +10,9 @@ import {
 } from '~/components/ui/popover';
 import { cn } from '~/lib/utils';
 
+const INSPECTED_SUBTLE_BORDER = 'border-sky-500/35 dark:border-sky-400/35';
+const INSPECTED_INTERACTIVE_BORDER = `${INSPECTED_SUBTLE_BORDER} hover:border-sky-500/75 dark:hover:border-sky-400`;
+
 export interface CharacterSwitcherProps {
   characters: Character[];
   activeCharacterId?: string;
@@ -108,16 +111,25 @@ export function ActiveEmblemBanner({
 export interface SwapTriggerPillProps {
   inactive: Character[];
   isOpen?: boolean;
+  isInspecting?: boolean;
   label?: string;
 }
 
 export function SwapTriggerPill({
   inactive,
   isOpen = false,
+  isInspecting,
   label = 'Swap',
 }: SwapTriggerPillProps) {
   return (
-    <span className="inline-flex items-center gap-1 rounded-md border border-white/20 bg-black/75 px-1.5 py-1 text-[11px] font-semibold text-white backdrop-blur-sm transition-colors hover:border-primary hover:bg-black/90 min-[380px]:gap-1.5 min-[380px]:px-2 min-[380px]:py-1.5 min-[380px]:text-xs sm:px-2.5">
+    <span
+      className={cn(
+        'inline-flex items-center gap-1 rounded-md border bg-black/75 px-1.5 py-1 text-[11px] font-semibold text-white backdrop-blur-sm transition-colors hover:bg-black/90 min-[380px]:gap-1.5 min-[380px]:px-2 min-[380px]:py-1.5 min-[380px]:text-xs sm:px-2.5',
+        isInspecting
+          ? INSPECTED_INTERACTIVE_BORDER
+          : 'border-white/20 hover:border-primary',
+      )}
+    >
       <span className="hidden -space-x-1.5 sm:flex">
         {inactive.map((character) =>
           character.emblemURL ? (
@@ -145,9 +157,15 @@ export interface PeekCrestTabProps {
   character: Character;
   href: string;
   depth: 0 | 1;
+  isInspecting?: boolean;
 }
 
-export function PeekCrestTab({ character, href, depth }: PeekCrestTabProps) {
+export function PeekCrestTab({
+  character,
+  href,
+  depth,
+  isInspecting,
+}: PeekCrestTabProps) {
   const lightLabel = character.light?.toString() ?? '';
   const accessibleLabel = lightLabel
     ? `Switch to ${character.class} (${lightLabel})`
@@ -160,10 +178,11 @@ export function PeekCrestTab({ character, href, depth }: PeekCrestTabProps) {
       title={accessibleLabel}
       aria-label={accessibleLabel}
       className={cn(
-        'group relative -ml-2.5 flex shrink-0 flex-col items-center justify-center gap-0.5 overflow-hidden rounded-r-md border border-l-0 pl-2.5 pr-1 shadow-[inset_3px_0_6px_rgba(0,0,0,0.06)] transition-all hover:border-primary dark:shadow-none sm:-ml-3 sm:pl-3.5 sm:pr-1.5',
+        'group relative -ml-2.5 flex shrink-0 flex-col items-center justify-center gap-0.5 overflow-hidden rounded-r-md border border-l-0 pl-2.5 pr-1 shadow-[inset_3px_0_6px_rgba(0,0,0,0.06)] transition-all dark:shadow-none sm:-ml-3 sm:pl-3.5 sm:pr-1.5',
         depth === 0
           ? 'z-20 h-[58px] w-11 border-zinc-300/95 bg-zinc-100 dark:border-white/25 dark:bg-zinc-900 sm:h-[68px] sm:w-16 sm:hover:w-[4.5rem]'
           : 'z-10 h-[50px] w-10 border-zinc-300/85 bg-zinc-200/75 dark:border-white/15 dark:bg-zinc-900 sm:h-[60px] sm:w-14 sm:hover:w-16',
+        isInspecting ? INSPECTED_INTERACTIVE_BORDER : 'hover:border-primary',
       )}
     >
       {character.emblemBackgroundURL && (
@@ -187,16 +206,23 @@ export function PeekCrestTab({ character, href, depth }: PeekCrestTabProps) {
       />
 
       {character.emblemURL && (
-        <img
-          src={character.emblemURL}
-          alt=""
+        <span
           className={cn(
-            'relative z-10 rounded-sm border border-zinc-300 object-cover grayscale transition-all group-hover:grayscale-0 dark:border-white/20',
+            'relative z-10 overflow-hidden rounded-sm border transition-colors',
+            isInspecting
+              ? INSPECTED_SUBTLE_BORDER
+              : 'border-zinc-300 dark:border-white/20',
             depth === 0
               ? 'h-5 w-5 sm:h-7 sm:w-7'
               : 'h-[18px] w-[18px] sm:h-6 sm:w-6',
           )}
-        />
+        >
+          <img
+            src={character.emblemURL}
+            alt=""
+            className="h-full w-full object-cover grayscale transition-all group-hover:grayscale-0"
+          />
+        </span>
       )}
 
       <span
@@ -218,6 +244,7 @@ export interface GuardianSwapMenuListProps {
   activeId: string;
   buildCharacterHref: (id: string) => string;
   onSelect?: () => void;
+  isInspecting?: boolean;
 }
 
 export function GuardianSwapMenuList({
@@ -225,6 +252,7 @@ export function GuardianSwapMenuList({
   activeId,
   buildCharacterHref,
   onSelect,
+  isInspecting,
 }: GuardianSwapMenuListProps) {
   return (
     <div className="flex flex-col gap-1.5">
@@ -248,6 +276,10 @@ export function GuardianSwapMenuList({
               isCurrent
                 ? 'border-primary/70 bg-primary/[0.07] shadow-sm dark:border-primary/80 dark:bg-zinc-900'
                 : 'border-border/80 bg-muted/45 hover:border-primary/50 hover:bg-muted/85 dark:border-border/60 dark:bg-zinc-900',
+              isInspecting &&
+                (isCurrent
+                  ? 'border-sky-500/75 bg-sky-500/[0.07] dark:border-sky-400'
+                  : INSPECTED_INTERACTIVE_BORDER),
             )}
           >
             {character.emblemBackgroundURL && (
@@ -272,16 +304,24 @@ export function GuardianSwapMenuList({
 
             <div className="relative z-10 flex min-w-0 items-center gap-2.5">
               {character.emblemURL && (
-                <img
-                  src={character.emblemURL}
-                  alt=""
+                <span
                   className={cn(
-                    'h-8 w-8 shrink-0 rounded border object-cover transition-all',
+                    'h-8 w-8 shrink-0 overflow-hidden rounded border transition-colors',
                     isCurrent
                       ? 'border-primary/50 shadow-sm'
-                      : 'border-border/80 grayscale group-hover:grayscale-0 dark:border-white/15',
+                      : 'border-border/80 dark:border-white/15',
+                    isInspecting && INSPECTED_SUBTLE_BORDER,
                   )}
-                />
+                >
+                  <img
+                    src={character.emblemURL}
+                    alt=""
+                    className={cn(
+                      'h-full w-full object-cover transition-all',
+                      !isCurrent && 'grayscale group-hover:grayscale-0',
+                    )}
+                  />
+                </span>
               )}
               <div className="flex min-w-0 flex-col">
                 <div className="flex items-center gap-1.5">
@@ -318,7 +358,16 @@ export function GuardianSwapMenuList({
               >
                 {character.light?.toString()}
               </span>
-              {isCurrent && <Check className="h-4 w-4 text-primary" />}
+              {isCurrent && (
+                <Check
+                  className={cn(
+                    'h-4 w-4',
+                    isInspecting
+                      ? 'text-sky-600 dark:text-sky-400'
+                      : 'text-primary',
+                  )}
+                />
+              )}
             </div>
           </Link>
         );
@@ -360,7 +409,11 @@ export function CharacterSwitcher({
                         aria-label="Swap Guardian"
                         className="ml-0.5 focus:outline-none sm:ml-1"
                       >
-                        <SwapTriggerPill inactive={inactive} isOpen={open} />
+                        <SwapTriggerPill
+                          inactive={inactive}
+                          isOpen={open}
+                          isInspecting={isInspecting}
+                        />
                       </button>
                     </PopoverTrigger>
                   ) : null
@@ -374,6 +427,7 @@ export function CharacterSwitcher({
               character={inactive[0]}
               href={buildCharacterHref(inactive[0].id)}
               depth={0}
+              isInspecting={isInspecting}
             />
           )}
 
@@ -382,6 +436,7 @@ export function CharacterSwitcher({
               character={inactive[1]}
               href={buildCharacterHref(inactive[1].id)}
               depth={1}
+              isInspecting={isInspecting}
             />
           )}
         </div>
@@ -397,6 +452,7 @@ export function CharacterSwitcher({
               activeId={active.id}
               buildCharacterHref={buildCharacterHref}
               onSelect={() => setOpen(false)}
+              isInspecting={isInspecting}
             />
           </PopoverContent>
         )}
