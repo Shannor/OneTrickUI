@@ -75,7 +75,7 @@ export function WindowPresetPills({
             aria-pressed={active}
             onClick={() => onSelectPreset(preset.value)}
             className={cn(
-              'inline-flex min-h-11 touch-manipulation items-center justify-center whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors md:min-h-8 md:px-2.5',
+              'inline-flex min-h-11 touch-manipulation items-center justify-center whitespace-nowrap rounded-full border px-3 text-xs font-medium transition-colors md:min-h-8 md:px-2.5',
               active
                 ? 'border-primary/50 bg-primary/15 font-semibold text-primary'
                 : 'border-border/70 bg-secondary/20 text-muted-foreground hover:border-border hover:bg-secondary/50 hover:text-foreground',

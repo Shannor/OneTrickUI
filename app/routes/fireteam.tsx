@@ -158,14 +158,11 @@ export function Fireteam({ loaderData, params }: Route.ComponentProps) {
       <div className="flex w-full flex-col gap-6">
         <FireteamMeta id={id} characterId={characterId} />
         <FireteamPageHeader />
-        <div className="flex w-full flex-col items-center gap-4">
-          <Empty
-            title={emptyTitle}
-            description={emptyDescription}
-            icon={
-              <Users className="h-16 w-16 self-center text-muted-foreground" />
-            }
-          />
+        <Empty
+          title={emptyTitle}
+          description={emptyDescription}
+          icon={<Users className="h-10 w-10" aria-hidden="true" />}
+        >
           {import.meta.env.DEV && (
             <Link
               to={`${location.pathname}?mock=mixed`}
@@ -178,7 +175,7 @@ export function Fireteam({ loaderData, params }: Route.ComponentProps) {
               Preview Dev Mock Fireteam
             </Link>
           )}
-        </div>
+        </Empty>
       </div>
     );
   }

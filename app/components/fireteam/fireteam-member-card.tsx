@@ -45,10 +45,10 @@ export function MemberBulkToggle() {
   return (
     <label
       className={cn(
-        'inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium transition-colors',
+        'inline-flex cursor-pointer items-center gap-1.5 py-1 text-xs font-medium transition-colors',
         isSelectedForBulk
-          ? 'border-primary/40 bg-primary/10 text-primary'
-          : 'border-border bg-muted/40 text-muted-foreground hover:text-foreground',
+          ? 'text-primary'
+          : 'text-muted-foreground hover:text-foreground',
         isDisabled && 'cursor-not-allowed opacity-50',
       )}
     >
@@ -110,10 +110,10 @@ function AutoMemberCharacterSelector() {
         aria-pressed={isAutoTarget}
         onClick={() => selectMemberCharacter(memberKey, null)}
         className={cn(
-          'flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-left transition-colors',
+          'flex w-full items-center justify-between gap-2 rounded-md border-l-2 px-3 py-2 text-left transition-colors',
           isAutoTarget
-            ? 'border-primary bg-primary/10 text-foreground'
-            : 'border-border bg-muted/30 text-muted-foreground hover:border-border/80 hover:text-foreground',
+            ? 'border-l-primary bg-primary/10 text-foreground'
+            : 'border-l-transparent text-muted-foreground hover:bg-muted/40 hover:text-foreground',
         )}
       >
         <div className="flex min-w-0 items-center gap-2.5">
@@ -248,7 +248,7 @@ function ResolvedMemberCharacterSelector() {
             selectMemberCharacter(memberKey, null);
             setIsExpanded(false);
           }}
-          className="flex w-full items-center justify-between gap-2 rounded-lg border border-border bg-muted/30 px-3 py-2 text-left text-xs transition-colors hover:border-border/80 hover:text-foreground"
+          className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-2 text-left text-xs transition-colors hover:bg-muted/40 hover:text-foreground"
         >
           <span className="flex items-center gap-2 font-semibold text-foreground">
             <Radio className="h-3.5 w-3.5 shrink-0 text-primary" />

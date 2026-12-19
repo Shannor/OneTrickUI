@@ -116,7 +116,7 @@ export function ArmorSetBonusGroup({
   return (
     <div
       data-testid={`armor-set-bonus-${String(bonus.setHash)}`}
-      className="flex flex-col gap-3 rounded-lg border border-border/60 bg-muted/20 p-3.5 sm:p-4"
+      className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3.5 sm:p-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/40 pb-2.5">
         <div className="flex min-w-0 items-center gap-2">

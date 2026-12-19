@@ -8,6 +8,7 @@ import type {
   SimilarSnapshotItem,
 } from '~/api';
 import { calculateCombinedStats } from '~/calculations/precision';
+import { Empty } from '~/components/empty';
 import { LoadingButton } from '~/components/loading-button';
 import { Button } from '~/components/ui/button';
 import { toast } from '~/components/ui/sonner';
@@ -309,9 +310,11 @@ export function SimilarLoadoutsView({
               />
 
               {items.length === 0 && (
-                <p className="py-4 text-center text-sm text-muted-foreground">
-                  No similar loadouts found to merge.
-                </p>
+                <Empty
+                  variant="inline"
+                  title="No Similar Loadouts"
+                  description="No similar loadouts found to merge."
+                />
               )}
             </div>
 

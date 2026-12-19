@@ -58,10 +58,10 @@ export function TrackCompToggle() {
   return (
     <label
       className={cn(
-        'flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition-colors sm:text-sm',
+        'flex cursor-pointer items-center gap-2 py-1 text-xs font-medium transition-colors sm:text-sm',
         trackComp
-          ? 'border-primary bg-primary/5 text-foreground'
-          : 'border-border/80 bg-muted/30 text-muted-foreground hover:border-border hover:text-foreground',
+          ? 'text-foreground'
+          : 'text-muted-foreground hover:text-foreground',
         isDisabled && 'cursor-not-allowed opacity-60',
       )}
     >

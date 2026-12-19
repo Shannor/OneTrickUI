@@ -110,20 +110,19 @@ export function SimilarLoadoutsPrimaryHeader({
       </div>
 
       {classStats.length > 0 && (
-        <div
+        <dl
           data-testid="primary-class-stats"
-          className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center"
+          className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-primary/15 pt-3 text-xs sm:text-sm"
         >
           {classStats.map((st) => (
-            <Badge
-              key={st.stat}
-              variant="secondary"
-              className="w-full justify-center px-2.5 py-1 text-xs tabular-nums sm:w-auto sm:py-0.5"
-            >
-              {st.stat}: {st.value}
-            </Badge>
+            <div key={st.stat} className="inline-flex items-baseline gap-1.5">
+              <dt className="font-medium text-muted-foreground">{st.stat}</dt>
+              <dd className="font-semibold tabular-nums text-foreground">
+                {st.value}
+              </dd>
+            </div>
           ))}
-        </div>
+        </dl>
       )}
 
       <div

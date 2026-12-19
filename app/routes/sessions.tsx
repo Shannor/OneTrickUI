@@ -1,10 +1,5 @@
-import {
-  ChevronLeft,
-  ChevronRight,
-  PlusIcon,
-  StopCircleIcon,
-} from 'lucide-react';
-import { Link, useFetcher, useLocation, useNavigate } from 'react-router';
+import { PlusIcon, StopCircleIcon } from 'lucide-react';
+import { useFetcher, useLocation, useNavigate } from 'react-router';
 import {
   markPublicCacheable,
   optOutPublicCache,
@@ -13,9 +8,9 @@ import { getRequestLogger } from '~/.server/logger';
 import { type Session, getUserSessions } from '~/api';
 import { Empty } from '~/components/empty';
 import { LoadingButton } from '~/components/loading-button';
+import { PaginationStepper } from '~/components/pagination-stepper';
 import { SessionCard } from '~/components/session-card';
 import { StartSessionDialog } from '~/components/start-session-dialog';
-import { Button } from '~/components/ui/button';
 import { useNavigationState, useProfileData } from '~/hooks/use-route-loaders';
 import {
   clampSessionCount,
@@ -224,54 +219,22 @@ export function Sessions({ params, loaderData }: Route.ComponentProps) {
             />
           ))}
       </div>
-      <div className="flex w-full flex-row items-center justify-between gap-3 sm:w-auto sm:self-end">
-        {page <= 1 ? (
-          <Button
-            disabled
-            variant="outline"
-            size="sm"
-            className="min-h-11 touch-manipulation sm:h-10 sm:min-h-0 sm:px-4 sm:py-2"
-          >
-            <ChevronLeft />
-            <span>Previous</span>
-          </Button>
-        ) : (
-          <Button
-            asChild
-            variant="outline"
-            size="sm"
-            className="min-h-11 touch-manipulation sm:h-10 sm:min-h-0 sm:px-4 sm:py-2"
-          >
-            <Link to={page - 1 === 1 ? location.pathname : `?page=${page - 1}`}>
-              <ChevronLeft />
-              <span>Previous</span>
-            </Link>
-          </Button>
-        )}
-        {data.length === SESSIONS_PAGE_SIZE ? (
-          <Button
-            asChild
-            variant="outline"
-            size="sm"
-            className="min-h-11 touch-manipulation sm:h-10 sm:min-h-0 sm:px-4 sm:py-2"
-          >
-            <Link to={`?page=${page + 1}`}>
-              <span>Next</span>
-              <ChevronRight />
-            </Link>
-          </Button>
-        ) : (
-          <Button
-            disabled
-            variant="outline"
-            size="sm"
-            className="min-h-11 touch-manipulation sm:h-10 sm:min-h-0 sm:px-4 sm:py-2"
-          >
-            <span>Next</span>
-            <ChevronRight />
-          </Button>
-        )}
-      </div>
+      {(page > 1 || data.length === SESSIONS_PAGE_SIZE) && (
+        <PaginationStepper
+          ariaLabel="Sessions pagination"
+          page={page}
+          prevHref={
+            page > 1
+              ? page - 1 === 1
+                ? location.pathname
+                : `?page=${page - 1}`
+              : undefined
+          }
+          nextHref={
+            data.length === SESSIONS_PAGE_SIZE ? `?page=${page + 1}` : undefined
+          }
+        />
+      )}
     </div>
   );
 }

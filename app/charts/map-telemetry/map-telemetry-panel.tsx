@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Empty } from '~/components/empty';
 import {
   MIN_MAP_SAMPLE_FOR_SIGNAL,
   type MapTelemetryResult,
@@ -198,9 +199,11 @@ export function MapTelemetryPanel({
           />
         </>
       ) : (
-        <div className="px-3.5 py-8 text-center text-xs text-muted-foreground sm:px-4 md:px-5">
-          No maps match the current filter.
-        </div>
+        <Empty
+          variant="inline"
+          title="No maps found"
+          description="No maps match the current filter."
+        />
       )}
 
       <MapPaginationFooter

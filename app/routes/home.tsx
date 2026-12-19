@@ -1,4 +1,4 @@
-import { RadioIcon } from 'lucide-react';
+import { ArrowRightIcon, RadioIcon } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router';
 import {
   markPublicCacheable,
@@ -281,9 +281,10 @@ export function Home({ loaderData, params }: Route.ComponentProps) {
                         ? `/profile/${userId}/c/${characterId}/sessions`
                         : 'sessions'
                     }
-                    className="inline-flex min-h-11 shrink-0 touch-manipulation items-center whitespace-nowrap text-sm font-medium text-primary hover:underline sm:min-h-0"
+                    className="inline-flex min-h-11 shrink-0 touch-manipulation items-center gap-1 whitespace-nowrap text-sm font-semibold text-primary hover:underline sm:min-h-0"
                   >
-                    View all sessions
+                    <span>View all sessions</span>
+                    <ArrowRightIcon className="h-3.5 w-3.5" aria-hidden="true" />
                   </Link>
                 )}
               </div>
