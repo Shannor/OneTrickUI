@@ -12,11 +12,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cacheControlContext } from '~/.server/cache-control';
 import { type Session as SessionModel, getSessionDetail } from '~/api';
 import { TooltipProvider } from '~/components/ui/tooltip';
+import type { useProfileData } from '~/hooks/use-route-loaders';
 import {
   type DocumentSubscriptionCallbacks,
   subscribeToDocument,
 } from '~/lib/firebaseConfig';
-import { apiOk } from '~/test/api-helpers';
+import { apiOk, makeAuthResponse, makeProfile } from '~/test/api-helpers';
 import { makeLoaderArgs, makeRouterContext } from '~/test/router-helpers';
 import {
   makeSession,
@@ -110,17 +111,14 @@ const previewFirebaseConfig = {
   appId: '1:123:web:abc',
 };
 
-vi.mock('~/hooks/use-route-loaders', () => ({
+vi.mock('~/hooks/use-route-loaders', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/hooks/use-route-loaders')>()),
   useRootData: () => ({
     ENV: {
       FIRESTORE_DATABASE_ID: 'sbx-ot-76',
       PREVIEW_BRANCH: 'ot-76',
       PREVIEW_FIREBASE_CONFIG: previewFirebaseConfig,
     },
-  }),
-  useProfileData: () => ({
-    type: 'owner',
-    profile: { id: 'user-1', displayName: 'Guardian' },
   }),
   useNavigationState: () => ({
     scope: 'idle',
@@ -139,6 +137,13 @@ vi.mock('~/lib/firebaseConfig', () => ({
 
 type SessionLoaderData = ComponentProps<typeof Session>['loaderData'];
 type SessionLoadedData = Extract<SessionLoaderData, { error: undefined }>;
+
+const profileLoaderData = {
+  profile: makeProfile(),
+  type: 'owner',
+  isSignedIn: true,
+  auth: makeAuthResponse(),
+} satisfies Omit<ReturnType<typeof useProfileData>, 'character'>;
 
 function makeSessionLoaderData(
   sessionOverrides: Partial<SessionModel>,
@@ -188,6 +193,8 @@ function renderSessionRoute(
 
   const Stub = createRoutesStub([
     {
+      id: 'routes/profile-state',
+      loader: () => profileLoaderData,
       Component: LocationTrackerLayout,
       children: [
         {
@@ -204,13 +211,16 @@ function renderSessionRoute(
   const sessionId = loaderData.session?.id ?? 'session-1';
   const entry =
     options.entry ?? `/profile/user-1/c/char-1/sessions/${sessionId}`;
+  const hydrationData = {
+    loaderData: {
+      'routes/profile-state': profileLoaderData,
+      session: loaderData,
+    },
+  };
 
   const renderResult = render(
     <TooltipProvider>
-      <Stub
-        initialEntries={[entry]}
-        hydrationData={{ loaderData: { session: loaderData } }}
-      />
+      <Stub initialEntries={[entry]} hydrationData={hydrationData} />
     </TooltipProvider>,
   );
 
@@ -218,6 +228,7 @@ function renderSessionRoute(
     ...renderResult,
     Stub,
     entry,
+    hydrationData,
     getLocation: () => latestLocation,
   };
 }
@@ -231,6 +242,23 @@ describe('Session Page Route Component', () => {
   afterEach(() => {
     vi.useRealTimers();
   });
+
+  it.each([
+    ['user-1', 'Your 5-Game Avg'],
+    ['another-user', '5-Game Avg'],
+  ])(
+    'uses the loaded session owner %s to choose chart copy',
+    (userId, label) => {
+      renderSessionRoute(
+        makeSessionLoaderData(
+          { userId, status: 'complete' },
+          { matches: [makeSessionMatch()] },
+        ),
+      );
+
+      expect(screen.getByText(label)).toBeInTheDocument();
+    },
+  );
 
   it('renders active recording banner with 2 hour auto-end notice when session status is pending', () => {
     renderSessionRoute(
@@ -649,16 +677,14 @@ describe('Session Page Route Component', () => {
       aggregateIds: [],
     });
 
-    const { rerender, Stub, entry } = renderSessionRoute(loaderData);
+    const { rerender, Stub, entry, hydrationData } =
+      renderSessionRoute(loaderData);
 
     expect(subscribeToDocument).toHaveBeenCalledTimes(1);
 
     rerender(
       <TooltipProvider>
-        <Stub
-          initialEntries={[entry]}
-          hydrationData={{ loaderData: { session: loaderData } }}
-        />
+        <Stub initialEntries={[entry]} hydrationData={hydrationData} />
       </TooltipProvider>,
     );
 

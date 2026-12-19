@@ -138,11 +138,12 @@ type FirestoreSessionData = SessionData & {
 };
 
 export function Session({ loaderData, params }: Route.ComponentProps) {
-  const { profile, type } = useProfileData();
+  const { profile, type, auth } = useProfileData();
   const { isSubTab: isSwitchingTab } = useNavigationState();
   const { session, matches, participants, error, path } = loaderData;
   const { characterId } = params;
   const isOwner = type === 'owner';
+  const isSessionOwner = auth !== undefined && auth.id === session?.userId;
   const env = useRootData()?.ENV;
   const databaseId = env?.FIRESTORE_DATABASE_ID;
   const previewConfig = env?.PREVIEW_FIREBASE_CONFIG;
@@ -464,7 +465,7 @@ export function Session({ loaderData, params }: Route.ComponentProps) {
         <SessionOverview
           session={session}
           matchSeries={matchSeries}
-          isOwner={isOwner}
+          isOwner={isSessionOwner}
           killsFiltered={isFiltered}
           {...killsAndBreakdown}
         />
