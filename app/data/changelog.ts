@@ -29,6 +29,10 @@ export const CHANGELOG: ReleaseNote[] = [
         type: 'feature',
         text: 'See how many matches in each session used that loadout alongside its W-L record and K/D so multi-loadout sessions stay easy to read.',
       },
+      {
+        type: 'fix',
+        text: 'Performance charts use neutral labels when you view another Guardian’s sessions or metrics, so it’s clear whose stats you’re seeing.',
+      },
     ],
   },
   {

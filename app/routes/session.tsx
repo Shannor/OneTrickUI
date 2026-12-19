@@ -464,6 +464,7 @@ export function Session({ loaderData, params }: Route.ComponentProps) {
         <SessionOverview
           session={session}
           matchSeries={matchSeries}
+          isOwner={isOwner}
           killsFiltered={isFiltered}
           {...killsAndBreakdown}
         />

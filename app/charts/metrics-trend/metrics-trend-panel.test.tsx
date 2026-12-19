@@ -63,7 +63,9 @@ const mockSummary: TelemetrySummary = {
 describe('MetricsTrendPanel', () => {
   it('renders KPI tabs, explicit legend, switches active metric titles, and supports window range presets', async () => {
     const user = userEvent.setup();
-    render(<MetricsTrendPanel points={mockPoints} summary={mockSummary} />);
+    render(
+      <MetricsTrendPanel points={mockPoints} summary={mockSummary} isOwner />,
+    );
 
     expect(screen.getByText('1.60')).toBeInTheDocument();
     expect(screen.getByText('2.20')).toBeInTheDocument();
@@ -88,27 +90,70 @@ describe('MetricsTrendPanel', () => {
     expect(last10Btn).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('supports hideKpiTabs mode with titleOverride and CompactMetricPicker metric switching', async () => {
-    const user = userEvent.setup();
-    render(
-      <MetricsTrendPanel
-        points={mockPoints.slice(0, 3)}
-        summary={mockSummary}
-        hideKpiTabs
-        titleOverride="Session Performance Graph"
-      />,
-    );
+  it.each([
+    {
+      view: 'the owner',
+      isOwner: true,
+      kdSubtitle: /^Each dot is your K\/D/,
+      efficiencySubtitle: /^Each dot is your \(Kills \+ Assists\)/,
+      winRateSubtitle: /^Tracks your win rate over your last 5 matches/,
+      combatSubtitle: /^Tracks your average kills, deaths, and assists/,
+      averageLabel: 'Your 5-Game Avg',
+    },
+    {
+      view: 'an inspected player',
+      isOwner: false,
+      kdSubtitle: /^Each dot is a single-match K\/D/,
+      efficiencySubtitle: /^Each dot is \(Kills \+ Assists\)/,
+      winRateSubtitle: /^Tracks the win rate over the last 5 matches/,
+      combatSubtitle: /^Tracks average kills, deaths, and assists/,
+      averageLabel: '5-Game Avg',
+    },
+  ])(
+    'shows the chart copy for $view when switching session metrics',
+    async ({
+      isOwner,
+      kdSubtitle,
+      efficiencySubtitle,
+      winRateSubtitle,
+      combatSubtitle,
+      averageLabel,
+    }) => {
+      const user = userEvent.setup();
+      render(
+        <MetricsTrendPanel
+          points={mockPoints.slice(0, 3)}
+          summary={mockSummary}
+          isOwner={isOwner}
+          hideKpiTabs
+          titleOverride="Session Performance Graph"
+        />,
+      );
 
-    expect(screen.getByText('Session Performance Graph')).toBeInTheDocument();
-    expect(
-      screen.queryByRole('tablist', { name: 'Performance metric selector' }),
-    ).not.toBeInTheDocument();
+      expect(screen.getByText('Session Performance Graph')).toBeInTheDocument();
+      expect(
+        screen.queryByRole('tablist', { name: 'Performance metric selector' }),
+      ).not.toBeInTheDocument();
+      const legend = within(screen.getByLabelText('Chart legend'));
 
-    const winRateBtn = screen.getByRole('button', { name: 'Win %' });
-    await user.click(winRateBtn);
-    expect(winRateBtn).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByText('50% Even Win Rate')).toBeInTheDocument();
-  });
+      expect(screen.getByText(kdSubtitle)).toBeInTheDocument();
+      expect(legend.getByText(averageLabel)).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Eff' }));
+      expect(screen.getByText(efficiencySubtitle)).toBeInTheDocument();
+      expect(legend.getByText(averageLabel)).toBeInTheDocument();
+
+      const winRateBtn = screen.getByRole('button', { name: 'Win %' });
+      await user.click(winRateBtn);
+      expect(winRateBtn).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByText(winRateSubtitle)).toBeInTheDocument();
+      expect(legend.getByText('50% Even Win Rate')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'K/D/A' }));
+      expect(screen.getByText(combatSubtitle)).toBeInTheDocument();
+      expect(legend.getByText('5-Game Avg Kills')).toBeInTheDocument();
+    },
+  );
 
   it('returns null when points array is empty', () => {
     const { container } = render(

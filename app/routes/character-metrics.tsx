@@ -580,6 +580,7 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
               <MetricsTrendPanel
                 points={matchSeries.points}
                 summary={matchSeries.summary}
+                isOwner={isOwner}
                 resolveKillBreakdown={resolveKillBreakdown}
                 syncId="character-performance"
               />

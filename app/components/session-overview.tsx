@@ -23,6 +23,7 @@ import { cn } from '~/lib/utils';
 export interface SessionOverviewProps {
   session: Session;
   matchSeries?: ReturnType<typeof generateMatchSeries>;
+  isOwner?: boolean;
   className?: string;
   kills?: number;
   killBreakdown?: SessionKillBreakdown;
@@ -32,6 +33,7 @@ export interface SessionOverviewProps {
 export function SessionOverview({
   session,
   matchSeries,
+  isOwner,
   className,
   kills,
   killBreakdown,
@@ -77,6 +79,7 @@ export function SessionOverview({
           <MetricsTrendPanel
             points={matchSeries.points}
             summary={matchSeries.summary}
+            isOwner={isOwner}
             hideKpiTabs
             titleOverride="Session Performance Graph"
             syncId="session-performance"

@@ -4,6 +4,7 @@ import { cn } from '~/lib/utils';
 
 import {
   DEFAULT_OUTCOME_DOT_RADIUS,
+  FIVE_GAME_AVERAGE_LABEL,
   type TrendMetricKey,
 } from './metrics-trend-config';
 
@@ -71,8 +72,12 @@ export function TrendTooltipRow({
 export function buildTooltipRows(
   point: MatchPoint,
   activeMetric: TrendMetricKey,
+  isOwner: boolean,
 ): TrendTooltipRowProps[] {
   const combatSummary = `(${point.kills}K / ${point.deaths}D / ${point.assists}A)`;
+  const averageLabel = isOwner
+    ? FIVE_GAME_AVERAGE_LABEL.owner
+    : FIVE_GAME_AVERAGE_LABEL.neutral;
 
   switch (activeMetric) {
     case 'kd':
@@ -83,7 +88,7 @@ export function buildTooltipRows(
           detail: combatSummary,
         },
         {
-          label: 'Your 5-Game Avg',
+          label: averageLabel,
           value: point.rollingKd.toFixed(2),
           valueClassName: 'font-bold text-emerald-600 dark:text-emerald-400',
         },
@@ -96,7 +101,7 @@ export function buildTooltipRows(
           detail: combatSummary,
         },
         {
-          label: 'Your 5-Game Avg',
+          label: averageLabel,
           value: point.rollingKda.toFixed(2),
           valueClassName: 'font-bold text-sky-600 dark:text-sky-400',
         },
@@ -125,7 +130,7 @@ export function buildTooltipRows(
           value: `${point.kills}K / ${point.deaths}D / ${point.assists}A`,
         },
         {
-          label: '5-Game Avg',
+          label: FIVE_GAME_AVERAGE_LABEL.neutral,
           value: `${point.rollingKills.toFixed(1)}K / ${point.rollingDeaths.toFixed(1)}D / ${point.rollingAssists.toFixed(1)}A`,
           valueClassName: 'font-bold text-foreground',
         },
@@ -137,19 +142,21 @@ export interface TrendTooltipContentProps {
   active?: boolean;
   payload?: Array<{ payload?: MatchPoint }>;
   activeMetric: TrendMetricKey;
+  isOwner: boolean;
 }
 
 export function TrendTooltipContent({
   active,
   payload,
   activeMetric,
+  isOwner,
 }: TrendTooltipContentProps) {
   const point = payload?.[0]?.payload;
   if (!active || !point) {
     return null;
   }
 
-  const rows = buildTooltipRows(point, activeMetric);
+  const rows = buildTooltipRows(point, activeMetric, isOwner);
 
   return (
     <div className="w-max max-w-[min(252px,calc(100vw-3rem))] rounded-lg border border-border/70 bg-background/95 p-2.5 text-xs shadow-xl backdrop-blur-sm sm:min-w-52 sm:max-w-xs sm:p-3">

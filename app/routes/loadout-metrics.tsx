@@ -141,10 +141,10 @@ export function LoadoutMetrics({ loaderData }: Route.ComponentProps) {
     error,
   } = loaderData;
   const { snapshot, path } = useLoadoutData();
-  const { profile } = useOptionalProfileData() ?? {};
+  const profileData = useOptionalProfileData();
 
   const loadoutName = snapshot?.name || 'Loadout';
-  const displayName = profile?.displayName;
+  const displayName = profileData?.profile?.displayName;
   const pageTitle = displayName
     ? `${loadoutName} Metrics - ${displayName} | 1 Trick`
     : `${loadoutName} Metrics | 1 Trick`;
@@ -255,6 +255,7 @@ export function LoadoutMetrics({ loaderData }: Route.ComponentProps) {
           <MetricsTrendPanel
             points={matchSeries.points}
             summary={matchSeries.summary}
+            isOwner={profileData?.type === 'owner'}
             resolveKillBreakdown={resolveKillBreakdown}
             syncId="loadout-performance"
           />
