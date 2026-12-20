@@ -556,6 +556,8 @@ export type UpdatePlayerGoal = {
   status?: 'abandoned';
 };
 
+export type SnapshotGearHash = string;
+
 export type BaseItemInfo = {
   name: string;
   icon?: string;
@@ -807,6 +809,34 @@ export type PlayerStats = {
    * Time in seconds the player was in the match
    */
   timePlayed?: StatsValuePair;
+};
+
+export type SnapshotFacetOption = {
+  /**
+   * Value to send as the corresponding query parameter.
+   */
+  value: string;
+  label: string;
+  icon?: string;
+  tierType?: number;
+  count: number;
+};
+
+export type SnapshotFacetOptions = Array<SnapshotFacetOption>;
+
+/**
+ * Gear choices across all pages. Each option counts the loadouts that would match if it replaced the current selection for that facet, with the other filters applied.
+ */
+export type SnapshotLibraryFacets = {
+  kinetic: SnapshotFacetOptions;
+  kineticType: SnapshotFacetOptions;
+  energy: SnapshotFacetOptions;
+  energyType: SnapshotFacetOptions;
+  power: SnapshotFacetOptions;
+  powerType: SnapshotFacetOptions;
+  exotic: SnapshotFacetOptions;
+  perk: SnapshotFacetOptions;
+  intrinsicFrame: SnapshotFacetOptions;
 };
 
 export type LoadoutSessionStats = {
@@ -2249,9 +2279,56 @@ export type GetSnapshotsData = {
     count?: number;
     page?: number;
     gameMode?: GameMode;
+    /**
+     * Minimum number of matches. An explicit zero includes loadouts with no matches in the selected game mode. Omitting this parameter with a specific game mode requires at least one match in that mode.
+     */
     minimumGames?: number;
     includeStats?: boolean;
     sortBy?: 'created_at' | 'win_rate' | 'kd_ratio' | 'matches_played';
+    /**
+     * Direction of the selected sort. Focused loadouts still appear first when focusedFirst is true.
+     */
+    sortDir?: 'desc' | 'asc';
+    /**
+     * Case-insensitive keyword search across the build name, description, and equipped weapon, exotic armor, and subclass names.
+     */
+    search?: string;
+    /**
+     * Decimal manifest hash of the equipped kinetic-slot weapon.
+     */
+    kinetic?: SnapshotGearHash;
+    /**
+     * Kinetic-slot weapon type display name. An explicit kinetic hash takes precedence.
+     */
+    kineticType?: string;
+    /**
+     * Decimal manifest hash of the equipped energy-slot weapon.
+     */
+    energy?: SnapshotGearHash;
+    /**
+     * Energy-slot weapon type display name. An explicit energy hash takes precedence.
+     */
+    energyType?: string;
+    /**
+     * Decimal manifest hash of the equipped power-slot weapon.
+     */
+    power?: SnapshotGearHash;
+    /**
+     * Power-slot weapon type display name. An explicit power hash takes precedence.
+     */
+    powerType?: string;
+    /**
+     * Decimal manifest hash of the equipped exotic armor.
+     */
+    exotic?: SnapshotGearHash;
+    /**
+     * Active weapon trait perk name. Weapon filters restrict which equipped weapons can match.
+     */
+    perk?: string;
+    /**
+     * Decimal manifest hash of an equipped weapon's intrinsic frame. The frame must be on a weapon matching an active weapon-type filter, or an active weapon hash filter if no weapon-type filter applies.
+     */
+    intrinsicFrame?: SnapshotGearHash;
     /**
      * When true, only return snapshots currently pinned as Focus Loadouts
      */
@@ -2273,6 +2350,10 @@ export type GetSnapshotsErrors = {
    * Internal server error
    */
   500: OneTrickError;
+  /**
+   * Gear metadata required by the filters is temporarily unavailable. Retry the request.
+   */
+  503: OneTrickError;
 };
 
 export type GetSnapshotsError = GetSnapshotsErrors[keyof GetSnapshotsErrors];
@@ -2301,6 +2382,15 @@ export type GetSnapshotsResponses = {
     similarCounts?: {
       [key: string]: number;
     };
+    /**
+     * Number of active snapshots matching all filters before pagination.
+     */
+    totalCount?: number;
+    /**
+     * Number of active snapshots in the character's library before applying any filters.
+     */
+    unfilteredTotalCount?: number;
+    facets?: SnapshotLibraryFacets;
   };
 };
 
