@@ -295,37 +295,47 @@ describe('GearFilterBar', () => {
     },
   );
 
-  it('renders nothing when no gear options exist', () => {
+  it('keeps Clear gear available when a filter has no options and hides the bar after clearing', async () => {
+    const user = userEvent.setup();
+    const onClearFilters = vi.fn();
     const emptySlot = {
       weapons: [],
       weaponTypes: [],
     };
-    const { container } = render(
+    const props = {
+      options: {
+        kinetic: emptySlot,
+        energy: emptySlot,
+        power: emptySlot,
+        exoticArmor: [],
+        traitPerks: [],
+      },
+      onKineticChange: vi.fn(),
+      onKineticTypeChange: vi.fn(),
+      onClearKinetic: vi.fn(),
+      onEnergyChange: vi.fn(),
+      onEnergyTypeChange: vi.fn(),
+      onClearEnergy: vi.fn(),
+      onPowerChange: vi.fn(),
+      onPowerTypeChange: vi.fn(),
+      onClearPower: vi.fn(),
+      onExoticArmorChange: vi.fn(),
+      onTraitPerkChange: vi.fn(),
+      onClearFilters,
+    };
+    const { rerender } = render(
       <GearFilterBar
-        options={{
-          kinetic: emptySlot,
-          energy: emptySlot,
-          power: emptySlot,
-          exoticArmor: [],
-          traitPerks: [],
-          weaponRolls: [],
-        }}
-        filters={emptyFilters}
-        onKineticChange={vi.fn()}
-        onKineticTypeChange={vi.fn()}
-        onClearKinetic={vi.fn()}
-        onEnergyChange={vi.fn()}
-        onEnergyTypeChange={vi.fn()}
-        onClearEnergy={vi.fn()}
-        onPowerChange={vi.fn()}
-        onPowerTypeChange={vi.fn()}
-        onClearPower={vi.fn()}
-        onExoticArmorChange={vi.fn()}
-        onTraitPerkChange={vi.fn()}
-        onClearFilters={vi.fn()}
+        {...props}
+        filters={{ ...emptyFilters, kinetic: '1001' }}
       />,
     );
 
-    expect(container.firstChild).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Clear gear' }));
+    expect(onClearFilters).toHaveBeenCalledOnce();
+
+    rerender(<GearFilterBar {...props} filters={emptyFilters} />);
+    expect(
+      screen.queryByRole('group', { name: 'Gear filters' }),
+    ).not.toBeInTheDocument();
   });
 });

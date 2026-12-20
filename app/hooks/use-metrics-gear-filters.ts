@@ -16,6 +16,7 @@ import {
   type GearSlotOptions,
   hasActiveGearFilter,
   parseGearFilters,
+  validateGearFilters,
   writeGearFilters,
 } from '~/lib/gear-filters';
 import {
@@ -135,7 +136,7 @@ export function useMetricsGearFilters({
   );
 
   const filters = useMemo(
-    () => parseGearFilters(searchParams, allOptions),
+    () => validateGearFilters(parseGearFilters(searchParams), allOptions),
     [searchParams, allOptions],
   );
 

@@ -66,8 +66,10 @@ export function GearFilterBar({
     options.energy.weapons.length > 0 || options.energy.weaponTypes.length > 0;
   const hasPower =
     options.power.weapons.length > 0 || options.power.weaponTypes.length > 0;
+  const hasActiveFilter = hasActiveGearFilter(filters);
 
   if (
+    !hasActiveFilter &&
     !hasKinetic &&
     !hasEnergy &&
     !hasPower &&
@@ -76,8 +78,6 @@ export function GearFilterBar({
   ) {
     return null;
   }
-
-  const hasActiveFilter = hasActiveGearFilter(filters);
 
   return (
     <div

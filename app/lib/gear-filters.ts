@@ -70,56 +70,58 @@ export function formatGearCount(count: number, unit: GearCountUnit): string {
   return `${count} ${label}`;
 }
 
-function readValidFilter(
-  params: URLSearchParams,
-  key: string,
-  choices?: ReadonlySet<string>,
-): string {
-  const value = params.get(key)?.trim() ?? '';
+function validateFilter(value: string, choices?: ReadonlySet<string>): string {
   return choices?.has(value) ? value : '';
 }
 
-function parseSlotFilters(
-  params: URLSearchParams,
-  weaponKey: string,
-  typeKey: string,
+function validateSlotFilters(
+  weaponValue: string,
+  weaponTypeValue: string,
   options: SlotFilterOptions,
 ) {
-  const weapon = readValidFilter(params, weaponKey, options.weaponHashes);
+  const weapon = validateFilter(weaponValue, options.weaponHashes);
   const weaponType = weapon
     ? ''
-    : readValidFilter(params, typeKey, options.weaponTypeNames);
+    : validateFilter(weaponTypeValue, options.weaponTypeNames);
   return { weapon, weaponType };
 }
 
-export function parseGearFilters(
-  params: URLSearchParams,
+export function parseGearFilters(params: URLSearchParams): GearFilterSelection {
+  const keys = GEAR_FILTER_PARAMS;
+  const read = (key: string) => params.get(key)?.trim() ?? '';
+  return {
+    kinetic: read(keys.kinetic),
+    kineticType: read(keys.kineticType),
+    energy: read(keys.energy),
+    energyType: read(keys.energyType),
+    power: read(keys.power),
+    powerType: read(keys.powerType),
+    exoticArmor: read(keys.exoticArmor),
+    traitPerk: read(keys.traitPerk),
+    weaponRoll: read(keys.weaponRoll),
+  };
+}
+
+export function validateGearFilters(
+  filters: GearFilterSelection,
   choices: GearFilterChoices,
 ): GearFilterSelection {
-  const keys = GEAR_FILTER_PARAMS;
-  const kinetic = parseSlotFilters(
-    params,
-    keys.kinetic,
-    keys.kineticType,
+  const kinetic = validateSlotFilters(
+    filters.kinetic,
+    filters.kineticType,
     choices.kinetic,
   );
-  const energy = parseSlotFilters(
-    params,
-    keys.energy,
-    keys.energyType,
+  const energy = validateSlotFilters(
+    filters.energy,
+    filters.energyType,
     choices.energy,
   );
-  const power = parseSlotFilters(
-    params,
-    keys.power,
-    keys.powerType,
+  const power = validateSlotFilters(
+    filters.power,
+    filters.powerType,
     choices.power,
   );
-  const weaponRoll = readValidFilter(
-    params,
-    keys.weaponRoll,
-    choices.weaponRollKeys,
-  );
+  const weaponRoll = validateFilter(filters.weaponRoll, choices.weaponRollKeys);
 
   return {
     kinetic: kinetic.weapon,
@@ -128,14 +130,10 @@ export function parseGearFilters(
     energyType: energy.weaponType,
     power: power.weapon,
     powerType: power.weaponType,
-    exoticArmor: readValidFilter(
-      params,
-      keys.exoticArmor,
-      choices.exoticArmorHashes,
-    ),
+    exoticArmor: validateFilter(filters.exoticArmor, choices.exoticArmorHashes),
     traitPerk: weaponRoll
       ? ''
-      : readValidFilter(params, keys.traitPerk, choices.traitPerkNames),
+      : validateFilter(filters.traitPerk, choices.traitPerkNames),
     weaponRoll,
   };
 }

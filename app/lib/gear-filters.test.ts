@@ -3,6 +3,7 @@ import { expect, it } from 'vitest';
 import {
   type GearFilterChoices,
   parseGearFilters,
+  validateGearFilters,
   writeGearFilters,
 } from './gear-filters';
 
@@ -24,6 +25,26 @@ const choices: GearFilterChoices = {
   weaponRollKeys: new Set(['rose:123,456']),
 };
 
+it('reads a shared Loadouts selection before any facet choices are available', () => {
+  const filters = parseGearFilters(
+    new URLSearchParams(
+      'mode=trials&kinetic=+1009+&energyType=Fusion+Rifle&exotic=4009&perk=Kill+Clip',
+    ),
+  );
+
+  expect(filters).toEqual({
+    kinetic: '1009',
+    kineticType: '',
+    energy: '',
+    energyType: 'Fusion Rifle',
+    power: '',
+    powerType: '',
+    exoticArmor: '4009',
+    traitPerk: 'Kill Clip',
+    weaponRoll: '',
+  });
+});
+
 it('validates gear URL values and prefers valid weapons and rolls over their alternatives', () => {
   const params = new URLSearchParams({
     kinetic: ' 1001 ',
@@ -36,7 +57,7 @@ it('validates gear URL values and prefers valid weapons and rolls over their alt
     roll: 'rose:123,456',
   });
 
-  expect(parseGearFilters(params, choices)).toEqual({
+  expect(validateGearFilters(parseGearFilters(params), choices)).toEqual({
     kinetic: '1001',
     kineticType: '',
     energy: '',
@@ -55,7 +76,10 @@ it('allows a trait perk on surfaces that do not support weapon rolls', () => {
     roll: 'rose:123,456',
   });
   expect(
-    parseGearFilters(params, { ...choices, weaponRollKeys: undefined }),
+    validateGearFilters(parseGearFilters(params), {
+      ...choices,
+      weaponRollKeys: undefined,
+    }),
   ).toMatchObject({
     traitPerk: 'Kill Clip',
     weaponRoll: '',
