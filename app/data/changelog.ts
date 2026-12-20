@@ -25,7 +25,7 @@ export const CHANGELOG: ReleaseNote[] = [
       },
       {
         type: 'fix',
-        text: 'With all three weapon frames selected, Metrics skips repetitive pairing suggestions and still shows map-specific frame swaps when enough matches are available.',
+        text: 'Archetype Pairings groups frames by weapon slot, so you can compare alternatives for the same slot. With all three frames selected, Metrics shows eligible map swaps without repeating the selected pairings.',
       },
     ],
   },

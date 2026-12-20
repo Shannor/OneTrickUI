@@ -496,8 +496,15 @@ test.describe('SSR smoke journeys', () => {
 
     await expect(comparison).toHaveCount(0);
     await expect(archetypePairings).toBeVisible();
-    await expect(insights.getByText('Aggressive Frame')).toBeVisible();
-    await expect(insights.getByText('Lightweight Frame')).toBeVisible();
+    const energyPairings = insights.getByRole('region', {
+      name: 'Energy frame pairings',
+    });
+    const powerPairings = insights.getByRole('region', {
+      name: 'Power frame pairings',
+    });
+    await expect(energyPairings.getByText('Aggressive Frame')).toBeVisible();
+    await expect(energyPairings.getByText('Lightweight Frame')).toBeVisible();
+    await expect(powerPairings.getByText('Heavy Burst')).toBeVisible();
     await insights.getByRole('button', { name: 'Precision Frame' }).click();
     await expect(page).toHaveURL(
       (url) => url.searchParams.get('kineticFrame') === '602',
