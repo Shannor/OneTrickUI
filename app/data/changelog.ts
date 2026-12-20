@@ -21,7 +21,7 @@ export const CHANGELOG: ReleaseNote[] = [
     changes: [
       {
         type: 'feature',
-        text: 'When weapon frame data is available, filter Metrics by Kinetic, Energy, and Power frames at the same time. Compare companion frames and see which maps favor another frame in each slot.',
+        text: 'Use the Weapons drawer to set Kinetic, Energy, and Power frames together and preview the match count before applying. Compare companion frames and see which maps favor another frame in each slot.',
       },
     ],
   },

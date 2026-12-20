@@ -1,11 +1,12 @@
 import { X } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { Button } from '~/components/ui/button';
 import {
   GEAR_WEAPON_SLOTS,
+  GEAR_WEAPON_SLOT_LABELS,
   type GearCountUnit,
   type GearFilterOptions,
   type GearFilterSelection,
-  type GearWeaponSlot,
   formatGearCount,
   hasActiveGearFilter,
 } from '~/lib/gear-filters';
@@ -13,13 +14,11 @@ import { cn } from '~/lib/utils';
 
 import { GearFacetPicker } from './gear-facet-picker';
 import { SlotWeaponFilterPicker } from './slot-weapon-filter-picker';
-import { WeaponSlotFrames } from './weapon-slot-frames';
-
-const SLOT_LABELS = { kinetic: 'Kinetic', energy: 'Energy', power: 'Power' };
 
 export interface GearFilterBarProps {
   options: GearFilterOptions;
   filters: GearFilterSelection;
+  weaponFilters?: ReactNode;
   onKineticChange: (itemHash: string) => void;
   onKineticTypeChange: (typeName: string) => void;
   onClearKinetic: () => void;
@@ -29,8 +28,6 @@ export interface GearFilterBarProps {
   onPowerChange: (itemHash: string) => void;
   onPowerTypeChange: (typeName: string) => void;
   onClearPower: () => void;
-  onIntrinsicFrameChange?: (hash: string) => void;
-  onSlotFrameChange?: (slot: GearWeaponSlot, hash: string) => void;
   onExoticArmorChange: (itemHash: string) => void;
   onTraitPerkChange: (perkName: string) => void;
   onClearWeaponRoll?: () => void;
@@ -44,6 +41,7 @@ export interface GearFilterBarProps {
 export function GearFilterBar({
   options,
   filters,
+  weaponFilters,
   onKineticChange,
   onKineticTypeChange,
   onClearKinetic,
@@ -53,8 +51,6 @@ export function GearFilterBar({
   onPowerChange,
   onPowerTypeChange,
   onClearPower,
-  onIntrinsicFrameChange,
-  onSlotFrameChange,
   onExoticArmorChange,
   onTraitPerkChange,
   onClearWeaponRoll,
@@ -69,10 +65,8 @@ export function GearFilterBar({
     : undefined;
 
   const activeSlots = GEAR_WEAPON_SLOTS.filter((slot) => {
-    const { weapons, weaponTypes, frames } = options[slot];
-    return (
-      weapons.length > 0 || weaponTypes.length > 0 || Boolean(frames?.length)
-    );
+    const { weapons, weaponTypes } = options[slot];
+    return weapons.length > 0 || weaponTypes.length > 0;
   });
   const weaponHandlers = {
     kinetic: {
@@ -92,57 +86,16 @@ export function GearFilterBar({
     },
   };
   const hasActiveFilter = hasActiveGearFilter(filters);
-  const legacyFrame = filters.intrinsicFrame
-    ? options.intrinsicFrames?.find(
-        (item) => item.value === filters.intrinsicFrame,
-      )
-    : undefined;
-  const showFramePanel =
-    Boolean(onSlotFrameChange) &&
-    activeSlots.some((slot) => options[slot].frames?.length);
 
   if (
     !hasActiveFilter &&
+    !weaponFilters &&
     activeSlots.length === 0 &&
     options.exoticArmor.length === 0 &&
     options.traitPerks.length === 0
   ) {
     return null;
   }
-
-  const weaponPickers = activeSlots.map((slot) => {
-    const slotLabel = SLOT_LABELS[slot];
-    const picker = (
-      <SlotWeaponFilterPicker
-        key={slot}
-        slotLabel={slotLabel}
-        allLabel={`All ${slotLabel}`}
-        searchPlaceholder={`Search ${slot} weapons or types...`}
-        weaponValue={filters[slot]}
-        weaponTypeValue={filters[`${slot}Type`]}
-        slotOptions={options[slot]}
-        countUnit={countUnit}
-        {...weaponHandlers[slot]}
-      />
-    );
-    return showFramePanel && onSlotFrameChange ? (
-      <div
-        key={slot}
-        className="flex min-w-0 flex-col items-start gap-2 border-t border-border/60 py-3"
-      >
-        {picker}
-        <WeaponSlotFrames
-          slotLabel={slotLabel}
-          frames={options[slot].frames ?? []}
-          value={filters[`${slot}Frame`] ?? ''}
-          countUnit={countUnit}
-          onChange={(hash) => onSlotFrameChange(slot, hash)}
-        />
-      </div>
-    ) : (
-      picker
-    );
-  });
 
   return (
     <div
@@ -153,30 +106,23 @@ export function GearFilterBar({
         className,
       )}
     >
-      {showFramePanel ? (
-        <section
-          aria-label="Weapons"
-          className="w-full min-w-0 rounded-lg border border-border/70 px-3 pt-3"
-        >
-          <h2 className="mb-2 text-sm font-semibold">Weapons</h2>
-          <div className="grid gap-x-4 lg:grid-cols-3">{weaponPickers}</div>
-        </section>
-      ) : (
-        weaponPickers
-      )}
-
-      {legacyFrame && onIntrinsicFrameChange && (
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          aria-label={`Clear frame filter ${legacyFrame.label}`}
-          onClick={() => onIntrinsicFrameChange('')}
-        >
-          Frame · {legacyFrame.label}
-          <X className="size-3.5" aria-hidden="true" />
-        </Button>
-      )}
+      {weaponFilters ??
+        activeSlots.map((slot) => {
+          const slotLabel = GEAR_WEAPON_SLOT_LABELS[slot];
+          return (
+            <SlotWeaponFilterPicker
+              key={slot}
+              slotLabel={slotLabel}
+              allLabel={`All ${slotLabel}`}
+              searchPlaceholder={`Search ${slot} weapons or types...`}
+              weaponValue={filters[slot]}
+              weaponTypeValue={filters[`${slot}Type`]}
+              slotOptions={options[slot]}
+              countUnit={countUnit}
+              {...weaponHandlers[slot]}
+            />
+          );
+        })}
 
       <GearFacetPicker
         label="Exotic Armor"

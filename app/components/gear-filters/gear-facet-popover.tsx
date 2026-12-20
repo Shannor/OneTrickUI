@@ -29,6 +29,7 @@ export interface GearFacetPopoverProps {
   query: string;
   onQueryChange: (value: string) => void;
   searchPlaceholder: string;
+  asField?: boolean;
   headerSlot?: ReactNode;
   children: ReactNode;
 }
@@ -43,6 +44,7 @@ export function GearFacetPopover({
   query,
   onQueryChange,
   searchPlaceholder,
+  asField,
   headerSlot,
   children,
 }: GearFacetPopoverProps) {
@@ -63,6 +65,7 @@ export function GearFacetPopover({
             trigger.isActive
               ? 'border-primary/50 bg-primary/10 text-foreground'
               : 'border-input bg-background text-foreground hover:bg-secondary/40',
+            asField && 'sm:w-full sm:min-w-0 sm:max-w-none',
           )}
         >
           <span className="flex min-w-0 items-center gap-2">
@@ -78,12 +81,15 @@ export function GearFacetPopover({
               />
             )}
             <span className="flex min-w-0 items-baseline gap-1.5">
-              <span className="shrink-0 font-sans text-xs font-medium text-muted-foreground">
-                {trigger.prefix}
-              </span>
+              {!asField && (
+                <span className="shrink-0 font-sans text-xs font-medium text-muted-foreground">
+                  {trigger.prefix}
+                </span>
+              )}
               <span
                 className={cn(
-                  'truncate font-sans font-medium',
+                  'min-w-0 font-sans font-medium',
+                  asField ? 'whitespace-normal break-words' : 'truncate',
                   trigger.isActive
                     ? (trigger.rarityClass ?? 'text-foreground')
                     : 'text-muted-foreground',

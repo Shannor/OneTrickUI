@@ -18,6 +18,29 @@ export const GEAR_WEAPON_SLOTS = ['kinetic', 'energy', 'power'] as const;
 export type GearWeaponSlot = (typeof GEAR_WEAPON_SLOTS)[number];
 export type SlotFrameKey = `${GearWeaponSlot}Frame`;
 
+export const GEAR_WEAPON_SLOT_LABELS = {
+  kinetic: 'Kinetic',
+  energy: 'Energy',
+  power: 'Power',
+} satisfies Record<GearWeaponSlot, string>;
+
+export const WEAPON_FILTER_KEYS = [
+  'kinetic',
+  'kineticType',
+  'kineticFrame',
+  'energy',
+  'energyType',
+  'energyFrame',
+  'power',
+  'powerType',
+  'powerFrame',
+  'intrinsicFrame',
+] as const;
+
+export type WeaponFilterChanges = Partial<
+  Pick<GearFilterSelection, (typeof WEAPON_FILTER_KEYS)[number]>
+>;
+
 export interface GearFrameFilter {
   key: SlotFrameKey | 'intrinsicFrame';
   slot?: GearWeaponSlot;
@@ -247,4 +270,24 @@ export function writeGearFilters(
 
 export function hasActiveGearFilter(filters: GearFilterSelection): boolean {
   return Object.values(filters).some(Boolean);
+}
+
+export function applyWeaponFilterChanges(
+  current: GearFilterSelection,
+  changes: WeaponFilterChanges,
+): GearFilterSelection {
+  const filters = { ...current, ...changes };
+  if (GEAR_WEAPON_SLOTS.some((slot) => filters[`${slot}Frame`])) {
+    filters.intrinsicFrame = '';
+  }
+  if (
+    GEAR_WEAPON_SLOTS.some(
+      (slot) =>
+        filters[slot] !== current[slot] ||
+        filters[`${slot}Type`] !== current[`${slot}Type`],
+    )
+  ) {
+    filters.weaponRoll = '';
+  }
+  return filters;
 }

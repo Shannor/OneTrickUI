@@ -14,7 +14,7 @@ import {
 import { MapTelemetryPanel } from '~/charts/map-telemetry';
 import { MetricsTrendPanel } from '~/charts/metrics-trend';
 import { Empty } from '~/components/empty';
-import { GearFilterBar } from '~/components/gear-filters';
+import { GearFilterBar, WeaponFilterDrawer } from '~/components/gear-filters';
 import { MetricsAnchorInsights } from '~/components/metrics-anchor-insights';
 import { MetricsFilterBar } from '~/components/metrics-filter-bar';
 import { ShareLinkButton } from '~/components/share-link-button';
@@ -552,6 +552,17 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
             <GearFilterBar
               options={gearFilters.options}
               filters={gearFilters.filters}
+              weaponFilters={
+                gearFilters.hasFrameTelemetry ? (
+                  <WeaponFilterDrawer
+                    options={gearFilters.options}
+                    filters={gearFilters.filters}
+                    totalMatches={scopedBaselineMatches.length}
+                    preview={gearFilters.previewWeaponFilters}
+                    apply={gearFilters.applyWeaponFilters}
+                  />
+                ) : undefined
+              }
               onKineticChange={gearFilters.setKinetic}
               onKineticTypeChange={gearFilters.setKineticType}
               onClearKinetic={gearFilters.clearKinetic}
@@ -561,8 +572,6 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
               onPowerChange={gearFilters.setPower}
               onPowerTypeChange={gearFilters.setPowerType}
               onClearPower={gearFilters.clearPower}
-              onIntrinsicFrameChange={gearFilters.setIntrinsicFrame}
-              onSlotFrameChange={gearFilters.setSlotFrame}
               onExoticArmorChange={gearFilters.setExoticArmor}
               onTraitPerkChange={gearFilters.setTraitPerk}
               onClearWeaponRoll={gearFilters.clearWeaponRoll}

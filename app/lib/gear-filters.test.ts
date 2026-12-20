@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 
 import {
   type GearFilterChoices,
+  applyWeaponFilterChanges,
   parseGearFilters,
   validateGearFilters,
   writeGearFilters,
@@ -143,4 +144,36 @@ it('round-trips independent frame selections and validates hashes within their s
   expect(params.toString()).toBe(
     'kineticType=Hand+Cannon&kineticFrame=601&energyFrame=602',
   );
+});
+
+it('applies weapon drafts without clearing other facets or an unchanged weapon roll', () => {
+  const filters = parseGearFilters(
+    new URLSearchParams(
+      'kinetic=1001&intrinsicFrame=303032099&exotic=4001&roll=rose%3A123%2C456',
+    ),
+  );
+  const frames = applyWeaponFilterChanges(filters, {
+    kineticFrame: '601',
+    energyFrame: '602',
+  });
+  expect(frames).toMatchObject({
+    kinetic: '1001',
+    kineticFrame: '601',
+    energyFrame: '602',
+    intrinsicFrame: '',
+    exoticArmor: '4001',
+    weaponRoll: 'rose:123,456',
+  });
+  expect(
+    applyWeaponFilterChanges(frames, {
+      kinetic: '',
+      kineticType: 'Hand Cannon',
+    }),
+  ).toMatchObject({
+    kinetic: '',
+    kineticType: 'Hand Cannon',
+    energyFrame: '602',
+    exoticArmor: '4001',
+    weaponRoll: '',
+  });
 });
