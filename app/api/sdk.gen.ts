@@ -486,7 +486,7 @@ export const updateCharacterGoal = <ThrowOnError extends boolean = false>(
   });
 
 /**
- * Returns a paginated list of snapshots in the system for a user and character, with optional metrics, sorting, and gameMode filtering
+ * Returns a paginated list of active snapshots and library facets for a user and character. Filters apply before pagination.
  */
 export const getSnapshots = <ThrowOnError extends boolean = false>(
   options: Options<GetSnapshotsData, ThrowOnError>,
