@@ -547,6 +547,13 @@ const frameTelemetry = {
       id: 'adaptive-aggressive',
       kinetic: { ...frameLoadout.kinetic, intrinsicFrame: adaptiveFrame },
       energy: { ...frameLoadout.energy, intrinsicFrame: aggressiveFrame },
+      power: {
+        itemHash: 9003,
+        name: 'Heavy Machine Gun',
+        itemTypeDisplayName: 'Machine Gun',
+        tierType: 5,
+        intrinsicFrame: { hash: 605, name: 'Heavy Burst' },
+      },
     },
     'adaptive-lightweight': {
       ...frameLoadout,

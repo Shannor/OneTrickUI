@@ -6,6 +6,8 @@ import type {
 import { calculatePercentage, calculateRatio } from '~/calculations/precision';
 import {
   type GearFilterSelection,
+  type GearFrameFilter,
+  getGearFrameFilters,
   hasActiveGearFilter,
 } from '~/lib/gear-filters';
 import {
@@ -149,7 +151,7 @@ export interface DeriveMetricsAnchorGearInsightsParams {
   weapons: Record<string, TelemetryWeaponSummary>;
   filters: GearFilterSelection;
   hasWeaponTelemetry?: boolean;
-  intrinsicFrameName?: string;
+  frameComparison?: GearFrameFilter & { name: string };
 }
 
 interface PerformanceAccumulator {
@@ -705,7 +707,7 @@ function evaluateExoticArmorPairing(
     filters.energyType ||
     filters.power ||
     filters.powerType ||
-    filters.intrinsicFrame,
+    getGearFrameFilters(filters).length,
   );
   if (!hasWeaponFilter) {
     return {};
@@ -1391,7 +1393,7 @@ export function deriveMetricsAnchorGearInsights({
   weapons,
   filters,
   hasWeaponTelemetry,
-  intrinsicFrameName,
+  frameComparison,
 }: DeriveMetricsAnchorGearInsightsParams):
   MetricsAnchorGearInsights | undefined {
   if (!hasActiveGearFilter(filters) || scopedGearMatches.length === 0) {
@@ -1403,9 +1405,11 @@ export function deriveMetricsAnchorGearInsights({
     snapshots,
     weapons,
     filters,
+    frame: frameComparison,
   });
   const anchorLabel =
-    intrinsicFrameName ?? resolveActiveAnchorLabel(filters, weapons, snapshots);
+    frameComparison?.name ??
+    resolveActiveAnchorLabel(filters, weapons, snapshots);
   const pairing = archetype
     ? undefined
     : evaluateCompanionWeaponPairing(

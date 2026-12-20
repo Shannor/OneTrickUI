@@ -11,10 +11,12 @@ const choices: GearFilterChoices = {
   kinetic: {
     weaponHashes: new Set(['1001']),
     weaponTypeNames: new Set(['Hand Cannon']),
+    frameHashes: new Set(['601']),
   },
   energy: {
     weaponHashes: new Set(['2001']),
     weaponTypeNames: new Set(['Shotgun']),
+    frameHashes: new Set(['602']),
   },
   power: {
     weaponHashes: new Set(['3001']),
@@ -124,4 +126,21 @@ it('ignores malformed hashes and validates a decimal frame against available cho
   const filters = parseGearFilters(new URLSearchParams('intrinsicFrame=123'));
   expect(filters.intrinsicFrame).toBe('123');
   expect(validateGearFilters(filters, choices).intrinsicFrame).toBe('');
+});
+
+it('round-trips independent frame selections and validates hashes within their slots', () => {
+  const params = new URLSearchParams(
+    'kineticType=Hand+Cannon&kineticFrame=601&energyFrame=602&powerFrame=601&intrinsicFrame=303032099',
+  );
+  const filters = validateGearFilters(parseGearFilters(params), choices);
+  expect(filters).toMatchObject({
+    kineticFrame: '601',
+    energyFrame: '602',
+    intrinsicFrame: '',
+  });
+  expect(filters.powerFrame).toBeUndefined();
+  writeGearFilters(params, filters);
+  expect(params.toString()).toBe(
+    'kineticType=Hand+Cannon&kineticFrame=601&energyFrame=602',
+  );
 });

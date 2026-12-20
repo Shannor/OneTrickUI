@@ -13,7 +13,6 @@ export const GEAR_FACET_SEARCH_THRESHOLD = 6;
 export interface GearFacetTriggerDisplay {
   prefix: string;
   text: string;
-  description?: string;
   icon?: string;
   darkIconBackdrop?: boolean;
   rarityClass?: string;
@@ -49,7 +48,6 @@ export function GearFacetPopover({
 }: GearFacetPopoverProps) {
   const listId = useId();
   const searchId = useId();
-  const descriptionId = useId();
 
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
@@ -57,7 +55,6 @@ export function GearFacetPopover({
         <button
           type="button"
           aria-label={triggerAriaLabel}
-          aria-describedby={trigger.description ? descriptionId : undefined}
           aria-expanded={open}
           aria-haspopup="listbox"
           aria-controls={open ? listId : undefined}
@@ -80,35 +77,20 @@ export function GearFacetPopover({
                 )}
               />
             )}
-            <span className="min-w-0">
+            <span className="flex min-w-0 items-baseline gap-1.5">
+              <span className="shrink-0 font-sans text-xs font-medium text-muted-foreground">
+                {trigger.prefix}
+              </span>
               <span
                 className={cn(
-                  'flex min-w-0 items-baseline gap-x-1.5',
-                  trigger.description && 'flex-wrap',
+                  'truncate font-sans font-medium',
+                  trigger.isActive
+                    ? (trigger.rarityClass ?? 'text-foreground')
+                    : 'text-muted-foreground',
                 )}
               >
-                <span className="shrink-0 font-sans text-xs font-medium text-muted-foreground">
-                  {trigger.prefix}
-                </span>
-                <span
-                  className={cn(
-                    'truncate font-sans font-medium',
-                    trigger.isActive
-                      ? (trigger.rarityClass ?? 'text-foreground')
-                      : 'text-muted-foreground',
-                  )}
-                >
-                  {trigger.text}
-                </span>
+                {trigger.text}
               </span>
-              {trigger.description && (
-                <span
-                  id={descriptionId}
-                  className="block text-xs text-muted-foreground"
-                >
-                  {trigger.description}
-                </span>
-              )}
             </span>
           </span>
           <ChevronDown

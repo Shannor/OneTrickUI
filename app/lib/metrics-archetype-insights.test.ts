@@ -117,3 +117,39 @@ it('keeps both comparisons empty when there are too few attributed samples', () 
     }),
   ).toEqual({ pairings: [], maps: [], eligibleMaps: 0 });
 });
+
+it('tests map pivots in the focused slot while holding the other slot frame fixed', () => {
+  const scopedSnapshots = {
+    ...snapshots,
+    different: {
+      ...snapshots.different,
+      energy: snapshots.aggressive.energy,
+      power: snapshots.aggressive.power,
+    },
+  };
+  const slotFilters = parseGearFilters(
+    new URLSearchParams('kineticFrame=601&energyFrame=603'),
+  );
+  const insights = deriveMetricsArchetypeInsights({
+    baselineMatches: [
+      ...sample('aggressive', 5, 8, false),
+      ...sample('lightweight', 5, 1, false),
+      ...sample('different', 3, 20, true),
+    ],
+    snapshots: scopedSnapshots,
+    weapons: {},
+    filters: slotFilters,
+  });
+
+  expect(insights?.maps).toEqual([
+    expect.objectContaining({
+      gearGames: 5,
+      baselineGames: 3,
+      pivot: expect.objectContaining({
+        kind: 'intrinsicFrame',
+        slot: 'kinetic',
+        id: '602',
+      }),
+    }),
+  ]);
+});

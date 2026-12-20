@@ -6,10 +6,23 @@ export const GEAR_FILTER_PARAMS = {
   power: 'power',
   powerType: 'powerType',
   intrinsicFrame: 'intrinsicFrame',
+  kineticFrame: 'kineticFrame',
+  energyFrame: 'energyFrame',
+  powerFrame: 'powerFrame',
   exoticArmor: 'exotic',
   traitPerk: 'perk',
   weaponRoll: 'roll',
 } as const;
+
+export const GEAR_WEAPON_SLOTS = ['kinetic', 'energy', 'power'] as const;
+export type GearWeaponSlot = (typeof GEAR_WEAPON_SLOTS)[number];
+export type SlotFrameKey = `${GearWeaponSlot}Frame`;
+
+export interface GearFrameFilter {
+  key: SlotFrameKey | 'intrinsicFrame';
+  slot?: GearWeaponSlot;
+  hash: string;
+}
 
 export interface GearFilterSelection {
   kinetic: string;
@@ -19,6 +32,9 @@ export interface GearFilterSelection {
   power: string;
   powerType: string;
   intrinsicFrame: string;
+  kineticFrame?: string;
+  energyFrame?: string;
+  powerFrame?: string;
   exoticArmor: string;
   traitPerk: string;
   weaponRoll: string;
@@ -27,6 +43,7 @@ export interface GearFilterSelection {
 interface SlotFilterOptions {
   weaponHashes: ReadonlySet<string>;
   weaponTypeNames: ReadonlySet<string>;
+  frameHashes?: ReadonlySet<string>;
 }
 
 export interface GearFilterChoices {
@@ -54,6 +71,7 @@ export interface GearFacetItem {
 export interface GearSlotOptions {
   weapons: readonly GearFacetItem[];
   weaponTypes: readonly GearFacetItem[];
+  frames?: readonly GearFacetItem[];
 }
 
 export interface GearFilterOptions {
@@ -83,6 +101,24 @@ function parseIntrinsicFrameHash(value: string): string {
   return /^[1-9]\d*$/.test(hash) ? hash : '';
 }
 
+export function getGearFrameFilters(
+  filters: Partial<GearFilterSelection>,
+): GearFrameFilter[] {
+  const frames: GearFrameFilter[] = [];
+  for (const slot of GEAR_WEAPON_SLOTS) {
+    const key = `${slot}Frame` as const;
+    const hash = parseIntrinsicFrameHash(filters[key] ?? '');
+    if (hash) {
+      frames.push({ key, slot, hash });
+    }
+  }
+  const legacyHash = parseIntrinsicFrameHash(filters.intrinsicFrame ?? '');
+  if (frames.length === 0 && legacyHash) {
+    frames.push({ key: 'intrinsicFrame', hash: legacyHash });
+  }
+  return frames;
+}
+
 function validateSlotFilters(
   weaponValue: string,
   weaponTypeValue: string,
@@ -98,7 +134,7 @@ function validateSlotFilters(
 export function parseGearFilters(params: URLSearchParams): GearFilterSelection {
   const keys = GEAR_FILTER_PARAMS;
   const read = (key: string) => params.get(key)?.trim() ?? '';
-  return {
+  const filters: GearFilterSelection = {
     kinetic: read(keys.kinetic),
     kineticType: read(keys.kineticType),
     energy: read(keys.energy),
@@ -110,6 +146,14 @@ export function parseGearFilters(params: URLSearchParams): GearFilterSelection {
     traitPerk: read(keys.traitPerk),
     weaponRoll: read(keys.weaponRoll),
   };
+  for (const slot of GEAR_WEAPON_SLOTS) {
+    const key = `${slot}Frame` as const;
+    const hash = parseIntrinsicFrameHash(read(keys[key]));
+    if (hash) {
+      filters[key] = hash;
+    }
+  }
+  return filters;
 }
 
 export function validateGearFilters(
@@ -133,7 +177,7 @@ export function validateGearFilters(
   );
   const weaponRoll = validateFilter(filters.weaponRoll, choices.weaponRollKeys);
 
-  return {
+  const validated: GearFilterSelection = {
     kinetic: kinetic.weapon,
     kineticType: kinetic.weaponType,
     energy: energy.weapon,
@@ -150,6 +194,18 @@ export function validateGearFilters(
       : validateFilter(filters.traitPerk, choices.traitPerkNames),
     weaponRoll,
   };
+  for (const slot of GEAR_WEAPON_SLOTS) {
+    const key = `${slot}Frame` as const;
+    const hash = validateFilter(
+      parseIntrinsicFrameHash(filters[key] ?? ''),
+      choices[slot].frameHashes,
+    );
+    if (hash) {
+      validated[key] = hash;
+      validated.intrinsicFrame = '';
+    }
+  }
+  return validated;
 }
 
 export function writeGearFilters(
@@ -179,9 +235,8 @@ export function writeGearFilters(
   if (filters.exoticArmor) {
     params.set(keys.exoticArmor, filters.exoticArmor);
   }
-  const intrinsicFrame = parseIntrinsicFrameHash(filters.intrinsicFrame ?? '');
-  if (intrinsicFrame) {
-    params.set(keys.intrinsicFrame, intrinsicFrame);
+  for (const { key, hash } of getGearFrameFilters(filters)) {
+    params.set(keys[key], hash);
   }
   if (filters.weaponRoll) {
     params.set(keys.weaponRoll, filters.weaponRoll);

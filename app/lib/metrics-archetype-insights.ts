@@ -3,7 +3,11 @@ import type {
   TelemetrySnapshotSummary,
   TelemetryWeaponSummary,
 } from '~/api';
-import type { GearFilterSelection } from '~/lib/gear-filters';
+import {
+  type GearFilterSelection,
+  type GearFrameFilter,
+  getGearFrameFilters,
+} from '~/lib/gear-filters';
 import { summarizeMatchSamples } from '~/lib/metrics';
 import {
   type ResolvedIntrinsicFrame,
@@ -49,6 +53,7 @@ interface DeriveMetricsArchetypeInsightsParams {
   snapshots: Record<string, TelemetrySnapshotSummary>;
   weapons: Record<string, TelemetryWeaponSummary>;
   filters: GearFilterSelection;
+  frame?: GearFrameFilter;
 }
 
 function recordFrameSample(
@@ -92,7 +97,10 @@ function compareFrameResults(
   );
 }
 
-function evaluateFrameMaps(samples: Map<string, FrameMapSample>): {
+function evaluateFrameMaps(
+  samples: Map<string, FrameMapSample>,
+  slot: GearFrameFilter['slot'],
+): {
   maps: MapFitIssue[];
   eligibleMaps: number;
 } {
@@ -127,6 +135,7 @@ function evaluateFrameMaps(samples: Map<string, FrameMapSample>): {
           id: frame.hash,
           name: frame.name,
           icon: frame.icon,
+          slot,
           games,
           kd,
           winPct,
@@ -166,12 +175,13 @@ export function deriveMetricsArchetypeInsights({
   snapshots,
   weapons,
   filters,
+  frame = getGearFrameFilters(filters)[0],
 }: DeriveMetricsArchetypeInsightsParams): MetricsArchetypeInsights | undefined {
-  if (!filters.intrinsicFrame) {
+  if (!frame) {
     return undefined;
   }
 
-  const withoutFrame = { ...filters, intrinsicFrame: '' };
+  const withoutFrame = { ...filters, [frame.key]: '' };
   const matches = filterTelemetryMatchesByGear(
     baselineMatches,
     snapshots,
@@ -184,9 +194,9 @@ export function deriveMetricsArchetypeInsights({
   for (const match of matches) {
     const equipped =
       resolveEquippedMatchWeapons(match, snapshots, weapons) ?? [];
-    const inScope = getWeaponsInFrameScope(equipped, withoutFrame);
+    const inScope = getWeaponsInFrameScope(equipped, withoutFrame, frame.slot);
     const anchors = inScope.filter(
-      (item) => item.intrinsicFrame?.hash === filters.intrinsicFrame,
+      (item) => item.intrinsicFrame?.hash === frame.hash,
     );
     if (anchors.length > 0) {
       const companions = equipped.filter((item) => !anchors.includes(item));
@@ -232,6 +242,6 @@ export function deriveMetricsArchetypeInsights({
       pairings.length >= MIN_FRAME_PAIRING_CANDIDATES
         ? pairings.slice(0, MAX_FRAME_PAIRINGS)
         : [],
-    ...evaluateFrameMaps(maps),
+    ...evaluateFrameMaps(maps, frame.slot),
   };
 }

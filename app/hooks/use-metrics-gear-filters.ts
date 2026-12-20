@@ -14,6 +14,7 @@ import {
   type GearFilterOptions,
   type GearFilterSelection,
   type GearSlotOptions,
+  type GearWeaponSlot,
   hasActiveGearFilter,
   parseGearFilters,
   validateGearFilters,
@@ -54,6 +55,7 @@ export interface MetricsGearFiltersState {
   setPowerType: (typeName: string) => void;
   clearPower: () => void;
   setIntrinsicFrame: (hash: string) => void;
+  setSlotFrame: (slot: GearWeaponSlot, hash: string) => void;
   setExoticArmor: (itemHash: string) => void;
   setTraitPerk: (perkName: string) => void;
   setWeaponRoll: (rollKey: string) => void;
@@ -78,11 +80,31 @@ function toGearItem(
 function toSlotOptions(slot: MetricsGearSlotOptions): GearSlotOptions {
   return {
     weapons: slot.weapons.map(toGearItem),
+    frames: slot.frames.map(toFrameItem),
     weaponTypes: slot.weaponTypes.map(({ name, matchCount }) => ({
       value: name,
       label: name,
       count: matchCount,
     })),
+  };
+}
+
+function toFrameItem({
+  hash,
+  name,
+  icon,
+  matchCount,
+  weaponNames,
+}: MetricsGearSlotOptions['frames'][number]): GearFacetItem {
+  const [example] = weaponNames;
+  const additional = weaponNames.size - 1;
+  return {
+    value: hash,
+    label: name,
+    subtitle: additional > 0 ? `${example} + ${additional} more` : example,
+    icon,
+    darkIconBackdrop: true,
+    count: matchCount,
   };
 }
 
@@ -93,21 +115,7 @@ function toGearFilterOptions(
     kinetic: toSlotOptions(options.kinetic),
     energy: toSlotOptions(options.energy),
     power: toSlotOptions(options.power),
-    intrinsicFrames: options.intrinsicFrames.map(
-      ({ hash, name, icon, matchCount, weaponNames }) => {
-        const [example] = weaponNames;
-        const additional = weaponNames.size - 1;
-        return {
-          value: hash,
-          label: name,
-          subtitle:
-            additional > 0 ? `${example} + ${additional} more` : example,
-          icon,
-          darkIconBackdrop: true,
-          count: matchCount,
-        };
-      },
-    ),
+    intrinsicFrames: options.intrinsicFrames.map(toFrameItem),
     exoticArmor: options.exoticArmor.map(toGearItem),
     traitPerks: options.traitPerks.map(
       ({ name, icon, weaponCount, matchCount }) => ({
@@ -300,6 +308,21 @@ export function useMetricsGearFilters({
     [applySearchMutation],
   );
 
+  const setSlotFrame = useCallback(
+    (slot: GearWeaponSlot, hash: string) => {
+      applySearchMutation((next) => {
+        const key = GEAR_FILTER_PARAMS[`${slot}Frame`];
+        next.delete(GEAR_FILTER_PARAMS.intrinsicFrame);
+        if (hash) {
+          next.set(key, hash);
+        } else {
+          next.delete(key);
+        }
+      });
+    },
+    [applySearchMutation],
+  );
+
   const setExoticArmor = useCallback(
     (itemHash: string) => {
       applySearchMutation((next) => {
@@ -375,6 +398,7 @@ export function useMetricsGearFilters({
       setPowerType,
       clearPower,
       setIntrinsicFrame,
+      setSlotFrame,
       setExoticArmor,
       setTraitPerk,
       setWeaponRoll,
@@ -398,6 +422,7 @@ export function useMetricsGearFilters({
       setPowerType,
       clearPower,
       setIntrinsicFrame,
+      setSlotFrame,
       setExoticArmor,
       setTraitPerk,
       setWeaponRoll,

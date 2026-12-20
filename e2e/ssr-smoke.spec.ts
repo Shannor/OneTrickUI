@@ -278,9 +278,7 @@ test.describe('SSR smoke journeys', () => {
     await expect(page.getByText('Javelin-4').first()).toBeVisible();
 
     const gear = page.getByRole('group', { name: 'Gear filters' });
-    await expect(
-      gear.getByRole('button', { name: 'Filter by Weapon Archetype' }),
-    ).toHaveCount(0);
+    await expect(gear.getByRole('region', { name: 'Weapons' })).toHaveCount(0);
     await gear.getByRole('button', { name: 'Filter by Kinetic' }).click();
     await page.getByRole('button', { name: 'Types (1)' }).click();
     await page.getByRole('option', { name: /Hand Cannon/ }).click();
@@ -305,7 +303,7 @@ test.describe('SSR smoke journeys', () => {
     await guards.assertClean();
   });
 
-  test('Weapon archetype filters update Metrics and compare equipped frames', async ({
+  test('Weapon archetype filters combine across equipped slots and compare frames', async ({
     page,
   }) => {
     const guards = await attachRuntimeGuards(page);
@@ -314,36 +312,52 @@ test.describe('SSR smoke journeys', () => {
     expect(response?.status()).toBe(200);
 
     const gear = page.getByRole('group', { name: 'Gear filters' });
-    const archetype = gear.getByRole('button', {
-      name: 'Filter by Weapon Archetype',
-    });
-    await expect(archetype).toHaveAccessibleDescription(
-      'Frame on any equipped weapon',
-    );
-    await expect(
-      archetype.getByText('Frame on any equipped weapon'),
-    ).toBeVisible();
-    await archetype.click();
-    const adaptive = page.getByRole('option', { name: /Adaptive Frame/ });
-    await expect(adaptive).toContainText('Rose + 1 more');
-    await adaptive.click();
-    await expect(gear.getByText('13 of 14 matches')).toBeVisible();
+    const weapons = gear.getByRole('region', { name: 'Weapons' });
+    const kinetic = weapons.getByRole('group', { name: 'Kinetic frames' });
+    const energy = weapons.getByRole('group', { name: 'Energy frames' });
+    const power = weapons.getByRole('group', { name: 'Power frames' });
+    const adaptive = kinetic.getByRole('button', { name: 'Adaptive Frame' });
+    const aggressive = energy.getByRole('button', { name: 'Aggressive Frame' });
+    const heavy = power.getByRole('button', { name: 'Heavy Burst' });
 
-    await gear.getByRole('button', { name: 'Filter by Kinetic' }).click();
+    await weapons.getByRole('button', { name: 'Filter by Kinetic' }).click();
     await page.getByRole('button', { name: 'Types (1)' }).click();
     await page.getByRole('option', { name: /Hand Cannon/ }).click();
+    await expect(gear.getByText('14 of 14 matches')).toBeVisible();
+    await adaptive.click();
     await expect(gear.getByText('10 of 14 matches')).toBeVisible();
-    await expect(archetype).toHaveAccessibleDescription(
-      'Frame on Kinetic Hand Cannon',
-    );
     await expect(
-      archetype.getByText('Frame on Kinetic Hand Cannon'),
-    ).toBeVisible();
+      kinetic.getByRole('button', { name: 'Aggressive Frame' }),
+    ).toHaveCount(0);
+
+    await aggressive.click();
+    await expect(gear.getByText('5 of 14 matches')).toBeVisible();
+    await heavy.click();
     await expect(page).toHaveURL(
       (url) =>
-        url.searchParams.get('intrinsicFrame') === '601' &&
-        url.searchParams.get('kineticType') === 'Hand Cannon',
+        url.searchParams.get('kineticType') === 'Hand Cannon' &&
+        url.searchParams.get('kineticFrame') === '601' &&
+        url.searchParams.get('energyFrame') === '603' &&
+        url.searchParams.get('powerFrame') === '605',
     );
+    await page.reload({ waitUntil: 'networkidle' });
+    await expect(adaptive).toHaveAttribute('aria-pressed', 'true');
+    await expect(aggressive).toHaveAttribute('aria-pressed', 'true');
+    await expect(heavy).toHaveAttribute('aria-pressed', 'true');
+    await expect(gear.getByText('5 of 14 matches')).toBeVisible();
+
+    const comparison = page.getByRole('group', { name: 'Frame insights' });
+    const energyComparison = comparison.getByRole('button', {
+      name: /Energy.*Aggressive Frame/,
+    });
+    await energyComparison.click();
+    await expect(energyComparison).toHaveAttribute('aria-pressed', 'true');
+    await expect(aggressive).toHaveAttribute('aria-pressed', 'true');
+
+    await power.getByRole('button', { name: 'Any frame' }).click();
+    await energy.getByRole('button', { name: 'Any frame' }).click();
+    await expect(adaptive).toHaveAttribute('aria-pressed', 'true');
+    await expect(gear.getByText('10 of 14 matches')).toBeVisible();
     const performance = page.getByRole('tablist', {
       name: 'Performance metric selector',
     });
@@ -353,15 +367,9 @@ test.describe('SSR smoke journeys', () => {
     await expect(insights.getByText('Archetype Pairings')).toBeVisible();
     await expect(insights.getByText('Aggressive Frame')).toBeVisible();
     await expect(insights.getByText('Lightweight Frame')).toBeVisible();
-    await expect(
-      insights.getByText('Map Fit & Pivot Suggestions'),
-    ).toBeVisible();
     await insights.getByRole('button', { name: 'Precision Frame' }).click();
-
     await expect(page).toHaveURL(
-      (url) =>
-        url.searchParams.get('intrinsicFrame') === '602' &&
-        url.searchParams.get('kineticType') === 'Hand Cannon',
+      (url) => url.searchParams.get('kineticFrame') === '602',
     );
     await expect(gear.getByText('3 of 14 matches')).toBeVisible();
     await expect(performance.getByText('2.00', { exact: true })).toBeVisible();
@@ -371,19 +379,10 @@ test.describe('SSR smoke journeys', () => {
       }),
     ).toContainText('companion frames with 5+ matches each');
 
-    await archetype.click();
-    await expect(adaptive).toContainText('Rose');
-    await expect(adaptive).not.toContainText('+ 1 more');
-    await expect(
-      page.getByRole('option', { name: /Precision Frame/ }),
-    ).toContainText('Posterity');
-    await expect(
-      page.getByRole('option', { name: /Aggressive Frame/ }),
-    ).toHaveCount(0);
-    await page.getByRole('option', { name: 'All Archetypes' }).click();
+    await kinetic.getByRole('button', { name: 'Any frame' }).click();
     await expect(gear.getByText('14 of 14 matches')).toBeVisible();
     await expect(page).toHaveURL(
-      (url) => !url.searchParams.has('intrinsicFrame'),
+      (url) => url.searchParams.toString() === 'kineticType=Hand+Cannon',
     );
     await guards.assertClean();
   });

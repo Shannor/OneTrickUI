@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type { ShouldRevalidateFunctionArgs } from 'react-router';
 import {
   markPublicCacheable,
@@ -23,6 +23,7 @@ import { Button } from '~/components/ui/button';
 import { useMetricsGearFilters } from '~/hooks/use-metrics-gear-filters';
 import { useMetricsUrlFilters } from '~/hooks/use-metrics-url-filters';
 import { useOptionalProfileData } from '~/hooks/use-route-loaders';
+import { type GearFrameFilter, getGearFrameFilters } from '~/lib/gear-filters';
 import {
   type MatchPoint,
   filterTelemetryMatches,
@@ -321,9 +322,27 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
     weapons,
   ]);
 
-  const intrinsicFrameName = gearFilters.options.intrinsicFrames?.find(
-    (frame) => frame.value === gearFilters.filters.intrinsicFrame,
-  )?.label;
+  const [frameComparisonKey, setFrameComparisonKey] =
+    useState<GearFrameFilter['key']>();
+  const frameComparisons = useMemo(
+    () =>
+      getGearFrameFilters(gearFilters.filters).flatMap((frame) => {
+        const slot = frame.slot;
+        const options = slot
+          ? gearFilters.options[slot].frames
+          : gearFilters.options.intrinsicFrames;
+        const item = options?.find(({ value }) => value === frame.hash);
+        if (!item) return [];
+        const label = slot ? `${slot[0].toUpperCase()}${slot.slice(1)}` : '';
+        return [
+          { ...frame, name: label ? `${label} · ${item.label}` : item.label },
+        ];
+      }),
+    [gearFilters.filters, gearFilters.options],
+  );
+  const frameComparison =
+    frameComparisons.find(({ key }) => key === frameComparisonKey) ??
+    frameComparisons[0];
   const anchorInsights = useMemo(() => {
     return deriveMetricsAnchorGearInsights({
       scopedBaselineMatches,
@@ -332,7 +351,7 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
       weapons,
       filters: gearFilters.filters,
       hasWeaponTelemetry,
-      intrinsicFrameName,
+      frameComparison,
     });
   }, [
     scopedBaselineMatches,
@@ -341,11 +360,16 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
     weapons,
     gearFilters.filters,
     hasWeaponTelemetry,
-    intrinsicFrameName,
+    frameComparison,
   ]);
 
-  const { setKinetic, setEnergy, setIntrinsicFrame, replaceGearFilters } =
-    gearFilters;
+  const {
+    setKinetic,
+    setEnergy,
+    setIntrinsicFrame,
+    setSlotFrame,
+    replaceGearFilters,
+  } = gearFilters;
 
   const handleSelectPartner = useCallback(
     (slot: AnchorWeaponSlot, itemHash: string) => {
@@ -361,7 +385,11 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
   const handleApplyMapPivot = useCallback(
     (pivot: MapFitPivotSuggestion) => {
       if (pivot.kind === 'intrinsicFrame') {
-        setIntrinsicFrame(pivot.id);
+        if (pivot.slot) {
+          setSlotFrame(pivot.slot, pivot.id);
+        } else {
+          setIntrinsicFrame(pivot.id);
+        }
         return;
       }
       if (pivot.kind === 'exoticArmor') {
@@ -388,7 +416,7 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
         }
       }
     },
-    [replaceGearFilters, setIntrinsicFrame],
+    [replaceGearFilters, setIntrinsicFrame, setSlotFrame],
   );
 
   const matchByActivityId = useMemo(
@@ -534,6 +562,7 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
               onPowerTypeChange={gearFilters.setPowerType}
               onClearPower={gearFilters.clearPower}
               onIntrinsicFrameChange={gearFilters.setIntrinsicFrame}
+              onSlotFrameChange={gearFilters.setSlotFrame}
               onExoticArmorChange={gearFilters.setExoticArmor}
               onTraitPerkChange={gearFilters.setTraitPerk}
               onClearWeaponRoll={gearFilters.clearWeaponRoll}
@@ -572,6 +601,29 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
             </div>
           ) : (
             <div className="flex flex-col gap-6">
+              {frameComparisons.length > 1 && (
+                <div
+                  role="group"
+                  aria-label="Frame insights"
+                  className="flex flex-wrap items-center gap-2"
+                >
+                  <span className="text-sm font-medium">Compare frame</span>
+                  {frameComparisons.map(({ key, name }) => (
+                    <Button
+                      key={key}
+                      type="button"
+                      size="sm"
+                      variant={
+                        frameComparison?.key === key ? 'default' : 'outline'
+                      }
+                      aria-pressed={frameComparison?.key === key}
+                      onClick={() => setFrameComparisonKey(key)}
+                    >
+                      {name}
+                    </Button>
+                  ))}
+                </div>
+              )}
               <MetricsAnchorInsights
                 insights={anchorInsights}
                 rollComparison={rollComparison}

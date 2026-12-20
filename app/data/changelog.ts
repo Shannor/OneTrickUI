@@ -21,7 +21,7 @@ export const CHANGELOG: ReleaseNote[] = [
     changes: [
       {
         type: 'feature',
-        text: 'When weapon frame data is available, filter your Metrics by archetype or narrow a weapon type to a specific frame. Compare companion frames and see which maps favor another archetype.',
+        text: 'When weapon frame data is available, filter Metrics by Kinetic, Energy, and Power frames at the same time. Compare companion frames and see which maps favor another frame in each slot.',
       },
     ],
   },
