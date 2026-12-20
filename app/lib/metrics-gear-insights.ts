@@ -5,11 +5,13 @@ import type {
 } from '~/api';
 import { calculatePercentage, calculateRatio } from '~/calculations/precision';
 import {
-  type MetricsGearFilterSelection,
+  type GearFilterSelection,
+  hasActiveGearFilter,
+} from '~/lib/gear-filters';
+import {
   type ResolvedWeaponSlot,
   type TelemetryWeaponSlot,
   getWeaponsInPerkScope,
-  hasActiveMetricsGearFilter,
   resolveMatchGearSnapshot,
   resolveMatchWeapons,
 } from '~/lib/metrics-gear-filters';
@@ -139,7 +141,7 @@ export interface DeriveMetricsAnchorGearInsightsParams {
   scopedGearMatches: readonly TelemetryMatch[];
   snapshots: Record<string, TelemetrySnapshotSummary>;
   weapons: Record<string, TelemetryWeaponSummary>;
-  filters: MetricsGearFilterSelection;
+  filters: GearFilterSelection;
   hasWeaponTelemetry?: boolean;
 }
 
@@ -309,7 +311,7 @@ function resolveExoticArmorName(
 }
 
 function resolveActiveAnchorLabel(
-  filters: MetricsGearFilterSelection,
+  filters: GearFilterSelection,
   weapons: Record<string, TelemetryWeaponSummary>,
   snapshots: Record<string, TelemetrySnapshotSummary>,
 ): string {
@@ -347,7 +349,7 @@ function resolveActiveAnchorLabel(
 }
 
 function resolvePairingAnchorContext(
-  filters: MetricsGearFilterSelection,
+  filters: GearFilterSelection,
   weapons: Record<string, TelemetryWeaponSummary>,
   snapshots: Record<string, TelemetrySnapshotSummary>,
 ): PairingAnchorContext | undefined {
@@ -475,7 +477,7 @@ function evaluateCompanionWeaponPairing(
   scopedGearMatches: readonly TelemetryMatch[],
   snapshots: Record<string, TelemetrySnapshotSummary>,
   weapons: Record<string, TelemetryWeaponSummary>,
-  filters: MetricsGearFilterSelection,
+  filters: GearFilterSelection,
   hasWeaponTelemetry?: boolean,
 ): {
   insight?: CompanionWeaponPairingInsight;
@@ -630,7 +632,7 @@ export function deriveCompanionWeaponPairingInsight(
   scopedGearMatches: readonly TelemetryMatch[],
   snapshots: Record<string, TelemetrySnapshotSummary>,
   weapons: Record<string, TelemetryWeaponSummary>,
-  filters: MetricsGearFilterSelection,
+  filters: GearFilterSelection,
   hasWeaponTelemetry?: boolean,
 ): CompanionWeaponPairingInsight | undefined {
   return evaluateCompanionWeaponPairing(
@@ -679,7 +681,7 @@ function evaluateExoticArmorPairing(
   scopedGearMatches: readonly TelemetryMatch[],
   snapshots: Record<string, TelemetrySnapshotSummary>,
   weapons: Record<string, TelemetryWeaponSummary>,
-  filters: MetricsGearFilterSelection,
+  filters: GearFilterSelection,
 ): {
   insight?: ExoticArmorPairingInsight;
   unmetReason?: AnchorInsightGapReason;
@@ -796,7 +798,7 @@ export function deriveExoticArmorPairingInsight(
   scopedGearMatches: readonly TelemetryMatch[],
   snapshots: Record<string, TelemetrySnapshotSummary>,
   weapons: Record<string, TelemetryWeaponSummary>,
-  filters: MetricsGearFilterSelection,
+  filters: GearFilterSelection,
 ): ExoticArmorPairingInsight | undefined {
   return evaluateExoticArmorPairing(
     scopedGearMatches,
@@ -842,7 +844,7 @@ function pickBestPivotCandidate(
 }
 
 function getExcludedSlotFilter(
-  filters: MetricsGearFilterSelection,
+  filters: GearFilterSelection,
   slot: TelemetryWeaponSlot,
 ): { weaponHash: string; weaponType: string } {
   if (slot === 'kinetic') {
@@ -859,7 +861,7 @@ function collectSlotWeaponPivots(
   slot: TelemetryWeaponSlot,
   snapshots: Record<string, TelemetrySnapshotSummary>,
   weapons: Record<string, TelemetryWeaponSummary>,
-  filters: MetricsGearFilterSelection,
+  filters: GearFilterSelection,
 ): {
   byWeapon: Map<string, PivotAccumulator>;
   byType: Map<string, PivotAccumulator>;
@@ -1014,7 +1016,7 @@ function hasKnownDifferentGear(
   match: TelemetryMatch,
   snapshots: Record<string, TelemetrySnapshotSummary>,
   weapons: Record<string, TelemetryWeaponSummary>,
-  filters: MetricsGearFilterSelection,
+  filters: GearFilterSelection,
 ): boolean {
   const needsWeapons = Boolean(
     filters.kinetic ||
@@ -1114,7 +1116,7 @@ function findBestMapPivot(
   gearStats: PerformanceSummary,
   snapshots: Record<string, TelemetrySnapshotSummary>,
   weapons: Record<string, TelemetryWeaponSummary>,
-  filters: MetricsGearFilterSelection,
+  filters: GearFilterSelection,
 ): MapFitPivotSuggestion | undefined {
   const hasKinetic = Boolean(filters.kinetic || filters.kineticType);
   const hasEnergy = Boolean(filters.energy || filters.energyType);
@@ -1250,12 +1252,12 @@ function evaluateGearMapFit(
   scopedGearMatches: readonly TelemetryMatch[],
   snapshots: Record<string, TelemetrySnapshotSummary>,
   weapons: Record<string, TelemetryWeaponSummary>,
-  filters: MetricsGearFilterSelection,
+  filters: GearFilterSelection,
 ): {
   insight?: GearMapFitInsight;
   unmetReason?: AnchorInsightGapReason;
 } {
-  if (!hasActiveMetricsGearFilter(filters)) {
+  if (!hasActiveGearFilter(filters)) {
     return {};
   }
 
@@ -1362,7 +1364,7 @@ export function deriveGearMapFitInsight(
   scopedGearMatches: readonly TelemetryMatch[],
   snapshots: Record<string, TelemetrySnapshotSummary>,
   weapons: Record<string, TelemetryWeaponSummary>,
-  filters: MetricsGearFilterSelection,
+  filters: GearFilterSelection,
 ): GearMapFitInsight | undefined {
   return evaluateGearMapFit(
     scopedBaselineMatches,
@@ -1381,7 +1383,7 @@ export function deriveMetricsAnchorGearInsights({
   filters,
   hasWeaponTelemetry,
 }: DeriveMetricsAnchorGearInsightsParams): MetricsAnchorGearInsights | undefined {
-  if (!hasActiveMetricsGearFilter(filters) || scopedGearMatches.length === 0) {
+  if (!hasActiveGearFilter(filters) || scopedGearMatches.length === 0) {
     return undefined;
   }
 

@@ -257,7 +257,7 @@ test.describe('SSR smoke journeys', () => {
     expect(backLink).toContain(`href="${loadoutsPath}"`);
   });
 
-  test('Character metrics route SSRs and hydrates KPI tabs, trend panel, and map telemetry', async ({
+  test('Character metrics SSRs charts and applies and clears shared gear filters', async ({
     page,
   }) => {
     const guards = await attachRuntimeGuards(page);
@@ -276,6 +276,26 @@ test.describe('SSR smoke journeys', () => {
     await efficiencyTab.click();
     await expect(efficiencyTab).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByText('Javelin-4').first()).toBeVisible();
+
+    const gear = page.getByRole('group', { name: 'Gear filters' });
+    await gear.getByRole('button', { name: 'Filter by Kinetic' }).click();
+    await page.getByRole('button', { name: 'Types (1)' }).click();
+    await page.getByRole('option', { name: /Hand Cannon/ }).click();
+    await gear.getByRole('button', { name: 'Filter by Exotic Armor' }).click();
+    await page.getByRole('option', { name: /Wormhusk Crown/ }).click();
+    await gear.getByRole('button', { name: 'Filter by Trait Perk' }).click();
+    await page.getByRole('option', { name: /Slideshot/ }).click();
+    await expect(page).toHaveURL(
+      (url) =>
+        url.searchParams.get('kineticType') === 'Hand Cannon' &&
+        url.searchParams.get('exotic') === '4001' &&
+        url.searchParams.get('perk') === 'Slideshot',
+    );
+    await expect(gear.getByText('4 of 4 matches')).toBeVisible();
+
+    await gear.getByRole('button', { name: 'Clear gear' }).click();
+    await expect(page).toHaveURL((url) => !url.search);
+    await expect(gear.getByRole('button', { name: 'Clear gear' })).toHaveCount(0);
 
     await guards.assertClean();
   });

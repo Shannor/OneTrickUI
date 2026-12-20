@@ -9,25 +9,25 @@ import {
   useSearchParamUpdater,
 } from '~/hooks/use-search-param-updater';
 import {
+  GEAR_FILTER_PARAMS,
+  type GearFacetItem,
+  type GearFilterOptions,
+  type GearFilterSelection,
+  type GearSlotOptions,
+  hasActiveGearFilter,
+  parseGearFilters,
+  validateGearFilters,
+  writeGearFilters,
+} from '~/lib/gear-filters';
+import {
+  type MetricsGearExoticArmorOption,
   type MetricsGearFilterOptions,
-  type MetricsGearFilterSelection,
+  type MetricsGearSlotOptions,
+  type MetricsGearWeaponOption,
   extractMetricsGearFilterOptions,
   filterTelemetryMatchesByGear,
   getScopedMetricsGearFilterOptions,
-  hasActiveMetricsGearFilter,
-  parseMetricsGearFilters,
 } from '~/lib/metrics-gear-filters';
-import {
-  METRICS_ENERGY_PARAM,
-  METRICS_ENERGY_TYPE_PARAM,
-  METRICS_EXOTIC_ARMOR_PARAM,
-  METRICS_KINETIC_PARAM,
-  METRICS_KINETIC_TYPE_PARAM,
-  METRICS_POWER_PARAM,
-  METRICS_POWER_TYPE_PARAM,
-  METRICS_TRAIT_PERK_PARAM,
-  METRICS_WEAPON_ROLL_PARAM,
-} from '~/lib/query-params';
 
 export interface UseMetricsGearFiltersOptions {
   matches: readonly TelemetryMatch[];
@@ -39,8 +39,8 @@ export interface UseMetricsGearFiltersOptions {
 }
 
 export interface MetricsGearFiltersState {
-  options: MetricsGearFilterOptions;
-  filters: MetricsGearFilterSelection;
+  options: GearFilterOptions;
+  filters: GearFilterSelection;
   hasActiveFilter: boolean;
   filteredMatches: TelemetryMatch[];
   filteredMatchesWithoutRoll: TelemetryMatch[];
@@ -54,11 +54,57 @@ export interface MetricsGearFiltersState {
   setPowerType: (typeName: string) => void;
   clearPower: () => void;
   setExoticArmor: (itemHash: string) => void;
-  setTraitPerk: (perkHash: string) => void;
+  setTraitPerk: (perkName: string) => void;
   setWeaponRoll: (rollKey: string) => void;
   clearWeaponRoll: () => void;
-  replaceGearFilters: (next: Partial<MetricsGearFilterSelection>) => void;
+  replaceGearFilters: (next: Partial<GearFilterSelection>) => void;
   clearGearFilters: () => void;
+}
+
+function toGearItem(
+  item: MetricsGearWeaponOption | MetricsGearExoticArmorOption,
+): GearFacetItem {
+  return {
+    value: item.itemHash,
+    label: item.name,
+    subtitle: item.itemTypeDisplayName,
+    icon: item.icon,
+    tierType: item.tierType,
+    count: item.matchCount,
+  };
+}
+
+function toSlotOptions(slot: MetricsGearSlotOptions): GearSlotOptions {
+  return {
+    weapons: slot.weapons.map(toGearItem),
+    weaponTypes: slot.weaponTypes.map(({ name, matchCount }) => ({
+      value: name,
+      label: name,
+      count: matchCount,
+    })),
+  };
+}
+
+function toGearFilterOptions(
+  options: MetricsGearFilterOptions,
+): GearFilterOptions {
+  return {
+    kinetic: toSlotOptions(options.kinetic),
+    energy: toSlotOptions(options.energy),
+    power: toSlotOptions(options.power),
+    exoticArmor: options.exoticArmor.map(toGearItem),
+    traitPerks: options.traitPerks.map(
+      ({ name, icon, weaponCount, matchCount }) => ({
+        value: name,
+        label: name,
+        icon,
+        subtitle: weaponCount > 1 ? `${weaponCount} weapons` : undefined,
+        darkIconBackdrop: true,
+        count: matchCount,
+      }),
+    ),
+    weaponRolls: options.weaponRolls,
+  };
 }
 
 export function useMetricsGearFilters({
@@ -90,24 +136,26 @@ export function useMetricsGearFilters({
   );
 
   const filters = useMemo(
-    () => parseMetricsGearFilters(searchParams, allOptions),
+    () => validateGearFilters(parseGearFilters(searchParams), allOptions),
     [searchParams, allOptions],
   );
 
   const options = useMemo(
     () =>
-      getScopedMetricsGearFilterOptions(
-        optionMatches,
-        snapshots,
-        weapons,
-        filters,
-        windowOptions,
-        allOptions,
+      toGearFilterOptions(
+        getScopedMetricsGearFilterOptions(
+          optionMatches,
+          snapshots,
+          weapons,
+          filters,
+          windowOptions,
+          allOptions,
+        ),
       ),
     [allOptions, filters, optionMatches, snapshots, weapons, windowOptions],
   );
 
-  const hasActiveFilter = hasActiveMetricsGearFilter(filters);
+  const hasActiveFilter = hasActiveGearFilter(filters);
 
   const filteredMatches = useMemo(
     () => filterTelemetryMatchesByGear(matches, snapshots, weapons, filters),
@@ -128,7 +176,7 @@ export function useMetricsGearFilters({
     (setKey: string, clearKey: string, value: string) => {
       applySearchMutation((next) => {
         next.delete(clearKey);
-        next.delete(METRICS_WEAPON_ROLL_PARAM);
+        next.delete(GEAR_FILTER_PARAMS.weaponRoll);
         if (value) {
           next.set(setKey, value);
         } else {
@@ -142,8 +190,8 @@ export function useMetricsGearFilters({
   const setKinetic = useCallback(
     (itemHash: string) =>
       setExclusiveParam(
-        METRICS_KINETIC_PARAM,
-        METRICS_KINETIC_TYPE_PARAM,
+        GEAR_FILTER_PARAMS.kinetic,
+        GEAR_FILTER_PARAMS.kineticType,
         itemHash,
       ),
     [setExclusiveParam],
@@ -152,8 +200,8 @@ export function useMetricsGearFilters({
   const setKineticType = useCallback(
     (typeName: string) =>
       setExclusiveParam(
-        METRICS_KINETIC_TYPE_PARAM,
-        METRICS_KINETIC_PARAM,
+        GEAR_FILTER_PARAMS.kineticType,
+        GEAR_FILTER_PARAMS.kinetic,
         typeName,
       ),
     [setExclusiveParam],
@@ -161,17 +209,17 @@ export function useMetricsGearFilters({
 
   const clearKinetic = useCallback(() => {
     applySearchMutation((next) => {
-      next.delete(METRICS_KINETIC_PARAM);
-      next.delete(METRICS_KINETIC_TYPE_PARAM);
-      next.delete(METRICS_WEAPON_ROLL_PARAM);
+      next.delete(GEAR_FILTER_PARAMS.kinetic);
+      next.delete(GEAR_FILTER_PARAMS.kineticType);
+      next.delete(GEAR_FILTER_PARAMS.weaponRoll);
     });
   }, [applySearchMutation]);
 
   const setEnergy = useCallback(
     (itemHash: string) =>
       setExclusiveParam(
-        METRICS_ENERGY_PARAM,
-        METRICS_ENERGY_TYPE_PARAM,
+        GEAR_FILTER_PARAMS.energy,
+        GEAR_FILTER_PARAMS.energyType,
         itemHash,
       ),
     [setExclusiveParam],
@@ -180,8 +228,8 @@ export function useMetricsGearFilters({
   const setEnergyType = useCallback(
     (typeName: string) =>
       setExclusiveParam(
-        METRICS_ENERGY_TYPE_PARAM,
-        METRICS_ENERGY_PARAM,
+        GEAR_FILTER_PARAMS.energyType,
+        GEAR_FILTER_PARAMS.energy,
         typeName,
       ),
     [setExclusiveParam],
@@ -189,17 +237,17 @@ export function useMetricsGearFilters({
 
   const clearEnergy = useCallback(() => {
     applySearchMutation((next) => {
-      next.delete(METRICS_ENERGY_PARAM);
-      next.delete(METRICS_ENERGY_TYPE_PARAM);
-      next.delete(METRICS_WEAPON_ROLL_PARAM);
+      next.delete(GEAR_FILTER_PARAMS.energy);
+      next.delete(GEAR_FILTER_PARAMS.energyType);
+      next.delete(GEAR_FILTER_PARAMS.weaponRoll);
     });
   }, [applySearchMutation]);
 
   const setPower = useCallback(
     (itemHash: string) =>
       setExclusiveParam(
-        METRICS_POWER_PARAM,
-        METRICS_POWER_TYPE_PARAM,
+        GEAR_FILTER_PARAMS.power,
+        GEAR_FILTER_PARAMS.powerType,
         itemHash,
       ),
     [setExclusiveParam],
@@ -208,8 +256,8 @@ export function useMetricsGearFilters({
   const setPowerType = useCallback(
     (typeName: string) =>
       setExclusiveParam(
-        METRICS_POWER_TYPE_PARAM,
-        METRICS_POWER_PARAM,
+        GEAR_FILTER_PARAMS.powerType,
+        GEAR_FILTER_PARAMS.power,
         typeName,
       ),
     [setExclusiveParam],
@@ -217,9 +265,9 @@ export function useMetricsGearFilters({
 
   const clearPower = useCallback(() => {
     applySearchMutation((next) => {
-      next.delete(METRICS_POWER_PARAM);
-      next.delete(METRICS_POWER_TYPE_PARAM);
-      next.delete(METRICS_WEAPON_ROLL_PARAM);
+      next.delete(GEAR_FILTER_PARAMS.power);
+      next.delete(GEAR_FILTER_PARAMS.powerType);
+      next.delete(GEAR_FILTER_PARAMS.weaponRoll);
     });
   }, [applySearchMutation]);
 
@@ -227,9 +275,9 @@ export function useMetricsGearFilters({
     (itemHash: string) => {
       applySearchMutation((next) => {
         if (itemHash) {
-          next.set(METRICS_EXOTIC_ARMOR_PARAM, itemHash);
+          next.set(GEAR_FILTER_PARAMS.exoticArmor, itemHash);
         } else {
-          next.delete(METRICS_EXOTIC_ARMOR_PARAM);
+          next.delete(GEAR_FILTER_PARAMS.exoticArmor);
         }
       });
     },
@@ -237,13 +285,13 @@ export function useMetricsGearFilters({
   );
 
   const setTraitPerk = useCallback(
-    (perkHash: string) => {
+    (perkName: string) => {
       applySearchMutation((next) => {
-        next.delete(METRICS_WEAPON_ROLL_PARAM);
-        if (perkHash) {
-          next.set(METRICS_TRAIT_PERK_PARAM, perkHash);
+        next.delete(GEAR_FILTER_PARAMS.weaponRoll);
+        if (perkName) {
+          next.set(GEAR_FILTER_PARAMS.traitPerk, perkName);
         } else {
-          next.delete(METRICS_TRAIT_PERK_PARAM);
+          next.delete(GEAR_FILTER_PARAMS.traitPerk);
         }
       });
     },
@@ -253,11 +301,11 @@ export function useMetricsGearFilters({
   const setWeaponRoll = useCallback(
     (rollKey: string) => {
       applySearchMutation((next) => {
-        next.delete(METRICS_TRAIT_PERK_PARAM);
+        next.delete(GEAR_FILTER_PARAMS.traitPerk);
         if (rollKey) {
-          next.set(METRICS_WEAPON_ROLL_PARAM, rollKey);
+          next.set(GEAR_FILTER_PARAMS.weaponRoll, rollKey);
         } else {
-          next.delete(METRICS_WEAPON_ROLL_PARAM);
+          next.delete(GEAR_FILTER_PARAMS.weaponRoll);
         }
       });
     },
@@ -266,64 +314,20 @@ export function useMetricsGearFilters({
 
   const clearWeaponRoll = useCallback(() => {
     applySearchMutation((next) => {
-      next.delete(METRICS_WEAPON_ROLL_PARAM);
+      next.delete(GEAR_FILTER_PARAMS.weaponRoll);
     });
   }, [applySearchMutation]);
 
   const replaceGearFilters = useCallback(
-    (nextFilters: Partial<MetricsGearFilterSelection>) => {
-      applySearchMutation((next) => {
-        next.delete(METRICS_KINETIC_PARAM);
-        next.delete(METRICS_KINETIC_TYPE_PARAM);
-        next.delete(METRICS_ENERGY_PARAM);
-        next.delete(METRICS_ENERGY_TYPE_PARAM);
-        next.delete(METRICS_POWER_PARAM);
-        next.delete(METRICS_POWER_TYPE_PARAM);
-        next.delete(METRICS_EXOTIC_ARMOR_PARAM);
-        next.delete(METRICS_TRAIT_PERK_PARAM);
-        next.delete(METRICS_WEAPON_ROLL_PARAM);
-
-        if (nextFilters.kinetic) {
-          next.set(METRICS_KINETIC_PARAM, nextFilters.kinetic);
-        } else if (nextFilters.kineticType) {
-          next.set(METRICS_KINETIC_TYPE_PARAM, nextFilters.kineticType);
-        }
-        if (nextFilters.energy) {
-          next.set(METRICS_ENERGY_PARAM, nextFilters.energy);
-        } else if (nextFilters.energyType) {
-          next.set(METRICS_ENERGY_TYPE_PARAM, nextFilters.energyType);
-        }
-        if (nextFilters.power) {
-          next.set(METRICS_POWER_PARAM, nextFilters.power);
-        } else if (nextFilters.powerType) {
-          next.set(METRICS_POWER_TYPE_PARAM, nextFilters.powerType);
-        }
-        if (nextFilters.exoticArmor) {
-          next.set(METRICS_EXOTIC_ARMOR_PARAM, nextFilters.exoticArmor);
-        }
-        if (nextFilters.weaponRoll) {
-          next.set(METRICS_WEAPON_ROLL_PARAM, nextFilters.weaponRoll);
-        } else if (nextFilters.traitPerk) {
-          next.set(METRICS_TRAIT_PERK_PARAM, nextFilters.traitPerk);
-        }
-      });
+    (nextFilters: Partial<GearFilterSelection>) => {
+      applySearchMutation((next) => writeGearFilters(next, nextFilters));
     },
     [applySearchMutation],
   );
 
   const clearGearFilters = useCallback(() => {
-    applySearchMutation((next) => {
-      next.delete(METRICS_KINETIC_PARAM);
-      next.delete(METRICS_KINETIC_TYPE_PARAM);
-      next.delete(METRICS_ENERGY_PARAM);
-      next.delete(METRICS_ENERGY_TYPE_PARAM);
-      next.delete(METRICS_POWER_PARAM);
-      next.delete(METRICS_POWER_TYPE_PARAM);
-      next.delete(METRICS_EXOTIC_ARMOR_PARAM);
-      next.delete(METRICS_TRAIT_PERK_PARAM);
-      next.delete(METRICS_WEAPON_ROLL_PARAM);
-    });
-  }, [applySearchMutation]);
+    replaceGearFilters({});
+  }, [replaceGearFilters]);
 
   return useMemo(
     () => ({
