@@ -24,6 +24,7 @@ export interface GearFilterBarProps {
   onPowerChange: (itemHash: string) => void;
   onPowerTypeChange: (typeName: string) => void;
   onClearPower: () => void;
+  onIntrinsicFrameChange?: (hash: string) => void;
   onExoticArmorChange: (itemHash: string) => void;
   onTraitPerkChange: (perkName: string) => void;
   onClearWeaponRoll?: () => void;
@@ -46,6 +47,7 @@ export function GearFilterBar({
   onPowerChange,
   onPowerTypeChange,
   onClearPower,
+  onIntrinsicFrameChange,
   onExoticArmorChange,
   onTraitPerkChange,
   onClearWeaponRoll,
@@ -67,12 +69,14 @@ export function GearFilterBar({
   const hasPower =
     options.power.weapons.length > 0 || options.power.weaponTypes.length > 0;
   const hasActiveFilter = hasActiveGearFilter(filters);
+  const frames = options.intrinsicFrames ?? [];
 
   if (
     !hasActiveFilter &&
     !hasKinetic &&
     !hasEnergy &&
     !hasPower &&
+    frames.length === 0 &&
     options.exoticArmor.length === 0 &&
     options.traitPerks.length === 0
   ) {
@@ -126,6 +130,18 @@ export function GearFilterBar({
         onWeaponTypeChange={onPowerTypeChange}
         onClearSlot={onClearPower}
       />
+
+      {onIntrinsicFrameChange && (
+        <GearFacetPicker
+          label="Weapon Archetype"
+          allLabel="All Archetypes"
+          searchPlaceholder="Search intrinsic frames..."
+          value={filters.intrinsicFrame}
+          items={frames}
+          countUnit={countUnit}
+          onValueChange={onIntrinsicFrameChange}
+        />
+      )}
 
       <GearFacetPicker
         label="Exotic Armor"

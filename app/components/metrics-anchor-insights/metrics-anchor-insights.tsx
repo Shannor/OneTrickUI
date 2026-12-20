@@ -1,4 +1,10 @@
 import { TooltipProvider } from '~/components/ui/tooltip';
+import {
+  MIN_FRAME_MAP_MATCHES,
+  MIN_FRAME_PAIRING_CANDIDATES,
+  MIN_FRAME_PAIRING_MATCHES,
+  MIN_OTHER_FRAME_MAP_MATCHES,
+} from '~/lib/metrics-archetype-insights';
 import type {
   AnchorWeaponSlot,
   MapFitPivotSuggestion,
@@ -12,6 +18,7 @@ import {
 } from './anchor-insights-empty-notice';
 import { CompanionPairingCard } from './companion-pairing-card';
 import { ExoticPairingCard } from './exotic-pairing-card';
+import { FramePairingCard } from './frame-pairing-card';
 import { getInsightGridClassName } from './insight-formatters';
 import { MapFitCard } from './map-fit-card';
 import { RollComparisonCard } from './roll-comparison-card';
@@ -49,14 +56,38 @@ export function MetricsAnchorInsights({
     return null;
   }
 
+  const archetype = insights?.archetype;
+  const hasFramePairings = Boolean(archetype?.pairings.length);
+  const frameGaps: AnchorInsightEmptyReason[] = [];
+  if (archetype && !hasFramePairings) {
+    frameGaps.push({
+      kind: 'framePairings',
+      label: 'Archetype Pairings',
+      detail: `Needs ${MIN_FRAME_PAIRING_CANDIDATES}+ companion frames with ${MIN_FRAME_PAIRING_MATCHES}+ matches each.`,
+    });
+  }
+  if (archetype && archetype.maps.length === 0) {
+    frameGaps.push({
+      kind: 'frameMapFit',
+      label: 'Archetype Map Fit',
+      detail: archetype.eligibleMaps
+        ? 'The selected frame kept pace with or outperformed other frames on eligible maps.'
+        : `Needs ${MIN_FRAME_MAP_MATCHES}+ matches with the selected frame and ${MIN_OTHER_FRAME_MAP_MATCHES}+ with other frames on the same map.`,
+    });
+  }
+
   const cardCount =
+    Number(hasFramePairings) +
     Number(Boolean(insights?.companionPairing)) +
     Number(Boolean(insights?.exoticPairing)) +
     Number(Boolean(insights?.mapFit)) +
     Number(Boolean(readyRollInsight));
 
   if (cardCount === 0 && insights) {
-    const unmetReasons: AnchorInsightEmptyReason[] = [...insights.unmetReasons];
+    const unmetReasons: AnchorInsightEmptyReason[] = [
+      ...frameGaps,
+      ...insights.unmetReasons,
+    ];
     if (rollComparison?.status === 'insufficient_sample') {
       unmetReasons.push(formatRollComparisonGap(rollComparison.gap));
     }
@@ -91,6 +122,12 @@ export function MetricsAnchorInsights({
             onSelectPartner={onSelectPartner}
           />
         )}
+        {insights && archetype && hasFramePairings && (
+          <FramePairingCard
+            anchorLabel={insights.anchorLabel}
+            pairings={archetype.pairings}
+          />
+        )}
         {insights?.exoticPairing && (
           <ExoticPairingCard
             insight={insights.exoticPairing}
@@ -100,9 +137,19 @@ export function MetricsAnchorInsights({
         {insights?.mapFit && (
           <MapFitCard
             insight={insights.mapFit}
+            compareFrames={Boolean(archetype)}
             loadoutBasePath={loadoutBasePath}
             onApplyPivot={onApplyMapPivot}
           />
+        )}
+        {frameGaps.length > 0 && (
+          <ul className="col-span-full space-y-1 text-xs text-muted-foreground">
+            {frameGaps.map(({ kind, label, detail }) => (
+              <li key={kind}>
+                <span className="font-semibold">{label}</span> · {detail}
+              </li>
+            ))}
+          </ul>
         )}
       </section>
     </TooltipProvider>

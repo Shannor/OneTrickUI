@@ -53,6 +53,7 @@ export interface MetricsGearFiltersState {
   setPower: (itemHash: string) => void;
   setPowerType: (typeName: string) => void;
   clearPower: () => void;
+  setIntrinsicFrame: (hash: string) => void;
   setExoticArmor: (itemHash: string) => void;
   setTraitPerk: (perkName: string) => void;
   setWeaponRoll: (rollKey: string) => void;
@@ -92,6 +93,15 @@ function toGearFilterOptions(
     kinetic: toSlotOptions(options.kinetic),
     energy: toSlotOptions(options.energy),
     power: toSlotOptions(options.power),
+    intrinsicFrames: options.intrinsicFrames.map(
+      ({ hash, name, icon, matchCount }) => ({
+        value: hash,
+        label: name,
+        icon,
+        darkIconBackdrop: true,
+        count: matchCount,
+      }),
+    ),
     exoticArmor: options.exoticArmor.map(toGearItem),
     traitPerks: options.traitPerks.map(
       ({ name, icon, weaponCount, matchCount }) => ({
@@ -271,6 +281,19 @@ export function useMetricsGearFilters({
     });
   }, [applySearchMutation]);
 
+  const setIntrinsicFrame = useCallback(
+    (hash: string) => {
+      applySearchMutation((next) => {
+        if (hash) {
+          next.set(GEAR_FILTER_PARAMS.intrinsicFrame, hash);
+        } else {
+          next.delete(GEAR_FILTER_PARAMS.intrinsicFrame);
+        }
+      });
+    },
+    [applySearchMutation],
+  );
+
   const setExoticArmor = useCallback(
     (itemHash: string) => {
       applySearchMutation((next) => {
@@ -345,6 +368,7 @@ export function useMetricsGearFilters({
       setPower,
       setPowerType,
       clearPower,
+      setIntrinsicFrame,
       setExoticArmor,
       setTraitPerk,
       setWeaponRoll,
@@ -367,6 +391,7 @@ export function useMetricsGearFilters({
       setPower,
       setPowerType,
       clearPower,
+      setIntrinsicFrame,
       setExoticArmor,
       setTraitPerk,
       setWeaponRoll,

@@ -1,0 +1,119 @@
+import { expect, it } from 'vitest';
+import {
+  makeTelemetryMatch,
+  makeTelemetrySnapshotSummary,
+  makeTelemetryWeaponSummary,
+} from '~/test/telemetry-fixtures';
+
+import { parseGearFilters } from './gear-filters';
+import { deriveMetricsArchetypeInsights } from './metrics-archetype-insights';
+
+const adaptive = { hash: 601n, name: 'Adaptive Frame' };
+const precision = { hash: 602n, name: 'Precision Frame' };
+const aggressive = { hash: 603n, name: 'Aggressive Frame' };
+const lightweight = { hash: 604n, name: 'Lightweight Frame' };
+const anchor = makeTelemetryWeaponSummary({
+  itemHash: 1001n,
+  itemTypeDisplayName: 'Hand Cannon',
+  intrinsicFrame: adaptive,
+});
+const snapshots = {
+  aggressive: makeTelemetrySnapshotSummary({
+    kinetic: anchor,
+    energy: makeTelemetryWeaponSummary({
+      itemHash: 1002n,
+      intrinsicFrame: aggressive,
+    }),
+    power: makeTelemetryWeaponSummary({
+      itemHash: 1003n,
+      intrinsicFrame: aggressive,
+    }),
+  }),
+  lightweight: makeTelemetrySnapshotSummary({
+    kinetic: { ...anchor, itemHash: 1004n },
+    energy: makeTelemetryWeaponSummary({
+      itemHash: 1005n,
+      intrinsicFrame: lightweight,
+    }),
+  }),
+  different: makeTelemetrySnapshotSummary({
+    kinetic: { ...anchor, itemHash: 1006n, intrinsicFrame: precision },
+    energy: makeTelemetryWeaponSummary({
+      itemHash: 1007n,
+      intrinsicFrame: adaptive,
+    }),
+  }),
+  unknown: makeTelemetrySnapshotSummary({
+    kinetic: { ...anchor, intrinsicFrame: undefined },
+  }),
+};
+
+function sample(
+  snapshotId: keyof typeof snapshots,
+  count: number,
+  kills: number,
+  won: boolean,
+) {
+  return Array.from({ length: count }, (_, index) =>
+    makeTelemetryMatch({
+      activityId: `${snapshotId}-${index}`,
+      location: 'Javelin-4',
+      snapshotId,
+      snapshotConfidence: 'high',
+      kills,
+      deaths: 10,
+      won,
+    }),
+  );
+}
+
+const filters = parseGearFilters(
+  new URLSearchParams('intrinsicFrame=601&kineticType=Hand+Cannon'),
+);
+
+it('groups pairings and same-map alternatives by frame and counts a match once per frame', () => {
+  const insights = deriveMetricsArchetypeInsights({
+    baselineMatches: [
+      ...sample('aggressive', 5, 8, false),
+      ...sample('lightweight', 5, 11, true),
+      ...sample('different', 3, 20, true),
+      ...sample('unknown', 8, 1, false),
+    ],
+    snapshots,
+    weapons: {},
+    filters,
+  });
+
+  expect(insights?.pairings).toEqual([
+    expect.objectContaining({ hash: '604', games: 5, kd: 1.1 }),
+    expect.objectContaining({ hash: '603', games: 5, kd: 0.8 }),
+  ]);
+  expect(insights?.maps).toEqual([
+    expect.objectContaining({
+      location: 'Javelin-4',
+      gearGames: 10,
+      baselineGames: 3,
+      baselineKd: 2,
+      pivot: expect.objectContaining({
+        kind: 'intrinsicFrame',
+        id: '602',
+        games: 3,
+      }),
+    }),
+  ]);
+});
+
+it('keeps both comparisons empty when there are too few attributed samples', () => {
+  expect(
+    deriveMetricsArchetypeInsights({
+      baselineMatches: [
+        ...sample('aggressive', 2, 8, false),
+        ...sample('different', 1, 20, true),
+        ...sample('unknown', 12, 25, true),
+      ],
+      snapshots,
+      weapons: {},
+      filters,
+    }),
+  ).toEqual({ pairings: [], maps: [], eligibleMaps: 0 });
+});

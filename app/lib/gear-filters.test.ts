@@ -20,6 +20,7 @@ const choices: GearFilterChoices = {
     weaponHashes: new Set(['3001']),
     weaponTypeNames: new Set(['Grenade Launcher']),
   },
+  intrinsicFrameHashes: new Set(['303032099']),
   exoticArmorHashes: new Set(['4001']),
   traitPerkNames: new Set(['Kill Clip']),
   weaponRollKeys: new Set(['rose:123,456']),
@@ -28,7 +29,7 @@ const choices: GearFilterChoices = {
 it('reads a shared Loadouts selection before any facet choices are available', () => {
   const filters = parseGearFilters(
     new URLSearchParams(
-      'mode=trials&kinetic=+1009+&energyType=Fusion+Rifle&exotic=4009&perk=Kill+Clip',
+      'mode=trials&kinetic=+1009+&energyType=Fusion+Rifle&exotic=4009&perk=Kill+Clip&intrinsicFrame=+303032099+',
     ),
   );
 
@@ -39,6 +40,7 @@ it('reads a shared Loadouts selection before any facet choices are available', (
     energyType: 'Fusion Rifle',
     power: '',
     powerType: '',
+    intrinsicFrame: '303032099',
     exoticArmor: '4009',
     traitPerk: 'Kill Clip',
     weaponRoll: '',
@@ -52,6 +54,7 @@ it('validates gear URL values and prefers valid weapons and rolls over their alt
     energy: 'unknown',
     energyType: 'Shotgun',
     powerType: 'Hand Cannon',
+    intrinsicFrame: '303032099',
     exotic: '4001',
     perk: 'Kill Clip',
     roll: 'rose:123,456',
@@ -64,6 +67,7 @@ it('validates gear URL values and prefers valid weapons and rolls over their alt
     energyType: 'Shotgun',
     power: '',
     powerType: '',
+    intrinsicFrame: '303032099',
     exoticArmor: '4001',
     traitPerk: '',
     weaponRoll: 'rose:123,456',
@@ -95,14 +99,29 @@ it('writes canonical gear parameters and preserves other filters when replacing 
     kineticType: 'Hand Cannon',
     energyType: 'Shotgun',
     power: '3001',
+    intrinsicFrame: '303032099',
     exoticArmor: '4001',
     traitPerk: 'Kill Clip',
     weaponRoll: 'rose:123,456',
   });
 
   expect(params.toString()).toBe(
-    'mode=trials&search=rose&kinetic=1001&energyType=Shotgun&power=3001&exotic=4001&roll=rose%3A123%2C456',
+    'mode=trials&search=rose&kinetic=1001&energyType=Shotgun&power=3001&exotic=4001&intrinsicFrame=303032099&roll=rose%3A123%2C456',
   );
   writeGearFilters(params, {});
   expect(params.toString()).toBe('mode=trials&search=rose');
+});
+
+it('ignores malformed hashes and validates a decimal frame against available choices', () => {
+  for (const intrinsicFrame of ['Adaptive Frame', '0', '-1', '0x12', '1.5']) {
+    expect(
+      parseGearFilters(new URLSearchParams({ intrinsicFrame })).intrinsicFrame,
+    ).toBe('');
+    const params = new URLSearchParams();
+    writeGearFilters(params, { intrinsicFrame });
+    expect(params.has('intrinsicFrame')).toBe(false);
+  }
+  const filters = parseGearFilters(new URLSearchParams('intrinsicFrame=123'));
+  expect(filters.intrinsicFrame).toBe('123');
+  expect(validateGearFilters(filters, choices).intrinsicFrame).toBe('');
 });

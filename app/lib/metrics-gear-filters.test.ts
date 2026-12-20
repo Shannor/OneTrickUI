@@ -5,6 +5,10 @@ import type {
   TelemetryWeaponSummary,
 } from '~/api';
 import { parseGearFilters, validateGearFilters } from '~/lib/gear-filters';
+import {
+  makeTelemetryMatch,
+  makeTelemetrySnapshotSummary,
+} from '~/test/telemetry-fixtures';
 
 import {
   buildTelemetryKillBreakdown,
@@ -95,10 +99,94 @@ const EMPTY_FILTER = {
   energyType: '',
   power: '',
   powerType: '',
+  intrinsicFrame: '',
   exoticArmor: '',
   traitPerk: '',
   weaponRoll: '',
 };
+
+it('scopes frames to the same equipped weapon as the selected type', () => {
+  const adaptive = { hash: 601n, name: 'Adaptive Frame' };
+  const precision = { hash: 602n, name: 'Precision Frame' };
+  const snapshots = {
+    rose: makeTelemetrySnapshotSummary({
+      kinetic: ROSE,
+      energy: { ...MATADOR_64, intrinsicFrame: precision },
+    }),
+    original: makeTelemetrySnapshotSummary({
+      kinetic: { ...ROSE, intrinsicFrame: adaptive },
+    }),
+    precision: makeTelemetrySnapshotSummary({
+      kinetic: { ...ACE_OF_SPADES, intrinsicFrame: precision },
+      energy: { ...ICE_BREAKER, intrinsicFrame: precision },
+    }),
+  };
+  const weapons = {
+    [String(ROSE.itemHash)]: { ...ROSE, intrinsicFrame: adaptive },
+  };
+  const matches = [
+    makeTelemetryMatch({ activityId: 'rose', snapshotId: 'rose' }),
+    makeTelemetryMatch({
+      activityId: 'original',
+      snapshotId: 'precision',
+      originalSnapshotId: 'original',
+    }),
+    makeTelemetryMatch({ activityId: 'precision', snapshotId: 'precision' }),
+    makeTelemetryMatch({
+      activityId: 'kill-only',
+      snapshotConfidence: 'noMatch',
+      weaponKills: { [String(ROSE.itemHash)]: 4 },
+    }),
+  ];
+  const all = extractMetricsGearFilterOptions(matches, snapshots, weapons);
+  expect(all.intrinsicFrames).toEqual([
+    expect.objectContaining({ hash: '602', matchCount: 3 }),
+    expect.objectContaining({ hash: '601', matchCount: 2 }),
+  ]);
+
+  const standalone = { ...EMPTY_FILTER, intrinsicFrame: '602' };
+  expect(
+    filterTelemetryMatchesByGear(matches, snapshots, weapons, standalone).map(
+      ({ activityId }) => activityId,
+    ),
+  ).toEqual(['rose', 'original', 'precision']);
+
+  const filters = { ...standalone, kineticType: 'Hand Cannon' };
+  expect(
+    filterTelemetryMatchesByGear(matches, snapshots, weapons, filters),
+  ).toEqual([matches[2]]);
+  const scoped = getScopedMetricsGearFilterOptions(
+    matches,
+    snapshots,
+    weapons,
+    filters,
+    all,
+  );
+  expect(scoped.intrinsicFrames).toEqual([
+    expect.objectContaining({ hash: '601', matchCount: 2 }),
+    expect.objectContaining({ hash: '602', matchCount: 1 }),
+  ]);
+
+  const window = matches.slice(0, 1);
+  const windowOptions = extractMetricsGearFilterOptions(
+    window,
+    snapshots,
+    weapons,
+  );
+  expect(
+    getScopedMetricsGearFilterOptions(
+      window,
+      snapshots,
+      weapons,
+      filters,
+      windowOptions,
+      all,
+    ).intrinsicFrames,
+  ).toEqual([
+    expect.objectContaining({ hash: '601', matchCount: 1 }),
+    expect.objectContaining({ hash: '602', matchCount: 0 }),
+  ]);
+});
 
 const TRUTH = weapon(1009n, 'Truth', 'Rocket Launcher', 6, 953998645n);
 
@@ -535,6 +623,7 @@ describe('metrics-gear-filters', () => {
         energyType: 'Shotgun',
         power: '1005',
         powerType: '',
+        intrinsicFrame: '',
         exoticArmor: '2001',
         traitPerk: '',
         weaponRoll: '',

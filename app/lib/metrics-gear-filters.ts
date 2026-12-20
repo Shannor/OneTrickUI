@@ -1,4 +1,5 @@
 import type {
+  TelemetryIntrinsicFrame,
   TelemetryMatch,
   TelemetrySnapshotSummary,
   TelemetryWeaponSummary,
@@ -88,6 +89,8 @@ export interface MetricsGearFilterOptions {
   kinetic: MetricsGearSlotOptions;
   energy: MetricsGearSlotOptions;
   power: MetricsGearSlotOptions;
+  intrinsicFrames: MetricsIntrinsicFrameOption[];
+  intrinsicFrameHashes: ReadonlySet<string>;
   exoticArmor: MetricsGearExoticArmorOption[];
   exoticArmorHashes: ReadonlySet<string>;
   traitPerks: MetricsGearTraitPerkOption[];
@@ -112,6 +115,17 @@ export interface ResolvedWeaponSlot {
   instanceId?: string;
   traitPerks: NormalizedTraitPerk[];
   rollKey?: string;
+  intrinsicFrame?: ResolvedIntrinsicFrame;
+}
+
+export interface ResolvedIntrinsicFrame {
+  hash: string;
+  name: string;
+  icon?: string;
+}
+
+interface MetricsIntrinsicFrameOption extends ResolvedIntrinsicFrame {
+  matchCount: number;
 }
 
 interface SlotAccumulator {
@@ -228,6 +242,15 @@ function getSnapshotWeaponSlots(
   return entries;
 }
 
+function normalizeIntrinsicFrame(
+  frame?: TelemetryIntrinsicFrame,
+): ResolvedIntrinsicFrame | undefined {
+  const name = frame?.name?.trim();
+  if (frame && name && frame.hash > 0n) {
+    return { hash: String(frame.hash), name, icon: frame.icon };
+  }
+}
+
 function normalizeWeaponSummary(
   hash: string,
   primary?: TelemetryWeaponSummary,
@@ -256,32 +279,42 @@ function normalizeWeaponSummary(
     instanceId,
     traitPerks,
     rollKey: buildWeaponRollKey(hash, instanceId, traitPerks),
+    intrinsicFrame:
+      normalizeIntrinsicFrame(primary?.intrinsicFrame) ??
+      normalizeIntrinsicFrame(secondary?.intrinsicFrame),
   };
 }
 
-export function resolveMatchWeapons(
+export function resolveEquippedMatchWeapons(
   match: TelemetryMatch,
   snapshots: Record<string, TelemetrySnapshotSummary>,
   weapons: Record<string, TelemetryWeaponSummary>,
-): ResolvedWeaponSlot[] {
+): ResolvedWeaponSlot[] | undefined {
   const snapshotSlots = getSnapshotWeaponSlots(
     resolveMatchGearSnapshot(match, snapshots),
   );
 
-  if (snapshotSlots.length > 0) {
-    const seen = new Set<string>();
-    const resolved: ResolvedWeaponSlot[] = [];
-    for (const { slot, weapon } of snapshotSlots) {
-      const hash = String(weapon.itemHash);
-      if (!isValidHash(hash) || seen.has(hash)) {
-        continue;
-      }
-      seen.add(hash);
-      resolved.push(normalizeWeaponSummary(hash, weapon, weapons[hash], slot));
-    }
-    return resolved;
+  if (snapshotSlots.length === 0) {
+    return undefined;
   }
 
+  const seen = new Set<string>();
+  const resolved: ResolvedWeaponSlot[] = [];
+  for (const { slot, weapon } of snapshotSlots) {
+    const hash = String(weapon.itemHash);
+    if (!isValidHash(hash) || seen.has(hash)) {
+      continue;
+    }
+    seen.add(hash);
+    resolved.push(normalizeWeaponSummary(hash, weapon, weapons[hash], slot));
+  }
+  return resolved;
+}
+
+function resolveWeaponsFromKills(
+  match: TelemetryMatch,
+  weapons: Record<string, TelemetryWeaponSummary>,
+): ResolvedWeaponSlot[] {
   const resolved: ResolvedWeaponSlot[] = [];
   for (const [hash, kills] of Object.entries(match.weaponKills ?? {})) {
     const meta = kills > 0 && isValidHash(hash) ? weapons[hash] : undefined;
@@ -290,6 +323,51 @@ export function resolveMatchWeapons(
     }
   }
   return resolved;
+}
+
+export function resolveMatchWeapons(
+  match: TelemetryMatch,
+  snapshots: Record<string, TelemetrySnapshotSummary>,
+  weapons: Record<string, TelemetryWeaponSummary>,
+): ResolvedWeaponSlot[] {
+  return (
+    resolveEquippedMatchWeapons(match, snapshots, weapons) ??
+    resolveWeaponsFromKills(match, weapons)
+  );
+}
+
+export function getWeaponsInFrameScope(
+  equipped: readonly ResolvedWeaponSlot[],
+  filters: GearFilterSelection,
+): readonly ResolvedWeaponSlot[] {
+  if (!filters.kineticType && !filters.energyType && !filters.powerType) {
+    return equipped;
+  }
+  return equipped.filter((item) => {
+    const type = item.slot && getSlotFilterPair(filters, item.slot).weaponType;
+    return Boolean(type && type === item.itemTypeDisplayName);
+  });
+}
+
+function recordIntrinsicFrames(
+  frames: Map<string, MetricsIntrinsicFrameOption>,
+  equipped: readonly ResolvedWeaponSlot[],
+): void {
+  const seen = new Set<string>();
+  for (const { intrinsicFrame } of equipped) {
+    if (!intrinsicFrame || seen.has(intrinsicFrame.hash)) {
+      continue;
+    }
+    const { hash } = intrinsicFrame;
+    seen.add(hash);
+    const entry = frames.get(hash);
+    if (entry) {
+      entry.matchCount += 1;
+      entry.icon ||= intrinsicFrame.icon;
+    } else {
+      frames.set(hash, { ...intrinsicFrame, matchCount: 1 });
+    }
+  }
 }
 
 function recordWeaponInSlot(
@@ -457,6 +535,7 @@ export function extractMetricsGearFilterOptions(
     power: { weapons: new Map(), weaponTypes: new Map() },
   };
   const exoticMap = new Map<string, MetricsGearExoticArmorOption>();
+  const frameMap = new Map<string, MetricsIntrinsicFrameOption>();
   const perkMap = new Map<string, TraitPerkAccumulator>();
   const rollMap = new Map<string, MetricsGearWeaponRollOption>();
 
@@ -469,7 +548,11 @@ export function extractMetricsGearFilterOptions(
     const seenPerkHashes = new Set<string>();
     const seenRollKeys = new Set<string>();
 
-    for (const item of resolveMatchWeapons(match, snapshots, weapons)) {
+    const equipped = resolveEquippedMatchWeapons(match, snapshots, weapons);
+    if (equipped) {
+      recordIntrinsicFrames(frameMap, equipped);
+    }
+    for (const item of equipped ?? resolveWeaponsFromKills(match, weapons)) {
       if (!item.slot) {
         continue;
       }
@@ -510,6 +593,8 @@ export function extractMetricsGearFilterOptions(
     kinetic: finalizeSlotOptions(accumulators.kinetic),
     energy: finalizeSlotOptions(accumulators.energy),
     power: finalizeSlotOptions(accumulators.power),
+    intrinsicFrames: [...frameMap.values()].sort(compareByMatchCountAndName),
+    intrinsicFrameHashes: new Set(frameMap.keys()),
     exoticArmor,
     exoticArmorHashes: new Set(exoticArmor.map((item) => item.itemHash)),
     traitPerks,
@@ -573,8 +658,17 @@ export function filterTelemetryMatchesByGear(
   const checkPerksOrRoll = Boolean(filters.traitPerk || filters.weaponRoll);
 
   return matches.filter((match) => {
-    if (checkWeapons || checkPerksOrRoll) {
-      const matchWeapons = resolveMatchWeapons(match, snapshots, weapons);
+    if (checkWeapons || checkPerksOrRoll || filters.intrinsicFrame) {
+      const equipped = resolveEquippedMatchWeapons(match, snapshots, weapons);
+      if (
+        filters.intrinsicFrame &&
+        !getWeaponsInFrameScope(equipped ?? [], filters).some(
+          (item) => item.intrinsicFrame?.hash === filters.intrinsicFrame,
+        )
+      ) {
+        return false;
+      }
+      const matchWeapons = equipped ?? resolveWeaponsFromKills(match, weapons);
       if (checkWeapons) {
         const matchesAllSlots = WEAPON_SLOTS.every((slot) =>
           matchesSlotWeaponFilter(
@@ -620,6 +714,46 @@ export function filterTelemetryMatchesByGear(
 
     return true;
   });
+}
+
+function scopeIntrinsicFrameOptions(
+  matches: readonly TelemetryMatch[],
+  snapshots: Record<string, TelemetrySnapshotSummary>,
+  weapons: Record<string, TelemetryWeaponSummary>,
+  filters: GearFilterSelection,
+  windowOptions: MetricsGearFilterOptions,
+  fallbackOptions: MetricsGearFilterOptions,
+): MetricsIntrinsicFrameOption[] {
+  const otherFilters = { ...filters, intrinsicFrame: '' };
+  let options = [...windowOptions.intrinsicFrames];
+
+  if (options.length > 0 && hasActiveGearFilter(otherFilters)) {
+    const frames = new Map<string, MetricsIntrinsicFrameOption>();
+    const scopedMatches = filterTelemetryMatchesByGear(
+      matches,
+      snapshots,
+      weapons,
+      otherFilters,
+    );
+    for (const match of scopedMatches) {
+      const equipped = resolveEquippedMatchWeapons(match, snapshots, weapons);
+      recordIntrinsicFrames(
+        frames,
+        getWeaponsInFrameScope(equipped ?? [], otherFilters),
+      );
+    }
+    options = [...frames.values()].sort(compareByMatchCountAndName);
+  }
+
+  if (!options.some((item) => item.hash === filters.intrinsicFrame)) {
+    const selected = fallbackOptions.intrinsicFrames.find(
+      (item) => item.hash === filters.intrinsicFrame,
+    );
+    if (selected) {
+      options.push({ ...selected, matchCount: 0 });
+    }
+  }
+  return options;
 }
 
 function preserveSelectedSlotOption(
@@ -860,6 +994,14 @@ export function getScopedMetricsGearFilterOptions(
     return windowOptions;
   }
 
+  const intrinsicFrames = scopeIntrinsicFrameOptions(
+    matches,
+    snapshots,
+    weapons,
+    filters,
+    windowOptions,
+    fallbackOptions,
+  );
   const exoticArmor = scopeExoticArmorOptions(
     matches,
     snapshots,
@@ -878,6 +1020,8 @@ export function getScopedMetricsGearFilterOptions(
   );
 
   return {
+    intrinsicFrames,
+    intrinsicFrameHashes: new Set(intrinsicFrames.map(({ hash }) => hash)),
     kinetic: scopeSlotOptions(
       'kinetic',
       matches,

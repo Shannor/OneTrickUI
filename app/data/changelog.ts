@@ -15,6 +15,17 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
+    id: '2026-12-20',
+    date: 'December 20, 2026',
+    title: 'Weapon Archetypes in Metrics',
+    changes: [
+      {
+        type: 'feature',
+        text: 'When weapon frame data is available, filter your Metrics by archetype or narrow a weapon type to a specific frame. Compare companion frames and see which maps favor another archetype.',
+      },
+    ],
+  },
+  {
     id: '2026-12-19',
     date: 'December 19, 2026',
     title: 'Loadout Sessions History Tab',

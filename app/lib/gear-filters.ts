@@ -5,6 +5,7 @@ export const GEAR_FILTER_PARAMS = {
   energyType: 'energyType',
   power: 'power',
   powerType: 'powerType',
+  intrinsicFrame: 'intrinsicFrame',
   exoticArmor: 'exotic',
   traitPerk: 'perk',
   weaponRoll: 'roll',
@@ -17,6 +18,7 @@ export interface GearFilterSelection {
   energyType: string;
   power: string;
   powerType: string;
+  intrinsicFrame: string;
   exoticArmor: string;
   traitPerk: string;
   weaponRoll: string;
@@ -31,6 +33,7 @@ export interface GearFilterChoices {
   kinetic: SlotFilterOptions;
   energy: SlotFilterOptions;
   power: SlotFilterOptions;
+  intrinsicFrameHashes?: ReadonlySet<string>;
   exoticArmorHashes: ReadonlySet<string>;
   traitPerkNames: ReadonlySet<string>;
   weaponRollKeys?: ReadonlySet<string>;
@@ -57,6 +60,7 @@ export interface GearFilterOptions {
   kinetic: GearSlotOptions;
   energy: GearSlotOptions;
   power: GearSlotOptions;
+  intrinsicFrames?: readonly GearFacetItem[];
   exoticArmor: readonly GearFacetItem[];
   traitPerks: readonly GearFacetItem[];
   weaponRolls?: readonly {
@@ -72,6 +76,11 @@ export function formatGearCount(count: number, unit: GearCountUnit): string {
 
 function validateFilter(value: string, choices?: ReadonlySet<string>): string {
   return choices?.has(value) ? value : '';
+}
+
+function parseIntrinsicFrameHash(value: string): string {
+  const hash = value.trim();
+  return /^[1-9]\d*$/.test(hash) ? hash : '';
 }
 
 function validateSlotFilters(
@@ -96,6 +105,7 @@ export function parseGearFilters(params: URLSearchParams): GearFilterSelection {
     energyType: read(keys.energyType),
     power: read(keys.power),
     powerType: read(keys.powerType),
+    intrinsicFrame: parseIntrinsicFrameHash(read(keys.intrinsicFrame)),
     exoticArmor: read(keys.exoticArmor),
     traitPerk: read(keys.traitPerk),
     weaponRoll: read(keys.weaponRoll),
@@ -130,6 +140,10 @@ export function validateGearFilters(
     energyType: energy.weaponType,
     power: power.weapon,
     powerType: power.weaponType,
+    intrinsicFrame: validateFilter(
+      parseIntrinsicFrameHash(filters.intrinsicFrame),
+      choices.intrinsicFrameHashes,
+    ),
     exoticArmor: validateFilter(filters.exoticArmor, choices.exoticArmorHashes),
     traitPerk: weaponRoll
       ? ''
@@ -164,6 +178,10 @@ export function writeGearFilters(
   }
   if (filters.exoticArmor) {
     params.set(keys.exoticArmor, filters.exoticArmor);
+  }
+  const intrinsicFrame = parseIntrinsicFrameHash(filters.intrinsicFrame ?? '');
+  if (intrinsicFrame) {
+    params.set(keys.intrinsicFrame, intrinsicFrame);
   }
   if (filters.weaponRoll) {
     params.set(keys.weaponRoll, filters.weaponRoll);

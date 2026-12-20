@@ -23,6 +23,7 @@ const EMPTY_FILTERS: GearFilterSelection = {
   energyType: '',
   power: '',
   powerType: '',
+  intrinsicFrame: '',
   exoticArmor: '',
   traitPerk: '',
   weaponRoll: '',

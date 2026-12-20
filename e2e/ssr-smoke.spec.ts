@@ -278,6 +278,9 @@ test.describe('SSR smoke journeys', () => {
     await expect(page.getByText('Javelin-4').first()).toBeVisible();
 
     const gear = page.getByRole('group', { name: 'Gear filters' });
+    await expect(
+      gear.getByRole('button', { name: 'Filter by Weapon Archetype' }),
+    ).toHaveCount(0);
     await gear.getByRole('button', { name: 'Filter by Kinetic' }).click();
     await page.getByRole('button', { name: 'Types (1)' }).click();
     await page.getByRole('option', { name: /Hand Cannon/ }).click();
@@ -295,8 +298,74 @@ test.describe('SSR smoke journeys', () => {
 
     await gear.getByRole('button', { name: 'Clear gear' }).click();
     await expect(page).toHaveURL((url) => !url.search);
-    await expect(gear.getByRole('button', { name: 'Clear gear' })).toHaveCount(0);
+    await expect(gear.getByRole('button', { name: 'Clear gear' })).toHaveCount(
+      0,
+    );
 
+    await guards.assertClean();
+  });
+
+  test('Weapon archetype filters update Metrics and compare equipped frames', async ({
+    page,
+  }) => {
+    const guards = await attachRuntimeGuards(page);
+    const path = '/profile/smoke-user/c/char-warlock/metrics';
+    const response = await page.goto(path, { waitUntil: 'networkidle' });
+    expect(response?.status()).toBe(200);
+
+    const gear = page.getByRole('group', { name: 'Gear filters' });
+    const archetype = gear.getByRole('button', {
+      name: 'Filter by Weapon Archetype',
+    });
+    await archetype.click();
+    await page.getByRole('option', { name: /Adaptive Frame/ }).click();
+    await expect(gear.getByText('13 of 14 matches')).toBeVisible();
+
+    await gear.getByRole('button', { name: 'Filter by Kinetic' }).click();
+    await page.getByRole('button', { name: 'Types (1)' }).click();
+    await page.getByRole('option', { name: /Hand Cannon/ }).click();
+    await expect(gear.getByText('10 of 14 matches')).toBeVisible();
+    await expect(page).toHaveURL(
+      (url) =>
+        url.searchParams.get('intrinsicFrame') === '601' &&
+        url.searchParams.get('kineticType') === 'Hand Cannon',
+    );
+    const performance = page.getByRole('tablist', {
+      name: 'Performance metric selector',
+    });
+    await expect(performance.getByText('0.80', { exact: true })).toBeVisible();
+
+    const insights = page.getByRole('region', { name: 'Anchor gear insights' });
+    await expect(insights.getByText('Archetype Pairings')).toBeVisible();
+    await expect(insights.getByText('Aggressive Frame')).toBeVisible();
+    await expect(insights.getByText('Lightweight Frame')).toBeVisible();
+    await expect(
+      insights.getByText('Map Fit & Pivot Suggestions'),
+    ).toBeVisible();
+    await insights.getByRole('button', { name: 'Precision Frame' }).click();
+
+    await expect(page).toHaveURL(
+      (url) =>
+        url.searchParams.get('intrinsicFrame') === '602' &&
+        url.searchParams.get('kineticType') === 'Hand Cannon',
+    );
+    await expect(gear.getByText('3 of 14 matches')).toBeVisible();
+    await expect(performance.getByText('2.00', { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('status', {
+        name: 'Why anchor gear recommendations are hidden',
+      }),
+    ).toContainText('companion frames with 5+ matches each');
+
+    await archetype.click();
+    await expect(
+      page.getByRole('option', { name: /Aggressive Frame/ }),
+    ).toHaveCount(0);
+    await page.getByRole('option', { name: 'All Archetypes' }).click();
+    await expect(gear.getByText('14 of 14 matches')).toBeVisible();
+    await expect(page).toHaveURL(
+      (url) => !url.searchParams.has('intrinsicFrame'),
+    );
     await guards.assertClean();
   });
 });

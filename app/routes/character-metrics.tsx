@@ -321,6 +321,9 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
     weapons,
   ]);
 
+  const intrinsicFrameName = gearFilters.options.intrinsicFrames?.find(
+    (frame) => frame.value === gearFilters.filters.intrinsicFrame,
+  )?.label;
   const anchorInsights = useMemo(() => {
     return deriveMetricsAnchorGearInsights({
       scopedBaselineMatches,
@@ -329,6 +332,7 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
       weapons,
       filters: gearFilters.filters,
       hasWeaponTelemetry,
+      intrinsicFrameName,
     });
   }, [
     scopedBaselineMatches,
@@ -337,9 +341,11 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
     weapons,
     gearFilters.filters,
     hasWeaponTelemetry,
+    intrinsicFrameName,
   ]);
 
-  const { setKinetic, setEnergy, replaceGearFilters } = gearFilters;
+  const { setKinetic, setEnergy, setIntrinsicFrame, replaceGearFilters } =
+    gearFilters;
 
   const handleSelectPartner = useCallback(
     (slot: AnchorWeaponSlot, itemHash: string) => {
@@ -354,6 +360,10 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
 
   const handleApplyMapPivot = useCallback(
     (pivot: MapFitPivotSuggestion) => {
+      if (pivot.kind === 'intrinsicFrame') {
+        setIntrinsicFrame(pivot.id);
+        return;
+      }
       if (pivot.kind === 'exoticArmor') {
         replaceGearFilters({ exoticArmor: pivot.id });
         return;
@@ -378,7 +388,7 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
         }
       }
     },
-    [replaceGearFilters],
+    [replaceGearFilters, setIntrinsicFrame],
   );
 
   const matchByActivityId = useMemo(
@@ -523,6 +533,7 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
               onPowerChange={gearFilters.setPower}
               onPowerTypeChange={gearFilters.setPowerType}
               onClearPower={gearFilters.clearPower}
+              onIntrinsicFrameChange={gearFilters.setIntrinsicFrame}
               onExoticArmorChange={gearFilters.setExoticArmor}
               onTraitPerkChange={gearFilters.setTraitPerk}
               onClearWeaponRoll={gearFilters.clearWeaponRoll}
