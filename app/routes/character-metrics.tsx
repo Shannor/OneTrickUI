@@ -24,6 +24,7 @@ import { useMetricsGearFilters } from '~/hooks/use-metrics-gear-filters';
 import { useMetricsUrlFilters } from '~/hooks/use-metrics-url-filters';
 import { useOptionalProfileData } from '~/hooks/use-route-loaders';
 import {
+  GEAR_WEAPON_SLOTS,
   GEAR_WEAPON_SLOT_LABELS,
   type GearFrameFilter,
   getGearFrameFilters,
@@ -366,6 +367,9 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
   const frameComparison =
     frameComparisons.find(({ key }) => key === frameComparisonKey) ??
     frameComparisons[0];
+  const hasOpenFrameSlot = GEAR_WEAPON_SLOTS.some(
+    (slot) => !gearFilters.filters[`${slot}Frame`],
+  );
   const anchorInsights = useMemo(() => {
     return deriveMetricsAnchorGearInsights({
       scopedBaselineMatches,
@@ -613,6 +617,7 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
             <div className="flex flex-col gap-6">
               <MetricsAnchorInsights
                 insights={anchorInsights}
+                showFramePairings={hasOpenFrameSlot}
                 frameComparisonControl={
                   frameComparisons.length > 1 && (
                     <div

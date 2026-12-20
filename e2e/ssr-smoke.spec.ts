@@ -469,7 +469,11 @@ test.describe('SSR smoke journeys', () => {
       name: 'Energy',
       exact: true,
     });
+    const archetypePairings = insights.getByText('Archetype Pairings', {
+      exact: true,
+    });
     const filteredUrl = page.url();
+    await expect(archetypePairings).toHaveCount(0);
     await expect(comparison.getByRole('button')).toHaveText([
       'Kinetic',
       'Energy',
@@ -477,6 +481,7 @@ test.describe('SSR smoke journeys', () => {
     ]);
     await energyComparison.click();
     await expect(energyComparison).toHaveAttribute('aria-pressed', 'true');
+    await expect(archetypePairings).toHaveCount(0);
     await expect(page).toHaveURL(filteredUrl);
     await expect(gear.getByText('5 of 14 matches')).toBeVisible();
 
@@ -490,7 +495,7 @@ test.describe('SSR smoke journeys', () => {
     await expect(performance.getByText('0.80', { exact: true })).toBeVisible();
 
     await expect(comparison).toHaveCount(0);
-    await expect(insights.getByText('Archetype Pairings')).toBeVisible();
+    await expect(archetypePairings).toBeVisible();
     await expect(insights.getByText('Aggressive Frame')).toBeVisible();
     await expect(insights.getByText('Lightweight Frame')).toBeVisible();
     await insights.getByRole('button', { name: 'Precision Frame' }).click();

@@ -23,6 +23,10 @@ export const CHANGELOG: ReleaseNote[] = [
         type: 'feature',
         text: 'Use Gear filters on Character Metrics to choose a frame for each weapon slot and preview the match count before applying. Switch between equipped slots in the insights to compare companion frames and see which maps favor another frame.',
       },
+      {
+        type: 'fix',
+        text: 'With all three weapon frames selected, Metrics skips repetitive pairing suggestions and still shows map-specific frame swaps when enough matches are available.',
+      },
     ],
   },
   {
