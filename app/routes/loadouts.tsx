@@ -184,9 +184,8 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
   } = loaderData;
   const navigate = useNavigate();
   const location = useLocation();
-  const { profile, type } = useProfileData();
+  const { profile, isOwner } = useProfileData();
   const { isSameRoute: isUpdating } = useNavigationState();
-  const isOwner = type === 'owner';
   const searchParams = sanitizeSearchParams(location.search);
   const compareParam = searchParams.get(LOADOUT_COMPARE_PARAM);
   const isSelecting = isOwner && compareParam !== null;

@@ -5,7 +5,7 @@ import {
   TrophyIcon,
 } from 'lucide-react';
 import type { Session } from '~/api';
-import { MetricsTrendPanel } from '~/charts/metrics-trend';
+import { ProfileMetricsTrendPanel } from '~/charts/metrics-trend';
 import { SessionCompTrackingBanner } from '~/components/comp-tracking';
 import { SessionKillShare } from '~/components/session-kill-share';
 import { TooltipProvider } from '~/components/ui/tooltip';
@@ -23,7 +23,6 @@ import { cn } from '~/lib/utils';
 export interface SessionOverviewProps {
   session: Session;
   matchSeries?: ReturnType<typeof generateMatchSeries>;
-  isOwner?: boolean;
   className?: string;
   kills?: number;
   killBreakdown?: SessionKillBreakdown;
@@ -33,7 +32,6 @@ export interface SessionOverviewProps {
 export function SessionOverview({
   session,
   matchSeries,
-  isOwner,
   className,
   kills,
   killBreakdown,
@@ -76,10 +74,10 @@ export function SessionOverview({
         )}
 
         {matchSeries && matchSeries.points.length > 0 && (
-          <MetricsTrendPanel
+          <ProfileMetricsTrendPanel
             points={matchSeries.points}
             summary={matchSeries.summary}
-            isOwner={isOwner}
+            sessionOwnerId={session.userId}
             hideKpiTabs
             titleOverride="Session Performance Graph"
             syncId="session-performance"

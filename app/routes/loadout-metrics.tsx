@@ -11,7 +11,7 @@ import {
   getCharacterTelemetry,
 } from '~/api';
 import { MapTelemetryPanel } from '~/charts/map-telemetry';
-import { MetricsTrendPanel } from '~/charts/metrics-trend';
+import { ProfileMetricsTrendPanel } from '~/charts/metrics-trend';
 import { Empty } from '~/components/empty';
 import { MetricsFilterBar } from '~/components/metrics-filter-bar';
 import { TelemetryTruncationNotice } from '~/components/telemetry-truncation-notice';
@@ -255,10 +255,9 @@ export function LoadoutMetrics({ loaderData }: Route.ComponentProps) {
         />
       ) : (
         <div className="flex flex-col gap-6">
-          <MetricsTrendPanel
+          <ProfileMetricsTrendPanel
             points={matchSeries.points}
             summary={matchSeries.summary}
-            isOwner={profileData?.type === 'owner'}
             resolveKillBreakdown={resolveKillBreakdown}
             syncId="loadout-performance"
           />

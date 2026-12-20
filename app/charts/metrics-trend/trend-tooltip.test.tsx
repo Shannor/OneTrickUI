@@ -74,66 +74,63 @@ describe('MatchOutcomeDot, TrendTooltipRow, and TrendTooltipContent', () => {
   });
 
   it.each([
-    { view: 'the owner', isOwner: true, averageLabel: 'Your 5-Game Avg' },
-    { view: 'an inspected player', isOwner: false, averageLabel: '5-Game Avg' },
-  ])(
-    'shows tooltip labels for $view across metrics',
-    ({ isOwner, averageLabel }) => {
-      const { container, rerender } = render(
-        <TrendTooltipContent
-          active={false}
-          activeMetric="kd"
-          isOwner={isOwner}
-        />,
-      );
-      expect(container.firstChild).toBeNull();
+    { view: 'the owner', averageLabel: 'Your 5-Game Avg' },
+    { view: 'an inspected player', averageLabel: '5-Game Avg' },
+  ])('shows tooltip labels for $view across metrics', ({ averageLabel }) => {
+    const { container, rerender } = render(
+      <TrendTooltipContent
+        active={false}
+        activeMetric="kd"
+        averageLabel={averageLabel}
+      />,
+    );
+    expect(container.firstChild).toBeNull();
 
-      rerender(
-        <TrendTooltipContent
-          active
-          payload={[{ payload: samplePoint }]}
-          activeMetric="kd"
-          isOwner={isOwner}
-        />,
-      );
-      expect(screen.getByText('Match #7 · Javelin-4')).toBeInTheDocument();
-      expect(screen.getByText('Win')).toBeInTheDocument();
-      expect(screen.getByText(averageLabel)).toBeInTheDocument();
-      expect(screen.getByText('1.75')).toBeInTheDocument();
+    rerender(
+      <TrendTooltipContent
+        active
+        payload={[{ payload: samplePoint }]}
+        activeMetric="kd"
+        averageLabel={averageLabel}
+      />,
+    );
+    expect(screen.getByText('Match #7 · Javelin-4')).toBeInTheDocument();
+    expect(screen.getByText('Win')).toBeInTheDocument();
+    expect(screen.getByText(averageLabel)).toBeInTheDocument();
+    expect(screen.getByText('1.75')).toBeInTheDocument();
 
-      rerender(
-        <TrendTooltipContent
-          active
-          payload={[{ payload: samplePoint }]}
-          activeMetric="kda"
-          isOwner={isOwner}
-        />,
-      );
-      expect(screen.getByText(averageLabel)).toBeInTheDocument();
-      expect(screen.getByText('2.15')).toBeInTheDocument();
+    rerender(
+      <TrendTooltipContent
+        active
+        payload={[{ payload: samplePoint }]}
+        activeMetric="kda"
+        averageLabel={averageLabel}
+      />,
+    );
+    expect(screen.getByText(averageLabel)).toBeInTheDocument();
+    expect(screen.getByText('2.15')).toBeInTheDocument();
 
-      rerender(
-        <TrendTooltipContent
-          active
-          payload={[{ payload: samplePoint }]}
-          activeMetric="winPct"
-          isOwner={isOwner}
-        />,
-      );
-      expect(screen.getByText('5-Game Win Rate')).toBeInTheDocument();
-      expect(screen.getByText('80%')).toBeInTheDocument();
+    rerender(
+      <TrendTooltipContent
+        active
+        payload={[{ payload: samplePoint }]}
+        activeMetric="winPct"
+        averageLabel={averageLabel}
+      />,
+    );
+    expect(screen.getByText('5-Game Win Rate')).toBeInTheDocument();
+    expect(screen.getByText('80%')).toBeInTheDocument();
 
-      rerender(
-        <TrendTooltipContent
-          active
-          payload={[{ payload: samplePoint }]}
-          activeMetric="combat"
-          isOwner={isOwner}
-        />,
-      );
-      expect(screen.getByText('20K / 10D / 5A')).toBeInTheDocument();
-      expect(screen.getByText('5-Game Avg')).toBeInTheDocument();
-      expect(screen.getByText('18.0K / 10.0D / 6.0A')).toBeInTheDocument();
-    },
-  );
+    rerender(
+      <TrendTooltipContent
+        active
+        payload={[{ payload: samplePoint }]}
+        activeMetric="combat"
+        averageLabel={averageLabel}
+      />,
+    );
+    expect(screen.getByText('20K / 10D / 5A')).toBeInTheDocument();
+    expect(screen.getByText('5-Game Avg')).toBeInTheDocument();
+    expect(screen.getByText('18.0K / 10.0D / 6.0A')).toBeInTheDocument();
+  });
 });

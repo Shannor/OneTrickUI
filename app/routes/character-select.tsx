@@ -128,7 +128,7 @@ export function CharacterSelect() {
     );
   }
 
-  const { profile, type } = data;
+  const { profile, isOwner } = data;
   const characters = profile.characters;
   const pageTitle = profile.displayName
     ? `Choose a Character - ${profile.displayName} | 1 Trick`
@@ -158,9 +158,9 @@ export function CharacterSelect() {
       {canonicalUrl && <link rel="canonical" href={canonicalUrl} />}
       <div className="flex w-full max-w-xl flex-col items-center gap-6 text-center">
         <h1 className="w-full scroll-m-20 break-words border-b pb-3 text-3xl font-normal tracking-wide sm:text-4xl">
-          {type === 'viewer'
-            ? `Which character do you want to view for ${profile.displayName}?`
-            : `Welcome, ${profile.displayName}`}
+          {isOwner
+            ? `Welcome, ${profile.displayName}`
+            : `Which character do you want to view for ${profile.displayName}?`}
         </h1>
         <CharacterPicker characters={characters}>
           {(current) => {

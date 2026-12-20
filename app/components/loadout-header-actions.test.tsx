@@ -1,10 +1,11 @@
 import '@testing-library/jest-dom';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { RouterProvider, createMemoryRouter } from 'react-router';
+import { RouterProvider } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import type { Loadout } from '~/api';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import { HELMET_BUCKET, KINETIC_BUCKET } from '~/hooks/use-loadout';
+import { createProfileTestRouter } from '~/test/router-helpers';
 
 import { LoadoutHeaderActions } from './loadout-header-actions';
 
@@ -54,17 +55,16 @@ const mockLoadout: Loadout = {
 };
 
 describe('LoadoutHeaderActions', () => {
-  function renderActions(props: Parameters<typeof LoadoutHeaderActions>[0]) {
-    const router = createMemoryRouter([
-      {
-        path: '/',
-        element: (
-          <TooltipProvider>
-            <LoadoutHeaderActions {...props} />
-          </TooltipProvider>
-        ),
-      },
-    ]);
+  function renderActions({
+    isOwner,
+    ...props
+  }: Parameters<typeof LoadoutHeaderActions>[0] & { isOwner: boolean }) {
+    const router = createProfileTestRouter(
+      <TooltipProvider>
+        <LoadoutHeaderActions {...props} />
+      </TooltipProvider>,
+      isOwner,
+    );
     return render(<RouterProvider router={router} />);
   }
 

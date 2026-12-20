@@ -89,10 +89,9 @@ export async function loader({ params, request, context }: Route.LoaderArgs) {
 }
 
 export function Sessions({ params, loaderData }: Route.ComponentProps) {
-  const { type, profile } = useProfileData();
+  const { isOwner, profile } = useProfileData();
   const { characterId, id: userId } = params;
   const { data, current, page } = loaderData;
-  const isOwner = type === 'owner';
   const navigate = useNavigate();
   const location = useLocation();
   const { isSameRoute: isUpdating } = useNavigationState();

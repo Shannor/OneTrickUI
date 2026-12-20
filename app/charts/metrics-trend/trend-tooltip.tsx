@@ -72,12 +72,9 @@ export function TrendTooltipRow({
 export function buildTooltipRows(
   point: MatchPoint,
   activeMetric: TrendMetricKey,
-  isOwner: boolean,
+  averageLabel: string,
 ): TrendTooltipRowProps[] {
   const combatSummary = `(${point.kills}K / ${point.deaths}D / ${point.assists}A)`;
-  const averageLabel = isOwner
-    ? FIVE_GAME_AVERAGE_LABEL.owner
-    : FIVE_GAME_AVERAGE_LABEL.neutral;
 
   switch (activeMetric) {
     case 'kd':
@@ -142,21 +139,21 @@ export interface TrendTooltipContentProps {
   active?: boolean;
   payload?: Array<{ payload?: MatchPoint }>;
   activeMetric: TrendMetricKey;
-  isOwner: boolean;
+  averageLabel: string;
 }
 
 export function TrendTooltipContent({
   active,
   payload,
   activeMetric,
-  isOwner,
+  averageLabel,
 }: TrendTooltipContentProps) {
   const point = payload?.[0]?.payload;
   if (!active || !point) {
     return null;
   }
 
-  const rows = buildTooltipRows(point, activeMetric, isOwner);
+  const rows = buildTooltipRows(point, activeMetric, averageLabel);
 
   return (
     <div className="w-max max-w-[min(252px,calc(100vw-3rem))] rounded-lg border border-border/70 bg-background/95 p-2.5 text-xs shadow-xl backdrop-blur-sm sm:min-w-52 sm:max-w-xs sm:p-3">

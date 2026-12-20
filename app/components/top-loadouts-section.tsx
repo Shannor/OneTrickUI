@@ -8,6 +8,7 @@ import { Badge } from '~/components/ui/badge';
 import { Button } from '~/components/ui/button';
 import { Card, CardContent } from '~/components/ui/card';
 import { Skeleton } from '~/components/ui/skeleton';
+import { useProfileData } from '~/hooks/use-route-loaders';
 
 export interface TopLoadoutsResult {
   data: GetBestPerformingLoadoutsResponse;
@@ -92,12 +93,11 @@ export function TopLoadoutsSkeletonGrid({ count = 3 }: { count?: number }) {
 export function TopLoadoutsErrorState({
   hasSessions = false,
   browseAllTo,
-  isOwner = false,
 }: {
   hasSessions?: boolean;
   browseAllTo?: string;
-  isOwner?: boolean;
 }) {
+  const { isOwner } = useProfileData();
   return (
     <Empty
       icon={
@@ -156,23 +156,21 @@ function TopLoadoutsHeader({
 
 function TopLoadoutsContent({
   result,
-  isOwner,
   hasSessions,
   browseAllTo,
   onSelectLoadout,
 }: {
   result?: TopLoadoutsResult;
-  isOwner: boolean;
   hasSessions: boolean;
   browseAllTo: string;
   onSelectLoadout: (snapshotId: string) => void;
 }) {
+  const { isOwner } = useProfileData();
   if (result?.error) {
     return (
       <TopLoadoutsErrorState
         hasSessions={hasSessions}
         browseAllTo={browseAllTo}
-        isOwner={isOwner}
       />
     );
   }
@@ -230,7 +228,6 @@ function TopLoadoutsContent({
 
 export interface TopLoadoutsSectionProps {
   loadouts: TopLoadoutsResult | Promise<TopLoadoutsResult>;
-  isOwner: boolean;
   hasSessions: boolean;
   userId?: string;
   characterId?: string;
@@ -239,7 +236,6 @@ export interface TopLoadoutsSectionProps {
 
 export function TopLoadoutsSection({
   loadouts,
-  isOwner,
   hasSessions,
   userId,
   characterId,
@@ -273,7 +269,6 @@ export function TopLoadoutsSection({
               <TopLoadoutsErrorState
                 hasSessions={hasSessions}
                 browseAllTo={browseAllTo}
-                isOwner={isOwner}
               />
             </>
           }
@@ -290,7 +285,6 @@ export function TopLoadoutsSection({
                 />
                 <TopLoadoutsContent
                   result={resolved}
-                  isOwner={isOwner}
                   hasSessions={hasSessions}
                   browseAllTo={browseAllTo}
                   onSelectLoadout={onSelectLoadout}

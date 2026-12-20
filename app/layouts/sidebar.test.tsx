@@ -141,6 +141,7 @@ describe('Sidebar layout', () => {
     });
     mockUseOptionalProfileData.mockReturnValue({
       type: 'owner',
+      isOwner: true,
       isSignedIn: true,
       profile: {
         id: 'owner-1',
@@ -231,6 +232,7 @@ describe('Sidebar layout', () => {
     });
     mockUseOptionalProfileData.mockReturnValue({
       type: 'viewer',
+      isOwner: false,
       isSignedIn: true,
       profile: {
         id: 'rival-2',
@@ -307,6 +309,7 @@ describe('Sidebar layout', () => {
       });
       mockUseOptionalProfileData.mockReturnValue({
         type: 'viewer',
+        isOwner: false,
         isSignedIn: true,
         profile: {
           id: 'rival-2',
@@ -364,6 +367,7 @@ describe('Sidebar layout', () => {
       });
       mockUseOptionalProfileData.mockReturnValue({
         type: 'viewer',
+        isOwner: false,
         isSignedIn: true,
         profile: {
           id: 'rival-2',
@@ -398,6 +402,7 @@ describe('Sidebar layout', () => {
     });
     mockUseOptionalProfileData.mockReturnValue({
       type: 'viewer',
+      isOwner: false,
       isSignedIn: true,
       profile: {
         id: 'rival-2',
@@ -422,6 +427,7 @@ describe('Sidebar layout', () => {
 
     mockUseOptionalProfileData.mockReturnValue({
       type: 'owner',
+      isOwner: true,
       isSignedIn: true,
       profile: {
         id: 'owner-1',
@@ -451,6 +457,7 @@ describe('Sidebar layout', () => {
 
     mockUseOptionalProfileData.mockReturnValue({
       type: 'viewer',
+      isOwner: false,
       isSignedIn: true,
       profile: {
         id: 'rival-2',
@@ -484,6 +491,7 @@ describe('Sidebar layout', () => {
     });
     mockUseOptionalProfileData.mockReturnValue({
       type: 'viewer',
+      isOwner: false,
       isSignedIn: true,
       profile: {
         id: 'rival-2',
@@ -513,6 +521,7 @@ describe('Sidebar layout', () => {
   it('shows public profile links without inspection chrome for signed-out viewers', () => {
     mockUseOptionalProfileData.mockReturnValue({
       type: 'viewer',
+      isOwner: false,
       isSignedIn: false,
       profile: {
         id: 'rival-2',

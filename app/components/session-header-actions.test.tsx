@@ -1,24 +1,24 @@
 import '@testing-library/jest-dom';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { RouterProvider, createMemoryRouter } from 'react-router';
+import { RouterProvider } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '~/components/ui/tooltip';
+import { createProfileTestRouter } from '~/test/router-helpers';
 
 import { SessionHeaderActions } from './session-header-actions';
 
 describe('SessionHeaderActions', () => {
-  function renderActions(props: Parameters<typeof SessionHeaderActions>[0]) {
-    const router = createMemoryRouter([
-      {
-        path: '/',
-        element: (
-          <TooltipProvider>
-            <SessionHeaderActions {...props} />
-          </TooltipProvider>
-        ),
-      },
-    ]);
+  function renderActions({
+    isOwner,
+    ...props
+  }: Parameters<typeof SessionHeaderActions>[0] & { isOwner: boolean }) {
+    const router = createProfileTestRouter(
+      <TooltipProvider>
+        <SessionHeaderActions {...props} />
+      </TooltipProvider>,
+      isOwner,
+    );
     return render(<RouterProvider router={router} />);
   }
 

@@ -286,11 +286,10 @@ export function Loadout({ loaderData }: Route.ComponentProps) {
     similarCount = 0,
     sessionCount = 0,
   } = loaderData;
-  const { profile, character, type } = useProfileData();
+  const { profile, character, isOwner } = useProfileData();
   const { id, characterId } = useParams();
   const sessionsData =
     useRouteLoaderData<typeof sessionsLoader>('loadout-sessions');
-  const isOwner = type === 'owner';
   const location = useLocation();
   const { isSubTab: isSwitchingTab, nextLocation } = useNavigationState();
 
@@ -355,7 +354,6 @@ export function Loadout({ loaderData }: Route.ComponentProps) {
             Created on {format(new Date(snapshot.createdAt), 'MMMM d, yyyy')}
           </p>
           <LoadoutHeaderActions
-            isOwner={isOwner}
             snapshotId={snapshot.id}
             snapshotName={snapshot.name}
             characterId={characterId}

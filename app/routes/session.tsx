@@ -138,12 +138,10 @@ type FirestoreSessionData = SessionData & {
 };
 
 export function Session({ loaderData, params }: Route.ComponentProps) {
-  const { profile, type, auth } = useProfileData();
+  const { profile, isOwner } = useProfileData();
   const { isSubTab: isSwitchingTab } = useNavigationState();
   const { session, matches, participants, error, path } = loaderData;
   const { characterId } = params;
-  const isOwner = type === 'owner';
-  const isSessionOwner = auth !== undefined && auth.id === session?.userId;
   const env = useRootData()?.ENV;
   const databaseId = env?.FIRESTORE_DATABASE_ID;
   const previewConfig = env?.PREVIEW_FIREBASE_CONFIG;
@@ -429,7 +427,6 @@ export function Session({ loaderData, params }: Route.ComponentProps) {
           </div>
 
           <SessionHeaderActions
-            isOwner={isOwner}
             isCurrent={isCurrent}
             canTrackComp={
               !session.compTracking?.enabled &&
@@ -465,7 +462,6 @@ export function Session({ loaderData, params }: Route.ComponentProps) {
         <SessionOverview
           session={session}
           matchSeries={matchSeries}
-          isOwner={isSessionOwner}
           killsFiltered={isFiltered}
           {...killsAndBreakdown}
         />

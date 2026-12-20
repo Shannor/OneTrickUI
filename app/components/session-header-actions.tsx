@@ -11,9 +11,9 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '~/components/ui/tooltip';
+import { useProfileData } from '~/hooks/use-route-loaders';
 
 export interface SessionHeaderActionsProps {
-  isOwner: boolean;
   isCurrent: boolean;
   canTrackComp?: boolean;
   sessionId: string;
@@ -24,7 +24,6 @@ export interface SessionHeaderActionsProps {
 }
 
 export function SessionHeaderActions({
-  isOwner,
   isCurrent,
   canTrackComp,
   sessionId,
@@ -33,6 +32,7 @@ export function SessionHeaderActions({
   userId,
   shareUrl,
 }: SessionHeaderActionsProps) {
+  const { isOwner } = useProfileData();
   const fetcher = useFetcher();
   const isSubmitting = fetcher.state === 'submitting';
   const [copyStatus, setCopyStatus] = useState('');

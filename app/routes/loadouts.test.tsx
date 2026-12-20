@@ -83,6 +83,7 @@ describe('Loadouts Route Component', () => {
     vi.clearAllMocks();
     mockUseProfileData.mockReturnValue({
       type: 'owner',
+      isOwner: true,
       profile: ownerProfile,
       character: hunterCharacter,
     });
@@ -150,6 +151,7 @@ describe('Loadouts Route Component', () => {
   it('renders possessive heading for viewer profiles', () => {
     mockUseProfileData.mockReturnValue({
       type: 'viewer',
+      isOwner: false,
       profile: makeProfile({
         id: 'user-2',
         displayName: 'ViewedGuardian',
@@ -433,7 +435,8 @@ describe('Loadouts Route Component', () => {
 
   it('hides "X Similar" badges when type !== "owner"', () => {
     mockUseProfileData.mockReturnValue({
-      type: 'public',
+      type: 'viewer',
+      isOwner: false,
       profile: ownerProfile,
       character: hunterCharacter,
     });

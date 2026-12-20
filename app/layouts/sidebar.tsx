@@ -73,7 +73,7 @@ function getUserCharacters(
   if (signedInUser?.characters && signedInUser.characters.length > 0) {
     return signedInUser.characters;
   }
-  if (profileResponse?.type === 'owner') {
+  if (profileResponse?.isOwner) {
     return profileResponse.profile?.characters ?? [];
   }
   return [];
@@ -144,16 +144,16 @@ export function Sidebar() {
   const cachedCharId = useActiveCharacterCache(signedInUserId);
 
   useEffect(() => {
-    if (signedInUserId && characterId && profileResponse?.type === 'owner') {
+    if (signedInUserId && characterId && profileResponse?.isOwner) {
       saveActiveCharacterCache(signedInUserId, characterId);
     }
-  }, [characterId, signedInUserId, profileResponse?.type]);
+  }, [characterId, signedInUserId, profileResponse?.isOwner]);
 
   const userCharacters = getUserCharacters(signedInUser, profileResponse);
   const cachedCharacter = userCharacters.find(({ id }) => id === cachedCharId);
 
   const activeUserCharacterId =
-    (profileResponse?.type === 'owner' && characterId) ||
+    (profileResponse?.isOwner && characterId) ||
     cachedCharacter?.id ||
     userCharacters[0]?.id;
 
@@ -197,14 +197,14 @@ export function Sidebar() {
   let projectsLabel: string | undefined;
 
   const isViewingPublicProfile = Boolean(
-    profileResponse && profileResponse.type === 'viewer',
+    profileResponse && !profileResponse.isOwner,
   );
 
   const isInspectingOther = Boolean(
     isViewingPublicProfile &&
-      profileResponse &&
-      signedInUserId &&
-      profileResponse.profile.id !== signedInUserId,
+    profileResponse &&
+    signedInUserId &&
+    profileResponse.profile.id !== signedInUserId,
   );
 
   const inspecting: InspectionContext | undefined =

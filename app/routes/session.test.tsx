@@ -137,13 +137,17 @@ vi.mock('~/lib/firebaseConfig', () => ({
 
 type SessionLoaderData = ComponentProps<typeof Session>['loaderData'];
 type SessionLoadedData = Extract<SessionLoaderData, { error: undefined }>;
+type ProfileLoaderData = Omit<
+  ReturnType<typeof useProfileData>,
+  'character' | 'isOwner'
+>;
 
 const profileLoaderData = {
   profile: makeProfile(),
   type: 'owner',
   isSignedIn: true,
   auth: makeAuthResponse(),
-} satisfies Omit<ReturnType<typeof useProfileData>, 'character'>;
+} satisfies ProfileLoaderData;
 
 function makeSessionLoaderData(
   sessionOverrides: Partial<SessionModel>,
@@ -170,6 +174,7 @@ function renderSessionRoute(
   options: {
     entry?: string;
     component?: typeof Session;
+    profileData?: ProfileLoaderData;
     children?: Array<{
       index?: true;
       path?: string;
@@ -179,6 +184,7 @@ function renderSessionRoute(
 ) {
   let latestLocation: Location | undefined;
   const RouteComponent = options.component ?? Session;
+  const profileData = options.profileData ?? profileLoaderData;
 
   function LocationTrackerLayout() {
     latestLocation = useLocation();
@@ -194,7 +200,7 @@ function renderSessionRoute(
   const Stub = createRoutesStub([
     {
       id: 'routes/profile-state',
-      loader: () => profileLoaderData,
+      loader: () => profileData,
       Component: LocationTrackerLayout,
       children: [
         {
@@ -213,7 +219,7 @@ function renderSessionRoute(
     options.entry ?? `/profile/user-1/c/char-1/sessions/${sessionId}`;
   const hydrationData = {
     loaderData: {
-      'routes/profile-state': profileLoaderData,
+      'routes/profile-state': profileData,
       session: loaderData,
     },
   };
@@ -259,6 +265,27 @@ describe('Session Page Route Component', () => {
       expect(screen.getByText(label)).toBeInTheDocument();
     },
   );
+
+  it('personalizes chart copy for the session owner on another player’s profile', () => {
+    const profile = makeProfile({ id: 'another-user' });
+    const auth = makeAuthResponse({ id: 'user-1' });
+
+    renderSessionRoute(
+      makeSessionLoaderData(
+        { id: 'session-1', userId: auth.id, status: 'complete' },
+        { matches: [makeSessionMatch()] },
+      ),
+      {
+        entry: `/profile/${profile.id}/c/char-1/sessions/session-1`,
+        profileData: { type: 'viewer', profile, auth, isSignedIn: true },
+      },
+    );
+
+    expect(screen.getByText('Your 5-Game Avg')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Delete Session' }),
+    ).not.toBeInTheDocument();
+  });
 
   it('renders active recording banner with 2 hour auto-end notice when session status is pending', () => {
     renderSessionRoute(

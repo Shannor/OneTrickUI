@@ -93,23 +93,26 @@ export function useRootData(): RootLoaderData | undefined {
   return useRouteLoaderData<RootLoaderData>('root');
 }
 
-export function useOptionalProfileData() {
+function useProfileRouteData() {
   const data = useRouteLoaderData<typeof profileStateLoader>(
     'routes/profile-state',
   );
   const { characterId } = useParams();
-  if (!data || data.type === 'error') {
-    return null;
-  }
-  const character = data.profile?.characters?.find((c) => c.id === characterId);
-  return { ...data, character };
+  if (!data) return null;
+
+  const character = data.profile?.characters?.find(
+    (character) => character.id === characterId,
+  );
+  return { ...data, character, isOwner: data.type === 'owner' };
+}
+
+export function useOptionalProfileData() {
+  const data = useProfileRouteData();
+  return data?.type === 'error' ? null : data;
 }
 
 export function useProfileData() {
-  const data = useRouteLoaderData<typeof profileStateLoader>(
-    'routes/profile-state',
-  );
-  const { characterId } = useParams();
+  const data = useProfileRouteData();
   if (!data) {
     throw createError({
       message: 'useProfileData must be used within profile state parent route',
@@ -118,8 +121,7 @@ export function useProfileData() {
       fix: 'Render this component inside the routes/profile-state parent route',
     });
   }
-  const character = data.profile?.characters?.find((c) => c.id === characterId);
-  return { ...data, character };
+  return data;
 }
 
 export function useSessionData() {

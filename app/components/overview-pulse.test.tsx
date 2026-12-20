@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import type { Profile, Session } from '~/api';
+import { createProfileTestRouter } from '~/test/router-helpers';
 
 import {
   OverviewHeader,
@@ -101,19 +102,14 @@ describe('computeRecentFormStats', () => {
 
 describe('OverviewHeader', () => {
   it('leaves the Fireteam link available for the idle owner', () => {
-    const router = createMemoryRouter([
-      {
-        path: '/',
-        element: (
-          <OverviewHeader
-            profile={mockProfile}
-            character={mockCharacter}
-            isOwner={true}
-            characterId="char-1"
-          />
-        ),
-      },
-    ]);
+    const router = createProfileTestRouter(
+      <OverviewHeader
+        profile={mockProfile}
+        character={mockCharacter}
+        characterId="char-1"
+      />,
+      true,
+    );
 
     render(<RouterProvider router={router} />);
 
@@ -133,20 +129,15 @@ describe('OverviewHeader', () => {
       aggregateIds: [],
     };
 
-    const router = createMemoryRouter([
-      {
-        path: '/',
-        element: (
-          <OverviewHeader
-            profile={mockProfile}
-            character={mockCharacter}
-            isOwner={true}
-            activeSession={activeSession}
-            characterId="char-1"
-          />
-        ),
-      },
-    ]);
+    const router = createProfileTestRouter(
+      <OverviewHeader
+        profile={mockProfile}
+        character={mockCharacter}
+        activeSession={activeSession}
+        characterId="char-1"
+      />,
+      true,
+    );
 
     const { container } = render(<RouterProvider router={router} />);
 
@@ -165,19 +156,14 @@ describe('OverviewHeader', () => {
   });
 
   it('hides session mutation controls when viewing another player profile', () => {
-    const router = createMemoryRouter([
-      {
-        path: '/',
-        element: (
-          <OverviewHeader
-            profile={mockProfile}
-            character={mockCharacter}
-            isOwner={false}
-            characterId="char-1"
-          />
-        ),
-      },
-    ]);
+    const router = createProfileTestRouter(
+      <OverviewHeader
+        profile={mockProfile}
+        character={mockCharacter}
+        characterId="char-1"
+      />,
+      false,
+    );
 
     render(<RouterProvider router={router} />);
 

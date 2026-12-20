@@ -14,8 +14,7 @@ import type { Route } from './+types/session-loadouts';
 
 export function SessionLoadouts({ params }: Route.ComponentProps) {
   const { loadouts, matches, session, path } = useSessionData();
-  const { profile, type } = useProfileData();
-  const isOwner = type === 'owner';
+  const { profile, isOwner } = useProfileData();
 
   const sessionName = session?.name || 'Session';
   const displayName = profile?.displayName;

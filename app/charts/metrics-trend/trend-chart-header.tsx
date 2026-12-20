@@ -56,7 +56,7 @@ export interface TrendChartHeaderProps {
   title: string;
   subtitle: string;
   activeMetric: TrendMetricKey;
-  isOwner: boolean;
+  averageLabel: string;
   totalMatches: number;
   isHighVolume: boolean;
   allowSummaryPreset?: boolean;
@@ -69,7 +69,7 @@ export function TrendChartHeader({
   title,
   subtitle,
   activeMetric,
-  isOwner,
+  averageLabel,
   totalMatches,
   isHighVolume,
   allowSummaryPreset = true,
@@ -105,7 +105,7 @@ export function TrendChartHeader({
         </div>
       </div>
 
-      <TrendLegend activeMetric={activeMetric} isOwner={isOwner} />
+      <TrendLegend activeMetric={activeMetric} averageLabel={averageLabel} />
     </div>
   );
 }

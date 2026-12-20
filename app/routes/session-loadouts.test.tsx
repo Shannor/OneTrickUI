@@ -202,6 +202,7 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
     vi.clearAllMocks();
     mockUseProfileData.mockReturnValue({
       type: 'owner',
+      isOwner: true,
       profile: makeProfile({ id: 'user-1' }),
     });
   });

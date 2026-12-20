@@ -21,6 +21,7 @@ import { StartSessionDialog } from '~/components/start-session-dialog';
 import { Badge } from '~/components/ui/badge';
 import { Button } from '~/components/ui/button';
 import { WinLossRecord } from '~/components/win-loss-record';
+import { useProfileData } from '~/hooks/use-route-loaders';
 import {
   SEMANTIC_TEXT_CLASSES,
   getKdColorClass,
@@ -218,7 +219,6 @@ export function DirectSessionEndForm({
 export interface OverviewHeaderProps {
   profile: Profile;
   character?: Character;
-  isOwner: boolean;
   activeSession?: Session;
   characterId?: string;
 }
@@ -226,10 +226,10 @@ export interface OverviewHeaderProps {
 export function OverviewHeader({
   profile,
   character,
-  isOwner,
   activeSession,
   characterId,
 }: OverviewHeaderProps) {
+  const { isOwner } = useProfileData();
   const resolvedCharacterId = characterId ?? character?.id;
 
   return (
