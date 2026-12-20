@@ -21,7 +21,7 @@ export const CHANGELOG: ReleaseNote[] = [
     changes: [
       {
         type: 'feature',
-        text: 'Use the Weapons drawer to set Kinetic, Energy, and Power frames together and preview the match count before applying. Compare companion frames and see which maps favor another frame in each slot.',
+        text: 'Set dates, modes, and gear in one Character Metrics filter drawer. Choose frames for Kinetic, Energy, and Power together and preview the match count before applying. Compare companion frames and see which maps favor another frame in each slot.',
       },
     ],
   },

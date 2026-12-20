@@ -24,7 +24,7 @@ export const GEAR_WEAPON_SLOT_LABELS = {
   power: 'Power',
 } satisfies Record<GearWeaponSlot, string>;
 
-export const WEAPON_FILTER_KEYS = [
+const WEAPON_FILTER_KEYS = [
   'kinetic',
   'kineticType',
   'kineticFrame',
@@ -106,6 +106,8 @@ export interface GearFilterOptions {
   traitPerks: readonly GearFacetItem[];
   weaponRolls?: readonly {
     rollKey: string;
+    weaponName?: string;
+    matchCount?: number;
     traitPerks: readonly { name: string }[];
   }[];
 }

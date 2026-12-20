@@ -10,9 +10,9 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '~/components/ui/popover';
+import { useIsMobile } from '~/hooks/use-mobile';
 import type { CustomTimeWindow, TimeWindow } from '~/lib/metrics';
 import { cn } from '~/lib/utils';
-import { useIsMobile } from '~/hooks/use-mobile';
 
 interface TimeInputProps extends React.ComponentProps<'input'> {
   value: string;
@@ -74,13 +74,13 @@ function useIsHydrated(): boolean {
   );
 }
 
-function DisplayValue({
+export function DateRangeLabel({
   value,
-  isHydrated,
 }: {
   value: TimeWindow | CustomTimeWindow;
-  isHydrated: boolean;
 }) {
+  const isHydrated = useIsHydrated();
+
   if (typeof value === 'string') {
     const preset = presets.find((p) => p.value === value);
     return <>{preset ? preset.label : 'Select Date Range'}</>;
@@ -128,7 +128,6 @@ export function DateRangePicker({
   onValueChange,
 }: DateRangePickerProps) {
   const [isOpen, setIsOpen] = React.useState(false);
-  const isHydrated = useIsHydrated();
   const isMobile = useIsMobile();
   const startTimeId = React.useId();
   const endTimeId = React.useId();
@@ -200,7 +199,7 @@ export function DateRangePicker({
             <span className="flex min-w-0 items-center gap-2">
               <CalendarIcon className="h-4 w-4 shrink-0" />
               <span className="truncate">
-                <DisplayValue value={value} isHydrated={isHydrated} />
+                <DateRangeLabel value={value} />
               </span>
             </span>
             <ChevronDown className="ml-2 h-4 w-4 shrink-0" />
@@ -220,7 +219,7 @@ export function DateRangePicker({
                     variant={isSelected ? 'secondary' : 'ghost'}
                     aria-pressed={isSelected}
                     onClick={() => handlePresetClick(preset.value)}
-                    className="min-h-11 w-full justify-start touch-manipulation sm:min-h-9"
+                    className="min-h-11 w-full touch-manipulation justify-start sm:min-h-9"
                   >
                     {preset.label}
                   </Button>

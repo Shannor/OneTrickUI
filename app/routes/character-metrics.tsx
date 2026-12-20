@@ -14,9 +14,8 @@ import {
 import { MapTelemetryPanel } from '~/charts/map-telemetry';
 import { MetricsTrendPanel } from '~/charts/metrics-trend';
 import { Empty } from '~/components/empty';
-import { GearFilterBar, WeaponFilterDrawer } from '~/components/gear-filters';
+import { CharacterMetricsFilterDrawer } from '~/components/gear-filters';
 import { MetricsAnchorInsights } from '~/components/metrics-anchor-insights';
-import { MetricsFilterBar } from '~/components/metrics-filter-bar';
 import { ShareLinkButton } from '~/components/share-link-button';
 import { TelemetryTruncationNotice } from '~/components/telemetry-truncation-notice';
 import { Button } from '~/components/ui/button';
@@ -41,7 +40,12 @@ import {
   type AnchorWeaponTarget,
   deriveWeaponRollComparison,
 } from '~/lib/metrics-perk-insights';
-import { buildCharacterMetricsShareSearch } from '~/lib/metrics-url-filters';
+import {
+  type CharacterMetricsMatchFilters,
+  DEFAULT_CHARACTER_METRICS_MATCH_FILTERS,
+  buildCharacterMetricsShareSearch,
+  writeCharacterMetricsMatchFilters,
+} from '~/lib/metrics-url-filters';
 import { getSiteOrigin } from '~/lib/utils';
 
 import type { Route } from './+types/character-metrics';
@@ -235,6 +239,34 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
     searchParams,
     updateSearchParams,
   });
+
+  const { previewFilters } = gearFilters;
+  const previewMatchFilters = useCallback(
+    (draft: CharacterMetricsMatchFilters) => {
+      const draftMatches =
+        draft.time === time && draft.gameMode === gameMode
+          ? scopedBaselineMatches
+          : filterTelemetryMatches(
+              timeWindowToCustom(draft.time, matches),
+              matches,
+              draft.gameMode,
+            );
+      return previewFilters(draft.gearFilters, draftMatches);
+    },
+    [gameMode, matches, previewFilters, scopedBaselineMatches, time],
+  );
+  const applyMatchFilters = useCallback(
+    (filters: CharacterMetricsMatchFilters) =>
+      updateSearchParams((next) =>
+        writeCharacterMetricsMatchFilters(next, filters),
+      ),
+    [updateSearchParams],
+  );
+  const appliedMatchFilters = {
+    time,
+    gameMode,
+    gearFilters: gearFilters.filters,
+  };
 
   const matchSeries = useMemo(() => {
     return generateMatchSeries(
@@ -489,9 +521,8 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
   ]);
 
   const loadoutBasePath = `/profile/${userId}/c/${characterId}/loadouts`;
-  const emptyFilterDescription = gearFilters.hasActiveFilter
-    ? 'Try clearing your gear filters, expanding the date range, or switching back to All Modes to view telemetry across your loadouts.'
-    : 'Try expanding the date range or switching back to All Modes to view telemetry across your loadouts.';
+  const hasMatchFilters =
+    gearFilters.hasActiveFilter || canExpandTimeWindow || canExpandGameMode;
   const mapDescription = gearFilters.hasActiveFilter
     ? 'Strong vs. swap-candidate maps for your active gear filter, paired with your top-performing build on each map.'
     : 'Strong vs. swap-candidate maps across all recorded loadouts, paired with your top-performing build on each map.';
@@ -542,44 +573,14 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
             />
           )}
 
-          <div className="flex flex-col gap-3">
-            <MetricsFilterBar
-              time={time}
-              onTimeChange={setTime}
-              gameMode={gameMode}
-              onGameModeChange={setGameMode}
-            />
-            <GearFilterBar
-              options={gearFilters.options}
-              filters={gearFilters.filters}
-              weaponFilters={
-                gearFilters.hasFrameTelemetry ? (
-                  <WeaponFilterDrawer
-                    options={gearFilters.options}
-                    filters={gearFilters.filters}
-                    totalMatches={scopedBaselineMatches.length}
-                    preview={gearFilters.previewWeaponFilters}
-                    apply={gearFilters.applyWeaponFilters}
-                  />
-                ) : undefined
-              }
-              onKineticChange={gearFilters.setKinetic}
-              onKineticTypeChange={gearFilters.setKineticType}
-              onClearKinetic={gearFilters.clearKinetic}
-              onEnergyChange={gearFilters.setEnergy}
-              onEnergyTypeChange={gearFilters.setEnergyType}
-              onClearEnergy={gearFilters.clearEnergy}
-              onPowerChange={gearFilters.setPower}
-              onPowerTypeChange={gearFilters.setPowerType}
-              onClearPower={gearFilters.clearPower}
-              onExoticArmorChange={gearFilters.setExoticArmor}
-              onTraitPerkChange={gearFilters.setTraitPerk}
-              onClearWeaponRoll={gearFilters.clearWeaponRoll}
-              onClearFilters={gearFilters.clearGearFilters}
-              matchedCount={matchSeries.points.length}
-              totalCount={scopedBaselineMatches.length}
-            />
-          </div>
+          <CharacterMetricsFilterDrawer
+            filters={appliedMatchFilters}
+            options={gearFilters.options}
+            totalMatches={matches.length}
+            matchedCount={matchSeries.points.length}
+            preview={previewMatchFilters}
+            apply={applyMatchFilters}
+          />
 
           {matchSeries.points.length === 0 ? (
             <div className="flex flex-col gap-6">
@@ -593,17 +594,19 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
               )}
               <Empty
                 title="No Matches in Selected Filter"
-                description={emptyFilterDescription}
+                description="Adjust your filters or reset them to see all recorded matches."
               >
-                {gearFilters.hasActiveFilter && (
+                {hasMatchFilters && (
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
                     className="self-center"
-                    onClick={gearFilters.clearGearFilters}
+                    onClick={() =>
+                      applyMatchFilters(DEFAULT_CHARACTER_METRICS_MATCH_FILTERS)
+                    }
                   >
-                    Clear gear filters
+                    Reset filters
                   </Button>
                 )}
               </Empty>

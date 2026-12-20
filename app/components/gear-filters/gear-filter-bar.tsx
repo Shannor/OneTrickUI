@@ -1,5 +1,4 @@
 import { X } from 'lucide-react';
-import type { ReactNode } from 'react';
 import { Button } from '~/components/ui/button';
 import {
   GEAR_WEAPON_SLOTS,
@@ -18,7 +17,6 @@ import { SlotWeaponFilterPicker } from './slot-weapon-filter-picker';
 export interface GearFilterBarProps {
   options: GearFilterOptions;
   filters: GearFilterSelection;
-  weaponFilters?: ReactNode;
   onKineticChange: (itemHash: string) => void;
   onKineticTypeChange: (typeName: string) => void;
   onClearKinetic: () => void;
@@ -41,7 +39,6 @@ export interface GearFilterBarProps {
 export function GearFilterBar({
   options,
   filters,
-  weaponFilters,
   onKineticChange,
   onKineticTypeChange,
   onClearKinetic,
@@ -89,7 +86,6 @@ export function GearFilterBar({
 
   if (
     !hasActiveFilter &&
-    !weaponFilters &&
     activeSlots.length === 0 &&
     options.exoticArmor.length === 0 &&
     options.traitPerks.length === 0
@@ -106,23 +102,22 @@ export function GearFilterBar({
         className,
       )}
     >
-      {weaponFilters ??
-        activeSlots.map((slot) => {
-          const slotLabel = GEAR_WEAPON_SLOT_LABELS[slot];
-          return (
-            <SlotWeaponFilterPicker
-              key={slot}
-              slotLabel={slotLabel}
-              allLabel={`All ${slotLabel}`}
-              searchPlaceholder={`Search ${slot} weapons or types...`}
-              weaponValue={filters[slot]}
-              weaponTypeValue={filters[`${slot}Type`]}
-              slotOptions={options[slot]}
-              countUnit={countUnit}
-              {...weaponHandlers[slot]}
-            />
-          );
-        })}
+      {activeSlots.map((slot) => {
+        const slotLabel = GEAR_WEAPON_SLOT_LABELS[slot];
+        return (
+          <SlotWeaponFilterPicker
+            key={slot}
+            slotLabel={slotLabel}
+            allLabel={`All ${slotLabel}`}
+            searchPlaceholder={`Search ${slot} weapons or types...`}
+            weaponValue={filters[slot]}
+            weaponTypeValue={filters[`${slot}Type`]}
+            slotOptions={options[slot]}
+            countUnit={countUnit}
+            {...weaponHandlers[slot]}
+          />
+        );
+      })}
 
       <GearFacetPicker
         label="Exotic Armor"

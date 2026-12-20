@@ -59,6 +59,18 @@ function LocationSearchProbe() {
   return <output data-testid="location-search">{location.search}</output>;
 }
 
+type TestUser = ReturnType<typeof userEvent.setup>;
+
+async function openFilters(user: TestUser) {
+  await user.click(
+    screen.getByRole('button', { name: /^Filters(?:, \d+ active)?$/ }),
+  );
+}
+
+async function applyFilters(user: TestUser) {
+  await user.click(screen.getByRole('button', { name: 'Apply filters' }));
+}
+
 if (typeof window !== 'undefined' && !window.ResizeObserver) {
   class ResizeObserver {
     observe() {}
@@ -349,7 +361,9 @@ describe('character-metrics route loader and component', () => {
     expect(screen.getAllByText('Javelin-4').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Midtown').length).toBeGreaterThan(0);
 
+    await openFilters(user);
     await user.click(screen.getByRole('button', { name: /^Trials$/i }));
+    await applyFilters(user);
 
     expect(screen.getAllByText('Javelin-4').length).toBeGreaterThan(0);
     expect(screen.queryByText('Midtown')).not.toBeInTheDocument();
@@ -510,9 +524,11 @@ describe('character-metrics route loader and component', () => {
       </MemoryRouter>,
     );
 
+    await openFilters(user);
     await user.click(screen.getByRole('button', { name: 'Filter by Energy' }));
     await user.click(screen.getByRole('button', { name: /Types \(/i }));
     await user.click(screen.getByRole('option', { name: /Shotgun/i }));
+    await applyFilters(user);
 
     expect(screen.getByTestId('location-search')).toHaveTextContent(
       '?energyType=Shotgun',
@@ -536,14 +552,17 @@ describe('character-metrics route loader and component', () => {
     expect(dialog.getByText('3 of 10 kills (30%)')).toBeInTheDocument();
 
     await user.keyboard('{Escape}');
-    await user.click(screen.getByRole('button', { name: /Clear gear/i }));
+    await openFilters(user);
+    await user.click(screen.getByRole('button', { name: 'Reset filters' }));
 
     await user.click(screen.getByRole('button', { name: 'Filter by Kinetic' }));
     await user.click(screen.getByRole('option', { name: /Ace of Spades/i }));
+    await applyFilters(user);
     expect(screen.getByTestId('location-search')).toHaveTextContent(
       '?kinetic=1001',
     );
 
+    await openFilters(user);
     await user.click(screen.getByRole('button', { name: 'Filter by Energy' }));
     const energyList = screen.getByRole('listbox', { name: 'Energy' });
     expect(
@@ -555,6 +574,7 @@ describe('character-metrics route loader and component', () => {
     await user.click(
       within(energyList).getByRole('option', { name: /Compact Defender/i }),
     );
+    await applyFilters(user);
 
     expect(screen.getByTestId('location-search')).toHaveTextContent(
       '?kinetic=1001&energy=1002',
@@ -562,6 +582,7 @@ describe('character-metrics route loader and component', () => {
     expect(screen.getAllByText('Javelin-4').length).toBeGreaterThan(0);
     expect(screen.queryByText('Midtown')).not.toBeInTheDocument();
 
+    await openFilters(user);
     await user.click(
       screen.getByRole('button', { name: 'Filter by Exotic Armor' }),
     );
@@ -572,6 +593,7 @@ describe('character-metrics route loader and component', () => {
     await user.click(
       within(exoticList).getByRole('option', { name: /Wormhusk Crown/i }),
     );
+    await applyFilters(user);
 
     expect(screen.getByTestId('location-search')).toHaveTextContent(
       '?kinetic=1001&energy=1002&exotic=2002',
@@ -653,15 +675,13 @@ describe('character-metrics route loader and component', () => {
     expect(
       screen.getByText('No Matches in Selected Filter'),
     ).toBeInTheDocument();
-    await user.click(
-      screen.getByRole('button', { name: 'Clear gear filters' }),
-    );
+    await user.click(screen.getByRole('button', { name: 'Reset filters' }));
     expect(screen.getByTestId('location-search')).toHaveTextContent('');
     expect(screen.getAllByText('Javelin-4').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Midtown').length).toBeGreaterThan(0);
   });
 
-  it('keeps gear filter updates client-side without revalidating telemetry and composes rapid selections under a delayed parent loader', async () => {
+  it('keeps gear filter updates client-side without revalidating telemetry and applies draft selections in one navigation under a delayed parent loader', async () => {
     const user = userEvent.setup();
     const ace = makeTelemetryWeaponSummary({
       itemHash: 1001n,
@@ -766,13 +786,15 @@ describe('character-metrics route loader and component', () => {
     await screen.findByRole('heading', { name: 'Hunter Metrics' });
     expect(getCharacterTelemetry).toHaveBeenCalledTimes(1);
 
+    await openFilters(user);
     await user.click(screen.getByRole('button', { name: 'Filter by Kinetic' }));
     await user.click(screen.getByRole('option', { name: /Ace of Spades/i }));
-    expect(pendingResolvers.length).toBe(1);
 
     await user.click(screen.getByRole('button', { name: 'Filter by Energy' }));
     await user.click(screen.getByRole('option', { name: /Matador 64/i }));
-    expect(pendingResolvers.length).toBe(2);
+    expect(pendingResolvers).toHaveLength(0);
+    await applyFilters(user);
+    expect(pendingResolvers).toHaveLength(1);
 
     while (pendingResolvers.length > 0) {
       pendingResolvers.shift()?.();
@@ -947,11 +969,13 @@ describe('character-metrics route loader and component', () => {
     ).not.toBeInTheDocument();
 
     // Filter by Kinetic: Ace of Spades
+    await openFilters(user);
     await user.click(screen.getByRole('button', { name: 'Filter by Kinetic' }));
     const kineticList = screen.getByRole('listbox', { name: 'Kinetic' });
     await user.click(
       within(kineticList).getByRole('option', { name: /Ace of Spades/i }),
     );
+    await applyFilters(user);
 
     const insightsRegion = screen.getByRole('region', {
       name: /anchor gear insights/i,
@@ -984,11 +1008,13 @@ describe('character-metrics route loader and component', () => {
     ).not.toBeInTheDocument();
 
     // Clear Energy, then click map pivot Multimach CCX to switch Kinetic filter
+    await openFilters(user);
     await user.click(screen.getByRole('button', { name: 'Filter by Energy' }));
     const energyList = screen.getByRole('listbox', { name: 'Energy' });
     await user.click(
-      within(energyList).getByRole('option', { name: /All Energy/i }),
+      within(energyList).getByRole('option', { name: /Any weapon/i }),
     );
+    await applyFilters(user);
     const pivotButton = screen.getByRole('button', { name: /Multimach CCX/i });
     await user.click(pivotButton);
     expect(screen.getByTestId('location-search')).toHaveTextContent(
@@ -1077,11 +1103,16 @@ describe('character-metrics route loader and component', () => {
     // All Time: 2 of 3 matches for Ace of Spades
     expect(screen.getByText('2 of 3 matches')).toBeInTheDocument();
 
-    // Narrow to This Month: only 1 match total in window (Ace of Spades: 1 match, Rose absent)
+    // The draft limits gear choices to matches in the selected window.
+    await openFilters(user);
     await user.click(screen.getByRole('button', { name: /all time/i }));
     await user.click(screen.getByRole('button', { name: 'This Month' }));
 
-    expect(screen.getByText('1 of 1 match')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('dialog', { name: 'Filters' })).getByRole(
+        'status',
+      ),
+    ).toHaveTextContent('1 of 3 matches');
 
     await user.click(screen.getByRole('button', { name: 'Filter by Kinetic' }));
     const kineticList = screen.getByRole('listbox', { name: 'Kinetic' });
@@ -1301,23 +1332,38 @@ describe('character-metrics route loader and component', () => {
     expect(screen.getByText(/Crit \(25\/50\)/i)).toBeInTheDocument();
     expect(screen.getByText('10 of 10 matches')).toBeInTheDocument();
 
-    // Filter by Trait Perk via the gear filter bar -> updates URL ?perk=... and narrows matches to 5
+    // Filter by Trait Perk -> updates the URL and narrows matches to 5
+    await openFilters(user);
     await user.click(
       screen.getByRole('button', { name: 'Filter by Trait Perk' }),
     );
     await user.click(
       screen.getByRole('option', { name: /Precision Instrument/i }),
     );
+    await applyFilters(user);
     expect(screen.getByText('5 of 10 matches')).toBeInTheDocument();
     expect(screen.getByTestId('location-search')).toHaveTextContent(
       'perk=Precision+Instrument',
     );
 
-    // Clear Trait Perk -> returns to 10 matches and Roll vs. Roll card reappears
+    await openFilters(user);
     await user.click(
-      screen.getByRole('button', { name: 'Filter by Trait Perk' }),
+      screen.getByRole('button', { name: 'Filter by Weapon Roll' }),
     );
-    await user.click(screen.getByRole('option', { name: 'All Perks' }));
+    await user.click(screen.getByRole('option', { name: /Kill Clip/ }));
+    await applyFilters(user);
+    expect(screen.getByTestId('location-search')).toHaveTextContent('roll=');
+    expect(screen.getByTestId('location-search')).not.toHaveTextContent(
+      'perk=',
+    );
+    expect(screen.getByText('5 of 10 matches')).toBeInTheDocument();
+
+    await openFilters(user);
+    await user.click(
+      screen.getByRole('button', { name: 'Filter by Weapon Roll' }),
+    );
+    await user.click(screen.getByRole('option', { name: 'Any roll' }));
+    await applyFilters(user);
     expect(screen.getByText('10 of 10 matches')).toBeInTheDocument();
 
     // Focus top roll directly from the Roll vs. Roll card -> syncs ?roll=... while keeping card interactive
@@ -1452,7 +1498,9 @@ describe('character-metrics route loader and component', () => {
 
     // Switch game mode to Trials -> focused Quickplay roll now has 0 matches,
     // while PI and LW rolls still qualify in Trials!
+    await openFilters(user);
     await user.click(screen.getByRole('button', { name: 'Trials' }));
+    await applyFilters(user);
 
     expect(
       screen.getByText('No Matches in Selected Filter'),
@@ -1466,7 +1514,7 @@ describe('character-metrics route loader and component', () => {
     expect(
       screen.queryByText('No Matches in Selected Filter'),
     ).not.toBeInTheDocument();
-    expect(screen.getByText('5 of 10 matches')).toBeInTheDocument();
+    expect(screen.getByText('5 of 15 matches')).toBeInTheDocument();
   });
 
   it('syncs time, game mode, gear, and map filters (including sort direction) to URL and copies the shareable link', async () => {
@@ -1556,6 +1604,7 @@ describe('character-metrics route loader and component', () => {
       </MemoryRouter>,
     );
 
+    await openFilters(user);
     await user.click(screen.getByRole('button', { name: /all time/i }));
     await user.click(screen.getByRole('button', { name: 'This Month' }));
     await user.click(screen.getByRole('button', { name: /^Trials$/i }));
@@ -1566,6 +1615,8 @@ describe('character-metrics route loader and component', () => {
       screen.getByRole('button', { name: 'Filter by Exotic Armor' }),
     );
     await user.click(screen.getByRole('option', { name: /St0mp-EE5/i }));
+    expect(screen.getByTestId('location-search')).toBeEmptyDOMElement();
+    await applyFilters(user);
 
     const table = screen.getByRole('table');
     await user.click(
@@ -1578,7 +1629,9 @@ describe('character-metrics route loader and component', () => {
     const desktopMapTabs = screen.getByRole('tablist', {
       name: 'Filter maps by performance signal',
     });
-    await user.click(within(desktopMapTabs).getByRole('tab', { name: /Swap/i }));
+    await user.click(
+      within(desktopMapTabs).getByRole('tab', { name: /Swap/i }),
+    );
 
     await user.type(screen.getByLabelText('Search maps'), 'Cirrus');
 

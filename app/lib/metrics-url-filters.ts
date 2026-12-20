@@ -8,7 +8,11 @@ import {
   type MapSortKey,
   type MapTelemetryFilterState,
 } from '~/charts/map-telemetry/map-telemetry-types';
-import { type GearFilterSelection, writeGearFilters } from '~/lib/gear-filters';
+import {
+  type GearFilterSelection,
+  parseGearFilters,
+  writeGearFilters,
+} from '~/lib/gear-filters';
 import type { CustomTimeWindow, TimeWindow } from '~/lib/metrics';
 import {
   METRICS_FROM_PARAM,
@@ -24,6 +28,28 @@ import {
 
 export const DEFAULT_METRICS_TIME: TimeWindow = 'all-time';
 export const DEFAULT_METRICS_MODE: GameMode = 'allGameModes';
+
+export interface CharacterMetricsMatchFilters {
+  time: TimeWindow | CustomTimeWindow;
+  gameMode: GameMode;
+  gearFilters: GearFilterSelection;
+}
+
+export const DEFAULT_CHARACTER_METRICS_MATCH_FILTERS: CharacterMetricsMatchFilters =
+  {
+    time: DEFAULT_METRICS_TIME,
+    gameMode: DEFAULT_METRICS_MODE,
+    gearFilters: parseGearFilters(new URLSearchParams()),
+  };
+
+export function writeCharacterMetricsMatchFilters(
+  params: URLSearchParams,
+  filters: CharacterMetricsMatchFilters,
+): void {
+  writeMetricsTimeFilter(params, filters.time);
+  writeMetricsGameModeFilter(params, filters.gameMode);
+  writeGearFilters(params, filters.gearFilters);
+}
 
 const VALID_TIME_WINDOWS = new Set<TimeWindow>([
   'last-hour',
@@ -90,11 +116,7 @@ function parseStrictIsoDate(raw: string | null): Date | null {
     const hour = Number(match[4]);
     const minute = Number(match[5]);
     const second = match[6] !== undefined ? Number(match[6]) : 0;
-    if (
-      hour > MAX_HOUR ||
-      minute > MAX_MINUTE ||
-      second > MAX_SECOND
-    ) {
+    if (hour > MAX_HOUR || minute > MAX_MINUTE || second > MAX_SECOND) {
       return null;
     }
   }
@@ -258,17 +280,13 @@ export function buildLoadoutMetricsShareSearch(
   return serialized ? `?${serialized}` : '';
 }
 
-export function buildCharacterMetricsShareSearch(options: {
-  time: TimeWindow | CustomTimeWindow;
-  gameMode: GameMode;
-  gearFilters: GearFilterSelection;
-  mapFilters: MapTelemetryFilterState;
-}): string {
+export function buildCharacterMetricsShareSearch(
+  options: CharacterMetricsMatchFilters & {
+    mapFilters: MapTelemetryFilterState;
+  },
+): string {
   const clean = new URLSearchParams();
-  writeMetricsTimeFilter(clean, options.time);
-  writeMetricsGameModeFilter(clean, options.gameMode);
-
-  writeGearFilters(clean, options.gearFilters);
+  writeCharacterMetricsMatchFilters(clean, options);
   writeMapTelemetryFilters(clean, options.mapFilters);
 
   const serialized = clean.toString();
