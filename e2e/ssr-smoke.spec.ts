@@ -317,14 +317,28 @@ test.describe('SSR smoke journeys', () => {
     const archetype = gear.getByRole('button', {
       name: 'Filter by Weapon Archetype',
     });
+    await expect(archetype).toHaveAccessibleDescription(
+      'Frame on any equipped weapon',
+    );
+    await expect(
+      archetype.getByText('Frame on any equipped weapon'),
+    ).toBeVisible();
     await archetype.click();
-    await page.getByRole('option', { name: /Adaptive Frame/ }).click();
+    const adaptive = page.getByRole('option', { name: /Adaptive Frame/ });
+    await expect(adaptive).toContainText('Rose + 1 more');
+    await adaptive.click();
     await expect(gear.getByText('13 of 14 matches')).toBeVisible();
 
     await gear.getByRole('button', { name: 'Filter by Kinetic' }).click();
     await page.getByRole('button', { name: 'Types (1)' }).click();
     await page.getByRole('option', { name: /Hand Cannon/ }).click();
     await expect(gear.getByText('10 of 14 matches')).toBeVisible();
+    await expect(archetype).toHaveAccessibleDescription(
+      'Frame on Kinetic Hand Cannon',
+    );
+    await expect(
+      archetype.getByText('Frame on Kinetic Hand Cannon'),
+    ).toBeVisible();
     await expect(page).toHaveURL(
       (url) =>
         url.searchParams.get('intrinsicFrame') === '601' &&
@@ -358,6 +372,11 @@ test.describe('SSR smoke journeys', () => {
     ).toContainText('companion frames with 5+ matches each');
 
     await archetype.click();
+    await expect(adaptive).toContainText('Rose');
+    await expect(adaptive).not.toContainText('+ 1 more');
+    await expect(
+      page.getByRole('option', { name: /Precision Frame/ }),
+    ).toContainText('Posterity');
     await expect(
       page.getByRole('option', { name: /Aggressive Frame/ }),
     ).toHaveCount(0);

@@ -13,6 +13,7 @@ export interface GearFacetPickerProps {
   label: string;
   allLabel: string;
   searchPlaceholder: string;
+  scopeDescription?: string;
   value: string;
   items: readonly GearFacetItem[];
   countUnit: GearCountUnit;
@@ -23,6 +24,7 @@ export function GearFacetPicker({
   label,
   allLabel,
   searchPlaceholder,
+  scopeDescription,
   value,
   items,
   countUnit,
@@ -74,6 +76,7 @@ export function GearFacetPicker({
       trigger={{
         prefix: `${label}:`,
         text: selectedItem ? selectedItem.label : allLabel,
+        description: scopeDescription,
         icon: setBungieUrl(selectedItem?.icon),
         darkIconBackdrop: selectedItem?.darkIconBackdrop,
         rarityClass: selectedItem

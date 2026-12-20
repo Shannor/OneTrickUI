@@ -126,6 +126,7 @@ export interface ResolvedIntrinsicFrame {
 
 interface MetricsIntrinsicFrameOption extends ResolvedIntrinsicFrame {
   matchCount: number;
+  weaponNames: Set<string>;
 }
 
 interface SlotAccumulator {
@@ -354,19 +355,25 @@ function recordIntrinsicFrames(
   equipped: readonly ResolvedWeaponSlot[],
 ): void {
   const seen = new Set<string>();
-  for (const { intrinsicFrame } of equipped) {
-    if (!intrinsicFrame || seen.has(intrinsicFrame.hash)) {
+  for (const { intrinsicFrame, name } of equipped) {
+    if (!intrinsicFrame) {
       continue;
     }
     const { hash } = intrinsicFrame;
-    seen.add(hash);
-    const entry = frames.get(hash);
-    if (entry) {
+    const entry = frames.get(hash) ?? {
+      ...intrinsicFrame,
+      matchCount: 0,
+      weaponNames: new Set<string>(),
+    };
+    if (!seen.has(hash)) {
       entry.matchCount += 1;
-      entry.icon ||= intrinsicFrame.icon;
-    } else {
-      frames.set(hash, { ...intrinsicFrame, matchCount: 1 });
+      seen.add(hash);
     }
+    if (name !== FALLBACK_WEAPON_NAME) {
+      entry.weaponNames.add(name);
+    }
+    entry.icon ||= intrinsicFrame.icon;
+    frames.set(hash, entry);
   }
 }
 
@@ -750,7 +757,7 @@ function scopeIntrinsicFrameOptions(
       (item) => item.hash === filters.intrinsicFrame,
     );
     if (selected) {
-      options.push({ ...selected, matchCount: 0 });
+      options.push({ ...selected, matchCount: 0, weaponNames: new Set() });
     }
   }
   return options;

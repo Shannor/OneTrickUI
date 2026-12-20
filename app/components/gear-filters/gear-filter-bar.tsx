@@ -12,6 +12,20 @@ import { cn } from '~/lib/utils';
 import { GearFacetPicker } from './gear-facet-picker';
 import { SlotWeaponFilterPicker } from './slot-weapon-filter-picker';
 
+function describeArchetypeScope(filters: GearFilterSelection): string {
+  const weaponTypes = [
+    ['Kinetic', filters.kineticType],
+    ['Energy', filters.energyType],
+    ['Power', filters.powerType],
+  ]
+    .filter(([, type]) => type)
+    .map(([slot, type]) => `${slot} ${type}`);
+
+  return weaponTypes.length > 0
+    ? `Frame on ${weaponTypes.join(' or ')}`
+    : 'Frame on any equipped weapon';
+}
+
 export interface GearFilterBarProps {
   options: GearFilterOptions;
   filters: GearFilterSelection;
@@ -136,6 +150,7 @@ export function GearFilterBar({
           label="Weapon Archetype"
           allLabel="All Archetypes"
           searchPlaceholder="Search intrinsic frames..."
+          scopeDescription={describeArchetypeScope(filters)}
           value={filters.intrinsicFrame}
           items={frames}
           countUnit={countUnit}

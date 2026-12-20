@@ -163,8 +163,16 @@ it('scopes frames to the same equipped weapon as the selected type', () => {
     all,
   );
   expect(scoped.intrinsicFrames).toEqual([
-    expect.objectContaining({ hash: '601', matchCount: 2 }),
-    expect.objectContaining({ hash: '602', matchCount: 1 }),
+    expect.objectContaining({
+      hash: '601',
+      matchCount: 2,
+      weaponNames: new Set(['Rose']),
+    }),
+    expect.objectContaining({
+      hash: '602',
+      matchCount: 1,
+      weaponNames: new Set(['Ace of Spades']),
+    }),
   ]);
 
   const window = matches.slice(0, 1);
@@ -184,7 +192,11 @@ it('scopes frames to the same equipped weapon as the selected type', () => {
     ).intrinsicFrames,
   ).toEqual([
     expect.objectContaining({ hash: '601', matchCount: 1 }),
-    expect.objectContaining({ hash: '602', matchCount: 0 }),
+    expect.objectContaining({
+      hash: '602',
+      matchCount: 0,
+      weaponNames: new Set(),
+    }),
   ]);
 });
 

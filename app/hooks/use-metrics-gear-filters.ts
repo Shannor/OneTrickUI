@@ -94,13 +94,19 @@ function toGearFilterOptions(
     energy: toSlotOptions(options.energy),
     power: toSlotOptions(options.power),
     intrinsicFrames: options.intrinsicFrames.map(
-      ({ hash, name, icon, matchCount }) => ({
-        value: hash,
-        label: name,
-        icon,
-        darkIconBackdrop: true,
-        count: matchCount,
-      }),
+      ({ hash, name, icon, matchCount, weaponNames }) => {
+        const [example] = weaponNames;
+        const additional = weaponNames.size - 1;
+        return {
+          value: hash,
+          label: name,
+          subtitle:
+            additional > 0 ? `${example} + ${additional} more` : example,
+          icon,
+          darkIconBackdrop: true,
+          count: matchCount,
+        };
+      },
     ),
     exoticArmor: options.exoticArmor.map(toGearItem),
     traitPerks: options.traitPerks.map(

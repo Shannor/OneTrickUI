@@ -13,6 +13,7 @@ export const GEAR_FACET_SEARCH_THRESHOLD = 6;
 export interface GearFacetTriggerDisplay {
   prefix: string;
   text: string;
+  description?: string;
   icon?: string;
   darkIconBackdrop?: boolean;
   rarityClass?: string;
@@ -48,6 +49,7 @@ export function GearFacetPopover({
 }: GearFacetPopoverProps) {
   const listId = useId();
   const searchId = useId();
+  const descriptionId = useId();
 
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
@@ -55,6 +57,7 @@ export function GearFacetPopover({
         <button
           type="button"
           aria-label={triggerAriaLabel}
+          aria-describedby={trigger.description ? descriptionId : undefined}
           aria-expanded={open}
           aria-haspopup="listbox"
           aria-controls={open ? listId : undefined}
@@ -73,24 +76,39 @@ export function GearFacetPopover({
                 className={cn(
                   'size-5 shrink-0 rounded object-cover',
                   trigger.darkIconBackdrop &&
-                    'rounded-full bg-zinc-900 p-0.5 object-contain dark:bg-transparent dark:p-0',
+                    'rounded-full bg-zinc-900 object-contain p-0.5 dark:bg-transparent dark:p-0',
                 )}
               />
             )}
-            <span className="flex min-w-0 items-baseline gap-1.5">
-              <span className="shrink-0 font-sans text-xs font-medium text-muted-foreground">
-                {trigger.prefix}
-              </span>
+            <span className="min-w-0">
               <span
                 className={cn(
-                  'truncate font-sans font-medium',
-                  trigger.isActive
-                    ? (trigger.rarityClass ?? 'text-foreground')
-                    : 'text-muted-foreground',
+                  'flex min-w-0 items-baseline gap-x-1.5',
+                  trigger.description && 'flex-wrap',
                 )}
               >
-                {trigger.text}
+                <span className="shrink-0 font-sans text-xs font-medium text-muted-foreground">
+                  {trigger.prefix}
+                </span>
+                <span
+                  className={cn(
+                    'truncate font-sans font-medium',
+                    trigger.isActive
+                      ? (trigger.rarityClass ?? 'text-foreground')
+                      : 'text-muted-foreground',
+                  )}
+                >
+                  {trigger.text}
+                </span>
               </span>
+              {trigger.description && (
+                <span
+                  id={descriptionId}
+                  className="block text-xs text-muted-foreground"
+                >
+                  {trigger.description}
+                </span>
+              )}
             </span>
           </span>
           <ChevronDown
