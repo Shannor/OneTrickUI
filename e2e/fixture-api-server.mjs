@@ -5,6 +5,8 @@ const HUNTER_ID = 'char-hunter';
 const WARLOCK_ID = 'char-warlock';
 const SESSION_ID = 'sess-smoke-1';
 const SNAPSHOT_ID = 'snap-smoke-1';
+const DELETED_SNAPSHOT_ID = 'snap-deleted';
+const MISSING_TELEMETRY_SNAPSHOT_ID = 'snap-missing-telemetry';
 
 const KINETIC_BUCKET = '1498876634';
 const ENERGY_BUCKET = '2465295065';
@@ -569,6 +571,22 @@ export function createFixtureApiServer() {
       return sendJson(res, 200, snapshot);
     }
 
+    if (pathname === `/snapshots/${DELETED_SNAPSHOT_ID}`) {
+      return sendJson(res, 404, { message: 'Snapshot not found' });
+    }
+
+    if (pathname === `/snapshots/${MISSING_TELEMETRY_SNAPSHOT_ID}`) {
+      return sendJson(res, 200, {
+        ...snapshot,
+        id: MISSING_TELEMETRY_SNAPSHOT_ID,
+        name: 'Loadout with Missing Telemetry',
+      });
+    }
+
+    if (pathname === `/snapshots/${MISSING_TELEMETRY_SNAPSHOT_ID}/sessions`) {
+      return sendJson(res, 200, { items: [], loadoutStats: {} });
+    }
+
     if (pathname === `/snapshots/${SNAPSHOT_ID}/similar`) {
       return sendJson(res, 200, {
         target: snapshot,
@@ -579,6 +597,13 @@ export function createFixtureApiServer() {
     }
 
     if (pathname === `/users/${USER_ID}/characters/${HUNTER_ID}/telemetry`) {
+      const snapshotId = url.searchParams.get('snapshotId');
+      if (snapshotId === DELETED_SNAPSHOT_ID) {
+        return sendJson(res, 404, { message: 'Snapshot not found' });
+      }
+      if (snapshotId === MISSING_TELEMETRY_SNAPSHOT_ID) {
+        return sendJson(res, 404, { message: 'Loadout telemetry not found' });
+      }
       return sendJson(res, 200, telemetry);
     }
 

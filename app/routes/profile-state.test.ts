@@ -142,7 +142,7 @@ describe('profile-state loader', () => {
     expect(cacheState).toEqual({ publicEligible: true, optOut: false });
   });
 
-  it('opts out of public cache and flags isNotFound when profile returns 404', async () => {
+  it('returns HTTP 404 with the profile not-found state and opts out of public cache', async () => {
     vi.mocked(getAuth).mockResolvedValueOnce(ownerAuth);
     vi.mocked(getCachedUser).mockResolvedValueOnce({
       data: undefined,
@@ -155,12 +155,15 @@ describe('profile-state loader', () => {
 
     expect(refreshHeaders).not.toHaveBeenCalled();
     expect(cacheState).toEqual({ publicEligible: false, optOut: true });
-    expect(result).toEqual({
-      type: 'error',
-      error: 'User does not exist',
-      status: 404,
-      isNotFound: true,
-      isSignedIn: true,
+    expect(result).toMatchObject({
+      data: {
+        type: 'error',
+        error: 'User does not exist',
+        status: 404,
+        isNotFound: true,
+        isSignedIn: true,
+      },
+      init: { status: 404 },
     });
   });
 

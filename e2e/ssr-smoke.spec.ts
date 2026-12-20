@@ -221,6 +221,42 @@ test.describe('SSR smoke journeys', () => {
     await guards.assertClean();
   });
 
+  test('Deleted loadout detail and metrics return a not-found page with HTTP 404', async ({
+    request,
+  }) => {
+    const loadoutsPath = '/profile/smoke-user/c/char-hunter/loadouts';
+    for (const suffix of ['', '/metrics']) {
+      const response = await request.get(
+        `${loadoutsPath}/snap-deleted${suffix}`,
+      );
+
+      expect(response.status()).toBe(404);
+      const html = await response.text();
+      expect(html).toContain('Loadout Not Found');
+      const backLink = html.match(/<a\b[^>]*>Back to Loadouts<\/a>/)?.[0];
+      expect(backLink).toContain(`href="${loadoutsPath}"`);
+    }
+  });
+
+  test('Loadout metrics returns HTTP 404 when the snapshot loads but telemetry is missing', async ({
+    request,
+  }) => {
+    const loadoutsPath = '/profile/smoke-user/c/char-hunter/loadouts';
+    const snapshotPath = `${loadoutsPath}/snap-missing-telemetry`;
+    const detail = await request.get(snapshotPath);
+
+    expect(detail.status()).toBe(200);
+    expect(await detail.text()).toContain('Loadout with Missing Telemetry');
+
+    const metrics = await request.get(`${snapshotPath}/metrics`);
+
+    expect(metrics.status()).toBe(404);
+    const html = await metrics.text();
+    expect(html).toContain('Loadout Not Found');
+    const backLink = html.match(/<a\b[^>]*>Back to Loadouts<\/a>/)?.[0];
+    expect(backLink).toContain(`href="${loadoutsPath}"`);
+  });
+
   test('Character metrics route SSRs and hydrates KPI tabs, trend panel, and map telemetry', async ({
     page,
   }) => {

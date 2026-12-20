@@ -6,6 +6,7 @@ import { type ComponentProps, startTransition, useState } from 'react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getAuth } from '~/.server/auth';
+import { cacheControlContext } from '~/.server/cache-control';
 import { loggerContext } from '~/.server/logger';
 import {
   type CharacterSnapshot,
@@ -127,6 +128,44 @@ describe('loadout route loader and component', () => {
     vi.mocked(getSnapshotSessions).mockResolvedValue(
       apiOk({ items: [], loadoutStats: {} }),
     );
+  });
+
+  it('returns 404 for a deleted snapshot without logging an error or fetching counts', async () => {
+    vi.mocked(getSnapshot).mockResolvedValueOnce(
+      apiError(makeOneTrickError({ message: 'Snapshot not found' }), 404),
+    );
+    const log = withAuditMethods(createLogger());
+    const logError = vi.spyOn(log, 'error');
+    const cacheState = { publicEligible: true, optOut: false };
+    const context = makeRouterContext((ctx) => {
+      ctx.set(loggerContext, log);
+      ctx.set(cacheControlContext, cacheState);
+    });
+
+    await expect(
+      loader(makeLoaderArgs({ params: DEFAULT_PARAMS, context })),
+    ).rejects.toMatchObject({
+      data: 'Loadout Not Found',
+      init: { status: 404 },
+    });
+
+    expect(cacheState.optOut).toBe(true);
+    expect(logError).not.toHaveBeenCalled();
+    expect(getSimilarSnapshots).not.toHaveBeenCalled();
+    expect(getSnapshotSessions).not.toHaveBeenCalled();
+  });
+
+  it('keeps an upstream server failure in the retryable loadout state', async () => {
+    vi.mocked(getSnapshot).mockResolvedValueOnce(
+      apiError(makeOneTrickError({ message: 'Service unavailable' }), 503),
+    );
+
+    await expect(
+      loader(makeLoaderArgs({ params: DEFAULT_PARAMS })),
+    ).resolves.toMatchObject({
+      snapshot: undefined,
+      error: 'Failed to load loadout',
+    });
   });
 
   it('redirects synchronously to target loadout route when snapshot.mergedIntoId is present without calling getSimilarSnapshots even for owners', async () => {
