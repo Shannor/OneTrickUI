@@ -1,7 +1,10 @@
 import React from 'react';
 import { cn } from '~/lib/utils';
 
-import type { TrendMetricKey } from './metrics-trend-config';
+import {
+  FIVE_GAME_AVERAGE_LABEL,
+  type TrendMetricKey,
+} from './metrics-trend-config';
 
 export type ChartLegendSwatch = 'outcome-dots' | 'solid' | 'dashed';
 
@@ -61,14 +64,15 @@ export function ChartLegend({
 
 export const TREND_LEGEND_ITEMS: Record<
   TrendMetricKey,
-  ChartLegendItemProps[]
+  (ChartLegendItemProps & { ownerLabel?: string })[]
 > = {
   kd: [
     { swatch: 'outcome-dots', label: 'Match K/D (Win / Loss)' },
     {
       swatch: 'solid',
       colorClassName: 'bg-emerald-500',
-      label: 'Your 5-Game Avg',
+      label: FIVE_GAME_AVERAGE_LABEL.neutral,
+      ownerLabel: FIVE_GAME_AVERAGE_LABEL.owner,
     },
     {
       swatch: 'dashed',
@@ -81,7 +85,8 @@ export const TREND_LEGEND_ITEMS: Record<
     {
       swatch: 'solid',
       colorClassName: 'bg-sky-500 dark:bg-sky-400',
-      label: 'Your 5-Game Avg',
+      label: FIVE_GAME_AVERAGE_LABEL.neutral,
+      ownerLabel: FIVE_GAME_AVERAGE_LABEL.owner,
     },
     {
       swatch: 'dashed',
@@ -123,14 +128,21 @@ export const TREND_LEGEND_ITEMS: Record<
 
 export interface TrendLegendProps {
   activeMetric: TrendMetricKey;
+  isOwner: boolean;
 }
 
-export function TrendLegend({ activeMetric }: TrendLegendProps) {
+export function TrendLegend({ activeMetric, isOwner }: TrendLegendProps) {
   return (
     <ChartLegend>
-      {TREND_LEGEND_ITEMS[activeMetric].map((item) => (
-        <ChartLegendItem key={item.label} {...item} />
-      ))}
+      {TREND_LEGEND_ITEMS[activeMetric].map(
+        ({ label, ownerLabel, ...item }) => (
+          <ChartLegendItem
+            key={label}
+            {...item}
+            label={isOwner ? (ownerLabel ?? label) : label}
+          />
+        ),
+      )}
     </ChartLegend>
   );
 }

@@ -16,6 +16,11 @@ export const ACTIVE_OUTCOME_DOT_RADIUS = 5;
 export type TrendMetricKey = 'kd' | 'kda' | 'winPct' | 'combat';
 export type MatchWindowPreset = 'summary' | '10' | '25' | 'all';
 
+export const FIVE_GAME_AVERAGE_LABEL = {
+  owner: 'Your 5-Game Avg',
+  neutral: '5-Game Avg',
+};
+
 export const metricsTrendChartConfig = {
   rollingKd: {
     label: '5-Game Avg K/D',
@@ -53,26 +58,34 @@ export const metricsTrendChartConfig = {
 
 export const METRIC_METADATA: Record<
   TrendMetricKey,
-  { title: string; subtitle: string }
+  { title: string; subtitle: string; ownerSubtitle: string }
 > = {
   kd: {
     title: 'K/D by Match',
     subtitle:
+      'Each dot is a single-match K/D. The solid line tracks the 5-match rolling average.',
+    ownerSubtitle:
       'Each dot is your K/D in a single match; the solid line tracks your 5-match rolling average.',
   },
   kda: {
     title: 'Efficiency by Match',
     subtitle:
+      'Each dot is (Kills + Assists) / Deaths in a single match. The solid line tracks the 5-match average.',
+    ownerSubtitle:
       'Each dot is your (Kills + Assists) / Deaths in a single match; the solid line tracks your 5-match average.',
   },
   winPct: {
     title: '5-Match Rolling Win Rate',
     subtitle:
+      'Tracks the win rate over the last 5 matches compared against a 50% even win rate.',
+    ownerSubtitle:
       'Tracks your win rate over your last 5 matches compared against a 50% even win rate.',
   },
   combat: {
     title: 'Kills, Deaths & Assists (5-Match Avg)',
     subtitle:
+      'Tracks average kills, deaths, and assists per match across a 5-match window.',
+    ownerSubtitle:
       'Tracks your average kills, deaths, and assists per match across a 5-match window.',
   },
 };

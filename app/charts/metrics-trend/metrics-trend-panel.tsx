@@ -44,6 +44,7 @@ import { HighVolumeSummaryBar } from './window-preset-pills';
 export interface MetricsTrendPanelProps {
   points: MatchPoint[];
   summary: TelemetrySummary;
+  isOwner?: boolean;
   resolveKillBreakdown?: (
     visiblePoints: readonly MatchPoint[],
   ) => SessionKillBreakdown | undefined;
@@ -56,6 +57,7 @@ export interface MetricsTrendPanelProps {
 export function MetricsTrendPanel({
   points,
   summary,
+  isOwner = false,
   resolveKillBreakdown,
   hideKpiTabs = false,
   titleOverride,
@@ -173,8 +175,9 @@ export function MetricsTrendPanel({
         <div className="flex flex-col gap-5 p-4 sm:p-5 md:p-6">
           <TrendChartHeader
             title={titleOverride ?? meta.title}
-            subtitle={meta.subtitle}
+            subtitle={isOwner ? meta.ownerSubtitle : meta.subtitle}
             activeMetric={activeMetric}
+            isOwner={isOwner}
             totalMatches={points.length}
             isHighVolume={isHighVolume}
             allowSummaryPreset={!hideKpiTabs}
@@ -230,7 +233,12 @@ export function MetricsTrendPanel({
                   stroke: 'hsl(var(--border))',
                   strokeDasharray: '3 3',
                 }}
-                content={<TrendTooltipContent activeMetric={activeMetric} />}
+                content={
+                  <TrendTooltipContent
+                    activeMetric={activeMetric}
+                    isOwner={isOwner}
+                  />
+                }
               />
 
               {activeMetric === 'kd' && (

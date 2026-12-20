@@ -22,6 +22,10 @@ export const CHANGELOG: ReleaseNote[] = [
       'Jump straight from any loadout to every tracked session where you or another Guardian ran it, complete with match usage and loadout-specific results.',
     changes: [
       {
+        type: 'fix',
+        text: 'Performance charts use neutral labels when you view another Guardian’s sessions or metrics, so it’s clear whose stats you’re seeing.',
+      },
+      {
         type: 'feature',
         text: 'Open the new Sessions tab on any loadout page to browse every active and completed session that used that loadout, visible to both profile owners and visitors.',
       },
