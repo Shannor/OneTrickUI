@@ -1,20 +1,20 @@
 import { X } from 'lucide-react';
-import { useMemo } from 'react';
 import { Button } from '~/components/ui/button';
 import {
-  type MetricsGearFilterOptions,
-  type MetricsGearFilterSelection,
-  hasActiveMetricsGearFilter,
-} from '~/lib/metrics-gear-filters';
+  type GearCountUnit,
+  type GearFilterOptions,
+  type GearFilterSelection,
+  formatGearCount,
+  hasActiveGearFilter,
+} from '~/lib/gear-filters';
 import { cn } from '~/lib/utils';
 
 import { GearFacetPicker } from './gear-facet-picker';
-import type { GearFacetItem } from './gear-facet-rows';
 import { SlotWeaponFilterPicker } from './slot-weapon-filter-picker';
 
-export interface MetricsGearFilterBarProps {
-  options: MetricsGearFilterOptions;
-  filters: MetricsGearFilterSelection;
+export interface GearFilterBarProps {
+  options: GearFilterOptions;
+  filters: GearFilterSelection;
   onKineticChange: (itemHash: string) => void;
   onKineticTypeChange: (typeName: string) => void;
   onClearKinetic: () => void;
@@ -25,15 +25,16 @@ export interface MetricsGearFilterBarProps {
   onPowerTypeChange: (typeName: string) => void;
   onClearPower: () => void;
   onExoticArmorChange: (itemHash: string) => void;
-  onTraitPerkChange: (perkHash: string) => void;
+  onTraitPerkChange: (perkName: string) => void;
   onClearWeaponRoll?: () => void;
   onClearFilters: () => void;
+  countUnit?: GearCountUnit;
   matchedCount?: number;
   totalCount?: number;
   className?: string;
 }
 
-export function MetricsGearFilterBar({
+export function GearFilterBar({
   options,
   filters,
   onKineticChange,
@@ -49,46 +50,14 @@ export function MetricsGearFilterBar({
   onTraitPerkChange,
   onClearWeaponRoll,
   onClearFilters,
+  countUnit = 'match',
   matchedCount,
   totalCount,
   className,
-}: MetricsGearFilterBarProps) {
-  const exoticArmorItems = useMemo<GearFacetItem[]>(
-    () =>
-      options.exoticArmor.map((item) => ({
-        value: item.itemHash,
-        label: item.name,
-        subtitle: item.itemTypeDisplayName,
-        icon: item.icon,
-        tierType: item.tierType,
-        matchCount: item.matchCount,
-      })),
-    [options.exoticArmor],
-  );
-
-  const traitPerkItems = useMemo<GearFacetItem[]>(
-    () =>
-      options.traitPerks.map((item) => ({
-        value: item.name,
-        label: item.name,
-        subtitle:
-          item.weaponCount > 1 ? `${item.weaponCount} weapons` : undefined,
-        icon: item.icon,
-        darkIconBackdrop: true,
-        matchCount: item.matchCount,
-      })),
-    [options.traitPerks],
-  );
-
-  const selectedRollOption = useMemo(
-    () =>
-      filters.weaponRoll
-        ? options.weaponRolls.find(
-            (item) => item.rollKey === filters.weaponRoll,
-          )
-        : undefined,
-    [filters.weaponRoll, options.weaponRolls],
-  );
+}: GearFilterBarProps) {
+  const selectedRollOption = filters.weaponRoll
+    ? options.weaponRolls?.find((item) => item.rollKey === filters.weaponRoll)
+    : undefined;
 
   const hasKinetic =
     options.kinetic.weapons.length > 0 ||
@@ -102,13 +71,13 @@ export function MetricsGearFilterBar({
     !hasKinetic &&
     !hasEnergy &&
     !hasPower &&
-    exoticArmorItems.length === 0 &&
-    traitPerkItems.length === 0
+    options.exoticArmor.length === 0 &&
+    options.traitPerks.length === 0
   ) {
     return null;
   }
 
-  const hasActiveFilter = hasActiveMetricsGearFilter(filters);
+  const hasActiveFilter = hasActiveGearFilter(filters);
 
   return (
     <div
@@ -126,6 +95,7 @@ export function MetricsGearFilterBar({
         weaponValue={filters.kinetic}
         weaponTypeValue={filters.kineticType}
         slotOptions={options.kinetic}
+        countUnit={countUnit}
         onWeaponChange={onKineticChange}
         onWeaponTypeChange={onKineticTypeChange}
         onClearSlot={onClearKinetic}
@@ -138,6 +108,7 @@ export function MetricsGearFilterBar({
         weaponValue={filters.energy}
         weaponTypeValue={filters.energyType}
         slotOptions={options.energy}
+        countUnit={countUnit}
         onWeaponChange={onEnergyChange}
         onWeaponTypeChange={onEnergyTypeChange}
         onClearSlot={onClearEnergy}
@@ -150,6 +121,7 @@ export function MetricsGearFilterBar({
         weaponValue={filters.power}
         weaponTypeValue={filters.powerType}
         slotOptions={options.power}
+        countUnit={countUnit}
         onWeaponChange={onPowerChange}
         onWeaponTypeChange={onPowerTypeChange}
         onClearSlot={onClearPower}
@@ -160,7 +132,8 @@ export function MetricsGearFilterBar({
         allLabel="All Exotics"
         searchPlaceholder="Search exotic armor..."
         value={filters.exoticArmor}
-        items={exoticArmorItems}
+        items={options.exoticArmor}
+        countUnit={countUnit}
         onValueChange={onExoticArmorChange}
       />
 
@@ -169,7 +142,8 @@ export function MetricsGearFilterBar({
         allLabel="All Perks"
         searchPlaceholder="Search weapon trait perks..."
         value={filters.traitPerk}
-        items={traitPerkItems}
+        items={options.traitPerks}
+        countUnit={countUnit}
         onValueChange={onTraitPerkChange}
       />
 
@@ -186,7 +160,10 @@ export function MetricsGearFilterBar({
             <span className="text-muted-foreground">Roll:</span>{' '}
             {selectedRollOption.traitPerks.map((perk) => perk.name).join(' + ')}
           </span>
-          <X className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <X
+            className="size-3.5 shrink-0 text-muted-foreground"
+            aria-hidden="true"
+          />
         </Button>
       )}
 
@@ -194,8 +171,7 @@ export function MetricsGearFilterBar({
         <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
           {matchedCount !== undefined && totalCount !== undefined && (
             <span className="font-sans text-xs tabular-nums text-muted-foreground">
-              {matchedCount} of {totalCount}{' '}
-              {totalCount === 1 ? 'match' : 'matches'}
+              {matchedCount} of {formatGearCount(totalCount, countUnit)}
             </span>
           )}
           <Button

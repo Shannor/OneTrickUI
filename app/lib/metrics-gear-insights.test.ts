@@ -5,7 +5,7 @@ import type {
   TelemetryWeaponSummary,
 } from '~/api';
 import { EnergyBucket, KineticBucket } from '~/constants/hashes';
-import type { MetricsGearFilterSelection } from '~/lib/metrics-gear-filters';
+import type { GearFilterSelection } from '~/lib/gear-filters';
 import {
   MAX_MAP_FIT_INSIGHTS,
   MIN_EXOTIC_PAIRING_GAMES,
@@ -16,7 +16,7 @@ import {
   deriveMetricsAnchorGearInsights,
 } from '~/lib/metrics-gear-insights';
 
-const EMPTY_FILTERS: MetricsGearFilterSelection = {
+const EMPTY_FILTERS: GearFilterSelection = {
   kinetic: '',
   kineticType: '',
   energy: '',

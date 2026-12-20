@@ -469,6 +469,7 @@ const telemetry = {
         bucketHash: Number(KINETIC_BUCKET),
         itemTypeDisplayName: 'Hand Cannon',
         tierType: 5,
+        traitPerks: [{ hash: 3161816588, name: 'Slideshot', icon: '/logo.svg' }],
       },
       energy: {
         itemHash: 2563012876,

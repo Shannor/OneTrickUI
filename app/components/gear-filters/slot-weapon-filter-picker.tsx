@@ -1,5 +1,9 @@
 import { useMemo, useState } from 'react';
-import type { MetricsGearSlotOptions } from '~/lib/metrics-gear-filters';
+import type {
+  GearCountUnit,
+  GearFacetItem,
+  GearSlotOptions,
+} from '~/lib/gear-filters';
 import { cn, setBungieUrl } from '~/lib/utils';
 import { getWeaponRarityClass } from '~/lib/weapon-rarity';
 
@@ -8,11 +12,7 @@ import {
   GearFacetPopover,
   type GearFacetTriggerDisplay,
 } from './gear-facet-popover';
-import {
-  AllItemsOptionRow,
-  type GearFacetItem,
-  GearFacetItemRow,
-} from './gear-facet-rows';
+import { AllItemsOptionRow, GearFacetItemRow } from './gear-facet-rows';
 
 type WeaponBrowseTab = 'weapons' | 'types';
 
@@ -22,7 +22,8 @@ export interface SlotWeaponFilterPickerProps {
   searchPlaceholder: string;
   weaponValue: string;
   weaponTypeValue: string;
-  slotOptions: MetricsGearSlotOptions;
+  slotOptions: GearSlotOptions;
+  countUnit: GearCountUnit;
   onWeaponChange: (itemHash: string) => void;
   onWeaponTypeChange: (typeName: string) => void;
   onClearSlot: () => void;
@@ -79,6 +80,7 @@ function getSlotTriggerDisplay({
 function SlotWeaponOptionsList({
   isSearching,
   activeTab,
+  countUnit,
   weaponValue,
   weaponTypeValue,
   weaponItems,
@@ -90,12 +92,13 @@ function SlotWeaponOptionsList({
 }: {
   isSearching: boolean;
   activeTab: WeaponBrowseTab;
+  countUnit: GearCountUnit;
   weaponValue: string;
   weaponTypeValue: string;
-  weaponItems: GearFacetItem[];
-  weaponTypeItems: GearFacetItem[];
-  filteredWeaponItems: GearFacetItem[];
-  filteredTypeItems: GearFacetItem[];
+  weaponItems: readonly GearFacetItem[];
+  weaponTypeItems: readonly GearFacetItem[];
+  filteredWeaponItems: readonly GearFacetItem[];
+  filteredTypeItems: readonly GearFacetItem[];
   onSelectWeapon: (itemHash: string) => void;
   onSelectWeaponType: (typeName: string) => void;
 }) {
@@ -123,6 +126,7 @@ function SlotWeaponOptionsList({
               <GearFacetItemRow
                 key={`type:${item.value}`}
                 item={item}
+                countUnit={countUnit}
                 selected={weaponTypeValue === item.value}
                 onSelect={onSelectWeaponType}
               />
@@ -143,6 +147,7 @@ function SlotWeaponOptionsList({
               <GearFacetItemRow
                 key={`weapon:${item.value}`}
                 item={item}
+                countUnit={countUnit}
                 selected={weaponValue === item.value}
                 onSelect={onSelectWeapon}
               />
@@ -160,6 +165,7 @@ function SlotWeaponOptionsList({
           <GearFacetItemRow
             key={`type:${item.value}`}
             item={item}
+            countUnit={countUnit}
             selected={weaponTypeValue === item.value}
             onSelect={onSelectWeaponType}
           />
@@ -174,6 +180,7 @@ function SlotWeaponOptionsList({
         <GearFacetItemRow
           key={`weapon:${item.value}`}
           item={item}
+          countUnit={countUnit}
           selected={weaponValue === item.value}
           onSelect={onSelectWeapon}
         />
@@ -189,32 +196,12 @@ export function SlotWeaponFilterPicker({
   weaponValue,
   weaponTypeValue,
   slotOptions,
+  countUnit,
   onWeaponChange,
   onWeaponTypeChange,
   onClearSlot,
 }: SlotWeaponFilterPickerProps) {
-  const weaponItems = useMemo<GearFacetItem[]>(
-    () =>
-      slotOptions.weapons.map((item) => ({
-        value: item.itemHash,
-        label: item.name,
-        subtitle: item.itemTypeDisplayName,
-        icon: item.icon,
-        tierType: item.tierType,
-        matchCount: item.matchCount,
-      })),
-    [slotOptions.weapons],
-  );
-
-  const weaponTypeItems = useMemo<GearFacetItem[]>(
-    () =>
-      slotOptions.weaponTypes.map((item) => ({
-        value: item.name,
-        label: item.name,
-        matchCount: item.matchCount,
-      })),
-    [slotOptions.weaponTypes],
-  );
+  const { weapons: weaponItems, weaponTypes: weaponTypeItems } = slotOptions;
 
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -362,6 +349,7 @@ export function SlotWeaponFilterPicker({
       <SlotWeaponOptionsList
         isSearching={isSearching}
         activeTab={activeTab}
+        countUnit={countUnit}
         weaponValue={weaponValue}
         weaponTypeValue={weaponTypeValue}
         weaponItems={weaponItems}

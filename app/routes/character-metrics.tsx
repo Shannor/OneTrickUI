@@ -14,9 +14,9 @@ import {
 import { MapTelemetryPanel } from '~/charts/map-telemetry';
 import { MetricsTrendPanel } from '~/charts/metrics-trend';
 import { Empty } from '~/components/empty';
+import { GearFilterBar } from '~/components/gear-filters';
 import { MetricsAnchorInsights } from '~/components/metrics-anchor-insights';
 import { MetricsFilterBar } from '~/components/metrics-filter-bar';
-import { MetricsGearFilterBar } from '~/components/metrics-gear-filters';
 import { ShareLinkButton } from '~/components/share-link-button';
 import { TelemetryTruncationNotice } from '~/components/telemetry-truncation-notice';
 import { Button } from '~/components/ui/button';
@@ -511,7 +511,7 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
               gameMode={gameMode}
               onGameModeChange={setGameMode}
             />
-            <MetricsGearFilterBar
+            <GearFilterBar
               options={gearFilters.options}
               filters={gearFilters.filters}
               onKineticChange={gearFilters.setKinetic}

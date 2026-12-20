@@ -5,22 +5,15 @@ import type {
 } from '~/api';
 import { EnergyBucket, KineticBucket, PowerBucket } from '~/constants/hashes';
 import {
+  type GearFilterSelection,
+  hasActiveGearFilter,
+} from '~/lib/gear-filters';
+import {
   type NormalizedTraitPerk,
   buildWeaponRollKey,
   normalizeTraitPerkNameKey,
   normalizeWeaponTraitPerks,
 } from '~/lib/metrics-perk-insights';
-import {
-  METRICS_ENERGY_PARAM,
-  METRICS_ENERGY_TYPE_PARAM,
-  METRICS_EXOTIC_ARMOR_PARAM,
-  METRICS_KINETIC_PARAM,
-  METRICS_KINETIC_TYPE_PARAM,
-  METRICS_POWER_PARAM,
-  METRICS_POWER_TYPE_PARAM,
-  METRICS_TRAIT_PERK_PARAM,
-  METRICS_WEAPON_ROLL_PARAM,
-} from '~/lib/query-params';
 import type { SessionKillBreakdown } from '~/lib/session-kill-share';
 import { EXOTIC_TIER_TYPE } from '~/lib/weapon-rarity';
 
@@ -42,18 +35,6 @@ const BUCKET_HASH_TO_SLOT: ReadonlyMap<number, TelemetryWeaponSlot> = new Map([
   [EnergyBucket, 'energy'],
   [PowerBucket, 'power'],
 ]);
-
-export interface MetricsGearFilterSelection {
-  kinetic: string;
-  kineticType: string;
-  energy: string;
-  energyType: string;
-  power: string;
-  powerType: string;
-  exoticArmor: string;
-  traitPerk: string;
-  weaponRoll: string;
-}
 
 export interface MetricsGearTraitPerkOption {
   name: string;
@@ -156,7 +137,7 @@ function resolveBucketWeaponSlot(
 }
 
 function getSlotFilterPair(
-  filters: MetricsGearFilterSelection,
+  filters: GearFilterSelection,
   slot: TelemetryWeaponSlot,
 ): SlotFilterPair {
   if (slot === 'kinetic') {
@@ -169,9 +150,9 @@ function getSlotFilterPair(
 }
 
 function clearSlotFilter(
-  filters: MetricsGearFilterSelection,
+  filters: GearFilterSelection,
   slot: TelemetryWeaponSlot,
-): MetricsGearFilterSelection {
+): GearFilterSelection {
   if (slot === 'kinetic') {
     return { ...filters, kinetic: '', kineticType: '' };
   }
@@ -179,6 +160,13 @@ function clearSlotFilter(
     return { ...filters, energy: '', energyType: '' };
   }
   return { ...filters, power: '', powerType: '' };
+}
+
+function hasAnyWeaponFilter(filters: GearFilterSelection): boolean {
+  return WEAPON_SLOTS.some((slot) => {
+    const { weapon, weaponType } = getSlotFilterPair(filters, slot);
+    return Boolean(weapon || weaponType);
+  });
 }
 
 function compareByMatchCountAndName(
@@ -531,85 +519,6 @@ export function extractMetricsGearFilterOptions(
   };
 }
 
-function parseSlotFilter(
-  searchParams: URLSearchParams,
-  weaponParam: string,
-  typeParam: string,
-  slotOptions: MetricsGearSlotOptions,
-): SlotFilterPair {
-  const rawWeapon = searchParams.get(weaponParam)?.trim() ?? '';
-  const rawType = searchParams.get(typeParam)?.trim() ?? '';
-
-  if (slotOptions.weaponHashes.has(rawWeapon)) {
-    return { weapon: rawWeapon, weaponType: '' };
-  }
-  if (slotOptions.weaponTypeNames.has(rawType)) {
-    return { weapon: '', weaponType: rawType };
-  }
-  return { weapon: '', weaponType: '' };
-}
-
-export function parseMetricsGearFilters(
-  searchParams: URLSearchParams,
-  options: MetricsGearFilterOptions,
-): MetricsGearFilterSelection {
-  const kinetic = parseSlotFilter(
-    searchParams,
-    METRICS_KINETIC_PARAM,
-    METRICS_KINETIC_TYPE_PARAM,
-    options.kinetic,
-  );
-  const energy = parseSlotFilter(
-    searchParams,
-    METRICS_ENERGY_PARAM,
-    METRICS_ENERGY_TYPE_PARAM,
-    options.energy,
-  );
-  const power = parseSlotFilter(
-    searchParams,
-    METRICS_POWER_PARAM,
-    METRICS_POWER_TYPE_PARAM,
-    options.power,
-  );
-  const rawExotic = searchParams.get(METRICS_EXOTIC_ARMOR_PARAM)?.trim() ?? '';
-  const rawPerk = searchParams.get(METRICS_TRAIT_PERK_PARAM)?.trim() ?? '';
-  const rawRoll = searchParams.get(METRICS_WEAPON_ROLL_PARAM)?.trim() ?? '';
-
-  const validRoll = options.weaponRollKeys.has(rawRoll) ? rawRoll : '';
-  const validPerk =
-    !validRoll && options.traitPerkNames.has(rawPerk) ? rawPerk : '';
-
-  return {
-    kinetic: kinetic.weapon,
-    kineticType: kinetic.weaponType,
-    energy: energy.weapon,
-    energyType: energy.weaponType,
-    power: power.weapon,
-    powerType: power.weaponType,
-    exoticArmor: options.exoticArmorHashes.has(rawExotic) ? rawExotic : '',
-    traitPerk: validPerk,
-    weaponRoll: validRoll,
-  };
-}
-
-function hasAnyWeaponFilter(filters: MetricsGearFilterSelection): boolean {
-  return WEAPON_SLOTS.some((slot) => {
-    const { weapon, weaponType } = getSlotFilterPair(filters, slot);
-    return Boolean(weapon || weaponType);
-  });
-}
-
-export function hasActiveMetricsGearFilter(
-  filters: MetricsGearFilterSelection,
-): boolean {
-  return (
-    Boolean(filters.exoticArmor) ||
-    Boolean(filters.traitPerk) ||
-    Boolean(filters.weaponRoll) ||
-    hasAnyWeaponFilter(filters)
-  );
-}
-
 function matchesSlotWeaponFilter(
   matchWeapons: readonly ResolvedWeaponSlot[],
   slot: TelemetryWeaponSlot,
@@ -630,7 +539,7 @@ function matchesSlotWeaponFilter(
 
 export function getWeaponsInPerkScope(
   matchWeapons: readonly ResolvedWeaponSlot[],
-  filters: MetricsGearFilterSelection,
+  filters: GearFilterSelection,
 ): ResolvedWeaponSlot[] {
   if (!hasAnyWeaponFilter(filters)) {
     return [...matchWeapons];
@@ -654,9 +563,9 @@ export function filterTelemetryMatchesByGear(
   matches: readonly TelemetryMatch[],
   snapshots: Record<string, TelemetrySnapshotSummary>,
   weapons: Record<string, TelemetryWeaponSummary>,
-  filters: MetricsGearFilterSelection,
+  filters: GearFilterSelection,
 ): TelemetryMatch[] {
-  if (!hasActiveMetricsGearFilter(filters)) {
+  if (!hasActiveGearFilter(filters)) {
     return [...matches];
   }
 
@@ -748,7 +657,7 @@ function scopeSlotOptions(
   matches: readonly TelemetryMatch[],
   snapshots: Record<string, TelemetrySnapshotSummary>,
   weapons: Record<string, TelemetryWeaponSummary>,
-  filters: MetricsGearFilterSelection,
+  filters: GearFilterSelection,
   windowOptions: MetricsGearFilterOptions,
   fallbackOptions: MetricsGearFilterOptions,
 ): MetricsGearSlotOptions {
@@ -756,7 +665,7 @@ function scopeSlotOptions(
     ...clearSlotFilter(filters, slot),
     weaponRoll: '',
   };
-  if (!hasActiveMetricsGearFilter(otherFilters)) {
+  if (!hasActiveGearFilter(otherFilters)) {
     return preserveSelectedSlotOption(
       windowOptions[slot],
       fallbackOptions[slot],
@@ -807,15 +716,15 @@ function scopeExoticArmorOptions(
   matches: readonly TelemetryMatch[],
   snapshots: Record<string, TelemetrySnapshotSummary>,
   weapons: Record<string, TelemetryWeaponSummary>,
-  filters: MetricsGearFilterSelection,
+  filters: GearFilterSelection,
   windowExotics: readonly MetricsGearExoticArmorOption[],
   fallbackExotics: readonly MetricsGearExoticArmorOption[],
 ): MetricsGearExoticArmorOption[] {
-  const nonExoticFilters: MetricsGearFilterSelection = {
+  const nonExoticFilters: GearFilterSelection = {
     ...filters,
     exoticArmor: '',
   };
-  if (!hasActiveMetricsGearFilter(nonExoticFilters)) {
+  if (!hasActiveGearFilter(nonExoticFilters)) {
     return preserveSelectedExoticOption(
       windowExotics,
       fallbackExotics,
@@ -876,20 +785,20 @@ function scopeTraitPerksAndRolls(
   matches: readonly TelemetryMatch[],
   snapshots: Record<string, TelemetrySnapshotSummary>,
   weapons: Record<string, TelemetryWeaponSummary>,
-  filters: MetricsGearFilterSelection,
+  filters: GearFilterSelection,
   windowOptions: MetricsGearFilterOptions,
   fallbackOptions: MetricsGearFilterOptions,
 ): {
   traitPerks: MetricsGearTraitPerkOption[];
   weaponRolls: MetricsGearWeaponRollOption[];
 } {
-  const baseFilters: MetricsGearFilterSelection = {
+  const baseFilters: GearFilterSelection = {
     ...filters,
     traitPerk: '',
     weaponRoll: '',
   };
 
-  if (!hasActiveMetricsGearFilter(baseFilters)) {
+  if (!hasActiveGearFilter(baseFilters)) {
     return {
       traitPerks: preserveSelectedTraitPerkOption(
         windowOptions.traitPerks,
@@ -943,11 +852,11 @@ export function getScopedMetricsGearFilterOptions(
   matches: readonly TelemetryMatch[],
   snapshots: Record<string, TelemetrySnapshotSummary>,
   weapons: Record<string, TelemetryWeaponSummary>,
-  filters: MetricsGearFilterSelection,
+  filters: GearFilterSelection,
   windowOptions: MetricsGearFilterOptions,
   fallbackOptions: MetricsGearFilterOptions = windowOptions,
 ): MetricsGearFilterOptions {
-  if (!hasActiveMetricsGearFilter(filters)) {
+  if (!hasActiveGearFilter(filters)) {
     return windowOptions;
   }
 

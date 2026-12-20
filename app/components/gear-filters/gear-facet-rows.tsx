@@ -1,27 +1,20 @@
 import { Check, LayoutGrid } from 'lucide-react';
+import {
+  type GearCountUnit,
+  type GearFacetItem,
+  formatGearCount,
+} from '~/lib/gear-filters';
 import { cn, setBungieUrl } from '~/lib/utils';
 import { getWeaponRarityClass } from '~/lib/weapon-rarity';
 
-export interface GearFacetItem {
-  value: string;
-  label: string;
-  subtitle?: string;
-  icon?: string;
-  darkIconBackdrop?: boolean;
-  tierType?: number;
-  matchCount: number;
-}
-
-function formatMatchCount(count: number): string {
-  return `${count} ${count === 1 ? 'match' : 'matches'}`;
-}
-
 export function GearFacetItemRow({
   item,
+  countUnit,
   selected,
   onSelect,
 }: {
   item: GearFacetItem;
+  countUnit: GearCountUnit;
   selected: boolean;
   onSelect: (value: string) => void;
 }) {
@@ -47,7 +40,7 @@ export function GearFacetItemRow({
             className={cn(
               'size-6 shrink-0 rounded object-cover',
               item.darkIconBackdrop &&
-                'rounded-full bg-zinc-900 p-0.5 object-contain dark:bg-transparent dark:p-0',
+                'rounded-full bg-zinc-900 object-contain p-0.5 dark:bg-transparent dark:p-0',
             )}
           />
         )}
@@ -70,7 +63,7 @@ export function GearFacetItemRow({
 
       <span className="flex shrink-0 items-center gap-1.5">
         <span className="font-sans text-xs tabular-nums text-muted-foreground">
-          {formatMatchCount(item.matchCount)}
+          {formatGearCount(item.count, countUnit)}
         </span>
         {selected && (
           <Check className="size-4 shrink-0 text-primary" aria-hidden="true" />

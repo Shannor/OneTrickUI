@@ -4,13 +4,13 @@ import type {
   TelemetrySnapshotSummary,
   TelemetryWeaponSummary,
 } from '~/api';
+import { parseGearFilters } from '~/lib/gear-filters';
 
 import {
   buildTelemetryKillBreakdown,
   extractMetricsGearFilterOptions,
   filterTelemetryMatchesByGear,
   getScopedMetricsGearFilterOptions,
-  parseMetricsGearFilters,
 } from './metrics-gear-filters';
 
 function weapon(
@@ -409,7 +409,7 @@ describe('metrics-gear-filters', () => {
     });
   });
 
-  describe('extractMetricsGearFilterOptions, getScopedMetricsGearFilterOptions, and parseMetricsGearFilters', () => {
+  describe('extractMetricsGearFilterOptions, getScopedMetricsGearFilterOptions, and parseGearFilters', () => {
     it('separates Kinetic and Energy options, enforces per-slot exclusivity, and cross-narrows paired facets', () => {
       const matches = [
         makeMatch({
@@ -520,7 +520,7 @@ describe('metrics-gear-filters', () => {
       ]);
 
       // Specific weapon takes precedence over weaponType within each slot
-      const parsed = parseMetricsGearFilters(
+      const parsed = parseGearFilters(
         new URLSearchParams(
           'kinetic=1007&kineticType=Hand+Cannon&energyType=Shotgun&power=1005&powerType=Rocket+Launcher&exotic=2001',
         ),
@@ -538,7 +538,7 @@ describe('metrics-gear-filters', () => {
         weaponRoll: '',
       });
 
-      const invalidParsed = parseMetricsGearFilters(
+      const invalidParsed = parseGearFilters(
         new URLSearchParams(
           'kinetic=9999&kineticType=Bow&energy=8888&energyType=Trace&power=6666&powerType=Sword&exotic=7777',
         ),
@@ -843,7 +843,7 @@ describe('metrics-gear-filters', () => {
       expect(roseKcRollKey).toBeDefined();
 
       // Valid perk param
-      const parsedPerk = parseMetricsGearFilters(
+      const parsedPerk = parseGearFilters(
         new URLSearchParams('kinetic=1006&perk=Kill+Clip'),
         allOptions,
       );
@@ -851,7 +851,7 @@ describe('metrics-gear-filters', () => {
       expect(parsedPerk.weaponRoll).toBe('');
 
       // Roll param takes precedence over perk param when both exist
-      const parsedRoll = parseMetricsGearFilters(
+      const parsedRoll = parseGearFilters(
         new URLSearchParams(
           `kinetic=1006&perk=Slideshot&roll=${encodeURIComponent(roseKcRollKey!)}`,
         ),
@@ -861,7 +861,7 @@ describe('metrics-gear-filters', () => {
       expect(parsedRoll.traitPerk).toBe('');
 
       // Invalid perk / roll params are ignored
-      const parsedInvalid = parseMetricsGearFilters(
+      const parsedInvalid = parseGearFilters(
         new URLSearchParams('perk=Not+A+Perk&roll=bogus'),
         allOptions,
       );

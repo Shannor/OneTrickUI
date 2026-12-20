@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import type { GearCountUnit, GearFacetItem } from '~/lib/gear-filters';
 import { setBungieUrl } from '~/lib/utils';
 import { getWeaponRarityClass } from '~/lib/weapon-rarity';
 
@@ -6,18 +7,15 @@ import {
   GEAR_FACET_SEARCH_THRESHOLD,
   GearFacetPopover,
 } from './gear-facet-popover';
-import {
-  AllItemsOptionRow,
-  type GearFacetItem,
-  GearFacetItemRow,
-} from './gear-facet-rows';
+import { AllItemsOptionRow, GearFacetItemRow } from './gear-facet-rows';
 
 export interface GearFacetPickerProps {
   label: string;
   allLabel: string;
   searchPlaceholder: string;
   value: string;
-  items: GearFacetItem[];
+  items: readonly GearFacetItem[];
+  countUnit: GearCountUnit;
   onValueChange: (value: string) => void;
 }
 
@@ -27,6 +25,7 @@ export function GearFacetPicker({
   searchPlaceholder,
   value,
   items,
+  countUnit,
   onValueChange,
 }: GearFacetPickerProps) {
   const [open, setOpen] = useState(false);
@@ -98,6 +97,7 @@ export function GearFacetPicker({
           <GearFacetItemRow
             key={item.value}
             item={item}
+            countUnit={countUnit}
             selected={value === item.value}
             onSelect={handleSelect}
           />
