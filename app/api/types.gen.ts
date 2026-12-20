@@ -2280,7 +2280,7 @@ export type GetSnapshotsData = {
     page?: number;
     gameMode?: GameMode;
     /**
-     * Minimum number of matches. Zero disables the minimum.
+     * Minimum number of matches. An explicit zero includes loadouts with no matches in the selected game mode. Omitting this parameter with a specific game mode requires at least one match in that mode.
      */
     minimumGames?: number;
     includeStats?: boolean;
@@ -2326,7 +2326,7 @@ export type GetSnapshotsData = {
      */
     perk?: string;
     /**
-     * Decimal manifest hash of an equipped weapon's intrinsic frame. When weapon filters are active, the frame must be on a weapon matching one of those filters.
+     * Decimal manifest hash of an equipped weapon's intrinsic frame. The frame must be on a weapon matching an active weapon-type filter, or an active weapon hash filter if no weapon-type filter applies.
      */
     intrinsicFrame?: SnapshotGearHash;
     /**
@@ -2350,6 +2350,10 @@ export type GetSnapshotsErrors = {
    * Internal server error
    */
   500: OneTrickError;
+  /**
+   * Gear metadata required by the filters is temporarily unavailable. Retry the request.
+   */
+  503: OneTrickError;
 };
 
 export type GetSnapshotsError = GetSnapshotsErrors[keyof GetSnapshotsErrors];
