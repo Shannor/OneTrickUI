@@ -36,6 +36,7 @@ vi.mock('react-router', async (importOriginal) => {
 vi.mock('~/hooks/use-route-loaders', () => ({
   useProfileData: () => ({
     type: 'owner',
+    isOwner: true,
     profile: { id: '123', displayName: 'Guardian' },
     character: { characterId: 'char-1' },
   }),

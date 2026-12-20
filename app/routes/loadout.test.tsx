@@ -113,6 +113,7 @@ describe('loadout route loader and component', () => {
     vi.clearAllMocks();
     mockUseProfileData.mockReturnValue({
       type: 'owner',
+      isOwner: true,
       profile: ownerProfile,
       character: hunterCharacter,
     });
@@ -463,7 +464,8 @@ describe('loadout route loader and component', () => {
     unmount();
 
     mockUseProfileData.mockReturnValue({
-      type: 'public',
+      type: 'viewer',
+      isOwner: false,
       profile: ownerProfile,
       character: hunterCharacter,
     });
@@ -759,7 +761,8 @@ describe('loadout route loader and component', () => {
 
   it('renders "Sessions" tab immediately while sessionCount is pending and streams the badge for guests', async () => {
     mockUseProfileData.mockReturnValue({
-      type: 'public',
+      type: 'viewer',
+      isOwner: false,
       profile: ownerProfile,
       character: hunterCharacter,
     });
@@ -1080,7 +1083,8 @@ describe('loadout route loader and component', () => {
     unmount();
 
     mockUseProfileData.mockReturnValue({
-      type: 'public',
+      type: 'viewer',
+      isOwner: false,
       profile: ownerProfile,
       character: hunterCharacter,
     });
@@ -1132,7 +1136,8 @@ describe('loadout route loader and component', () => {
 
     const snapshot = makeSnapshot({ id: 'snap-1', name: 'Trials Build' });
     mockUseProfileData.mockReturnValue({
-      type: 'public',
+      type: 'viewer',
+      isOwner: false,
       profile: makeProfile({ id: 'user-1', displayName: 'Guardian' }),
       character: makeCharacter({ id: 'char-1', class: 'Hunter' }),
     });

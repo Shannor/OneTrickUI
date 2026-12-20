@@ -1,4 +1,7 @@
-import { RouterContextProvider } from 'react-router';
+import type { ReactNode } from 'react';
+import { RouterContextProvider, createMemoryRouter } from 'react-router';
+
+import { makeAuthResponse, makeProfile } from './api-helpers';
 
 export function makeRouterContext(
   configure?: (context: RouterContextProvider) => void,
@@ -97,4 +100,17 @@ export function makeFormRequest(
     ...init,
     body: formData,
   });
+}
+
+export function createProfileTestRouter(element: ReactNode, isOwner = false) {
+  const id = 'routes/profile-state';
+  const profile = makeProfile();
+  const profileData = isOwner
+    ? { profile, type: 'owner', isSignedIn: true, auth: makeAuthResponse() }
+    : { profile, type: 'viewer', isSignedIn: false, auth: undefined };
+
+  return createMemoryRouter(
+    [{ id, path: '/', loader: () => profileData, element }],
+    { hydrationData: { loaderData: { [id]: profileData } } },
+  );
 }

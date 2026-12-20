@@ -10,9 +10,9 @@ import {
   TooltipTrigger,
 } from '~/components/ui/tooltip';
 import { buildDimSearchQuery } from '~/hooks/use-loadout';
+import { useProfileData } from '~/hooks/use-route-loaders';
 
 export interface LoadoutHeaderActionsProps {
-  isOwner: boolean;
   snapshotId: string;
   snapshotName?: string;
   characterId?: string;
@@ -23,7 +23,6 @@ export interface LoadoutHeaderActionsProps {
 }
 
 export function LoadoutHeaderActions({
-  isOwner,
   snapshotId,
   snapshotName,
   characterId,
@@ -32,6 +31,7 @@ export function LoadoutHeaderActions({
   loadout,
   dimLoadoutUrl,
 }: LoadoutHeaderActionsProps) {
+  const { isOwner } = useProfileData();
   const [copyStatus, setCopyStatus] = useState('');
   const [dimCopyStatus, setDimCopyStatus] = useState('');
   const dimQuery = buildDimSearchQuery(loadout);

@@ -363,6 +363,7 @@ describe('Home Page Route Component', () => {
     const hunter = makeCharacter({ id: 'char-1', class: 'Hunter' });
     mockUseProfileData.mockReturnValue({
       type: 'owner',
+      isOwner: true,
       profile: makeProfile({
         id: 'user-1',
         displayName: 'TestGuardian',
@@ -628,6 +629,7 @@ describe('Home Page Route Component', () => {
     const hunter = makeCharacter({ id: 'char-1', class: 'Hunter' });
     mockUseProfileData.mockReturnValue({
       type: 'viewer',
+      isOwner: false,
       profile: makeProfile({
         id: 'user-1',
         displayName: 'TestGuardian',
@@ -713,6 +715,7 @@ describe('Home Page Route Component', () => {
         const titan = makeCharacter({ id: 'char-2', class: 'Titan' });
         mockUseProfileData.mockReturnValue({
           type: 'owner',
+          isOwner: true,
           profile: makeProfile({
             id: 'user-1',
             displayName: 'TestGuardian',

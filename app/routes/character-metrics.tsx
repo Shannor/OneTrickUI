@@ -12,7 +12,7 @@ import {
   getCharacterTelemetry,
 } from '~/api';
 import { MapTelemetryPanel } from '~/charts/map-telemetry';
-import { MetricsTrendPanel } from '~/charts/metrics-trend';
+import { ProfileMetricsTrendPanel } from '~/charts/metrics-trend';
 import { Empty } from '~/components/empty';
 import { CharacterMetricsFilterDrawer } from '~/components/gear-filters';
 import { MetricsAnchorInsights } from '~/components/metrics-anchor-insights';
@@ -174,7 +174,7 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
   const { id: userId, characterId } = params;
   const profileData = useOptionalProfileData();
   const profile = profileData?.profile;
-  const isOwner = profileData?.type === 'owner';
+  const isOwner = profileData?.isOwner;
 
   const activeCharacter = profile?.characters?.find(
     (char) => char.id === characterId,
@@ -659,10 +659,9 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
                   canExpandGameMode ? handleExpandGameMode : undefined
                 }
               />
-              <MetricsTrendPanel
+              <ProfileMetricsTrendPanel
                 points={matchSeries.points}
                 summary={matchSeries.summary}
-                isOwner={isOwner}
                 resolveKillBreakdown={resolveKillBreakdown}
                 syncId="character-performance"
               />

@@ -198,8 +198,7 @@ export function Home({ loaderData, params }: Route.ComponentProps) {
   }
 
   if (data.type === 'viewer' || data.type === 'owner') {
-    const { profile, type, character } = data;
-    const isOwner = type === 'owner';
+    const { profile, character, isOwner } = data;
     const characterId = resolvedCharacterId ?? character?.id;
     const userId = resolvedUserId ?? profile.id;
 
@@ -236,7 +235,6 @@ export function Home({ loaderData, params }: Route.ComponentProps) {
           <OverviewHeader
             profile={profile}
             character={character}
-            isOwner={isOwner}
             activeSession={activeSession}
             characterId={characterId}
           />
@@ -321,7 +319,6 @@ export function Home({ loaderData, params }: Route.ComponentProps) {
 
           <TopLoadoutsSection
             loadouts={loadouts}
-            isOwner={isOwner}
             hasSessions={sessions.length > 0}
             userId={userId}
             characterId={characterId}

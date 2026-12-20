@@ -1,9 +1,10 @@
 import '@testing-library/jest-dom';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { startTransition, useState } from 'react';
-import { RouterProvider, createMemoryRouter } from 'react-router';
+import { RouterProvider } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import type { CharacterSnapshot } from '~/api';
+import { createProfileTestRouter } from '~/test/router-helpers';
 
 import {
   EMPTY_TOP_LOADOUTS,
@@ -45,8 +46,8 @@ const mockChar2Snapshot: CharacterSnapshot = {
   loadout: {},
 };
 
-function renderWithRouter(ui: React.ReactElement) {
-  const router = createMemoryRouter([{ path: '/', element: ui }]);
+function renderWithRouter(ui: React.ReactElement, isOwner = true) {
+  const router = createProfileTestRouter(ui, isOwner);
   return render(<RouterProvider router={router} />);
 }
 
@@ -58,7 +59,6 @@ describe('TopLoadoutsSection', () => {
     renderWithRouter(
       <TopLoadoutsSection
         loadouts={deferred.promise}
-        isOwner={true}
         hasSessions={true}
         userId="user-1"
         characterId="char-1"
@@ -136,7 +136,6 @@ describe('TopLoadoutsSection', () => {
       return (
         <TopLoadoutsSection
           loadouts={state.loadouts}
-          isOwner={true}
           hasSessions={true}
           userId="user-1"
           characterId={state.characterId}
@@ -178,12 +177,12 @@ describe('TopLoadoutsSection', () => {
     renderWithRouter(
       <TopLoadoutsSection
         loadouts={{ data: EMPTY_TOP_LOADOUTS, error: undefined }}
-        isOwner={false}
         hasSessions={true}
         userId="user-1"
         characterId="char-1"
         onSelectLoadout={vi.fn()}
       />,
+      false,
     );
 
     expect(screen.getByText('No Top Loadouts Yet')).toBeInTheDocument();
@@ -202,7 +201,6 @@ describe('TopLoadoutsSection', () => {
           data: EMPTY_TOP_LOADOUTS,
           error: 'Failed to load top loadouts',
         }}
-        isOwner={true}
         hasSessions={true}
         userId="user-1"
         characterId="char-1"
@@ -228,7 +226,6 @@ describe('TopLoadoutsSection', () => {
     renderWithRouter(
       <TopLoadoutsSection
         loadouts={deferred.promise}
-        isOwner={true}
         hasSessions={false}
         userId="user-1"
         characterId="char-1"

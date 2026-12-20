@@ -1,11 +1,30 @@
 import '@testing-library/jest-dom';
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { RouterProvider, createMemoryRouter } from 'react-router';
+import { describe, expect, it, vi } from 'vitest';
+import { getAuth, getCachedUser, refreshHeaders } from '~/.server/auth';
+import { SessionHeaderActions } from '~/components/session-header-actions';
+import { TooltipProvider } from '~/components/ui/tooltip';
 import type { MatchPoint, TelemetrySummary } from '~/lib/metrics';
 import type { SessionKillBreakdown } from '~/lib/session-kill-share';
+import {
+  loader as profileLoader,
+  shouldRevalidate,
+} from '~/routes/profile-state';
+import { apiOk, makeAuthResponse, makeProfile } from '~/test/api-helpers';
+import { createProfileTestRouter, makeLoaderArgs } from '~/test/router-helpers';
 
-import { MetricsTrendPanel } from './metrics-trend-panel';
+import {
+  MetricsTrendPanel,
+  ProfileMetricsTrendPanel,
+} from './metrics-trend-panel';
+
+vi.mock('~/.server/auth', () => ({
+  getAuth: vi.fn(),
+  getCachedUser: vi.fn(),
+  refreshHeaders: vi.fn(),
+}));
 
 if (typeof window !== 'undefined' && !window.ResizeObserver) {
   class ResizeObserver {
@@ -60,11 +79,97 @@ const mockSummary: TelemetrySummary = {
   winPctDelta: 8,
 };
 
+function renderProfileMetrics(initialUserId: string, signedIn: boolean) {
+  vi.mocked(getAuth).mockResolvedValue(
+    signedIn ? makeAuthResponse() : undefined,
+  );
+  vi.mocked(getCachedUser).mockImplementation(async (_request, userId) =>
+    apiOk(makeProfile({ id: userId })),
+  );
+  vi.mocked(refreshHeaders).mockResolvedValue({ headers: {} });
+  const router = createMemoryRouter(
+    [
+      {
+        id: 'routes/profile-state',
+        path: '/profile/:id/c/:characterId/metrics',
+        HydrateFallback: () => null,
+        loader: ({ request, params }) =>
+          profileLoader(
+            makeLoaderArgs({ request, params: { id: params.id! } }),
+          ),
+        shouldRevalidate,
+        element: (
+          <TooltipProvider>
+            <ProfileMetricsTrendPanel
+              points={mockPoints}
+              summary={mockSummary}
+            />
+            <SessionHeaderActions
+              isCurrent={false}
+              sessionId="session-1"
+              shareUrl="https://d2onetrick.com/share/session-1"
+            />
+          </TooltipProvider>
+        ),
+      },
+    ],
+    { initialEntries: [`/profile/${initialUserId}/c/char-1/metrics`] },
+  );
+  render(<RouterProvider router={router} />);
+  return router;
+}
+
+describe('profile metrics ownership', () => {
+  it('updates owner wording and actions when navigating to another profile and back', async () => {
+    const router = renderProfileMetrics('user-1', true);
+
+    expect(await screen.findByText('Your 5-Game Avg')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Delete Session' }),
+    ).toBeInTheDocument();
+
+    await act(async () => router.navigate('/profile/user-2/c/char-1/metrics'));
+    expect(screen.getByText('5-Game Avg', { exact: true })).toBeInTheDocument();
+    expect(screen.queryByText('Your 5-Game Avg')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Delete Session' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Share' })).toBeInTheDocument();
+
+    await act(async () => router.navigate('/profile/user-1/c/char-1/metrics'));
+    expect(screen.getByText('Your 5-Game Avg')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Delete Session' }),
+    ).toBeInTheDocument();
+  });
+
+  it('shows public wording and actions on a direct signed-out visit', async () => {
+    renderProfileMetrics('user-1', false);
+
+    expect(
+      await screen.findByText('5-Game Avg', { exact: true }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Your 5-Game Avg')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Delete Session' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Share' })).toBeInTheDocument();
+  });
+});
+
 describe('MetricsTrendPanel', () => {
   it('renders KPI tabs, explicit legend, switches active metric titles, and supports window range presets', async () => {
     const user = userEvent.setup();
     render(
-      <MetricsTrendPanel points={mockPoints} summary={mockSummary} isOwner />,
+      <RouterProvider
+        router={createProfileTestRouter(
+          <ProfileMetricsTrendPanel
+            points={mockPoints}
+            summary={mockSummary}
+          />,
+          true,
+        )}
+      />,
     );
 
     expect(screen.getByText('1.60')).toBeInTheDocument();
@@ -121,12 +226,16 @@ describe('MetricsTrendPanel', () => {
     }) => {
       const user = userEvent.setup();
       render(
-        <MetricsTrendPanel
-          points={mockPoints.slice(0, 3)}
-          summary={mockSummary}
-          isOwner={isOwner}
-          hideKpiTabs
-          titleOverride="Session Performance Graph"
+        <RouterProvider
+          router={createProfileTestRouter(
+            <ProfileMetricsTrendPanel
+              points={mockPoints.slice(0, 3)}
+              summary={mockSummary}
+              hideKpiTabs
+              titleOverride="Session Performance Graph"
+            />,
+            isOwner,
+          )}
         />,
       );
 

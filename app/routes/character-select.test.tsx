@@ -15,6 +15,7 @@ vi.mock('~/hooks/use-route-loaders', () => ({
 
 const ownerProfileData = {
   type: 'owner',
+  isOwner: true,
   profile: {
     id: 'user-123',
     displayName: 'TestGuardian',

@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { RouterProvider } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import type { Session } from '~/api';
 import {
@@ -8,6 +9,7 @@ import {
   sessionMatchesToTelemetry,
   timeWindowToCustom,
 } from '~/lib/metrics';
+import { createProfileTestRouter } from '~/test/router-helpers';
 import { makeSessionMatch } from '~/test/session-fixtures';
 
 import { SessionOverview } from './session-overview';
@@ -49,9 +51,13 @@ function makeSeries(match = mockMatch) {
   );
 }
 
+function renderOverview(ui: React.ReactElement) {
+  return render(<RouterProvider router={createProfileTestRouter(ui)} />);
+}
+
 describe('SessionOverview', () => {
   it('renders overall session stat metrics correctly', () => {
-    render(
+    renderOverview(
       <SessionOverview session={mockSession} matchSeries={makeSeries()} />,
     );
 
@@ -70,7 +76,7 @@ describe('SessionOverview', () => {
   });
 
   it('shows the filtered kills alongside the existing K/D statistic', async () => {
-    render(
+    renderOverview(
       <SessionOverview
         session={mockSession}
         matchSeries={makeSeries()}
@@ -94,7 +100,7 @@ describe('SessionOverview', () => {
   });
 
   it('renders performance graph wrapper without class or armor loadout details', () => {
-    render(
+    renderOverview(
       <SessionOverview session={mockSession} matchSeries={makeSeries()} />,
     );
 
@@ -119,7 +125,7 @@ describe('SessionOverview', () => {
       },
     };
 
-    render(<SessionOverview session={activeCompSession} />);
+    renderOverview(<SessionOverview session={activeCompSession} />);
 
     expect(screen.getByText('Tracking Competitive')).toBeInTheDocument();
     expect(
@@ -147,7 +153,7 @@ describe('SessionOverview', () => {
       },
     };
 
-    render(
+    renderOverview(
       <SessionOverview
         session={completedCompSession}
         matchSeries={makeSeries()}

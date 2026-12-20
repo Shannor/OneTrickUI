@@ -86,6 +86,7 @@ describe('loadout-similar route loader and component', () => {
     vi.clearAllMocks();
     mockUseOptionalProfileData.mockReturnValue({
       type: 'owner',
+      isOwner: true,
       profile: ownerProfile,
       character: hunterCharacter,
     });
@@ -368,7 +369,8 @@ describe('loadout-similar route loader and component', () => {
 
   it('renders Owner Access Required empty state when user is not owner', () => {
     mockUseOptionalProfileData.mockReturnValue({
-      type: 'public',
+      type: 'viewer',
+      isOwner: false,
       profile: ownerProfile,
     });
 

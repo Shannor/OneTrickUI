@@ -132,6 +132,7 @@ describe('character-metrics route loader and component', () => {
     vi.clearAllMocks();
     mockUseOptionalProfileData.mockReturnValue({
       type: 'owner',
+      isOwner: true,
       profile: makeProfile({
         id: 'user-1',
         displayName: 'Zone 6 Weegee',

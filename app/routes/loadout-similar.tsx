@@ -59,7 +59,9 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     };
   } catch (err) {
     log.error(
-      err instanceof Error ? err : 'Failed to fetch similar snapshots in loader',
+      err instanceof Error
+        ? err
+        : 'Failed to fetch similar snapshots in loader',
       { snapshot: { id: snapshotId } },
     );
     return {
@@ -88,9 +90,8 @@ export function shouldRevalidate({
 export function LoadoutSimilar({ loaderData, params }: Route.ComponentProps) {
   const { similarData, error } = loaderData;
   const { id, characterId } = params;
-  const { profile, type } = useOptionalProfileData() ?? {};
+  const { profile, isOwner } = useOptionalProfileData() ?? {};
   const { snapshot, path } = useLoadoutData();
-  const isOwner = type === 'owner';
 
   const loadoutName = snapshot?.name || 'Loadout';
   const displayName = profile?.displayName;

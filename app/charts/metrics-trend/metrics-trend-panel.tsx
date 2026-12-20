@@ -10,6 +10,7 @@ import {
   YAxis,
 } from 'recharts';
 import { ChartContainer, ChartTooltip } from '~/components/ui/chart';
+import { useOptionalProfileData } from '~/hooks/use-route-loaders';
 import {
   EVEN_KD_TARGET,
   EVEN_WIN_RATE_PCT,
@@ -24,6 +25,7 @@ import { cn } from '~/lib/utils';
 
 import {
   ACTIVE_OUTCOME_DOT_RADIUS,
+  FIVE_GAME_AVERAGE_LABEL,
   HIGH_VOLUME_MATCH_THRESHOLD,
   MAX_COMBAT_DOT_POINTS,
   MEDIUM_MATCH_WINDOW,
@@ -44,7 +46,10 @@ import { HighVolumeSummaryBar } from './window-preset-pills';
 export interface MetricsTrendPanelProps {
   points: MatchPoint[];
   summary: TelemetrySummary;
-  isOwner?: boolean;
+  copy?: {
+    subtitle: (metric: TrendMetricKey) => string;
+    averageLabel: string;
+  };
   resolveKillBreakdown?: (
     visiblePoints: readonly MatchPoint[],
   ) => SessionKillBreakdown | undefined;
@@ -54,10 +59,33 @@ export interface MetricsTrendPanelProps {
   className?: string;
 }
 
+const OWNER_CHART_COPY = {
+  subtitle: (metric: TrendMetricKey) => METRIC_METADATA[metric].ownerSubtitle,
+  averageLabel: FIVE_GAME_AVERAGE_LABEL.owner,
+};
+
+export function ProfileMetricsTrendPanel({
+  sessionOwnerId,
+  ...props
+}: Omit<MetricsTrendPanelProps, 'copy'> & { sessionOwnerId?: string }) {
+  const profile = useOptionalProfileData();
+  const isOwner =
+    sessionOwnerId === undefined
+      ? profile?.isOwner
+      : profile?.auth?.id === sessionOwnerId;
+
+  return (
+    <MetricsTrendPanel
+      {...props}
+      copy={isOwner ? OWNER_CHART_COPY : undefined}
+    />
+  );
+}
+
 export function MetricsTrendPanel({
   points,
   summary,
-  isOwner = false,
+  copy,
   resolveKillBreakdown,
   hideKpiTabs = false,
   titleOverride,
@@ -140,6 +168,7 @@ export function MetricsTrendPanel({
     windowPreset === 'all' &&
     visibleData.length > MEDIUM_MATCH_WINDOW;
   const meta = METRIC_METADATA[activeMetric];
+  const averageLabel = copy?.averageLabel ?? FIVE_GAME_AVERAGE_LABEL.neutral;
 
   return (
     <section
@@ -175,9 +204,9 @@ export function MetricsTrendPanel({
         <div className="flex flex-col gap-5 p-4 sm:p-5 md:p-6">
           <TrendChartHeader
             title={titleOverride ?? meta.title}
-            subtitle={isOwner ? meta.ownerSubtitle : meta.subtitle}
+            subtitle={copy?.subtitle(activeMetric) ?? meta.subtitle}
             activeMetric={activeMetric}
-            isOwner={isOwner}
+            averageLabel={averageLabel}
             totalMatches={points.length}
             isHighVolume={isHighVolume}
             allowSummaryPreset={!hideKpiTabs}
@@ -236,7 +265,7 @@ export function MetricsTrendPanel({
                 content={
                   <TrendTooltipContent
                     activeMetric={activeMetric}
-                    isOwner={isOwner}
+                    averageLabel={averageLabel}
                   />
                 }
               />

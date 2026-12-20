@@ -143,7 +143,7 @@ const profileLoaderData = {
   type: 'owner',
   isSignedIn: true,
   auth: makeAuthResponse(),
-} satisfies Omit<ReturnType<typeof useProfileData>, 'character'>;
+} satisfies Omit<ReturnType<typeof useProfileData>, 'character' | 'isOwner'>;
 
 function makeSessionLoaderData(
   sessionOverrides: Partial<SessionModel>,
