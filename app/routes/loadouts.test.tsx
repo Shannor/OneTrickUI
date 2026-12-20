@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
 import {
@@ -7,9 +7,14 @@ import {
   createMemoryRouter,
   useLoaderData,
 } from 'react-router';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFixtureAuth, getAuth } from '~/.server/auth';
-import { type CharacterSnapshot, getSnapshot, getSnapshots } from '~/api';
+import {
+  type CharacterSnapshot,
+  type SnapshotLibraryFacets,
+  getSnapshot,
+  getSnapshots,
+} from '~/api';
 import { apiOk, makeCharacter, makeProfile } from '~/test/api-helpers';
 import { makeSnapshot } from '~/test/loadout-fixtures';
 import { makeLoaderArgs } from '~/test/router-helpers';
@@ -643,6 +648,224 @@ describe('Loadouts Route Component', () => {
         includeStats: true,
         sortBy: 'created_at',
       },
+    });
+  });
+  describe('Loadouts library filters', () => {
+    const path = '/profile/user-1/c/char-1/loadouts';
+    const facets: SnapshotLibraryFacets = {
+      kinetic: [],
+      kineticType: [],
+      energy: [],
+      energyType: [],
+      power: [],
+      powerType: [],
+      intrinsicFrame: [{ value: '401', label: 'Adaptive Frame', count: 12 }],
+      kineticFrame: [{ value: '401', label: 'Adaptive Frame', count: 12 }],
+      energyFrame: [{ value: '402', label: 'Aggressive Frame', count: 11 }],
+      powerFrame: [],
+      exotic: [],
+      perk: [],
+    };
+
+    beforeEach(() => vi.stubEnv('ENABLE_LOADOUT_FILTERS', 'true'));
+    afterEach(() => vi.unstubAllEnvs());
+
+    it('forwards normalized slot frames, gear, and library sorting with a zero-match minimum', async () => {
+      vi.mocked(getSnapshots).mockResolvedValueOnce(
+        apiOk({ items: [], facets }),
+      );
+      await loader(
+        makeLoaderArgs({
+          params: DEFAULT_PARAMS,
+          request: `http://localhost${path}?minimum=0&page=2&mode=trials&sortBy=kd_ratio&sortDir=asc&search=+Solar+&kinetic=1001&kineticType=Hand+Cannon&energyType=Shotgun&exotic=10000000000&perk=Slideshot&kineticFrame=401&energyFrame=402&powerFrame=403&intrinsicFrame=999&roll=irrelevant`,
+        }),
+      );
+
+      expect(getSnapshots).toHaveBeenCalledWith({
+        signal: expect.any(AbortSignal),
+        query: {
+          userId: DEFAULT_PARAMS.id,
+          characterId: DEFAULT_PARAMS.characterId,
+          page: 1,
+          count: 10,
+          minimumGames: 0,
+          gameMode: 'trials',
+          includeStats: true,
+          sortBy: 'kd_ratio',
+          sortDir: 'asc',
+          search: 'Solar',
+          kinetic: '1001',
+          energyType: 'Shotgun',
+          kineticFrame: '401',
+          energyFrame: '402',
+          powerFrame: '403',
+          perk: 'Slideshot',
+        },
+      });
+    });
+
+    it('honors older any-slot links and withholds results when the server lacks explicit slot facets', async () => {
+      const {
+        kineticFrame: _kinetic,
+        energyFrame: _energy,
+        powerFrame: _power,
+        ...legacyFacets
+      } = facets;
+      vi.mocked(getSnapshots).mockResolvedValue(
+        apiOk({
+          items: [olderSnapshot],
+          facets: legacyFacets,
+        }),
+      );
+      const result = await loader(
+        makeLoaderArgs({
+          params: DEFAULT_PARAMS,
+          request: `http://localhost${path}?intrinsicFrame=401`,
+        }),
+      );
+      expect(result.loadouts.items).toHaveLength(1);
+      expect(
+        vi.mocked(getSnapshots).mock.calls[0][0]?.query?.intrinsicFrame,
+      ).toBe('401');
+      expect(result.libraryError).toBeUndefined();
+
+      const explicit = await loader(
+        makeLoaderArgs({
+          params: DEFAULT_PARAMS,
+          request: `http://localhost${path}?kineticFrame=401&energyFrame=402`,
+        }),
+      );
+      expect(explicit.loadouts.items).toEqual([]);
+      expect(explicit.libraryError).toBe('slot-frames');
+    });
+
+    it('ignores the library filters when their feature flag is disabled', async () => {
+      vi.stubEnv('ENABLE_LOADOUT_FILTERS', 'false');
+      vi.mocked(getSnapshots).mockResolvedValueOnce(
+        apiOk({ items: [olderSnapshot], facets }),
+      );
+      const result = await loader(
+        makeLoaderArgs({
+          params: DEFAULT_PARAMS,
+          request: `http://localhost${path}?search=Solar&kineticFrame=401&sortDir=asc`,
+        }),
+      );
+      expect(result.library).toBeUndefined();
+      expect(result.loadouts.items).toHaveLength(1);
+      expect(getSnapshots).toHaveBeenCalledWith({
+        query: {
+          userId: 'user-1',
+          characterId: 'char-1',
+          includeStats: true,
+          page: 0,
+          count: 10,
+          minimumGames: 5,
+          sortBy: 'created_at',
+        },
+      });
+    });
+
+    it('applies gear and search, resets page, and keeps selection and shareable filters', async () => {
+      const user = userEvent.setup();
+      const copy = vi.spyOn(navigator.clipboard, 'writeText');
+      vi.mocked(getAuth).mockResolvedValue(createFixtureAuth('user-1', '123'));
+      vi.mocked(getSnapshots).mockResolvedValue(
+        apiOk({
+          items: [olderSnapshot],
+          facets,
+          totalCount: 21,
+        }),
+      );
+      vi.mocked(getSnapshot).mockResolvedValue(apiOk(olderSnapshot));
+      const router = createMemoryRouter(
+        [
+          {
+            path,
+            loader: ({ request }) =>
+              loader(makeLoaderArgs({ request, params: DEFAULT_PARAMS })),
+            shouldRevalidate,
+            HydrateFallback: () => null,
+            Component: () => (
+              <Loadouts
+                {...makeLoadoutsProps(
+                  useLoaderData<LoadoutsProps['loaderData']>(),
+                )}
+              />
+            ),
+          },
+        ],
+        {
+          initialEntries: [
+            `${path}?page=2&minimum=0&compare=snap-1&sortDir=asc&utm_source=ignored`,
+          ],
+        },
+      );
+      render(<RouterProvider router={router} />);
+      await user.click(
+        await screen.findByRole('button', { name: 'Gear filters' }),
+      );
+      const drawer = screen.getByRole('dialog', { name: 'Gear filters' });
+      await user.click(
+        within(drawer).getByRole('button', { name: 'Filter by Kinetic frame' }),
+      );
+      await user.click(
+        screen.getByRole('option', { name: /Adaptive Frame\s*12 loadouts/ }),
+      );
+      await user.click(
+        within(drawer).getByRole('button', { name: 'Filter by Energy frame' }),
+      );
+      await user.click(
+        screen.getByRole('option', { name: /Aggressive Frame\s*11 loadouts/ }),
+      );
+      expect(vi.mocked(getSnapshots)).toHaveBeenCalledTimes(1);
+      await user.click(
+        within(drawer).getByRole('button', { name: 'Apply filters' }),
+      );
+      await waitFor(() => {
+        const params = new URLSearchParams(router.state.location.search);
+        expect(params.get('kineticFrame')).toBe('401');
+        expect(params.get('energyFrame')).toBe('402');
+        expect(params.get('compare')).toBe('snap-1');
+        expect(params.has('page')).toBe(false);
+      });
+
+      await user.type(
+        screen.getByRole('searchbox', { name: 'Search loadouts' }),
+        'Solar',
+      );
+      await user.click(screen.getByRole('button', { name: 'Search' }));
+      await waitFor(() =>
+        expect(router.state.location.search).toContain('search=Solar'),
+      );
+      const next = screen.getByRole('link', { name: 'Next' });
+      const nextParams = new URL(next.getAttribute('href')!, 'http://localhost')
+        .searchParams;
+      expect(Object.fromEntries(nextParams)).toEqual({
+        page: '2',
+        minimum: '0',
+        compare: 'snap-1',
+        sortDir: 'asc',
+        search: 'Solar',
+        kineticFrame: '401',
+        energyFrame: '402',
+      });
+      await user.click(screen.getByRole('button', { name: 'Share' }));
+      const copied = new URL(copy.mock.calls.at(-1)![0]);
+      expect(Object.fromEntries(copied.searchParams)).toEqual({
+        minimum: '0',
+        sortDir: 'asc',
+        search: 'Solar',
+        kineticFrame: '401',
+        energyFrame: '402',
+      });
+
+      await user.click(screen.getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => {
+        const params = new URLSearchParams(router.state.location.search);
+        expect(params.has('compare')).toBe(false);
+        expect(params.get('search')).toBe('Solar');
+        expect(params.get('kineticFrame')).toBe('401');
+      });
     });
   });
 });

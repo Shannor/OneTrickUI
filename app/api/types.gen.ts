@@ -359,7 +359,7 @@ export type TelemetryTraitPerk = {
 };
 
 /**
- * Weapon intrinsic frame / archetype metadata (e.g., Adaptive Frame, Precision Frame, or Exotic intrinsic trait)
+ * Weapon intrinsic plug metadata
  */
 export type TelemetryIntrinsicFrame = {
   hash: bigint;
@@ -388,7 +388,16 @@ export type TelemetryWeaponSummary = {
    * Active gameplay trait perks equipped on a snapshot weapon slot (major trait columns and origin traits). Omitted on the top-level weapons dictionary.
    */
   traitPerks?: Array<TelemetryTraitPerk>;
+  /**
+   * Legacy weapon intrinsic. Includes weapon-specific Exotic perks such as Memento Mori. Use weaponFrame for frame filtering.
+   *
+   * @deprecated
+   */
   intrinsicFrame?: TelemetryIntrinsicFrame;
+  /**
+   * Verified frame on a known non-Exotic weapon. Omitted when its frame cannot be verified.
+   */
+  weaponFrame?: TelemetryIntrinsicFrame;
 };
 
 /**
@@ -836,6 +845,9 @@ export type SnapshotLibraryFacets = {
   powerType: SnapshotFacetOptions;
   exotic: SnapshotFacetOptions;
   perk: SnapshotFacetOptions;
+  kineticFrame?: SnapshotFacetOptions;
+  energyFrame?: SnapshotFacetOptions;
+  powerFrame?: SnapshotFacetOptions;
   intrinsicFrame: SnapshotFacetOptions;
 };
 
@@ -2326,7 +2338,19 @@ export type GetSnapshotsData = {
      */
     perk?: string;
     /**
-     * Decimal manifest hash of an equipped weapon's intrinsic frame. The frame must be on a weapon matching an active weapon-type filter, or an active weapon hash filter if no weapon-type filter applies.
+     * Decimal manifest hash of the equipped non-Exotic Kinetic weapon's intrinsic frame. Combines with the other slot frame filters and with any Kinetic weapon or type filter.
+     */
+    kineticFrame?: SnapshotGearHash;
+    /**
+     * Decimal manifest hash of the equipped non-Exotic Energy weapon's intrinsic frame. Combines with the other slot frame filters and with any Energy weapon or type filter.
+     */
+    energyFrame?: SnapshotGearHash;
+    /**
+     * Decimal manifest hash of the equipped non-Exotic Power weapon's intrinsic frame. Combines with the other slot frame filters and with any Power weapon or type filter.
+     */
+    powerFrame?: SnapshotGearHash;
+    /**
+     * Legacy frame filter. Explicit slot frame filters take precedence. Otherwise the frame must be on an equipped non-Exotic weapon matching an active weapon-type filter, or an active weapon hash filter if no weapon-type filter applies.
      */
     intrinsicFrame?: SnapshotGearHash;
     /**

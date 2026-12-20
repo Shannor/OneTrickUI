@@ -1,5 +1,5 @@
 import { SlidersHorizontal, X } from 'lucide-react';
-import { type ReactNode, useMemo, useState } from 'react';
+import { type ReactNode, useId, useMemo, useState } from 'react';
 import { Button } from '~/components/ui/button';
 import {
   Sheet,
@@ -8,11 +8,11 @@ import {
   SheetTitle,
   SheetTrigger,
 } from '~/components/ui/sheet';
-import type { GearFilterPreview } from '~/hooks/use-metrics-gear-filters';
 import { useIsMobile } from '~/hooks/use-mobile';
 import {
   GEAR_WEAPON_SLOTS,
   GEAR_WEAPON_SLOT_LABELS,
+  type GearCountUnit,
   type GearFilterOptions,
   type GearFilterSelection,
   type GearSlotOptions,
@@ -20,6 +20,7 @@ import {
   type WeaponFilterChanges,
   applyWeaponFilterChanges,
   formatGearCount,
+  getGearFrameFilters,
   parseGearFilters,
   writeGearFilters,
 } from '~/lib/gear-filters';
@@ -28,12 +29,17 @@ import { EXOTIC_TIER_TYPE } from '~/lib/weapon-rarity';
 import { GearFacetPicker } from './gear-facet-picker';
 import { SlotWeaponFilterPicker } from './slot-weapon-filter-picker';
 
-interface CharacterMetricsFilterDrawerProps {
+export interface GearFilterDrawerProps {
   filters: GearFilterSelection;
   options: GearFilterOptions;
-  totalMatches: number;
-  matchedCount: number;
-  preview: (filters: GearFilterSelection) => GearFilterPreview;
+  countUnit?: GearCountUnit;
+  totalCount?: number;
+  matchedCount?: number;
+  showLegacyFramePicker?: boolean;
+  preview?: (filters: GearFilterSelection) => {
+    matchCount: number;
+    options: GearFilterOptions;
+  };
   apply: (filters: GearFilterSelection) => void;
 }
 
@@ -43,11 +49,13 @@ function WeaponSlotFields({
   slot,
   filters,
   options,
+  countUnit,
   onChange,
 }: {
   slot: GearWeaponSlot;
   filters: GearFilterSelection;
   options: GearSlotOptions;
+  countUnit: GearCountUnit;
   onChange: (changes: WeaponFilterChanges) => void;
 }) {
   const label = GEAR_WEAPON_SLOT_LABELS[slot];
@@ -78,7 +86,7 @@ function WeaponSlotFields({
                 weaponValue={filters[slot]}
                 weaponTypeValue={filters[typeKey]}
                 slotOptions={options}
-                countUnit="match"
+                countUnit={countUnit}
                 asField
                 onWeaponChange={(hash) =>
                   onChange({ [slot]: hash, [typeKey]: '' })
@@ -99,7 +107,7 @@ function WeaponSlotFields({
                 searchPlaceholder={`Search ${slot} frames...`}
                 value={filters[frameKey] ?? ''}
                 items={frames}
-                countUnit="match"
+                countUnit={countUnit}
                 asField
                 onValueChange={(hash) => onChange({ [frameKey]: hash })}
               />
@@ -129,10 +137,12 @@ function rollLabel(
 function OtherGearFields({
   filters,
   options,
+  countUnit,
   onChange,
 }: {
   filters: GearFilterSelection;
   options: GearFilterOptions;
+  countUnit: GearCountUnit;
   onChange: (changes: Partial<GearFilterSelection>) => void;
 }) {
   const rolls =
@@ -165,7 +175,7 @@ function OtherGearFields({
             searchPlaceholder="Search exotic armor..."
             value={filters.exoticArmor}
             items={options.exoticArmor}
-            countUnit="match"
+            countUnit={countUnit}
             asField
             onValueChange={(exoticArmor) => onChange({ exoticArmor })}
           />
@@ -179,7 +189,7 @@ function OtherGearFields({
             searchPlaceholder="Search weapon trait perks..."
             value={filters.traitPerk}
             items={options.traitPerks}
-            countUnit="match"
+            countUnit={countUnit}
             asField
             onValueChange={(traitPerk) =>
               onChange({ traitPerk, weaponRoll: '' })
@@ -195,7 +205,7 @@ function OtherGearFields({
             searchPlaceholder="Search weapons or roll perks..."
             value={filters.weaponRoll}
             items={rolls}
-            countUnit="match"
+            countUnit={countUnit}
             asField
             onValueChange={(weaponRoll) =>
               onChange({ weaponRoll, traitPerk: '' })
@@ -244,19 +254,19 @@ function getGearChips(
     const weapon = weapons.find(({ value }) => value === filters[slot]);
     const frame = frames?.find(({ value }) => value === filters[frameKey]);
 
-    if (weapon || filters[typeKey]) {
+    if (filters[slot] || filters[typeKey]) {
       chips.push({
         key: slot,
         group,
-        label: weapon?.label ?? filters[typeKey],
+        label: weapon?.label ?? (filters[typeKey] || `Weapon ${filters[slot]}`),
         clear: applyWeaponFilterChanges(filters, { [slot]: '', [typeKey]: '' }),
       });
     }
-    if (frame) {
+    if (filters[frameKey]) {
       chips.push({
         key: frameKey,
         group,
-        label: frame.label,
+        label: frame?.label ?? `Frame ${filters[frameKey]}`,
         clear: { [frameKey]: '' },
       });
     }
@@ -272,18 +282,18 @@ function getGearChips(
     ({ rollKey }) => rollKey === filters.weaponRoll,
   );
 
-  if (legacy)
+  if (filters.intrinsicFrame)
     chips.push({
       key: 'intrinsicFrame',
       group: 'Frame',
-      label: legacy.label,
+      label: legacy?.label ?? `Frame ${filters.intrinsicFrame}`,
       clear: { intrinsicFrame: '' },
     });
-  if (exotic)
+  if (filters.exoticArmor)
     chips.push({
       key: 'exoticArmor',
       group: 'Armor',
-      label: exotic.label,
+      label: exotic?.label ?? `Exotic ${filters.exoticArmor}`,
       clear: { exoticArmor: '' },
     });
   if (filters.traitPerk)
@@ -311,17 +321,22 @@ function serializeGearFilters(filters: GearFilterSelection) {
   return params.toString();
 }
 
-export function CharacterMetricsFilterDrawer({
+export function GearFilterDrawer({
   filters,
   options,
-  totalMatches,
+  countUnit = 'match',
+  totalCount,
   matchedCount,
+  showLegacyFramePicker = false,
   preview,
   apply,
-}: CharacterMetricsFilterDrawerProps) {
+}: GearFilterDrawerProps) {
   const isMobile = useIsMobile();
   const [draft, setDraft] = useState<GearFilterSelection | null>(null);
-  const result = useMemo(() => draft && preview(draft), [draft, preview]);
+  const result = useMemo(() => draft && preview?.(draft), [draft, preview]);
+  const draftOptions = result?.options ?? options;
+  const weaponsHeadingId = useId();
+  const otherGearHeadingId = useId();
   const pending = draft ? serializeGearFilters(draft) : '';
   const dirty = pending !== serializeGearFilters(filters);
   const chips = getGearChips(filters, options);
@@ -332,12 +347,10 @@ export function CharacterMetricsFilterDrawer({
       ({ value }) => value === draft.intrinsicFrame,
     );
 
-  const availableSlots = result
-    ? GEAR_WEAPON_SLOTS.filter((slot) => {
-        const { weapons, weaponTypes, frames } = result.options[slot];
-        return weapons.length || weaponTypes.length || frames?.length;
-      })
-    : [];
+  const availableSlots = GEAR_WEAPON_SLOTS.filter((slot) => {
+    const { weapons, weaponTypes, frames } = draftOptions[slot];
+    return weapons.length || weaponTypes.length || frames?.length;
+  });
 
   function updateWeapons(changes: WeaponFilterChanges) {
     setDraft(
@@ -399,20 +412,31 @@ export function CharacterMetricsFilterDrawer({
             <SheetHeader className="shrink-0 border-b border-border/70 px-4 pb-3 pr-12 pt-4 text-left sm:px-6 sm:py-5 sm:pr-12">
               <SheetTitle>Gear filters</SheetTitle>
             </SheetHeader>
-            {draft && result && (
+            {draft && (
               <>
                 <div className="min-h-0 flex-1 divide-y divide-border/70 overflow-y-auto overscroll-contain px-4 sm:px-6">
-                  <section
-                    aria-labelledby="metrics-weapon-filters"
-                    className="pt-4"
-                  >
-                    <h2
-                      id="metrics-weapon-filters"
-                      className="text-sm font-semibold"
-                    >
+                  <section aria-labelledby={weaponsHeadingId} className="pt-4">
+                    <h2 id={weaponsHeadingId} className="text-sm font-semibold">
                       Weapons
                     </h2>
-                    {legacy && (
+                    {showLegacyFramePicker &&
+                    !getGearFrameFilters(draft).some(({ slot }) => slot) &&
+                    draftOptions.intrinsicFrames?.length ? (
+                      <div className="mt-3">
+                        <GearFacetPicker
+                          label="Weapon frame"
+                          allLabel="Any frame"
+                          searchPlaceholder="Search weapon frames..."
+                          value={draft.intrinsicFrame}
+                          items={draftOptions.intrinsicFrames}
+                          countUnit={countUnit}
+                          asField
+                          onValueChange={(intrinsicFrame) =>
+                            updateWeapons({ intrinsicFrame })
+                          }
+                        />
+                      </div>
+                    ) : draft.intrinsicFrame ? (
                       <Button
                         type="button"
                         variant="outline"
@@ -420,17 +444,18 @@ export function CharacterMetricsFilterDrawer({
                         className="mt-3 gap-2"
                         onClick={() => updateWeapons({ intrinsicFrame: '' })}
                       >
-                        Frame · {legacy.label}
+                        Frame · {legacy?.label ?? draft.intrinsicFrame}
                         <X className="size-3.5" aria-hidden="true" />
                       </Button>
-                    )}
+                    ) : null}
                     {availableSlots.length ? (
                       availableSlots.map((slot) => (
                         <WeaponSlotFields
                           key={slot}
                           slot={slot}
                           filters={draft}
-                          options={result.options[slot]}
+                          options={draftOptions[slot]}
+                          countUnit={countUnit}
                           onChange={updateWeapons}
                         />
                       ))
@@ -441,31 +466,39 @@ export function CharacterMetricsFilterDrawer({
                     )}
                   </section>
                   <section
-                    aria-labelledby="metrics-other-gear"
+                    aria-labelledby={otherGearHeadingId}
                     className="space-y-3 py-4"
                   >
                     <h2
-                      id="metrics-other-gear"
+                      id={otherGearHeadingId}
                       className="text-sm font-semibold"
                     >
                       Other gear
                     </h2>
                     <OtherGearFields
                       filters={draft}
-                      options={result.options}
+                      options={draftOptions}
+                      countUnit={countUnit}
                       onChange={updateOtherGear}
                     />
                   </section>
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border/70 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:px-6">
                   <div>
-                    <p
-                      role="status"
-                      className="text-sm font-semibold tabular-nums"
-                    >
-                      {result.matchCount} of{' '}
-                      {formatGearCount(totalMatches, 'match')}
-                    </p>
+                    {result && totalCount !== undefined && (
+                      <p
+                        role="status"
+                        className="text-sm font-semibold tabular-nums"
+                      >
+                        {result.matchCount} of{' '}
+                        {formatGearCount(totalCount, countUnit)}
+                      </p>
+                    )}
+                    {!preview && dirty && (
+                      <p className="text-xs text-muted-foreground">
+                        Option counts reflect applied filters.
+                      </p>
+                    )}
                     <Button
                       type="button"
                       variant="ghost"
@@ -485,9 +518,11 @@ export function CharacterMetricsFilterDrawer({
             )}
           </SheetContent>
         </Sheet>
-        <span className="text-xs font-medium tabular-nums text-muted-foreground">
-          {matchedCount} of {formatGearCount(totalMatches, 'match')}
-        </span>
+        {matchedCount !== undefined && totalCount !== undefined && (
+          <span className="text-xs font-medium tabular-nums text-muted-foreground">
+            {matchedCount} of {formatGearCount(totalCount, countUnit)}
+          </span>
+        )}
       </div>
       {chips.length > 0 && (
         <div className="flex min-w-0 flex-wrap gap-2">

@@ -4,6 +4,10 @@ import {
   type SanitizeSearchParamsOptions,
   sanitizeSearchParams,
 } from '../../server/query-guard.mjs';
+import {
+  parseLoadoutLibraryFilters,
+  writeLoadoutLibraryFilters,
+} from './loadout-library-filters';
 
 export { sanitizeSearchParams };
 
@@ -163,6 +167,7 @@ export function parseSessionStatusFilter(
 function pickAllowedLoadoutParams(
   currentSearch: string,
   defaultMinimumGames: LoadoutMinimumGamesOption = 5,
+  includeLibraryFilters = false,
 ): URLSearchParams {
   const sanitized = sanitizeSearchParams(currentSearch);
   const filtered = new URLSearchParams();
@@ -190,6 +195,10 @@ function pickAllowedLoadoutParams(
     filtered.set('page', page.toString());
   }
 
+  if (includeLibraryFilters) {
+    writeLoadoutLibraryFilters(filtered, parseLoadoutLibraryFilters(sanitized));
+  }
+
   const comparison = sanitized.get(LOADOUT_COMPARE_PARAM);
   if (comparison !== null) {
     filtered.set(
@@ -209,6 +218,29 @@ function pickAllowedLoadoutParams(
   return filtered;
 }
 
+export function setLoadoutListFilter(
+  params: URLSearchParams,
+  key: 'mode' | 'minimum' | 'sortBy',
+  val: string,
+  defaultMinimumGames: LoadoutMinimumGamesOption = 5,
+): void {
+  const value =
+    key === 'mode'
+      ? parseGameMode(val)
+      : key === 'minimum'
+        ? parseMinimumGames(val, defaultMinimumGames).toString()
+        : parseSortBy(val);
+  const defaultValue = {
+    mode: 'allGameModes',
+    minimum: defaultMinimumGames.toString(),
+    sortBy: 'created_at',
+  }[key];
+  if (value === defaultValue) params.delete(key);
+  else params.set(key, value);
+
+  params.delete('page');
+}
+
 export function buildLoadoutsFilterUrl(
   currentSearch: string,
   pathname: string,
@@ -218,30 +250,7 @@ export function buildLoadoutsFilterUrl(
 ): string {
   const params = pickAllowedLoadoutParams(currentSearch, defaultMinimumGames);
 
-  if (key === 'mode') {
-    const mode = parseGameMode(val);
-    if (mode !== 'allGameModes') {
-      params.set('mode', mode);
-    } else {
-      params.delete('mode');
-    }
-  } else if (key === 'minimum') {
-    const minimum = parseMinimumGames(val, defaultMinimumGames);
-    if (minimum !== defaultMinimumGames) {
-      params.set('minimum', minimum.toString());
-    } else {
-      params.delete('minimum');
-    }
-  } else if (key === 'sortBy') {
-    const sortBy = parseSortBy(val);
-    if (sortBy !== 'created_at') {
-      params.set('sortBy', sortBy);
-    } else {
-      params.delete('sortBy');
-    }
-  }
-
-  params.delete('page');
+  setLoadoutListFilter(params, key, val, defaultMinimumGames);
 
   const query = params.toString();
   return query ? `?${query}` : pathname;
@@ -252,8 +261,13 @@ export function buildLoadoutsPageUrl(
   pathname: string,
   newPage: number,
   defaultMinimumGames: LoadoutMinimumGamesOption = 5,
+  includeLibraryFilters = false,
 ): string {
-  const params = pickAllowedLoadoutParams(currentSearch, defaultMinimumGames);
+  const params = pickAllowedLoadoutParams(
+    currentSearch,
+    defaultMinimumGames,
+    includeLibraryFilters,
+  );
   if (newPage > 1) {
     params.set('page', newPage.toString());
   } else {
@@ -262,4 +276,26 @@ export function buildLoadoutsPageUrl(
 
   const query = params.toString();
   return query ? `?${query}` : pathname;
+}
+
+export function buildLoadoutsShareSearch(
+  currentSearch: string,
+  defaultMinimumGames: LoadoutMinimumGamesOption = 5,
+): string {
+  const params = pickAllowedLoadoutParams(
+    currentSearch,
+    defaultMinimumGames,
+    true,
+  );
+  for (const key of [
+    'page',
+    LOADOUT_COMPARE_PARAM,
+    LOADOUT_COMPARE_MODE_PARAM,
+    'map',
+    'fireteam',
+  ]) {
+    params.delete(key);
+  }
+  const query = params.toString();
+  return query ? `?${query}` : '';
 }
