@@ -994,6 +994,32 @@ describe('deriveMetricsAnchorGearInsights', () => {
     ).toBeUndefined();
   });
 
+  it('labels a frame-only filter when the caller does not supply a frame name', () => {
+    const snapshotId = 'snap-rose-frame';
+    const matches = makeBatch(3, () => ({ snapshotId }));
+    const snapshots = {
+      [snapshotId]: {
+        id: snapshotId,
+        name: 'Rose',
+        isFocused: false,
+        kinetic: {
+          ...WEAPONS['1003'],
+          intrinsicFrame: { hash: 601n, name: 'Lightweight Frame' },
+        },
+      },
+    };
+
+    expect(
+      deriveMetricsAnchorGearInsights({
+        scopedBaselineMatches: matches,
+        scopedGearMatches: matches,
+        snapshots,
+        weapons: WEAPONS,
+        filters: { ...EMPTY_FILTERS, intrinsicFrame: '601' },
+      }),
+    ).toMatchObject({ anchorLabel: 'Selected Frame' });
+  });
+
   it('returns unmet threshold reasons when a gear filter is active but sample sizes fall short', () => {
     const matches = [
       ...makeBatch(5, () => ({

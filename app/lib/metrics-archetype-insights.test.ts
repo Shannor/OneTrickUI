@@ -6,7 +6,9 @@ import {
 } from '~/test/telemetry-fixtures';
 
 import { parseGearFilters } from './gear-filters';
+import { summarizeMatchSamples } from './metrics';
 import { deriveMetricsArchetypeInsights } from './metrics-archetype-insights';
+import { filterTelemetryMatchesByGear } from './metrics-gear-filters';
 
 const adaptive = { hash: 601n, name: 'Adaptive Frame' };
 const precision = { hash: 602n, name: 'Precision Frame' };
@@ -48,6 +50,10 @@ const snapshots = {
       itemHash: 1007n,
       intrinsicFrame: adaptive,
     }),
+  }),
+  adaptiveOnly: makeTelemetrySnapshotSummary({ kinetic: anchor }),
+  precisionOnly: makeTelemetrySnapshotSummary({
+    kinetic: { ...anchor, itemHash: 1006n, intrinsicFrame: precision },
   }),
   unknown: makeTelemetrySnapshotSummary({
     kinetic: { ...anchor, intrinsicFrame: undefined },
@@ -159,3 +165,44 @@ it('tests map pivots in the focused slot while holding the other slot frame fixe
     }),
   ]);
 });
+
+it.each([
+  { sharedKills: 0, alternativeKills: 10, recommendsSwap: false },
+  { sharedKills: 20, alternativeKills: 30, recommendsSwap: true },
+])(
+  'uses the destination frame sample when both frames were equipped (shared kills: $sharedKills)',
+  ({ sharedKills, alternativeKills, recommendsSwap }) => {
+    const baselineMatches = [
+      ...sample('adaptiveOnly', 3, 20, false),
+      ...sample('different', 10, sharedKills, false),
+      ...sample('precisionOnly', 2, alternativeKills, true),
+    ];
+    const filters = parseGearFilters(new URLSearchParams('intrinsicFrame=601'));
+    const insights = deriveMetricsArchetypeInsights({
+      baselineMatches,
+      snapshots,
+      weapons: {},
+      filters,
+    });
+    const map = insights?.maps[0];
+
+    expect(map).toMatchObject({
+      location: 'Javelin-4',
+      gearGames: 13,
+      baselineGames: 2,
+    });
+
+    if (recommendsSwap) {
+      const destination = filterTelemetryMatchesByGear(
+        baselineMatches,
+        snapshots,
+        {},
+        { ...filters, intrinsicFrame: '602' },
+      );
+      const { games, kd, winPct } = summarizeMatchSamples(destination);
+      expect(map?.pivot).toMatchObject({ id: '602', games, kd, winPct });
+    } else {
+      expect(map?.pivot).toBeUndefined();
+    }
+  },
+);

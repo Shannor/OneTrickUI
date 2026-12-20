@@ -223,8 +223,10 @@ export function deriveMetricsArchetypeInsights({
       map.selected.push(match);
     } else {
       map.others.push(match);
-      for (const frame of frames.values()) {
-        recordFrameSample(map.byFrame, frame, match);
+    }
+    for (const alternative of frames.values()) {
+      if (alternative.hash !== frame.hash) {
+        recordFrameSample(map.byFrame, alternative, match);
       }
     }
   }

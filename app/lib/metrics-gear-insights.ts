@@ -354,6 +354,10 @@ function resolveActiveAnchorLabel(
     parts.push('Selected Roll');
   }
 
+  if (parts.length === 0 && getGearFrameFilters(filters).length > 0) {
+    return 'Selected Frame';
+  }
+
   return parts.join(' + ');
 }
 

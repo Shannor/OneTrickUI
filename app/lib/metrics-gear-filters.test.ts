@@ -162,6 +162,21 @@ it('scopes frames to the same equipped weapon as the selected type', () => {
     filterTelemetryMatchesByGear(matches, snapshots, weapons, filters),
   ).toEqual([matches[2]]);
 
+  expect(
+    getScopedMetricsGearFilterOptions(
+      matches,
+      snapshots,
+      weapons,
+      standalone,
+      all,
+    ).kinetic.weaponTypes,
+  ).toEqual([{ name: 'Hand Cannon', matchCount: 1 }]);
+
+  expect(
+    getScopedMetricsGearFilterOptions(matches, snapshots, weapons, filters, all)
+      .energy.weaponTypes,
+  ).toEqual([{ name: 'Shotgun', matchCount: 3 }]);
+
   const slotFilters = {
     ...EMPTY_FILTER,
     kineticType: 'Hand Cannon',

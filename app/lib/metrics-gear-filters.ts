@@ -439,6 +439,14 @@ function recordExoticArmor(
   });
 }
 
+function finalizeWeaponTypes(
+  typeCounts: ReadonlyMap<string, number>,
+): MetricsGearWeaponTypeOption[] {
+  return [...typeCounts]
+    .map(([name, matchCount]) => ({ name, matchCount }))
+    .sort(compareByMatchCountAndName);
+}
+
 function finalizeSlotOptions(
   accumulator: SlotAccumulator,
 ): MetricsGearSlotOptions {
@@ -448,9 +456,7 @@ function finalizeSlotOptions(
       b.kills - a.kills ||
       a.name.localeCompare(b.name),
   );
-  const weaponTypes = [...accumulator.weaponTypes.entries()]
-    .map(([name, matchCount]) => ({ name, matchCount }))
-    .sort(compareByMatchCountAndName);
+  const weaponTypes = finalizeWeaponTypes(accumulator.weaponTypes);
 
   return {
     weapons,
@@ -800,7 +806,7 @@ function preserveSelectedSlotOption(
     }
   }
 
-  if (weaponType && !scoped.weaponTypeNames.has(weaponType)) {
+  if (weaponType && !weaponTypes.some(({ name }) => name === weaponType)) {
     const fromAll = all.weaponTypes.find((item) => item.name === weaponType);
     if (fromAll) {
       weaponTypes.push({ ...fromAll, matchCount: 0 });
@@ -814,6 +820,40 @@ function preserveSelectedSlotOption(
     weaponHashes: new Set(weapons.map((item) => item.itemHash)),
     weaponTypeNames: new Set(weaponTypes.map((item) => item.name)),
   };
+}
+
+function scopeLegacyFrameWeaponTypes(
+  slot: TelemetryWeaponSlot,
+  matches: readonly TelemetryMatch[],
+  snapshots: Record<string, TelemetrySnapshotSummary>,
+  weapons: Record<string, TelemetryWeaponSummary>,
+  filters: GearFilterSelection,
+): MetricsGearWeaponTypeOption[] {
+  const { intrinsicFrame } = filters;
+  const candidateMatches = filterTelemetryMatchesByGear(
+    matches,
+    snapshots,
+    weapons,
+    { ...filters, intrinsicFrame: '' },
+  );
+  const typeCounts = new Map<string, number>();
+  const typeKey = `${slot}Type` as const;
+  for (const match of candidateMatches) {
+    const equipped =
+      resolveEquippedMatchWeapons(match, snapshots, weapons) ?? [];
+    const name = equipped.find(
+      (weapon) => weapon.slot === slot,
+    )?.itemTypeDisplayName;
+    if (
+      name &&
+      getWeaponsInFrameScope(equipped, { ...filters, [typeKey]: name }).some(
+        (weapon) => weapon.intrinsicFrame?.hash === intrinsicFrame,
+      )
+    ) {
+      typeCounts.set(name, (typeCounts.get(name) ?? 0) + 1);
+    }
+  }
+  return finalizeWeaponTypes(typeCounts);
 }
 
 function scopeSlotOptions(
@@ -862,8 +902,18 @@ function scopeSlotOptions(
     weapons,
   )[slot];
 
+  const weaponTypes =
+    getGearFrameFilters(otherFilters)[0]?.key === 'intrinsicFrame'
+      ? scopeLegacyFrameWeaponTypes(
+          slot,
+          matches,
+          snapshots,
+          weapons,
+          otherFilters,
+        )
+      : scoped.weaponTypes;
   return preserveSelectedSlotOption(
-    { ...scoped, ...frameOptions },
+    { ...scoped, ...frameOptions, weaponTypes },
     fallbackOptions[slot],
     getSlotFilterPair(filters, slot),
   );
