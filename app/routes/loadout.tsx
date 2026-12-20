@@ -8,6 +8,8 @@ import {
   NavLink,
   Outlet,
   type ShouldRevalidateFunctionArgs,
+  data,
+  isRouteErrorResponse,
   redirect,
   useLocation,
   useParams,
@@ -28,6 +30,7 @@ import {
   snapshotBelongsToProfile,
 } from '~/.server/snapshots';
 import { Empty } from '~/components/empty';
+import { ErrorBoundaryContent } from '~/components/error-boundary-content';
 import { LoadoutHeaderActions } from '~/components/loadout-header-actions';
 import { LoadoutUpdateForm } from '~/components/loadout-update-form';
 import { Button } from '~/components/ui/button';
@@ -57,11 +60,17 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
       ? `${devOrigin}/${sharablePath}`
       : `https://d2onetrick.com/${sharablePath}`;
 
-  const [auth, { data: snapshot, error }] = await Promise.all([
+  const [auth, { data: snapshot, error, response }] = await Promise.all([
     request ? getAuth(request) : Promise.resolve(undefined),
     getCachedSnapshot(request, snapshotId),
   ]);
   const isOwner = Boolean(auth?.id && auth.id === id);
+
+  if (response?.status === 404 || (!error && !snapshot)) {
+    optOutPublicCache(context);
+    log.set({ snapshot: { id: snapshotId, found: false } });
+    throw data('Loadout Not Found', { status: 404, statusText: 'Not Found' });
+  }
 
   if (error) {
     optOutPublicCache(context);
@@ -71,17 +80,6 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     return {
       snapshot: undefined,
       error: 'Failed to load loadout',
-      path,
-      similarCount: 0 as number | Promise<number>,
-      sessionCount: 0 as number | Promise<number>,
-    };
-  }
-  if (!snapshot) {
-    optOutPublicCache(context);
-    log.set({ snapshot: { id: snapshotId, found: false } });
-    return {
-      snapshot: undefined,
-      error: 'Loadout Not Found',
       path,
       similarCount: 0 as number | Promise<number>,
       sessionCount: 0 as number | Promise<number>,
@@ -330,13 +328,13 @@ export function Loadout({ loaderData }: Route.ComponentProps) {
   if (!snapshot || error) {
     return (
       <div className="flex flex-col gap-4">
-        <title>Loadout Not Found | 1 Trick</title>
+        <title>Unable to Load Loadout | 1 Trick</title>
         <meta
           name="description"
           content="We couldn't load this loadout snapshot on 1 Trick."
         />
         <Empty
-          title="No Loadout Found"
+          title="Unable to Load Loadout"
           description="We couldn't load this loadout snapshot. Please try again later."
         >
           <Button asChild variant="outline">
@@ -469,3 +467,26 @@ export function Loadout({ loaderData }: Route.ComponentProps) {
 }
 
 export default Loadout;
+
+export function ErrorBoundary({ error, params }: Route.ErrorBoundaryProps) {
+  if (!isRouteErrorResponse(error) || error.status !== 404) {
+    return <ErrorBoundaryContent error={error} />;
+  }
+
+  const { id, characterId } = params;
+  const description = 'This loadout is no longer available.';
+
+  return (
+    <>
+      <title>Loadout Not Found | 1 Trick</title>
+      <meta name="description" content={description} />
+      <Empty title="Loadout Not Found" description={description}>
+        <Button asChild variant="outline">
+          <Link to={`/profile/${id}/c/${characterId}/loadouts`}>
+            Back to Loadouts
+          </Link>
+        </Button>
+      </Empty>
+    </>
+  );
+}

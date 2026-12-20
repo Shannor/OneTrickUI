@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from 'react';
-import type { ShouldRevalidateFunctionArgs } from 'react-router';
+import { type ShouldRevalidateFunctionArgs, data } from 'react-router';
 import {
   markPublicCacheable,
   optOutPublicCache,
@@ -30,6 +30,15 @@ import { buildTelemetryKillBreakdown } from '~/lib/metrics-gear-filters';
 
 import type { Route } from './+types/loadout-metrics';
 
+const unavailableMetrics = {
+  matches: [] as TelemetryMatch[],
+  weapons: {} as Record<string, TelemetryWeaponSummary>,
+  hasWeaponTelemetry: false,
+  totalCount: 0,
+  truncated: false,
+  error: 'Failed to load loadout metrics',
+};
+
 export async function loader({ params, context }: Route.LoaderArgs) {
   const log = getRequestLogger(context);
   const { id: userId, characterId, snapshotId } = params;
@@ -38,70 +47,64 @@ export async function loader({ params, context }: Route.LoaderArgs) {
     snapshot: { id: snapshotId, userId, characterId },
   });
 
+  let result: Awaited<ReturnType<typeof getCharacterTelemetry<false>>>;
   try {
-    const { data, error } = await getCharacterTelemetry({
+    result = await getCharacterTelemetry({
       path: { userId, characterId },
       query: { snapshotId },
     });
-
-    if (error) {
-      optOutPublicCache(context);
-      log.error('Failed to fetch loadout telemetry', {
-        snapshot: { id: snapshotId, userId, characterId, error },
-      });
-      return {
-        matches: [] as TelemetryMatch[],
-        weapons: {} as Record<string, TelemetryWeaponSummary>,
-        hasWeaponTelemetry: false,
-        totalCount: 0,
-        truncated: false,
-        error: 'Failed to load loadout metrics',
-      };
-    }
-
-    const matches = data?.matches ?? [];
-    const hasWeaponTelemetry = data?.weapons != null;
-    const weapons = data?.weapons ?? {};
-    const totalCount = data?.totalCount ?? matches.length;
-    const truncated = Boolean(data?.truncated);
-
-    log.set({
-      snapshot: {
-        id: snapshotId,
-        userId,
-        characterId,
-        matchCount: matches.length,
-        weaponCount: Object.keys(weapons).length,
-        totalCount,
-        truncated,
-      },
-    });
-
-    markPublicCacheable(context);
-
-    return {
-      matches,
-      weapons,
-      hasWeaponTelemetry,
-      totalCount,
-      truncated,
-      error: undefined,
-    };
   } catch (err) {
     optOutPublicCache(context);
     log.error(
       err instanceof Error ? err : 'Failed to fetch loadout telemetry',
       { snapshot: { id: snapshotId, userId, characterId } },
     );
-    return {
-      matches: [] as TelemetryMatch[],
-      weapons: {} as Record<string, TelemetryWeaponSummary>,
-      hasWeaponTelemetry: false,
-      totalCount: 0,
-      truncated: false,
-      error: 'Failed to load loadout metrics',
-    };
+    return unavailableMetrics;
   }
+
+  const { data: telemetry, error, response } = result;
+  if (response?.status === 404) {
+    optOutPublicCache(context);
+    log.set({ snapshot: { id: snapshotId, found: false } });
+    throw data('Loadout Not Found', { status: 404, statusText: 'Not Found' });
+  }
+
+  if (error) {
+    optOutPublicCache(context);
+    log.error('Failed to fetch loadout telemetry', {
+      snapshot: { id: snapshotId, userId, characterId, error },
+    });
+    return unavailableMetrics;
+  }
+
+  const matches = telemetry?.matches ?? [];
+  const hasWeaponTelemetry = telemetry?.weapons != null;
+  const weapons = telemetry?.weapons ?? {};
+  const totalCount = telemetry?.totalCount ?? matches.length;
+  const truncated = Boolean(telemetry?.truncated);
+
+  log.set({
+    snapshot: {
+      id: snapshotId,
+      userId,
+      characterId,
+      matchCount: matches.length,
+      weaponCount: Object.keys(weapons).length,
+      totalCount,
+      truncated,
+    },
+  });
+
+  markPublicCacheable(context);
+
+  return {
+    matches,
+    weapons,
+    hasWeaponTelemetry,
+    totalCount,
+    truncated,
+    error: undefined,
+  };
 }
 
 export function shouldRevalidate({

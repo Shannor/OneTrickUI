@@ -1,11 +1,17 @@
 import '@testing-library/jest-dom';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { createLogger, withAuditMethods } from 'evlog';
 import type { ComponentProps } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { cacheControlContext } from '~/.server/cache-control';
-import { type GameMode, type TelemetryMatch, getCharacterTelemetry } from '~/api';
+import { loggerContext } from '~/.server/logger';
+import {
+  type GameMode,
+  type TelemetryMatch,
+  getCharacterTelemetry,
+} from '~/api';
 import {
   apiError,
   apiOk,
@@ -149,9 +155,33 @@ describe('loadout-metrics route loader and component', () => {
     expect(cacheState).toEqual({ publicEligible: true, optOut: false });
   });
 
-  it('returns error state and opts out of public cache when getCharacterTelemetry fails', async () => {
+  it('returns 404 for missing loadout telemetry without logging an error', async () => {
     vi.mocked(getCharacterTelemetry).mockResolvedValueOnce(
       apiError(makeOneTrickError({ message: 'Not Found' }), 404),
+    );
+
+    const log = withAuditMethods(createLogger());
+    const logError = vi.spyOn(log, 'error');
+    const cacheState = { publicEligible: true, optOut: false };
+    const context = makeRouterContext((ctx) => {
+      ctx.set(loggerContext, log);
+      ctx.set(cacheControlContext, cacheState);
+    });
+
+    await expect(
+      loader(makeLoaderArgs({ params: DEFAULT_PARAMS, context })),
+    ).rejects.toMatchObject({
+      data: 'Loadout Not Found',
+      init: { status: 404 },
+    });
+
+    expect(cacheState.optOut).toBe(true);
+    expect(logError).not.toHaveBeenCalled();
+  });
+
+  it('returns error state and opts out of public cache when telemetry is unavailable', async () => {
+    vi.mocked(getCharacterTelemetry).mockResolvedValueOnce(
+      apiError(makeOneTrickError({ message: 'Service unavailable' }), 503),
     );
 
     const cacheState = { publicEligible: true, optOut: false };

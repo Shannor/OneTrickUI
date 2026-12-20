@@ -21,16 +21,23 @@ export async function loader({ params, request, context }: Route.LoaderArgs) {
   if (error || !profile) {
     optOutPublicCache(context);
     const status = response?.status;
-    log.error('Failed to fetch user profile in profile-state loader', {
-      profile: { userId: params.id, status, error },
-    });
-    return {
+    const unavailable = {
       type: 'error',
+      profile: undefined,
+      auth: undefined,
       error: error?.message ?? 'Profile not found',
       status,
       isNotFound: status === 404,
       isSignedIn: Boolean(auth),
     } as const;
+    if (unavailable.isNotFound) {
+      log.set({ profile: { userId: params.id, found: false } });
+      return data(unavailable, { status: 404 });
+    }
+    log.error('Failed to fetch user profile in profile-state loader', {
+      profile: { userId: params.id, status, error },
+    });
+    return unavailable;
   }
 
   if (auth && params.id === auth.id) {

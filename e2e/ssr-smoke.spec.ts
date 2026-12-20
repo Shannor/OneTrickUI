@@ -221,6 +221,23 @@ test.describe('SSR smoke journeys', () => {
     await guards.assertClean();
   });
 
+  test('Deleted loadout detail and metrics return a not-found page with HTTP 404', async ({
+    request,
+  }) => {
+    const loadoutsPath = '/profile/smoke-user/c/char-hunter/loadouts';
+    for (const suffix of ['', '/metrics']) {
+      const response = await request.get(
+        `${loadoutsPath}/snap-deleted${suffix}`,
+      );
+
+      expect(response.status()).toBe(404);
+      const html = await response.text();
+      expect(html).toContain('Loadout Not Found');
+      const backLink = html.match(/<a\b[^>]*>Back to Loadouts<\/a>/)?.[0];
+      expect(backLink).toContain(`href="${loadoutsPath}"`);
+    }
+  });
+
   test('Character metrics route SSRs and hydrates KPI tabs, trend panel, and map telemetry', async ({
     page,
   }) => {

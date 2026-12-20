@@ -23,6 +23,10 @@ export const CHANGELOG: ReleaseNote[] = [
     changes: [
       {
         type: 'fix',
+        text: 'Deleted loadout links now show a clear message with a link back to the Guardian’s loadouts.',
+      },
+      {
+        type: 'fix',
         text: 'Performance charts use neutral labels when you view another Guardian’s sessions or metrics, so it’s clear whose stats you’re seeing.',
       },
       {
