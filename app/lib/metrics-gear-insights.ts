@@ -6,8 +6,14 @@ import type {
 import { calculatePercentage, calculateRatio } from '~/calculations/precision';
 import {
   type GearFilterSelection,
+  type GearFrameFilter,
+  getGearFrameFilters,
   hasActiveGearFilter,
 } from '~/lib/gear-filters';
+import {
+  type MetricsArchetypeInsights,
+  deriveMetricsArchetypeInsights,
+} from '~/lib/metrics-archetype-insights';
 import {
   type ResolvedWeaponSlot,
   type TelemetryWeaponSlot,
@@ -87,7 +93,8 @@ export interface ExoticArmorPairingInsight {
   kdDelta: number;
 }
 
-export type MapFitPivotKind = 'weapon' | 'weaponType' | 'exoticArmor' | 'loadout';
+export type MapFitPivotKind =
+  'weapon' | 'weaponType' | 'exoticArmor' | 'loadout' | 'intrinsicFrame';
 
 export interface MapFitPivotSuggestion {
   kind: MapFitPivotKind;
@@ -133,6 +140,7 @@ export interface MetricsAnchorGearInsights {
   companionPairing?: CompanionWeaponPairingInsight;
   exoticPairing?: ExoticArmorPairingInsight;
   mapFit?: GearMapFitInsight;
+  archetype?: MetricsArchetypeInsights;
   unmetReasons: AnchorInsightGapReason[];
 }
 
@@ -143,6 +151,7 @@ export interface DeriveMetricsAnchorGearInsightsParams {
   weapons: Record<string, TelemetryWeaponSummary>;
   filters: GearFilterSelection;
   hasWeaponTelemetry?: boolean;
+  frameComparison?: GearFrameFilter & { name: string };
 }
 
 interface PerformanceAccumulator {
@@ -343,6 +352,10 @@ function resolveActiveAnchorLabel(
     parts.push(filters.traitPerk);
   } else if (filters.weaponRoll && parts.length === 0) {
     parts.push('Selected Roll');
+  }
+
+  if (parts.length === 0 && getGearFrameFilters(filters).length > 0) {
+    return 'Selected Frame';
   }
 
   return parts.join(' + ');
@@ -682,6 +695,7 @@ function evaluateExoticArmorPairing(
   snapshots: Record<string, TelemetrySnapshotSummary>,
   weapons: Record<string, TelemetryWeaponSummary>,
   filters: GearFilterSelection,
+  anchorLabel = resolveActiveAnchorLabel(filters, weapons, snapshots),
 ): {
   insight?: ExoticArmorPairingInsight;
   unmetReason?: AnchorInsightGapReason;
@@ -696,7 +710,8 @@ function evaluateExoticArmorPairing(
     filters.energy ||
     filters.energyType ||
     filters.power ||
-    filters.powerType,
+    filters.powerType ||
+    getGearFrameFilters(filters).length,
   );
   if (!hasWeaponFilter) {
     return {};
@@ -733,11 +748,11 @@ function evaluateExoticArmorPairing(
       entry.icon = exotic.icon;
     }
     if (!entry.itemTypeDisplayName && exotic.itemTypeDisplayName) {
-      entry.itemTypeDisplayName = exotic.itemTypeDisplayName.trim() || undefined;
+      entry.itemTypeDisplayName =
+        exotic.itemTypeDisplayName.trim() || undefined;
     }
   }
 
-  const anchorLabel = resolveActiveAnchorLabel(filters, weapons, snapshots);
   const allEntries = [...byExotic.values()];
   const qualifying = allEntries.filter(
     (entry) => entry.games >= MIN_EXOTIC_PAIRING_GAMES,
@@ -1382,43 +1397,63 @@ export function deriveMetricsAnchorGearInsights({
   weapons,
   filters,
   hasWeaponTelemetry,
-}: DeriveMetricsAnchorGearInsightsParams): MetricsAnchorGearInsights | undefined {
+  frameComparison,
+}: DeriveMetricsAnchorGearInsightsParams):
+  MetricsAnchorGearInsights | undefined {
   if (!hasActiveGearFilter(filters) || scopedGearMatches.length === 0) {
     return undefined;
   }
 
-  const pairing = evaluateCompanionWeaponPairing(
-    scopedGearMatches,
+  const archetype = deriveMetricsArchetypeInsights({
+    baselineMatches: scopedBaselineMatches,
     snapshots,
     weapons,
     filters,
-    hasWeaponTelemetry,
-  );
+    frame: frameComparison,
+  });
+  const anchorLabel =
+    frameComparison?.name ??
+    resolveActiveAnchorLabel(filters, weapons, snapshots);
+  const pairing = archetype
+    ? undefined
+    : evaluateCompanionWeaponPairing(
+        scopedGearMatches,
+        snapshots,
+        weapons,
+        filters,
+        hasWeaponTelemetry,
+      );
   const exotic = evaluateExoticArmorPairing(
     scopedGearMatches,
     snapshots,
     weapons,
     filters,
+    anchorLabel,
   );
-  const mapFit = evaluateGearMapFit(
-    scopedBaselineMatches,
-    scopedGearMatches,
-    snapshots,
-    weapons,
-    filters,
-  );
+  const mapFit = archetype
+    ? undefined
+    : evaluateGearMapFit(
+        scopedBaselineMatches,
+        scopedGearMatches,
+        snapshots,
+        weapons,
+        filters,
+      );
 
   const unmetReasons: AnchorInsightGapReason[] = [];
-  if (pairing.unmetReason) unmetReasons.push(pairing.unmetReason);
+  if (pairing?.unmetReason) unmetReasons.push(pairing.unmetReason);
   if (exotic.unmetReason) unmetReasons.push(exotic.unmetReason);
-  if (mapFit.unmetReason) unmetReasons.push(mapFit.unmetReason);
+  if (mapFit?.unmetReason) unmetReasons.push(mapFit.unmetReason);
 
   return {
-    anchorLabel: resolveActiveAnchorLabel(filters, weapons, snapshots),
+    anchorLabel,
     matchCount: scopedGearMatches.length,
-    companionPairing: pairing.insight,
+    companionPairing: pairing?.insight,
     exoticPairing: exotic.insight,
-    mapFit: mapFit.insight,
+    mapFit: archetype?.maps.length
+      ? { anchorLabel, maps: archetype.maps }
+      : mapFit?.insight,
+    archetype,
     unmetReasons,
   };
 }

@@ -14,6 +14,7 @@ import {
   type GearFilterOptions,
   type GearFilterSelection,
   type GearSlotOptions,
+  type GearWeaponSlot,
   hasActiveGearFilter,
   parseGearFilters,
   validateGearFilters,
@@ -44,6 +45,7 @@ export interface MetricsGearFiltersState {
   hasActiveFilter: boolean;
   filteredMatches: TelemetryMatch[];
   filteredMatchesWithoutRoll: TelemetryMatch[];
+  previewFilters: (selection: GearFilterSelection) => GearFilterPreview;
   setKinetic: (itemHash: string) => void;
   setKineticType: (typeName: string) => void;
   clearKinetic: () => void;
@@ -53,12 +55,19 @@ export interface MetricsGearFiltersState {
   setPower: (itemHash: string) => void;
   setPowerType: (typeName: string) => void;
   clearPower: () => void;
+  setIntrinsicFrame: (hash: string) => void;
+  setSlotFrame: (slot: GearWeaponSlot, hash: string) => void;
   setExoticArmor: (itemHash: string) => void;
   setTraitPerk: (perkName: string) => void;
   setWeaponRoll: (rollKey: string) => void;
   clearWeaponRoll: () => void;
   replaceGearFilters: (next: Partial<GearFilterSelection>) => void;
   clearGearFilters: () => void;
+}
+
+export interface GearFilterPreview {
+  options: GearFilterOptions;
+  matchCount: number;
 }
 
 function toGearItem(
@@ -77,11 +86,31 @@ function toGearItem(
 function toSlotOptions(slot: MetricsGearSlotOptions): GearSlotOptions {
   return {
     weapons: slot.weapons.map(toGearItem),
+    frames: slot.frames.map(toFrameItem),
     weaponTypes: slot.weaponTypes.map(({ name, matchCount }) => ({
       value: name,
       label: name,
       count: matchCount,
     })),
+  };
+}
+
+function toFrameItem({
+  hash,
+  name,
+  icon,
+  matchCount,
+  weaponNames,
+}: MetricsGearSlotOptions['frames'][number]): GearFacetItem {
+  const [example] = weaponNames;
+  const additional = weaponNames.size - 1;
+  return {
+    value: hash,
+    label: name,
+    subtitle: additional > 0 ? `${example} + ${additional} more` : example,
+    icon,
+    darkIconBackdrop: true,
+    count: matchCount,
   };
 }
 
@@ -92,6 +121,7 @@ function toGearFilterOptions(
     kinetic: toSlotOptions(options.kinetic),
     energy: toSlotOptions(options.energy),
     power: toSlotOptions(options.power),
+    intrinsicFrames: options.intrinsicFrames.map(toFrameItem),
     exoticArmor: options.exoticArmor.map(toGearItem),
     traitPerks: options.traitPerks.map(
       ({ name, icon, weaponCount, matchCount }) => ({
@@ -140,19 +170,36 @@ export function useMetricsGearFilters({
     [searchParams, allOptions],
   );
 
-  const options = useMemo(
-    () =>
+  const optionsForFilters = useCallback(
+    (selection: GearFilterSelection) =>
       toGearFilterOptions(
         getScopedMetricsGearFilterOptions(
           optionMatches,
           snapshots,
           weapons,
-          filters,
+          selection,
           windowOptions,
           allOptions,
         ),
       ),
-    [allOptions, filters, optionMatches, snapshots, weapons, windowOptions],
+    [allOptions, optionMatches, snapshots, weapons, windowOptions],
+  );
+  const options = useMemo(
+    () => optionsForFilters(filters),
+    [optionsForFilters, filters],
+  );
+
+  const previewFilters = useCallback(
+    (selection: GearFilterSelection): GearFilterPreview => ({
+      options: optionsForFilters(selection),
+      matchCount: filterTelemetryMatchesByGear(
+        optionMatches,
+        snapshots,
+        weapons,
+        selection,
+      ).length,
+    }),
+    [optionMatches, optionsForFilters, snapshots, weapons],
   );
 
   const hasActiveFilter = hasActiveGearFilter(filters);
@@ -271,6 +318,34 @@ export function useMetricsGearFilters({
     });
   }, [applySearchMutation]);
 
+  const setIntrinsicFrame = useCallback(
+    (hash: string) => {
+      applySearchMutation((next) => {
+        if (hash) {
+          next.set(GEAR_FILTER_PARAMS.intrinsicFrame, hash);
+        } else {
+          next.delete(GEAR_FILTER_PARAMS.intrinsicFrame);
+        }
+      });
+    },
+    [applySearchMutation],
+  );
+
+  const setSlotFrame = useCallback(
+    (slot: GearWeaponSlot, hash: string) => {
+      applySearchMutation((next) => {
+        const key = GEAR_FILTER_PARAMS[`${slot}Frame`];
+        next.delete(GEAR_FILTER_PARAMS.intrinsicFrame);
+        if (hash) {
+          next.set(key, hash);
+        } else {
+          next.delete(key);
+        }
+      });
+    },
+    [applySearchMutation],
+  );
+
   const setExoticArmor = useCallback(
     (itemHash: string) => {
       applySearchMutation((next) => {
@@ -336,6 +411,7 @@ export function useMetricsGearFilters({
       hasActiveFilter,
       filteredMatches,
       filteredMatchesWithoutRoll,
+      previewFilters,
       setKinetic,
       setKineticType,
       clearKinetic,
@@ -345,6 +421,8 @@ export function useMetricsGearFilters({
       setPower,
       setPowerType,
       clearPower,
+      setIntrinsicFrame,
+      setSlotFrame,
       setExoticArmor,
       setTraitPerk,
       setWeaponRoll,
@@ -358,6 +436,7 @@ export function useMetricsGearFilters({
       hasActiveFilter,
       filteredMatches,
       filteredMatchesWithoutRoll,
+      previewFilters,
       setKinetic,
       setKineticType,
       clearKinetic,
@@ -367,6 +446,8 @@ export function useMetricsGearFilters({
       setPower,
       setPowerType,
       clearPower,
+      setIntrinsicFrame,
+      setSlotFrame,
       setExoticArmor,
       setTraitPerk,
       setWeaponRoll,

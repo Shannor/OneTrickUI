@@ -16,6 +16,7 @@ export interface GearFacetPickerProps {
   value: string;
   items: readonly GearFacetItem[];
   countUnit: GearCountUnit;
+  asField?: boolean;
   onValueChange: (value: string) => void;
 }
 
@@ -26,6 +27,7 @@ export function GearFacetPicker({
   value,
   items,
   countUnit,
+  asField,
   onValueChange,
 }: GearFacetPickerProps) {
   const [open, setOpen] = useState(false);
@@ -85,6 +87,7 @@ export function GearFacetPicker({
       query={query}
       onQueryChange={setQuery}
       searchPlaceholder={searchPlaceholder}
+      asField={asField}
     >
       <AllItemsOptionRow
         label={allLabel}

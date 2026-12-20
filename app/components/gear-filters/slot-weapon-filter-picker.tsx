@@ -24,6 +24,7 @@ export interface SlotWeaponFilterPickerProps {
   weaponTypeValue: string;
   slotOptions: GearSlotOptions;
   countUnit: GearCountUnit;
+  asField?: boolean;
   onWeaponChange: (itemHash: string) => void;
   onWeaponTypeChange: (typeName: string) => void;
   onClearSlot: () => void;
@@ -197,6 +198,7 @@ export function SlotWeaponFilterPicker({
   weaponTypeValue,
   slotOptions,
   countUnit,
+  asField,
   onWeaponChange,
   onWeaponTypeChange,
   onClearSlot,
@@ -303,6 +305,7 @@ export function SlotWeaponFilterPicker({
       query={query}
       onQueryChange={setQuery}
       searchPlaceholder={searchPlaceholder}
+      asField={asField}
       headerSlot={
         showTabs && (
           <div

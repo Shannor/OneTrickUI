@@ -144,6 +144,7 @@ const emptyFilters = {
   energyType: '',
   power: '',
   powerType: '',
+  intrinsicFrame: '',
   exoticArmor: '',
   traitPerk: '',
   weaponRoll: '',
@@ -236,6 +237,7 @@ describe('GearFilterBar', () => {
             exoticArmor: '3001',
             traitPerk: '',
             weaponRoll: 'inst-rose-a:1015611457,3161816588',
+            intrinsicFrame: '',
           }}
           onKineticChange={vi.fn()}
           onKineticTypeChange={vi.fn()}

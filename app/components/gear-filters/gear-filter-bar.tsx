@@ -1,6 +1,8 @@
 import { X } from 'lucide-react';
 import { Button } from '~/components/ui/button';
 import {
+  GEAR_WEAPON_SLOTS,
+  GEAR_WEAPON_SLOT_LABELS,
   type GearCountUnit,
   type GearFilterOptions,
   type GearFilterSelection,
@@ -59,20 +61,32 @@ export function GearFilterBar({
     ? options.weaponRolls?.find((item) => item.rollKey === filters.weaponRoll)
     : undefined;
 
-  const hasKinetic =
-    options.kinetic.weapons.length > 0 ||
-    options.kinetic.weaponTypes.length > 0;
-  const hasEnergy =
-    options.energy.weapons.length > 0 || options.energy.weaponTypes.length > 0;
-  const hasPower =
-    options.power.weapons.length > 0 || options.power.weaponTypes.length > 0;
+  const activeSlots = GEAR_WEAPON_SLOTS.filter((slot) => {
+    const { weapons, weaponTypes } = options[slot];
+    return weapons.length > 0 || weaponTypes.length > 0;
+  });
+  const weaponHandlers = {
+    kinetic: {
+      onWeaponChange: onKineticChange,
+      onWeaponTypeChange: onKineticTypeChange,
+      onClearSlot: onClearKinetic,
+    },
+    energy: {
+      onWeaponChange: onEnergyChange,
+      onWeaponTypeChange: onEnergyTypeChange,
+      onClearSlot: onClearEnergy,
+    },
+    power: {
+      onWeaponChange: onPowerChange,
+      onWeaponTypeChange: onPowerTypeChange,
+      onClearSlot: onClearPower,
+    },
+  };
   const hasActiveFilter = hasActiveGearFilter(filters);
 
   if (
     !hasActiveFilter &&
-    !hasKinetic &&
-    !hasEnergy &&
-    !hasPower &&
+    activeSlots.length === 0 &&
     options.exoticArmor.length === 0 &&
     options.traitPerks.length === 0
   ) {
@@ -88,44 +102,22 @@ export function GearFilterBar({
         className,
       )}
     >
-      <SlotWeaponFilterPicker
-        slotLabel="Kinetic"
-        allLabel="All Kinetic"
-        searchPlaceholder="Search kinetic weapons or types..."
-        weaponValue={filters.kinetic}
-        weaponTypeValue={filters.kineticType}
-        slotOptions={options.kinetic}
-        countUnit={countUnit}
-        onWeaponChange={onKineticChange}
-        onWeaponTypeChange={onKineticTypeChange}
-        onClearSlot={onClearKinetic}
-      />
-
-      <SlotWeaponFilterPicker
-        slotLabel="Energy"
-        allLabel="All Energy"
-        searchPlaceholder="Search energy weapons or types..."
-        weaponValue={filters.energy}
-        weaponTypeValue={filters.energyType}
-        slotOptions={options.energy}
-        countUnit={countUnit}
-        onWeaponChange={onEnergyChange}
-        onWeaponTypeChange={onEnergyTypeChange}
-        onClearSlot={onClearEnergy}
-      />
-
-      <SlotWeaponFilterPicker
-        slotLabel="Power"
-        allLabel="All Power"
-        searchPlaceholder="Search power weapons or types..."
-        weaponValue={filters.power}
-        weaponTypeValue={filters.powerType}
-        slotOptions={options.power}
-        countUnit={countUnit}
-        onWeaponChange={onPowerChange}
-        onWeaponTypeChange={onPowerTypeChange}
-        onClearSlot={onClearPower}
-      />
+      {activeSlots.map((slot) => {
+        const slotLabel = GEAR_WEAPON_SLOT_LABELS[slot];
+        return (
+          <SlotWeaponFilterPicker
+            key={slot}
+            slotLabel={slotLabel}
+            allLabel={`All ${slotLabel}`}
+            searchPlaceholder={`Search ${slot} weapons or types...`}
+            weaponValue={filters[slot]}
+            weaponTypeValue={filters[`${slot}Type`]}
+            slotOptions={options[slot]}
+            countUnit={countUnit}
+            {...weaponHandlers[slot]}
+          />
+        );
+      })}
 
       <GearFacetPicker
         label="Exotic Armor"

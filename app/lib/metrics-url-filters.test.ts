@@ -241,6 +241,7 @@ describe('metrics-url-filters', () => {
           energyType: 'Shotgun',
           power: '',
           powerType: '',
+          intrinsicFrame: '303032099',
           exoticArmor: '2001',
           traitPerk: 'Kill Clip',
           weaponRoll: '',
@@ -258,6 +259,7 @@ describe('metrics-url-filters', () => {
       expect(params.get('mode')).toBe('competitive');
       expect(params.get('kinetic')).toBe('1001');
       expect(params.get('energyType')).toBe('Shotgun');
+      expect(params.get('intrinsicFrame')).toBe('303032099');
       expect(params.get('exotic')).toBe('2001');
       expect(params.get('perk')).toBe('Kill Clip');
       expect(params.get('mapFilter')).toBe('strong');
@@ -275,6 +277,7 @@ describe('metrics-url-filters', () => {
           energyType: '',
           power: '',
           powerType: '',
+          intrinsicFrame: '',
           exoticArmor: '',
           traitPerk: 'Kill Clip',
           weaponRoll: '1001:inst-1:101,202',

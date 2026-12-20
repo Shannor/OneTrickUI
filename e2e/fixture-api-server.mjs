@@ -514,6 +514,83 @@ const telemetry = {
   },
 };
 
+const adaptiveFrame = { hash: 601, name: 'Adaptive Frame' };
+const precisionFrame = { hash: 602, name: 'Precision Frame' };
+const aggressiveFrame = { hash: 603, name: 'Aggressive Frame' };
+const lightweightFrame = { hash: 604, name: 'Lightweight Frame' };
+const frameLoadout = telemetry.snapshots[SNAPSHOT_ID];
+
+function frameTelemetryMatches(snapshotId, count, kills, won) {
+  return Array.from({ length: count }, (_, index) => ({
+    ...telemetry.matches[0],
+    activityId: `${snapshotId}-${index}`,
+    period: new Date(Date.UTC(2026, 11, index + 1, 18)).toISOString(),
+    snapshotId,
+    kills,
+    deaths: 10,
+    won,
+    weaponKills: undefined,
+  }));
+}
+
+const frameTelemetry = {
+  truncated: false,
+  matches: [
+    ...frameTelemetryMatches('adaptive-aggressive', 5, 7, false),
+    ...frameTelemetryMatches('adaptive-lightweight', 5, 9, false),
+    ...frameTelemetryMatches('precision', 3, 20, true),
+    ...frameTelemetryMatches('exotic', 1, 3, false),
+  ],
+  snapshots: {
+    'adaptive-aggressive': {
+      ...frameLoadout,
+      id: 'adaptive-aggressive',
+      kinetic: { ...frameLoadout.kinetic, intrinsicFrame: adaptiveFrame },
+      energy: { ...frameLoadout.energy, intrinsicFrame: aggressiveFrame },
+      power: {
+        itemHash: 9003,
+        name: 'Heavy Machine Gun',
+        itemTypeDisplayName: 'Machine Gun',
+        tierType: 5,
+        intrinsicFrame: { hash: 605, name: 'Heavy Burst' },
+      },
+    },
+    'adaptive-lightweight': {
+      ...frameLoadout,
+      id: 'adaptive-lightweight',
+      kinetic: { ...frameLoadout.kinetic, intrinsicFrame: adaptiveFrame },
+      energy: {
+        ...frameLoadout.energy,
+        itemHash: 580961571,
+        name: 'Prophet of Doom',
+        intrinsicFrame: lightweightFrame,
+      },
+    },
+    precision: {
+      ...frameLoadout,
+      id: 'precision',
+      kinetic: {
+        ...frameLoadout.kinetic,
+        itemHash: 136123659,
+        name: 'Posterity',
+        intrinsicFrame: precisionFrame,
+      },
+      energy: { ...frameLoadout.energy, intrinsicFrame: adaptiveFrame },
+    },
+    exotic: {
+      ...frameLoadout,
+      id: 'exotic',
+      kinetic: {
+        ...frameLoadout.kinetic,
+        itemHash: 347366834,
+        name: 'Ace of Spades',
+        tierType: 6,
+        intrinsicFrame: { hash: 647617635, name: 'Memento Mori' },
+      },
+    },
+  },
+};
+
 function sendJson(res, status, payload) {
   const body = JSON.stringify(payload);
   res.writeHead(status, {
@@ -606,6 +683,10 @@ export function createFixtureApiServer() {
         return sendJson(res, 404, { message: 'Loadout telemetry not found' });
       }
       return sendJson(res, 200, telemetry);
+    }
+
+    if (pathname === `/users/${USER_ID}/characters/${WARLOCK_ID}/telemetry`) {
+      return sendJson(res, 200, frameTelemetry);
     }
 
     if (pathname === `/users/${USER_ID}/characters/${HUNTER_ID}/baseline`) {

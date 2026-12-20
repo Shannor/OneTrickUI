@@ -15,6 +15,17 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
+    id: '2026-12-20',
+    date: 'December 20, 2026',
+    title: 'Weapon Archetypes in Metrics',
+    changes: [
+      {
+        type: 'feature',
+        text: 'Use Gear filters on Character Metrics to choose a frame for each weapon slot and preview the match count before applying. Switch between equipped slots in the insights to compare companion frames and see which maps favor another frame.',
+      },
+    ],
+  },
+  {
     id: '2026-12-19',
     date: 'December 19, 2026',
     title: 'Loadout Sessions History Tab',

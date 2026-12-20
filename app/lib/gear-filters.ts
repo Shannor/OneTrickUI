@@ -5,10 +5,47 @@ export const GEAR_FILTER_PARAMS = {
   energyType: 'energyType',
   power: 'power',
   powerType: 'powerType',
+  intrinsicFrame: 'intrinsicFrame',
+  kineticFrame: 'kineticFrame',
+  energyFrame: 'energyFrame',
+  powerFrame: 'powerFrame',
   exoticArmor: 'exotic',
   traitPerk: 'perk',
   weaponRoll: 'roll',
 } as const;
+
+export const GEAR_WEAPON_SLOTS = ['kinetic', 'energy', 'power'] as const;
+export type GearWeaponSlot = (typeof GEAR_WEAPON_SLOTS)[number];
+export type SlotFrameKey = `${GearWeaponSlot}Frame`;
+
+export const GEAR_WEAPON_SLOT_LABELS = {
+  kinetic: 'Kinetic',
+  energy: 'Energy',
+  power: 'Power',
+} satisfies Record<GearWeaponSlot, string>;
+
+const WEAPON_FILTER_KEYS = [
+  'kinetic',
+  'kineticType',
+  'kineticFrame',
+  'energy',
+  'energyType',
+  'energyFrame',
+  'power',
+  'powerType',
+  'powerFrame',
+  'intrinsicFrame',
+] as const;
+
+export type WeaponFilterChanges = Partial<
+  Pick<GearFilterSelection, (typeof WEAPON_FILTER_KEYS)[number]>
+>;
+
+export interface GearFrameFilter {
+  key: SlotFrameKey | 'intrinsicFrame';
+  slot?: GearWeaponSlot;
+  hash: string;
+}
 
 export interface GearFilterSelection {
   kinetic: string;
@@ -17,6 +54,10 @@ export interface GearFilterSelection {
   energyType: string;
   power: string;
   powerType: string;
+  intrinsicFrame: string;
+  kineticFrame?: string;
+  energyFrame?: string;
+  powerFrame?: string;
   exoticArmor: string;
   traitPerk: string;
   weaponRoll: string;
@@ -25,12 +66,14 @@ export interface GearFilterSelection {
 interface SlotFilterOptions {
   weaponHashes: ReadonlySet<string>;
   weaponTypeNames: ReadonlySet<string>;
+  frameHashes?: ReadonlySet<string>;
 }
 
 export interface GearFilterChoices {
   kinetic: SlotFilterOptions;
   energy: SlotFilterOptions;
   power: SlotFilterOptions;
+  intrinsicFrameHashes?: ReadonlySet<string>;
   exoticArmorHashes: ReadonlySet<string>;
   traitPerkNames: ReadonlySet<string>;
   weaponRollKeys?: ReadonlySet<string>;
@@ -51,16 +94,20 @@ export interface GearFacetItem {
 export interface GearSlotOptions {
   weapons: readonly GearFacetItem[];
   weaponTypes: readonly GearFacetItem[];
+  frames?: readonly GearFacetItem[];
 }
 
 export interface GearFilterOptions {
   kinetic: GearSlotOptions;
   energy: GearSlotOptions;
   power: GearSlotOptions;
+  intrinsicFrames?: readonly GearFacetItem[];
   exoticArmor: readonly GearFacetItem[];
   traitPerks: readonly GearFacetItem[];
   weaponRolls?: readonly {
     rollKey: string;
+    weaponName?: string;
+    matchCount?: number;
     traitPerks: readonly { name: string }[];
   }[];
 }
@@ -72,6 +119,29 @@ export function formatGearCount(count: number, unit: GearCountUnit): string {
 
 function validateFilter(value: string, choices?: ReadonlySet<string>): string {
   return choices?.has(value) ? value : '';
+}
+
+function parseIntrinsicFrameHash(value: string): string {
+  const hash = value.trim();
+  return /^[1-9]\d*$/.test(hash) ? hash : '';
+}
+
+export function getGearFrameFilters(
+  filters: Partial<GearFilterSelection>,
+): GearFrameFilter[] {
+  const frames: GearFrameFilter[] = [];
+  for (const slot of GEAR_WEAPON_SLOTS) {
+    const key = `${slot}Frame` as const;
+    const hash = parseIntrinsicFrameHash(filters[key] ?? '');
+    if (hash) {
+      frames.push({ key, slot, hash });
+    }
+  }
+  const legacyHash = parseIntrinsicFrameHash(filters.intrinsicFrame ?? '');
+  if (frames.length === 0 && legacyHash) {
+    frames.push({ key: 'intrinsicFrame', hash: legacyHash });
+  }
+  return frames;
 }
 
 function validateSlotFilters(
@@ -89,17 +159,26 @@ function validateSlotFilters(
 export function parseGearFilters(params: URLSearchParams): GearFilterSelection {
   const keys = GEAR_FILTER_PARAMS;
   const read = (key: string) => params.get(key)?.trim() ?? '';
-  return {
+  const filters: GearFilterSelection = {
     kinetic: read(keys.kinetic),
     kineticType: read(keys.kineticType),
     energy: read(keys.energy),
     energyType: read(keys.energyType),
     power: read(keys.power),
     powerType: read(keys.powerType),
+    intrinsicFrame: parseIntrinsicFrameHash(read(keys.intrinsicFrame)),
     exoticArmor: read(keys.exoticArmor),
     traitPerk: read(keys.traitPerk),
     weaponRoll: read(keys.weaponRoll),
   };
+  for (const slot of GEAR_WEAPON_SLOTS) {
+    const key = `${slot}Frame` as const;
+    const hash = parseIntrinsicFrameHash(read(keys[key]));
+    if (hash) {
+      filters[key] = hash;
+    }
+  }
+  return filters;
 }
 
 export function validateGearFilters(
@@ -123,19 +202,35 @@ export function validateGearFilters(
   );
   const weaponRoll = validateFilter(filters.weaponRoll, choices.weaponRollKeys);
 
-  return {
+  const validated: GearFilterSelection = {
     kinetic: kinetic.weapon,
     kineticType: kinetic.weaponType,
     energy: energy.weapon,
     energyType: energy.weaponType,
     power: power.weapon,
     powerType: power.weaponType,
+    intrinsicFrame: validateFilter(
+      parseIntrinsicFrameHash(filters.intrinsicFrame),
+      choices.intrinsicFrameHashes,
+    ),
     exoticArmor: validateFilter(filters.exoticArmor, choices.exoticArmorHashes),
     traitPerk: weaponRoll
       ? ''
       : validateFilter(filters.traitPerk, choices.traitPerkNames),
     weaponRoll,
   };
+  for (const slot of GEAR_WEAPON_SLOTS) {
+    const key = `${slot}Frame` as const;
+    const hash = validateFilter(
+      parseIntrinsicFrameHash(filters[key] ?? ''),
+      choices[slot].frameHashes,
+    );
+    if (hash) {
+      validated[key] = hash;
+      validated.intrinsicFrame = '';
+    }
+  }
+  return validated;
 }
 
 export function writeGearFilters(
@@ -165,6 +260,9 @@ export function writeGearFilters(
   if (filters.exoticArmor) {
     params.set(keys.exoticArmor, filters.exoticArmor);
   }
+  for (const { key, hash } of getGearFrameFilters(filters)) {
+    params.set(keys[key], hash);
+  }
   if (filters.weaponRoll) {
     params.set(keys.weaponRoll, filters.weaponRoll);
   } else if (filters.traitPerk) {
@@ -174,4 +272,24 @@ export function writeGearFilters(
 
 export function hasActiveGearFilter(filters: GearFilterSelection): boolean {
   return Object.values(filters).some(Boolean);
+}
+
+export function applyWeaponFilterChanges(
+  current: GearFilterSelection,
+  changes: WeaponFilterChanges,
+): GearFilterSelection {
+  const filters = { ...current, ...changes };
+  if (GEAR_WEAPON_SLOTS.some((slot) => filters[`${slot}Frame`])) {
+    filters.intrinsicFrame = '';
+  }
+  if (
+    GEAR_WEAPON_SLOTS.some(
+      (slot) =>
+        filters[slot] !== current[slot] ||
+        filters[`${slot}Type`] !== current[`${slot}Type`],
+    )
+  ) {
+    filters.weaponRoll = '';
+  }
+  return filters;
 }

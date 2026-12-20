@@ -1,6 +1,7 @@
 import { ArrowRight, MapPin } from 'lucide-react';
 import { Link } from 'react-router';
 import { WinLossRecord } from '~/components/win-loss-record';
+import { MIN_FRAME_MAP_MATCHES } from '~/lib/metrics-archetype-insights';
 import {
   type GearMapFitInsight,
   MIN_MAP_FIT_GEAR_GAMES,
@@ -19,6 +20,7 @@ import {
 
 export interface MapFitCardProps {
   insight: GearMapFitInsight;
+  compareFrames?: boolean;
   loadoutBasePath?: string;
   onApplyPivot?: (pivot: MapFitPivotSuggestion) => void;
 }
@@ -179,14 +181,23 @@ function MapFitRow({
 
 export function MapFitCard({
   insight,
+  compareFrames,
   loadoutBasePath,
   onApplyPivot,
 }: MapFitCardProps) {
   return (
     <AnchorInsightCardFrame
       title="Map Fit & Pivot Suggestions"
-      subtitle={`Maps where ${insight.anchorLabel} trails your character baseline`}
-      tooltip={`Highlights maps with ${MIN_MAP_FIT_GEAR_GAMES}+ matches where your active gear significantly trails your overall K/D or win rate on that map, paired with your strongest alternative.`}
+      subtitle={
+        compareFrames
+          ? `Maps where ${insight.anchorLabel} trails other archetypes`
+          : `Maps where ${insight.anchorLabel} trails your character baseline`
+      }
+      tooltip={
+        compareFrames
+          ? `Compares maps with ${MIN_FRAME_MAP_MATCHES}+ matches on the selected frame against matches with other recorded frames under the same gear filters.`
+          : `Highlights maps with ${MIN_MAP_FIT_GEAR_GAMES}+ matches where your active gear significantly trails your overall K/D or win rate on that map, paired with your strongest alternative.`
+      }
       icon={MapPin}
       tone="warning"
     >

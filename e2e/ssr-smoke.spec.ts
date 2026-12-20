@@ -257,9 +257,10 @@ test.describe('SSR smoke journeys', () => {
     expect(backLink).toContain(`href="${loadoutsPath}"`);
   });
 
-  test('Character metrics SSRs charts and applies and clears shared gear filters', async ({
+  test('Character metrics keeps date and mode above the gear drawer and preserves them when resetting gear', async ({
     page,
   }) => {
+    await page.clock.setFixedTime(new Date('2026-12-20T18:00:00Z'));
     const guards = await attachRuntimeGuards(page);
 
     const response = await page.goto(
@@ -277,26 +278,242 @@ test.describe('SSR smoke journeys', () => {
     await expect(efficiencyTab).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByText('Javelin-4').first()).toBeVisible();
 
-    const gear = page.getByRole('group', { name: 'Gear filters' });
-    await gear.getByRole('button', { name: 'Filter by Kinetic' }).click();
+    const filters = page.getByRole('group', { name: 'Gear filters' });
+    const trigger = filters.getByRole('button', {
+      name: /^Gear filters(?:, \d+ active)?$/,
+    });
+    const drawer = page.getByRole('dialog', { name: 'Gear filters' });
+    await page.getByLabel('Search maps').fill('Javelin');
+    await expect(page).toHaveURL(
+      (url) => url.searchParams.get('mapSearch') === 'Javelin',
+    );
+
+    await page.getByRole('button', { name: 'All Time', exact: true }).click();
+    await expect(drawer).toHaveCount(0);
+    await page.getByRole('button', { name: 'This Month', exact: true }).click();
+    await expect(page).toHaveURL(
+      (url) => url.searchParams.get('time') === 'one-month',
+    );
+
+    const mobileMode = page.getByRole('combobox', { name: 'Game Mode' });
+    if (await mobileMode.isVisible()) {
+      await mobileMode.click();
+      await page.getByRole('option', { name: 'Trials', exact: true }).click();
+    } else {
+      await page.getByRole('button', { name: 'Trials', exact: true }).click();
+    }
+    await expect(page).toHaveURL(
+      (url) => url.searchParams.get('mode') === 'trials',
+    );
+    const timeModeAndMap = new URL(page.url()).search;
+
+    await trigger.click();
+    await expect(
+      drawer.getByRole('button', { name: 'This Month', exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      drawer.getByRole('button', { name: 'Trials', exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      drawer.getByRole('combobox', { name: 'Game Mode' }),
+    ).toHaveCount(0);
+    await drawer.getByRole('button', { name: 'Filter by Kinetic' }).click();
     await page.getByRole('button', { name: 'Types (1)' }).click();
     await page.getByRole('option', { name: /Hand Cannon/ }).click();
-    await gear.getByRole('button', { name: 'Filter by Exotic Armor' }).click();
+    await drawer
+      .getByRole('button', { name: 'Filter by Exotic Armor' })
+      .click();
     await page.getByRole('option', { name: /Wormhusk Crown/ }).click();
-    await gear.getByRole('button', { name: 'Filter by Trait Perk' }).click();
+    await drawer.getByRole('button', { name: 'Filter by Trait Perk' }).click();
     await page.getByRole('option', { name: /Slideshot/ }).click();
+    await expect(drawer.getByRole('status')).toHaveText('3 of 4 matches');
+    await expect(page).toHaveURL((url) => url.search === timeModeAndMap);
+
+    await drawer.getByRole('button', { name: 'Apply filters' }).click();
+    await expect(page).toHaveURL(
+      (url) =>
+        url.searchParams.get('time') === 'one-month' &&
+        url.searchParams.get('mode') === 'trials' &&
+        url.searchParams.get('kineticType') === 'Hand Cannon' &&
+        url.searchParams.get('exotic') === '4001' &&
+        url.searchParams.get('perk') === 'Slideshot' &&
+        url.searchParams.get('mapSearch') === 'Javelin',
+    );
+    await expect(filters.getByText('3 of 4 matches')).toBeVisible();
+
+    await trigger.click();
+    await drawer.getByRole('button', { name: 'Reset gear' }).click();
+    await expect(drawer.getByRole('status')).toHaveText('3 of 4 matches');
+    await drawer.getByRole('button', { name: 'Apply filters' }).click();
+    await expect(page).toHaveURL((url) => url.search === timeModeAndMap);
+    await expect(efficiencyTab).toHaveAttribute('aria-selected', 'true');
+
+    await guards.assertClean();
+  });
+
+  test('Weapon archetype filters combine across equipped slots and compare frames', async ({
+    page,
+  }) => {
+    const guards = await attachRuntimeGuards(page);
+    const path = '/profile/smoke-user/c/char-warlock/metrics?mode=trials';
+    const response = await page.goto(path, { waitUntil: 'networkidle' });
+    expect(response?.status()).toBe(200);
+
+    const gear = page.getByRole('group', { name: 'Gear filters' });
+    const trigger = gear.getByRole('button', {
+      name: /^Gear filters(?:, \d+ active)?$/,
+    });
+    const drawer = page.getByRole('dialog', { name: 'Gear filters' });
+    const previewCount = drawer.getByRole('status');
+    const selectFrame = async (slot: string, name: string) => {
+      await drawer
+        .getByRole('button', { name: `Filter by ${slot} frame` })
+        .click();
+      await page.getByRole('option', { name: new RegExp(name) }).click();
+      await expect(
+        page.getByRole('listbox', { name: `${slot} frame` }),
+      ).toBeHidden();
+    };
+    const appliedKinetic = gear.getByRole('button', {
+      name: 'Remove Kinetic Adaptive Frame',
+    });
+    const appliedEnergy = gear.getByRole('button', {
+      name: 'Remove Energy Aggressive Frame',
+    });
+    const appliedPower = gear.getByRole('button', {
+      name: 'Remove Power Heavy Burst',
+    });
+
+    await trigger.click();
+    await expect(
+      drawer.getByRole('button', { name: 'Apply filters' }),
+    ).toBeDisabled();
+    await drawer
+      .getByRole('button', { name: 'Filter by Kinetic frame' })
+      .click();
+    const kineticFrames = page.getByRole('listbox', { name: 'Kinetic frame' });
+    await expect(
+      kineticFrames.getByRole('option', { name: /Adaptive Frame/ }),
+    ).toBeVisible();
+    await expect(
+      kineticFrames.getByRole('option', { name: /Memento Mori/ }),
+    ).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(kineticFrames).toBeHidden();
+    await drawer
+      .getByRole('button', { name: 'Filter by Kinetic', exact: true })
+      .click();
+    await page.getByRole('option', { name: /Ace of Spades/ }).click();
+    await expect(
+      drawer.getByText('Exotic weapons use their own intrinsic perks.'),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('listbox', { name: 'Kinetic', exact: true }),
+    ).toBeHidden();
+    await expect(previewCount).toHaveText('1 of 14 matches');
+    await expect(page).toHaveURL(
+      (url) => !url.searchParams.has('kineticFrame'),
+    );
+    await page.keyboard.press('Escape');
+    await expect(drawer).toBeHidden();
+    await expect(trigger).toBeFocused();
+    await expect(appliedKinetic).toHaveCount(0);
+
+    await trigger.click();
+    await expect(previewCount).toHaveText('14 of 14 matches');
+    await drawer
+      .getByRole('button', { name: 'Filter by Kinetic', exact: true })
+      .click();
+    await page.getByRole('button', { name: 'Types (1)' }).click();
+    await page.getByRole('option', { name: /Hand Cannon/ }).click();
+    await expect(
+      page.getByRole('listbox', { name: 'Kinetic', exact: true }),
+    ).toBeHidden();
+    await selectFrame('Kinetic', 'Adaptive Frame');
+    await selectFrame('Energy', 'Aggressive Frame');
+    await selectFrame('Power', 'Heavy Burst');
+    await expect(previewCount).toHaveText('5 of 14 matches');
+    await expect(page).toHaveURL(
+      (url) => url.searchParams.toString() === 'mode=trials',
+    );
+    await drawer.getByRole('button', { name: 'Apply filters' }).click();
+    await expect(drawer).toBeHidden();
+    await expect(page).toHaveURL(
+      (url) =>
+        url.searchParams.get('mode') === 'trials' &&
+        url.searchParams.get('kineticType') === 'Hand Cannon' &&
+        url.searchParams.get('kineticFrame') === '601' &&
+        url.searchParams.get('energyFrame') === '603' &&
+        url.searchParams.get('powerFrame') === '605',
+    );
+    await page.reload({ waitUntil: 'networkidle' });
+    await expect(appliedKinetic).toBeVisible();
+    await expect(appliedEnergy).toBeVisible();
+    await expect(appliedPower).toBeVisible();
+    await expect(gear.getByText('5 of 14 matches')).toBeVisible();
+
+    await trigger.click();
+    await drawer.getByRole('button', { name: 'Reset gear' }).click();
+    await expect(previewCount).toHaveText('14 of 14 matches');
+    await page.keyboard.press('Escape');
+    await expect(drawer).toBeHidden();
+    await expect(appliedKinetic).toBeVisible();
+    await expect(appliedEnergy).toBeVisible();
+    await expect(appliedPower).toBeVisible();
+
+    const insights = page.getByRole('region', { name: 'Anchor gear insights' });
+    const comparison = insights.getByRole('group', {
+      name: 'Frame comparison slot',
+    });
+    const energyComparison = comparison.getByRole('button', {
+      name: 'Energy',
+      exact: true,
+    });
+    const filteredUrl = page.url();
+    await expect(comparison.getByRole('button')).toHaveText([
+      'Kinetic',
+      'Energy',
+      'Power',
+    ]);
+    await energyComparison.click();
+    await expect(energyComparison).toHaveAttribute('aria-pressed', 'true');
+    await expect(page).toHaveURL(filteredUrl);
+    await expect(gear.getByText('5 of 14 matches')).toBeVisible();
+
+    await appliedPower.click();
+    await appliedEnergy.click();
+    await expect(appliedKinetic).toBeVisible();
+    await expect(gear.getByText('10 of 14 matches')).toBeVisible();
+    const performance = page.getByRole('tablist', {
+      name: 'Performance metric selector',
+    });
+    await expect(performance.getByText('0.80', { exact: true })).toBeVisible();
+
+    await expect(comparison).toHaveCount(0);
+    await expect(insights.getByText('Archetype Pairings')).toBeVisible();
+    await expect(insights.getByText('Aggressive Frame')).toBeVisible();
+    await expect(insights.getByText('Lightweight Frame')).toBeVisible();
+    await insights.getByRole('button', { name: 'Precision Frame' }).click();
+    await expect(page).toHaveURL(
+      (url) => url.searchParams.get('kineticFrame') === '602',
+    );
+    await expect(gear.getByText('3 of 14 matches')).toBeVisible();
+    await expect(performance.getByText('2.00', { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('status', {
+        name: 'Why anchor gear recommendations are hidden',
+      }),
+    ).toContainText('companion frames with 5+ matches each');
+
+    await gear
+      .getByRole('button', { name: 'Remove Kinetic Precision Frame' })
+      .click();
+    await expect(gear.getByText('14 of 14 matches')).toBeVisible();
     await expect(page).toHaveURL(
       (url) =>
         url.searchParams.get('kineticType') === 'Hand Cannon' &&
-        url.searchParams.get('exotic') === '4001' &&
-        url.searchParams.get('perk') === 'Slideshot',
+        !url.searchParams.has('kineticFrame'),
     );
-    await expect(gear.getByText('4 of 4 matches')).toBeVisible();
-
-    await gear.getByRole('button', { name: 'Clear gear' }).click();
-    await expect(page).toHaveURL((url) => !url.search);
-    await expect(gear.getByRole('button', { name: 'Clear gear' })).toHaveCount(0);
-
     await guards.assertClean();
   });
 });
