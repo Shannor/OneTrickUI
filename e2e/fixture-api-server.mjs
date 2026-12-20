@@ -539,7 +539,7 @@ const frameTelemetry = {
     ...frameTelemetryMatches('adaptive-aggressive', 5, 7, false),
     ...frameTelemetryMatches('adaptive-lightweight', 5, 9, false),
     ...frameTelemetryMatches('precision', 3, 20, true),
-    ...frameTelemetryMatches('unclassified', 1, 3, false),
+    ...frameTelemetryMatches('exotic', 1, 3, false),
   ],
   snapshots: {
     'adaptive-aggressive': {
@@ -577,7 +577,17 @@ const frameTelemetry = {
       },
       energy: { ...frameLoadout.energy, intrinsicFrame: adaptiveFrame },
     },
-    unclassified: { ...frameLoadout, id: 'unclassified' },
+    exotic: {
+      ...frameLoadout,
+      id: 'exotic',
+      kinetic: {
+        ...frameLoadout.kinetic,
+        itemHash: 347366834,
+        name: 'Ace of Spades',
+        tierType: 6,
+        intrinsicFrame: { hash: 647617635, name: 'Memento Mori' },
+      },
+    },
   },
 };
 

@@ -264,6 +264,8 @@ function normalizeWeaponSummary(
   );
   const instanceId =
     primary?.instanceId?.trim() || secondary?.instanceId?.trim() || undefined;
+  const tierType = primary?.tierType || secondary?.tierType || 0;
+  const canCompareFrame = tierType > 0 && tierType < EXOTIC_TIER_TYPE;
   return {
     itemHash: hash,
     name:
@@ -273,7 +275,7 @@ function normalizeWeaponSummary(
       primary?.itemTypeDisplayName?.trim() ||
       secondary?.itemTypeDisplayName?.trim() ||
       undefined,
-    tierType: primary?.tierType || secondary?.tierType || 0,
+    tierType,
     slot:
       slotHint ??
       resolveBucketWeaponSlot(primary?.bucketHash) ??
@@ -281,9 +283,10 @@ function normalizeWeaponSummary(
     instanceId,
     traitPerks,
     rollKey: buildWeaponRollKey(hash, instanceId, traitPerks),
-    intrinsicFrame:
-      normalizeIntrinsicFrame(primary?.intrinsicFrame) ??
-      normalizeIntrinsicFrame(secondary?.intrinsicFrame),
+    intrinsicFrame: canCompareFrame
+      ? (normalizeIntrinsicFrame(primary?.intrinsicFrame) ??
+        normalizeIntrinsicFrame(secondary?.intrinsicFrame))
+      : undefined,
   };
 }
 

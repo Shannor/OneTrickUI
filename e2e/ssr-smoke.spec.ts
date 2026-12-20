@@ -340,8 +340,29 @@ test.describe('SSR smoke journeys', () => {
     await expect(
       drawer.getByRole('button', { name: 'Apply filters' }),
     ).toBeDisabled();
-    await selectFrame('Kinetic', 'Adaptive Frame');
-    await expect(previewCount).toHaveText('10 of 14 matches');
+    await drawer
+      .getByRole('button', { name: 'Filter by Kinetic frame' })
+      .click();
+    const kineticFrames = page.getByRole('listbox', { name: 'Kinetic frame' });
+    await expect(
+      kineticFrames.getByRole('option', { name: /Adaptive Frame/ }),
+    ).toBeVisible();
+    await expect(
+      kineticFrames.getByRole('option', { name: /Memento Mori/ }),
+    ).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(kineticFrames).toBeHidden();
+    await drawer
+      .getByRole('button', { name: 'Filter by Kinetic', exact: true })
+      .click();
+    await page.getByRole('option', { name: /Ace of Spades/ }).click();
+    await expect(
+      drawer.getByText('Exotic weapons use their own intrinsic perks.'),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('listbox', { name: 'Kinetic', exact: true }),
+    ).toBeHidden();
+    await expect(previewCount).toHaveText('1 of 14 matches');
     await expect(page).toHaveURL(
       (url) => !url.searchParams.has('kineticFrame'),
     );

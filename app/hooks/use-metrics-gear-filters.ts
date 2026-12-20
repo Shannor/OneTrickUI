@@ -217,7 +217,7 @@ export function useMetricsGearFilters({
     (changes: WeaponFilterChanges) => {
       applySearchMutation((next) => {
         const selection = applyWeaponFilterChanges(
-          parseGearFilters(next),
+          validateGearFilters(parseGearFilters(next), allOptions),
           changes,
         );
         for (const key of WEAPON_FILTER_KEYS) {
@@ -233,7 +233,7 @@ export function useMetricsGearFilters({
         }
       });
     },
-    [applySearchMutation],
+    [allOptions, applySearchMutation],
   );
 
   const hasActiveFilter = hasActiveGearFilter(filters);

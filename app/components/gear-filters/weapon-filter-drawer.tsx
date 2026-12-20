@@ -22,6 +22,7 @@ import {
   type WeaponFilterChanges,
   formatGearCount,
 } from '~/lib/gear-filters';
+import { EXOTIC_TIER_TYPE } from '~/lib/weapon-rarity';
 
 import { GearFacetPicker } from './gear-facet-picker';
 import { SlotWeaponFilterPicker } from './slot-weapon-filter-picker';
@@ -55,6 +56,9 @@ function WeaponSlotFields({
   const hasWeaponChoices =
     options.weapons.length > 0 || options.weaponTypes.length > 0;
   const frames = options.frames ?? [];
+  const selectedWeapon = options.weapons.find(
+    ({ value }) => value === filters[slot],
+  );
 
   return (
     <section
@@ -101,6 +105,15 @@ function WeaponSlotFields({
               />
             </div>
           )}
+          {frames.length === 0 &&
+            selectedWeapon?.tierType === EXOTIC_TIER_TYPE && (
+              <div className="min-w-0 space-y-1">
+                <p className="text-xs text-muted-foreground">Frame</p>
+                <p className="text-xs text-muted-foreground">
+                  Exotic weapons use their own intrinsic perks.
+                </p>
+              </div>
+            )}
         </div>
       </div>
     </section>

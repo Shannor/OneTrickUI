@@ -108,6 +108,12 @@ const EMPTY_FILTER = {
 it('scopes frames to the same equipped weapon as the selected type', () => {
   const adaptive = { hash: 601n, name: 'Adaptive Frame' };
   const precision = { hash: 602n, name: 'Precision Frame' };
+  const precisionHandCannon = weapon(
+    1010n,
+    'Precision Hand Cannon',
+    'Hand Cannon',
+    5,
+  );
   const snapshots = {
     rose: makeTelemetrySnapshotSummary({
       kinetic: ROSE,
@@ -117,8 +123,8 @@ it('scopes frames to the same equipped weapon as the selected type', () => {
       kinetic: { ...ROSE, intrinsicFrame: adaptive },
     }),
     precision: makeTelemetrySnapshotSummary({
-      kinetic: { ...ACE_OF_SPADES, intrinsicFrame: precision },
-      energy: { ...ICE_BREAKER, intrinsicFrame: precision },
+      kinetic: { ...precisionHandCannon, intrinsicFrame: precision },
+      energy: { ...MATADOR_64, intrinsicFrame: precision },
     }),
   };
   const weapons = {
@@ -199,7 +205,7 @@ it('scopes frames to the same equipped weapon as the selected type', () => {
     expect.objectContaining({
       hash: '602',
       matchCount: 1,
-      weaponNames: new Set(['Ace of Spades']),
+      weaponNames: new Set(['Precision Hand Cannon']),
     }),
   ]);
 
@@ -226,6 +232,48 @@ it('scopes frames to the same equipped weapon as the selected type', () => {
       weaponNames: new Set(),
     }),
   ]);
+});
+
+it('keeps exotic weapons selectable by name while rejecting their intrinsic perks as frames', () => {
+  const mementoMori = { hash: 647617635n, name: 'Memento Mori' };
+  const ace = { ...ACE_OF_SPADES, intrinsicFrame: mementoMori };
+  const unknown = {
+    ...weapon(1010n, 'Unclassified weapon', 'Hand Cannon', 0),
+    intrinsicFrame: { hash: 601n, name: 'Adaptive Frame' },
+  };
+  const snapshots = {
+    ace: makeTelemetrySnapshotSummary({ kinetic: ace }),
+    sparse: makeTelemetrySnapshotSummary({ kinetic: { ...ace, tierType: 0 } }),
+    unknown: makeTelemetrySnapshotSummary({ kinetic: unknown }),
+  };
+  const weapons = { [String(ace.itemHash)]: ace };
+  const matches = Object.keys(snapshots).map((snapshotId) =>
+    makeTelemetryMatch({ activityId: snapshotId, snapshotId }),
+  );
+  const options = extractMetricsGearFilterOptions(matches, snapshots, weapons);
+
+  expect(options.kinetic.frames).toEqual([]);
+  expect(options.intrinsicFrames).toEqual([]);
+  const parsed = validateGearFilters(
+    parseGearFilters(
+      new URLSearchParams('kinetic=1002&kineticFrame=647617635'),
+    ),
+    options,
+  );
+  expect(parsed.kinetic).toBe('1002');
+  expect(parsed.kineticFrame).toBeUndefined();
+  expect(
+    filterTelemetryMatchesByGear(matches, snapshots, weapons, {
+      ...EMPTY_FILTER,
+      kinetic: '1002',
+    }),
+  ).toEqual(matches.slice(0, 2));
+  expect(
+    filterTelemetryMatchesByGear(matches, snapshots, weapons, {
+      ...EMPTY_FILTER,
+      kineticFrame: '647617635',
+    }),
+  ).toEqual([]);
 });
 
 const TRUTH = weapon(1009n, 'Truth', 'Rocket Launcher', 6, 953998645n);

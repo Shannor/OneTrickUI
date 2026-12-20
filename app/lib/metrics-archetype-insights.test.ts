@@ -35,6 +35,12 @@ const snapshots = {
       itemHash: 1005n,
       intrinsicFrame: lightweight,
     }),
+    power: makeTelemetryWeaponSummary({
+      itemHash: 1008n,
+      name: 'Truth',
+      tierType: 6,
+      intrinsicFrame: { hash: 605n, name: 'Prototype Trueseeker' },
+    }),
   }),
   different: makeTelemetrySnapshotSummary({
     kinetic: { ...anchor, itemHash: 1006n, intrinsicFrame: precision },
