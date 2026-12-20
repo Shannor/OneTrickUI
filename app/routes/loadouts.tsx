@@ -121,9 +121,11 @@ export async function loader({ params, request, context }: Route.LoaderArgs) {
 
   if (error) {
     optOutPublicCache(context);
-    log.error('Failed to fetch loadouts in loader', {
-      loadouts: { error, userId, characterId, page },
-    });
+    if (!request.signal.aborted) {
+      log.error('Failed to fetch loadouts in loader', {
+        loadouts: { error, userId, characterId, page },
+      });
+    }
     return {
       loadouts: emptyLoadouts,
       selectedLoadouts: [],
@@ -225,6 +227,7 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
   const { updateSearchParams } = useSearchParamUpdater();
   const searchParams = sanitizeSearchParams(location.search);
   const libraryEnabled = library !== undefined;
+  const canUseCommittedResults = !libraryEnabled || !isUpdating;
   const facets = loadouts?.facets;
   const gearOptions = useMemo(() => toLoadoutGearOptions(facets), [facets]);
   const compareParam = searchParams.get(LOADOUT_COMPARE_PARAM);
@@ -235,18 +238,7 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
   );
   const savedCompareMode = searchParams.get(LOADOUT_COMPARE_MODE_PARAM);
 
-  const setSelection = (ids: string[] | null) => {
-    const mutate = (next: URLSearchParams) => {
-      if (ids === null) {
-        next.delete(LOADOUT_COMPARE_PARAM);
-        next.delete(LOADOUT_COMPARE_MODE_PARAM);
-        next.delete('map');
-        next.delete('fireteam');
-      } else {
-        next.set(LOADOUT_COMPARE_PARAM, ids.join(','));
-      }
-    };
-
+  function updateComparisonSearch(mutate: (params: URLSearchParams) => void) {
     if (libraryEnabled) {
       updateSearchParams(mutate);
       return;
@@ -258,7 +250,40 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
       { search: next.toString() },
       { replace: true, preventScrollReset: true, flushSync: true },
     );
-  };
+  }
+
+  function setComparisonMode(active: boolean) {
+    updateComparisonSearch((params) => {
+      if (active) {
+        if (!params.has(LOADOUT_COMPARE_PARAM)) {
+          params.set(LOADOUT_COMPARE_PARAM, '');
+        }
+        return;
+      }
+
+      params.delete(LOADOUT_COMPARE_PARAM);
+      params.delete(LOADOUT_COMPARE_MODE_PARAM);
+      params.delete('map');
+      params.delete('fireteam');
+    });
+  }
+
+  function toggleSelection(snapshotId: string) {
+    updateComparisonSearch((params) => {
+      const comparison = params.get(LOADOUT_COMPARE_PARAM);
+      if (comparison === null) return;
+
+      const ids = parseLoadoutSelection(comparison);
+      if (ids.includes(snapshotId)) {
+        params.set(
+          LOADOUT_COMPARE_PARAM,
+          ids.filter((id) => id !== snapshotId).join(','),
+        );
+      } else if (ids.length < MAX_COMPARED_LOADOUTS) {
+        params.set(LOADOUT_COMPARE_PARAM, [...ids, snapshotId].join(','));
+      }
+    });
+  }
 
   const compareQuery = new URLSearchParams({
     [LOADOUT_COMPARE_PARAM]: selected.join(','),
@@ -306,12 +331,15 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
     navigate(nextUrl, { replace: true });
   };
 
-  function updateLibraryFilters(changes: Partial<LoadoutLibraryFilters>) {
+  function updateLibraryFilter<Key extends keyof LoadoutLibraryFilters>(
+    key: Key,
+    value: LoadoutLibraryFilters[Key],
+  ) {
     updateSearchParams((params) => {
-      writeLoadoutLibraryFilters(params, {
-        ...parseLoadoutLibraryFilters(params),
-        ...changes,
-      });
+      const current = parseLoadoutLibraryFilters(params);
+      if (current[key] === value) return;
+
+      writeLoadoutLibraryFilters(params, { ...current, [key]: value });
       params.delete('page');
     });
   }
@@ -391,7 +419,7 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
               type="button"
               variant="outline"
               className="min-h-11"
-              onClick={() => setSelection([])}
+              onClick={() => setComparisonMode(true)}
             >
               Compare
             </Button>
@@ -413,11 +441,11 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
               size="sm"
               variant="ghost"
               type="button"
-              onClick={() => setSelection(null)}
+              onClick={() => setComparisonMode(false)}
             >
               Cancel
             </Button>
-            {selected.length >= 2 ? (
+            {selected.length >= 2 && canUseCommittedResults ? (
               <Button asChild size="sm">
                 <Link to={`compare?${compareQuery}`}>Compare loadouts</Link>
               </Button>
@@ -438,9 +466,7 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
               snapshot={snapshot}
               checked
               disabled={false}
-              onChange={() =>
-                setSelection(selected.filter((id) => id !== snapshot.id))
-              }
+              onChange={() => toggleSelection(snapshot.id)}
             />
           ))}
         </section>
@@ -450,7 +476,7 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
           <LoadoutLibrarySearch
             key={library.search}
             search={library.search}
-            onSearch={(search) => updateLibraryFilters({ search })}
+            onSearch={(search) => updateLibraryFilter('search', search)}
           />
         )}
         <GameModeSelector
@@ -514,9 +540,10 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
               <Select
                 value={library.sortDir}
                 onValueChange={(value) =>
-                  updateLibraryFilters({
-                    sortDir: parseLoadoutSortDirection(value),
-                  })
+                  updateLibraryFilter(
+                    'sortDir',
+                    parseLoadoutSortDirection(value),
+                  )
                 }
               >
                 <SelectTrigger
@@ -539,7 +566,7 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
             options={gearOptions}
             countUnit="loadout"
             showLegacyFramePicker={!hasLoadoutSlotFrameFacets(facets)}
-            apply={(gear) => updateLibraryFilters({ gear })}
+            apply={(gear) => updateLibraryFilter('gear', gear)}
           />
         )}
       </div>
@@ -584,13 +611,7 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
                 winRate={stats?.standing?.value}
                 checked={checked}
                 disabled={!checked && selected.length >= MAX_COMPARED_LOADOUTS}
-                onChange={() =>
-                  setSelection(
-                    checked
-                      ? selected.filter((id) => id !== snapshot.id)
-                      : [...selected, snapshot.id],
-                  )
-                }
+                onChange={() => toggleSelection(snapshot.id)}
               />
             );
           }
@@ -616,8 +637,16 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
         <PaginationStepper
           ariaLabel="Loadouts pagination"
           page={page}
-          prevHref={page > 1 ? buildPageUrl(page - 1) : undefined}
-          nextHref={hasNextPage ? buildPageUrl(page + 1) : undefined}
+          prevHref={
+            canUseCommittedResults && page > 1
+              ? buildPageUrl(page - 1)
+              : undefined
+          }
+          nextHref={
+            canUseCommittedResults && hasNextPage
+              ? buildPageUrl(page + 1)
+              : undefined
+          }
         />
       )}
     </div>

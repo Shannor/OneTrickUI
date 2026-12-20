@@ -14,7 +14,7 @@ export function LoadoutLibrarySearch({
 
   function clearSearch() {
     setValue('');
-    if (search) onSearch('');
+    onSearch('');
   }
 
   return (

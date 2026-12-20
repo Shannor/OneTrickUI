@@ -85,7 +85,7 @@ export function buildLoadoutLibraryQuery(
 export function hasLoadoutSlotFrameFacets(
   facets: SnapshotLibraryFacets | undefined,
 ): boolean {
-  return GEAR_WEAPON_SLOTS.every((slot) =>
+  return GEAR_WEAPON_SLOTS.some((slot) =>
     Array.isArray(facets?.[`${slot}Frame`]),
   );
 }
