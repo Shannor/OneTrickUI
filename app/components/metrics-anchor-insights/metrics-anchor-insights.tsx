@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import {
   MIN_FRAME_MAP_MATCHES,
@@ -26,6 +27,7 @@ import { formatRollComparisonGap } from './roll-formatters';
 
 export interface MetricsAnchorInsightsProps {
   insights?: MetricsAnchorGearInsights;
+  frameComparisonControl?: ReactNode;
   rollComparison?: WeaponRollComparisonEvaluation;
   selectedRollKey?: string;
   loadoutBasePath?: string;
@@ -39,6 +41,7 @@ export interface MetricsAnchorInsightsProps {
 
 export function MetricsAnchorInsights({
   insights,
+  frameComparisonControl,
   rollComparison,
   selectedRollKey,
   loadoutBasePath,
@@ -93,64 +96,67 @@ export function MetricsAnchorInsights({
     }
 
     return (
-      <AnchorInsightsEmptyNotice
-        anchorLabel={insights.anchorLabel}
-        matchCount={insights.matchCount}
-        unmetReasons={unmetReasons}
-        onExpandTimeWindow={onExpandTimeWindow}
-        onExpandGameMode={onExpandGameMode}
-      />
+      <section aria-label="Anchor gear insights" className="space-y-3">
+        {frameComparisonControl}
+        <AnchorInsightsEmptyNotice
+          anchorLabel={insights.anchorLabel}
+          matchCount={insights.matchCount}
+          unmetReasons={unmetReasons}
+          onExpandTimeWindow={onExpandTimeWindow}
+          onExpandGameMode={onExpandGameMode}
+        />
+      </section>
     );
   }
 
   return (
     <TooltipProvider delayDuration={150}>
-      <section
-        aria-label="Anchor gear insights"
-        className={getInsightGridClassName(cardCount)}
-      >
-        {readyRollInsight && (
-          <RollComparisonCard
-            insight={readyRollInsight}
-            selectedRollKey={selectedRollKey}
-            onSelectRoll={onSelectRoll}
-          />
-        )}
-        {insights?.companionPairing && (
-          <CompanionPairingCard
-            insight={insights.companionPairing}
-            onSelectPartner={onSelectPartner}
-          />
-        )}
-        {insights && archetype && hasFramePairings && (
-          <FramePairingCard
-            anchorLabel={insights.anchorLabel}
-            pairings={archetype.pairings}
-          />
-        )}
-        {insights?.exoticPairing && (
-          <ExoticPairingCard
-            insight={insights.exoticPairing}
-            onSelectExoticArmor={onSelectExoticArmor}
-          />
-        )}
-        {insights?.mapFit && (
-          <MapFitCard
-            insight={insights.mapFit}
-            compareFrames={Boolean(archetype)}
-            loadoutBasePath={loadoutBasePath}
-            onApplyPivot={onApplyMapPivot}
-          />
-        )}
-        {frameGaps.length > 0 && (
-          <ul className="col-span-full space-y-1 text-xs text-muted-foreground">
-            {frameGaps.map(({ kind, label, detail }) => (
-              <li key={kind}>
-                <span className="font-semibold">{label}</span> · {detail}
-              </li>
-            ))}
-          </ul>
-        )}
+      <section aria-label="Anchor gear insights" className="space-y-3">
+        {frameComparisonControl}
+        <div className={getInsightGridClassName(cardCount)}>
+          {readyRollInsight && (
+            <RollComparisonCard
+              insight={readyRollInsight}
+              selectedRollKey={selectedRollKey}
+              onSelectRoll={onSelectRoll}
+            />
+          )}
+          {insights?.companionPairing && (
+            <CompanionPairingCard
+              insight={insights.companionPairing}
+              onSelectPartner={onSelectPartner}
+            />
+          )}
+          {insights && archetype && hasFramePairings && (
+            <FramePairingCard
+              anchorLabel={insights.anchorLabel}
+              pairings={archetype.pairings}
+            />
+          )}
+          {insights?.exoticPairing && (
+            <ExoticPairingCard
+              insight={insights.exoticPairing}
+              onSelectExoticArmor={onSelectExoticArmor}
+            />
+          )}
+          {insights?.mapFit && (
+            <MapFitCard
+              insight={insights.mapFit}
+              compareFrames={Boolean(archetype)}
+              loadoutBasePath={loadoutBasePath}
+              onApplyPivot={onApplyMapPivot}
+            />
+          )}
+          {frameGaps.length > 0 && (
+            <ul className="col-span-full space-y-1 text-xs text-muted-foreground">
+              {frameGaps.map(({ kind, label, detail }) => (
+                <li key={kind}>
+                  <span className="font-semibold">{label}</span> · {detail}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       </section>
     </TooltipProvider>
   );

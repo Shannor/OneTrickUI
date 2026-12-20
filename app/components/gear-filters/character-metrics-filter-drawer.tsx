@@ -1,14 +1,6 @@
 import { SlidersHorizontal, X } from 'lucide-react';
 import { type ReactNode, useMemo, useState } from 'react';
-import {
-  GAME_MODE_OPTIONS,
-  GameModeSelector,
-} from '~/components/game-mode-selector';
 import { Button } from '~/components/ui/button';
-import {
-  DateRangeLabel,
-  DateRangePicker,
-} from '~/components/ui/date-range-picker';
 import {
   Sheet,
   SheetContent,
@@ -28,27 +20,24 @@ import {
   type WeaponFilterChanges,
   applyWeaponFilterChanges,
   formatGearCount,
+  parseGearFilters,
+  writeGearFilters,
 } from '~/lib/gear-filters';
-import {
-  type CharacterMetricsMatchFilters,
-  DEFAULT_CHARACTER_METRICS_MATCH_FILTERS,
-  DEFAULT_METRICS_MODE,
-  DEFAULT_METRICS_TIME,
-  writeCharacterMetricsMatchFilters,
-} from '~/lib/metrics-url-filters';
 import { EXOTIC_TIER_TYPE } from '~/lib/weapon-rarity';
 
 import { GearFacetPicker } from './gear-facet-picker';
 import { SlotWeaponFilterPicker } from './slot-weapon-filter-picker';
 
 interface CharacterMetricsFilterDrawerProps {
-  filters: CharacterMetricsMatchFilters;
+  filters: GearFilterSelection;
   options: GearFilterOptions;
   totalMatches: number;
   matchedCount: number;
-  preview: (filters: CharacterMetricsMatchFilters) => GearFilterPreview;
-  apply: (filters: CharacterMetricsMatchFilters) => void;
+  preview: (filters: GearFilterSelection) => GearFilterPreview;
+  apply: (filters: GearFilterSelection) => void;
 }
+
+const emptyGearFilters = parseGearFilters(new URLSearchParams());
 
 function WeaponSlotFields({
   slot,
@@ -316,10 +305,10 @@ function getGearChips(
   return chips;
 }
 
-function filterParams(filters: CharacterMetricsMatchFilters) {
+function serializeGearFilters(filters: GearFilterSelection) {
   const params = new URLSearchParams();
-  writeCharacterMetricsMatchFilters(params, filters);
-  return params;
+  writeGearFilters(params, filters);
+  return params.toString();
 }
 
 export function CharacterMetricsFilterDrawer({
@@ -331,23 +320,16 @@ export function CharacterMetricsFilterDrawer({
   apply,
 }: CharacterMetricsFilterDrawerProps) {
   const isMobile = useIsMobile();
-  const [draft, setDraft] = useState<CharacterMetricsMatchFilters | null>(null);
+  const [draft, setDraft] = useState<GearFilterSelection | null>(null);
   const result = useMemo(() => draft && preview(draft), [draft, preview]);
-  const current = filterParams(filters);
-  const pending = draft ? filterParams(draft).toString() : '';
-  const dirty = pending !== current.toString();
-  const chips = getGearChips(filters.gearFilters, options);
-  const activeCount =
-    chips.length +
-    Number(filters.time !== DEFAULT_METRICS_TIME) +
-    Number(filters.gameMode !== DEFAULT_METRICS_MODE);
-  const modeLabel = GAME_MODE_OPTIONS.find(
-    ({ value }) => value === filters.gameMode,
-  )?.mobileLabel;
+  const pending = draft ? serializeGearFilters(draft) : '';
+  const dirty = pending !== serializeGearFilters(filters);
+  const chips = getGearChips(filters, options);
+  const activeCount = chips.length;
   const legacy =
     draft &&
     options.intrinsicFrames?.find(
-      ({ value }) => value === draft.gearFilters.intrinsicFrame,
+      ({ value }) => value === draft.intrinsicFrame,
     );
 
   const availableSlots = result
@@ -357,28 +339,14 @@ export function CharacterMetricsFilterDrawer({
       })
     : [];
 
-  function updateDraft(changes: Partial<CharacterMetricsMatchFilters>) {
-    setDraft((previous) => previous && { ...previous, ...changes });
-  }
-
   function updateWeapons(changes: WeaponFilterChanges) {
     setDraft(
-      (previous) =>
-        previous && {
-          ...previous,
-          gearFilters: applyWeaponFilterChanges(previous.gearFilters, changes),
-        },
+      (previous) => previous && applyWeaponFilterChanges(previous, changes),
     );
   }
 
   function updateOtherGear(changes: Partial<GearFilterSelection>) {
-    setDraft(
-      (previous) =>
-        previous && {
-          ...previous,
-          gearFilters: { ...previous.gearFilters, ...changes },
-        },
-    );
+    setDraft((previous) => previous && { ...previous, ...changes });
   }
 
   function applyDraft() {
@@ -390,7 +358,7 @@ export function CharacterMetricsFilterDrawer({
   return (
     <div
       role="group"
-      aria-label="Match filters"
+      aria-label="Gear filters"
       className="flex min-w-0 flex-col gap-2"
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -404,12 +372,14 @@ export function CharacterMetricsFilterDrawer({
               variant="outline"
               size="sm"
               aria-label={
-                activeCount ? `Filters, ${activeCount} active` : 'Filters'
+                activeCount
+                  ? `Gear filters, ${activeCount} active`
+                  : 'Gear filters'
               }
               className="min-h-11 gap-2 sm:min-h-9"
             >
               <SlidersHorizontal className="size-4" aria-hidden="true" />
-              Filters
+              Gear filters
               {activeCount > 0 && (
                 <span className="rounded bg-primary/15 px-1.5 py-0.5 text-xs tabular-nums text-primary">
                   {activeCount}
@@ -427,33 +397,11 @@ export function CharacterMetricsFilterDrawer({
             aria-describedby={undefined}
           >
             <SheetHeader className="shrink-0 border-b border-border/70 px-4 pb-3 pr-12 pt-4 text-left sm:px-6 sm:py-5 sm:pr-12">
-              <SheetTitle>Filters</SheetTitle>
+              <SheetTitle>Gear filters</SheetTitle>
             </SheetHeader>
             {draft && result && (
               <>
                 <div className="min-h-0 flex-1 divide-y divide-border/70 overflow-y-auto overscroll-contain px-4 sm:px-6">
-                  <section
-                    aria-labelledby="metrics-time-mode"
-                    className="space-y-3 py-4"
-                  >
-                    <h2
-                      id="metrics-time-mode"
-                      className="text-sm font-semibold"
-                    >
-                      Time &amp; mode
-                    </h2>
-                    <FilterField label="Date range">
-                      <DateRangePicker
-                        value={draft.time}
-                        onValueChange={(time) => updateDraft({ time })}
-                      />
-                    </FilterField>
-                    <GameModeSelector
-                      value={draft.gameMode}
-                      onValueChange={(gameMode) => updateDraft({ gameMode })}
-                      layout="buttons"
-                    />
-                  </section>
                   <section
                     aria-labelledby="metrics-weapon-filters"
                     className="pt-4"
@@ -481,7 +429,7 @@ export function CharacterMetricsFilterDrawer({
                         <WeaponSlotFields
                           key={slot}
                           slot={slot}
-                          filters={draft.gearFilters}
+                          filters={draft}
                           options={result.options[slot]}
                           onChange={updateWeapons}
                         />
@@ -503,7 +451,7 @@ export function CharacterMetricsFilterDrawer({
                       Other gear
                     </h2>
                     <OtherGearFields
-                      filters={draft.gearFilters}
+                      filters={draft}
                       options={result.options}
                       onChange={updateOtherGear}
                     />
@@ -524,11 +472,9 @@ export function CharacterMetricsFilterDrawer({
                       size="sm"
                       className="-ml-2 px-2 text-xs text-muted-foreground"
                       disabled={!pending}
-                      onClick={() =>
-                        setDraft(DEFAULT_CHARACTER_METRICS_MATCH_FILTERS)
-                      }
+                      onClick={() => setDraft(emptyGearFilters)}
                     >
-                      Reset filters
+                      Reset gear
                     </Button>
                   </div>
                   <Button type="button" disabled={!dirty} onClick={applyDraft}>
@@ -539,15 +485,9 @@ export function CharacterMetricsFilterDrawer({
             )}
           </SheetContent>
         </Sheet>
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-          <span>
-            <DateRangeLabel value={filters.time} /> · {modeLabel}
-          </span>
-          <span aria-hidden="true">·</span>
-          <span className="font-medium tabular-nums text-foreground">
-            {matchedCount} of {formatGearCount(totalMatches, 'match')}
-          </span>
-        </div>
+        <span className="text-xs font-medium tabular-nums text-muted-foreground">
+          {matchedCount} of {formatGearCount(totalMatches, 'match')}
+        </span>
       </div>
       {chips.length > 0 && (
         <div className="flex min-w-0 flex-wrap gap-2">
@@ -559,12 +499,7 @@ export function CharacterMetricsFilterDrawer({
               variant="outline"
               className="min-h-9 max-w-full gap-1.5 rounded-full border-primary/40 bg-primary/10 px-2.5 text-xs"
               aria-label={removeLabel ?? `Remove ${group} ${label}`}
-              onClick={() =>
-                apply({
-                  ...filters,
-                  gearFilters: { ...filters.gearFilters, ...clear },
-                })
-              }
+              onClick={() => apply({ ...filters, ...clear })}
             >
               <span className="font-semibold text-primary">{group}</span>
               <span className="truncate">{label}</span>

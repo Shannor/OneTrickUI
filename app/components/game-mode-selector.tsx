@@ -24,7 +24,6 @@ export interface GameModeSelectorProps {
   value: GameMode;
   onValueChange: (value: GameMode) => void;
   className?: string;
-  layout?: 'responsive' | 'buttons';
   mobileSelectClassName?: string;
 }
 
@@ -32,42 +31,36 @@ export function GameModeSelector({
   value,
   onValueChange,
   className,
-  layout = 'responsive',
   mobileSelectClassName,
 }: GameModeSelectorProps) {
   return (
     <>
-      {layout === 'responsive' && (
-        <div className={cn('w-full sm:w-44 lg:hidden', mobileSelectClassName)}>
-          <Select
-            value={value}
-            onValueChange={(val) => onValueChange(val as GameMode)}
+      <div className={cn('w-full sm:w-44 lg:hidden', mobileSelectClassName)}>
+        <Select
+          value={value}
+          onValueChange={(val) => onValueChange(val as GameMode)}
+        >
+          <SelectTrigger
+            aria-label="Game Mode"
+            className="h-11 w-full touch-manipulation text-sm"
           >
-            <SelectTrigger
-              aria-label="Game Mode"
-              className="h-11 w-full touch-manipulation text-sm"
-            >
-              <SelectValue placeholder="All Modes" />
-            </SelectTrigger>
-            <SelectContent>
-              {GAME_MODE_OPTIONS.map((opt) => (
-                <SelectItem key={opt.value} value={opt.value}>
-                  {opt.mobileLabel}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      )}
+            <SelectValue placeholder="All Modes" />
+          </SelectTrigger>
+          <SelectContent>
+            {GAME_MODE_OPTIONS.map((opt) => (
+              <SelectItem key={opt.value} value={opt.value}>
+                {opt.mobileLabel}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
 
       <div
         role="group"
         aria-label="Filter by game mode"
         className={cn(
-          'w-fit max-w-full flex-wrap items-center gap-1 rounded-lg border border-border bg-secondary/40 p-1',
-          layout === 'responsive'
-            ? 'hidden lg:inline-flex'
-            : 'flex [&_button]:min-h-9',
+          'hidden w-fit items-center gap-1 rounded-lg border border-border bg-secondary/40 p-1 lg:inline-flex',
           className,
         )}
       >

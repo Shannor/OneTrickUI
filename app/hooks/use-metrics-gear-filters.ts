@@ -45,10 +45,7 @@ export interface MetricsGearFiltersState {
   hasActiveFilter: boolean;
   filteredMatches: TelemetryMatch[];
   filteredMatchesWithoutRoll: TelemetryMatch[];
-  previewFilters: (
-    selection: GearFilterSelection,
-    previewMatches: readonly TelemetryMatch[],
-  ) => GearFilterPreview;
+  previewFilters: (selection: GearFilterSelection) => GearFilterPreview;
   setKinetic: (itemHash: string) => void;
   setKineticType: (typeName: string) => void;
   clearKinetic: () => void;
@@ -174,20 +171,14 @@ export function useMetricsGearFilters({
   );
 
   const optionsForFilters = useCallback(
-    (selection: GearFilterSelection, previewMatches = optionMatches) =>
+    (selection: GearFilterSelection) =>
       toGearFilterOptions(
         getScopedMetricsGearFilterOptions(
-          previewMatches,
+          optionMatches,
           snapshots,
           weapons,
           selection,
-          previewMatches === optionMatches
-            ? windowOptions
-            : extractMetricsGearFilterOptions(
-                previewMatches,
-                snapshots,
-                weapons,
-              ),
+          windowOptions,
           allOptions,
         ),
       ),
@@ -199,19 +190,16 @@ export function useMetricsGearFilters({
   );
 
   const previewFilters = useCallback(
-    (
-      selection: GearFilterSelection,
-      previewMatches: readonly TelemetryMatch[],
-    ): GearFilterPreview => ({
-      options: optionsForFilters(selection, previewMatches),
+    (selection: GearFilterSelection): GearFilterPreview => ({
+      options: optionsForFilters(selection),
       matchCount: filterTelemetryMatchesByGear(
-        previewMatches,
+        optionMatches,
         snapshots,
         weapons,
         selection,
       ).length,
     }),
-    [optionsForFilters, snapshots, weapons],
+    [optionMatches, optionsForFilters, snapshots, weapons],
   );
 
   const hasActiveFilter = hasActiveGearFilter(filters);

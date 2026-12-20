@@ -16,13 +16,19 @@ import { MetricsTrendPanel } from '~/charts/metrics-trend';
 import { Empty } from '~/components/empty';
 import { CharacterMetricsFilterDrawer } from '~/components/gear-filters';
 import { MetricsAnchorInsights } from '~/components/metrics-anchor-insights';
+import { MetricsFilterBar } from '~/components/metrics-filter-bar';
 import { ShareLinkButton } from '~/components/share-link-button';
 import { TelemetryTruncationNotice } from '~/components/telemetry-truncation-notice';
 import { Button } from '~/components/ui/button';
 import { useMetricsGearFilters } from '~/hooks/use-metrics-gear-filters';
 import { useMetricsUrlFilters } from '~/hooks/use-metrics-url-filters';
 import { useOptionalProfileData } from '~/hooks/use-route-loaders';
-import { type GearFrameFilter, getGearFrameFilters } from '~/lib/gear-filters';
+import {
+  GEAR_WEAPON_SLOT_LABELS,
+  type GearFrameFilter,
+  getGearFrameFilters,
+  writeGearFilters,
+} from '~/lib/gear-filters';
 import {
   type MatchPoint,
   filterTelemetryMatches,
@@ -41,10 +47,11 @@ import {
   deriveWeaponRollComparison,
 } from '~/lib/metrics-perk-insights';
 import {
-  type CharacterMetricsMatchFilters,
-  DEFAULT_CHARACTER_METRICS_MATCH_FILTERS,
+  DEFAULT_METRICS_MODE,
+  DEFAULT_METRICS_TIME,
   buildCharacterMetricsShareSearch,
-  writeCharacterMetricsMatchFilters,
+  writeMetricsGameModeFilter,
+  writeMetricsTimeFilter,
 } from '~/lib/metrics-url-filters';
 import { getSiteOrigin } from '~/lib/utils';
 
@@ -240,33 +247,13 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
     updateSearchParams,
   });
 
-  const { previewFilters } = gearFilters;
-  const previewMatchFilters = useCallback(
-    (draft: CharacterMetricsMatchFilters) => {
-      const draftMatches =
-        draft.time === time && draft.gameMode === gameMode
-          ? scopedBaselineMatches
-          : filterTelemetryMatches(
-              timeWindowToCustom(draft.time, matches),
-              matches,
-              draft.gameMode,
-            );
-      return previewFilters(draft.gearFilters, draftMatches);
-    },
-    [gameMode, matches, previewFilters, scopedBaselineMatches, time],
-  );
-  const applyMatchFilters = useCallback(
-    (filters: CharacterMetricsMatchFilters) =>
-      updateSearchParams((next) =>
-        writeCharacterMetricsMatchFilters(next, filters),
-      ),
-    [updateSearchParams],
-  );
-  const appliedMatchFilters = {
-    time,
-    gameMode,
-    gearFilters: gearFilters.filters,
-  };
+  const resetMatchFilters = useCallback(() => {
+    updateSearchParams((next) => {
+      writeMetricsTimeFilter(next, DEFAULT_METRICS_TIME);
+      writeMetricsGameModeFilter(next, DEFAULT_METRICS_MODE);
+      writeGearFilters(next, {});
+    });
+  }, [updateSearchParams]);
 
   const matchSeries = useMemo(() => {
     return generateMatchSeries(
@@ -365,9 +352,13 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
           : gearFilters.options.intrinsicFrames;
         const item = options?.find(({ value }) => value === frame.hash);
         if (!item) return [];
-        const label = slot ? `${slot[0].toUpperCase()}${slot.slice(1)}` : '';
+        const slotLabel = slot ? GEAR_WEAPON_SLOT_LABELS[slot] : undefined;
         return [
-          { ...frame, name: label ? `${label} · ${item.label}` : item.label },
+          {
+            ...frame,
+            slotLabel,
+            name: slotLabel ? `${slotLabel} · ${item.label}` : item.label,
+          },
         ];
       }),
     [gearFilters.filters, gearFilters.options],
@@ -573,14 +564,23 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
             />
           )}
 
-          <CharacterMetricsFilterDrawer
-            filters={appliedMatchFilters}
-            options={gearFilters.options}
-            totalMatches={matches.length}
-            matchedCount={matchSeries.points.length}
-            preview={previewMatchFilters}
-            apply={applyMatchFilters}
-          />
+          <div className="flex flex-col gap-3">
+            <MetricsFilterBar
+              time={time}
+              onTimeChange={setTime}
+              gameMode={gameMode}
+              onGameModeChange={setGameMode}
+              className="min-[360px]:grid min-[360px]:grid-cols-2 sm:flex"
+            />
+            <CharacterMetricsFilterDrawer
+              filters={gearFilters.filters}
+              options={gearFilters.options}
+              totalMatches={matches.length}
+              matchedCount={matchSeries.points.length}
+              preview={gearFilters.previewFilters}
+              apply={gearFilters.replaceGearFilters}
+            />
+          </div>
 
           {matchSeries.points.length === 0 ? (
             <div className="flex flex-col gap-6">
@@ -602,9 +602,7 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
                     variant="outline"
                     size="sm"
                     className="self-center"
-                    onClick={() =>
-                      applyMatchFilters(DEFAULT_CHARACTER_METRICS_MATCH_FILTERS)
-                    }
+                    onClick={resetMatchFilters}
                   >
                     Reset filters
                   </Button>
@@ -613,31 +611,40 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
             </div>
           ) : (
             <div className="flex flex-col gap-6">
-              {frameComparisons.length > 1 && (
-                <div
-                  role="group"
-                  aria-label="Frame insights"
-                  className="flex flex-wrap items-center gap-2"
-                >
-                  <span className="text-sm font-medium">Compare frame</span>
-                  {frameComparisons.map(({ key, name }) => (
-                    <Button
-                      key={key}
-                      type="button"
-                      size="sm"
-                      variant={
-                        frameComparison?.key === key ? 'default' : 'outline'
-                      }
-                      aria-pressed={frameComparison?.key === key}
-                      onClick={() => setFrameComparisonKey(key)}
-                    >
-                      {name}
-                    </Button>
-                  ))}
-                </div>
-              )}
               <MetricsAnchorInsights
                 insights={anchorInsights}
+                frameComparisonControl={
+                  frameComparisons.length > 1 && (
+                    <div
+                      role="group"
+                      aria-label="Frame comparison slot"
+                      className="flex flex-wrap items-center gap-x-3 gap-y-1"
+                    >
+                      <span className="text-sm font-medium">
+                        Compare by slot
+                      </span>
+                      <div className="flex flex-wrap gap-1 rounded-lg border bg-secondary/40 p-1">
+                        {frameComparisons.map(({ key, slotLabel }) => (
+                          <Button
+                            key={key}
+                            type="button"
+                            size="sm"
+                            variant={
+                              frameComparison?.key === key
+                                ? 'secondary'
+                                : 'ghost'
+                            }
+                            className="min-h-9"
+                            aria-pressed={frameComparison?.key === key}
+                            onClick={() => setFrameComparisonKey(key)}
+                          >
+                            {slotLabel}
+                          </Button>
+                        ))}
+                      </div>
+                    </div>
+                  )
+                }
                 rollComparison={rollComparison}
                 selectedRollKey={gearFilters.filters.weaponRoll}
                 loadoutBasePath={loadoutBasePath}
