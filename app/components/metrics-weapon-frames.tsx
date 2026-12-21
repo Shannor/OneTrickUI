@@ -47,29 +47,27 @@ function WeaponRows({
       {guns.map(({ name, slot, icon, ...stats }) => (
         <li
           key={`${slot}:${name}`}
-          className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2 text-sm"
+          className="flex items-start gap-2 py-2 text-sm"
         >
-          <span className="flex min-w-0 items-center gap-2">
-            {icon && (
-              <img
-                src={setBungieUrl(icon)}
-                alt=""
-                className="size-7 shrink-0 rounded"
-                loading="lazy"
-              />
+          {icon && (
+            <img
+              src={setBungieUrl(icon)}
+              alt=""
+              className="size-7 shrink-0 rounded"
+              loading="lazy"
+            />
+          )}
+          <div className="min-w-0">
+            <span className="block break-words font-medium">{name}</span>
+            {showSlot && (
+              <span className="block text-xs text-muted-foreground">
+                {GEAR_WEAPON_SLOT_LABELS[slot]}
+              </span>
             )}
-            <span className="min-w-0 break-words font-medium">
-              <span>{name}</span>
-              {showSlot && (
-                <span className="block text-xs font-normal text-muted-foreground">
-                  {GEAR_WEAPON_SLOT_LABELS[slot]}
-                </span>
-              )}
-            </span>
-          </span>
-          <span className="flex flex-wrap gap-x-3 text-xs tabular-nums text-muted-foreground">
-            <Performance {...stats} />
-          </span>
+            <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs tabular-nums text-muted-foreground">
+              <Performance {...stats} />
+            </div>
+          </div>
         </li>
       ))}
     </ul>
