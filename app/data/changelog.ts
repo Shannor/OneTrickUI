@@ -29,7 +29,7 @@ export const CHANGELOG: ReleaseNote[] = [
       },
       {
         type: 'feature',
-        text: 'Choose a weapon type and frame under Weapon breakdown in Character Metrics. Open the frame in Metrics insights to see the guns and companion weapons behind its results.',
+        text: 'Switch between Gear and Weapon breakdown in Character Metrics. Choose a weapon type and frame in Weapon breakdown to see the guns and companion weapons behind its results.',
       },
     ],
   },

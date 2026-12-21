@@ -8,7 +8,11 @@ import {
   type MapSortKey,
   type MapTelemetryFilterState,
 } from '~/charts/map-telemetry/map-telemetry-types';
-import { type GearFilterSelection, writeGearFilters } from '~/lib/gear-filters';
+import {
+  type GearFilterSelection,
+  hasActiveGearFilter,
+  writeGearFilters,
+} from '~/lib/gear-filters';
 import type { CustomTimeWindow, TimeWindow } from '~/lib/metrics';
 import {
   METRICS_FROM_PARAM,
@@ -265,6 +269,12 @@ export interface MetricsWeaponFrameSelection {
   frame: string;
 }
 
+export const EMPTY_METRICS_WEAPON_FRAME_SELECTION: MetricsWeaponFrameSelection =
+  {
+    weaponType: '',
+    frame: '',
+  };
+
 export function parseMetricsWeaponFrameSelection(
   params: URLSearchParams,
 ): MetricsWeaponFrameSelection {
@@ -302,7 +312,10 @@ export function buildCharacterMetricsShareSearch(options: {
 
   writeGearFilters(clean, options.gearFilters);
   writeMapTelemetryFilters(clean, options.mapFilters);
-  if (options.weaponFrameSelection) {
+  if (
+    options.weaponFrameSelection &&
+    !hasActiveGearFilter(options.gearFilters)
+  ) {
     writeMetricsWeaponFrameSelection(clean, options.weaponFrameSelection);
   }
 

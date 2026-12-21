@@ -52,6 +52,7 @@ import {
 import {
   DEFAULT_METRICS_MODE,
   DEFAULT_METRICS_TIME,
+  EMPTY_METRICS_WEAPON_FRAME_SELECTION,
   type MetricsWeaponFrameSelection,
   buildCharacterMetricsShareSearch,
   parseMetricsWeaponFrameSelection,
@@ -249,29 +250,6 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
     () => deriveWeaponTypeFrames(scopedBaselineMatches, snapshots, weapons),
     [scopedBaselineMatches, snapshots, weapons],
   );
-  const weaponFrameSelection = useMemo(
-    () => parseMetricsWeaponFrameSelection(searchParams),
-    [searchParams],
-  );
-  const selectWeaponFrame = useCallback(
-    (selection: MetricsWeaponFrameSelection) => {
-      updateSearchParams((next) =>
-        writeMetricsWeaponFrameSelection(next, selection),
-      );
-    },
-    [updateSearchParams],
-  );
-
-  const applyGearDrawer = useCallback(
-    (filters: GearFilterSelection, breakdown: MetricsWeaponFrameSelection) => {
-      updateSearchParams((next) => {
-        writeGearFilters(next, filters);
-        writeMetricsWeaponFrameSelection(next, breakdown);
-      });
-    },
-    [updateSearchParams],
-  );
-
   const gearFilters = useMetricsGearFilters({
     matches,
     scopedMatches: scopedBaselineMatches,
@@ -281,12 +259,40 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
     updateSearchParams,
   });
 
+  const weaponFrameSelection = useMemo(
+    () =>
+      gearFilters.hasActiveFilter
+        ? EMPTY_METRICS_WEAPON_FRAME_SELECTION
+        : parseMetricsWeaponFrameSelection(searchParams),
+    [gearFilters.hasActiveFilter, searchParams],
+  );
+
+  const applyGearDrawer = useCallback(
+    (
+      filters: Partial<GearFilterSelection>,
+      breakdown: MetricsWeaponFrameSelection,
+    ) => {
+      updateSearchParams((next) => {
+        writeGearFilters(next, breakdown.weaponType ? {} : filters);
+        writeMetricsWeaponFrameSelection(next, breakdown);
+      });
+    },
+    [updateSearchParams],
+  );
+  const selectWeaponFrame = useCallback(
+    (selection: MetricsWeaponFrameSelection) => applyGearDrawer({}, selection),
+    [applyGearDrawer],
+  );
+
   const resetMatchFilters = useCallback(() => {
     updateSearchParams((next) => {
       writeMetricsTimeFilter(next, DEFAULT_METRICS_TIME);
       writeMetricsGameModeFilter(next, DEFAULT_METRICS_MODE);
       writeGearFilters(next, {});
-      writeMetricsWeaponFrameSelection(next, { weaponType: '', frame: '' });
+      writeMetricsWeaponFrameSelection(
+        next,
+        EMPTY_METRICS_WEAPON_FRAME_SELECTION,
+      );
     });
   }, [updateSearchParams]);
 
