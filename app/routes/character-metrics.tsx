@@ -17,6 +17,7 @@ import { Empty } from '~/components/empty';
 import { CharacterMetricsFilterDrawer } from '~/components/gear-filters';
 import { MetricsAnchorInsights } from '~/components/metrics-anchor-insights';
 import { MetricsFilterBar } from '~/components/metrics-filter-bar';
+import { MetricsWeaponFrames } from '~/components/metrics-weapon-frames';
 import { ShareLinkButton } from '~/components/share-link-button';
 import { TelemetryTruncationNotice } from '~/components/telemetry-truncation-notice';
 import { Button } from '~/components/ui/button';
@@ -26,6 +27,7 @@ import { useOptionalProfileData } from '~/hooks/use-route-loaders';
 import {
   GEAR_WEAPON_SLOTS,
   GEAR_WEAPON_SLOT_LABELS,
+  type GearFilterSelection,
   type GearFrameFilter,
   getGearFrameFilters,
   writeGearFilters,
@@ -50,10 +52,15 @@ import {
 import {
   DEFAULT_METRICS_MODE,
   DEFAULT_METRICS_TIME,
+  EMPTY_METRICS_WEAPON_FRAME_SELECTION,
+  type MetricsWeaponFrameSelection,
   buildCharacterMetricsShareSearch,
+  parseMetricsWeaponFrameSelection,
   writeMetricsGameModeFilter,
   writeMetricsTimeFilter,
+  writeMetricsWeaponFrameSelection,
 } from '~/lib/metrics-url-filters';
+import { deriveWeaponTypeFrames } from '~/lib/metrics-weapon-frames';
 import { getSiteOrigin } from '~/lib/utils';
 
 import type { Route } from './+types/character-metrics';
@@ -239,6 +246,10 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
     return filterTelemetryMatches(customTime, matches, gameMode);
   }, [customTime, matches, gameMode]);
 
+  const weaponTypes = useMemo(
+    () => deriveWeaponTypeFrames(scopedBaselineMatches, snapshots, weapons),
+    [scopedBaselineMatches, snapshots, weapons],
+  );
   const gearFilters = useMetricsGearFilters({
     matches,
     scopedMatches: scopedBaselineMatches,
@@ -248,11 +259,40 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
     updateSearchParams,
   });
 
+  const weaponFrameSelection = useMemo(
+    () =>
+      gearFilters.hasActiveFilter
+        ? EMPTY_METRICS_WEAPON_FRAME_SELECTION
+        : parseMetricsWeaponFrameSelection(searchParams),
+    [gearFilters.hasActiveFilter, searchParams],
+  );
+
+  const applyGearDrawer = useCallback(
+    (
+      filters: Partial<GearFilterSelection>,
+      breakdown: MetricsWeaponFrameSelection,
+    ) => {
+      updateSearchParams((next) => {
+        writeGearFilters(next, breakdown.weaponType ? {} : filters);
+        writeMetricsWeaponFrameSelection(next, breakdown);
+      });
+    },
+    [updateSearchParams],
+  );
+  const selectWeaponFrame = useCallback(
+    (selection: MetricsWeaponFrameSelection) => applyGearDrawer({}, selection),
+    [applyGearDrawer],
+  );
+
   const resetMatchFilters = useCallback(() => {
     updateSearchParams((next) => {
       writeMetricsTimeFilter(next, DEFAULT_METRICS_TIME);
       writeMetricsGameModeFilter(next, DEFAULT_METRICS_MODE);
       writeGearFilters(next, {});
+      writeMetricsWeaponFrameSelection(
+        next,
+        EMPTY_METRICS_WEAPON_FRAME_SELECTION,
+      );
     });
   }, [updateSearchParams]);
 
@@ -494,13 +534,16 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
   const canExpandTimeWindow = time !== 'all-time';
   const canExpandGameMode = gameMode !== 'allGameModes';
   const hasAnyShareableFilter =
-    hasActiveUrlFilter || gearFilters.hasActiveFilter;
+    hasActiveUrlFilter ||
+    gearFilters.hasActiveFilter ||
+    Boolean(weaponFrameSelection.weaponType);
   const shareUrl = useMemo(() => {
     const shareSearch = buildCharacterMetricsShareSearch({
       time,
       gameMode,
       gearFilters: gearFilters.filters,
       mapFilters,
+      weaponFrameSelection,
     });
     return userId && characterId
       ? `${origin}/profile/${userId}/c/${characterId}/metrics${shareSearch}`
@@ -513,6 +556,7 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
     origin,
     time,
     userId,
+    weaponFrameSelection,
   ]);
 
   const loadoutBasePath = `/profile/${userId}/c/${characterId}/loadouts`;
@@ -582,7 +626,9 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
               totalMatches={matches.length}
               matchedCount={matchSeries.points.length}
               preview={gearFilters.previewFilters}
-              apply={gearFilters.replaceGearFilters}
+              weaponTypes={weaponTypes}
+              breakdown={weaponFrameSelection}
+              apply={applyGearDrawer}
             />
           </div>
 
@@ -596,6 +642,11 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
                   onSelectRoll={gearFilters.setWeaponRoll}
                 />
               )}
+              <MetricsWeaponFrames
+                types={weaponTypes}
+                selection={weaponFrameSelection}
+                onChange={selectWeaponFrame}
+              />
               <Empty
                 title="No Matches in Selected Filter"
                 description="Adjust your filters or reset them to see all recorded matches."
@@ -663,6 +714,11 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
                 onExpandGameMode={
                   canExpandGameMode ? handleExpandGameMode : undefined
                 }
+              />
+              <MetricsWeaponFrames
+                types={weaponTypes}
+                selection={weaponFrameSelection}
+                onChange={selectWeaponFrame}
               />
               <ProfileMetricsTrendPanel
                 points={matchSeries.points}

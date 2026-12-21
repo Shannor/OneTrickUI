@@ -8,7 +8,11 @@ import {
   type MapSortKey,
   type MapTelemetryFilterState,
 } from '~/charts/map-telemetry/map-telemetry-types';
-import { type GearFilterSelection, writeGearFilters } from '~/lib/gear-filters';
+import {
+  type GearFilterSelection,
+  hasActiveGearFilter,
+  writeGearFilters,
+} from '~/lib/gear-filters';
 import type { CustomTimeWindow, TimeWindow } from '~/lib/metrics';
 import {
   METRICS_FROM_PARAM,
@@ -19,6 +23,8 @@ import {
   METRICS_MODE_PARAM,
   METRICS_TIME_PARAM,
   METRICS_TO_PARAM,
+  METRICS_WEAPON_FRAME_PARAM,
+  METRICS_WEAPON_TYPE_PARAM,
   parseGameMode,
 } from '~/lib/query-params';
 
@@ -258,11 +264,47 @@ export function buildLoadoutMetricsShareSearch(
   return serialized ? `?${serialized}` : '';
 }
 
+export interface MetricsWeaponFrameSelection {
+  weaponType: string;
+  frame: string;
+}
+
+export const EMPTY_METRICS_WEAPON_FRAME_SELECTION: MetricsWeaponFrameSelection =
+  {
+    weaponType: '',
+    frame: '',
+  };
+
+export function parseMetricsWeaponFrameSelection(
+  params: URLSearchParams,
+): MetricsWeaponFrameSelection {
+  const weaponType = params.get(METRICS_WEAPON_TYPE_PARAM)?.trim() ?? '';
+  return {
+    weaponType,
+    frame: weaponType
+      ? (params.get(METRICS_WEAPON_FRAME_PARAM)?.trim() ?? '')
+      : '',
+  };
+}
+
+export function writeMetricsWeaponFrameSelection(
+  params: URLSearchParams,
+  { weaponType, frame }: MetricsWeaponFrameSelection,
+) {
+  params.delete(METRICS_WEAPON_TYPE_PARAM);
+  params.delete(METRICS_WEAPON_FRAME_PARAM);
+  if (weaponType) {
+    params.set(METRICS_WEAPON_TYPE_PARAM, weaponType);
+    if (frame) params.set(METRICS_WEAPON_FRAME_PARAM, frame);
+  }
+}
+
 export function buildCharacterMetricsShareSearch(options: {
   time: TimeWindow | CustomTimeWindow;
   gameMode: GameMode;
   gearFilters: GearFilterSelection;
   mapFilters: MapTelemetryFilterState;
+  weaponFrameSelection?: MetricsWeaponFrameSelection;
 }): string {
   const clean = new URLSearchParams();
   writeMetricsTimeFilter(clean, options.time);
@@ -270,6 +312,12 @@ export function buildCharacterMetricsShareSearch(options: {
 
   writeGearFilters(clean, options.gearFilters);
   writeMapTelemetryFilters(clean, options.mapFilters);
+  if (
+    options.weaponFrameSelection &&
+    !hasActiveGearFilter(options.gearFilters)
+  ) {
+    writeMetricsWeaponFrameSelection(clean, options.weaponFrameSelection);
+  }
 
   const serialized = clean.toString();
   return serialized ? `?${serialized}` : '';

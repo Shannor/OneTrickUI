@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { parseGearFilters } from '~/lib/gear-filters';
 
 import {
   DEFAULT_METRICS_MODE,
@@ -252,6 +253,10 @@ describe('metrics-url-filters', () => {
           sortDir: 'asc',
           searchQuery: 'Javelin',
         },
+        weaponFrameSelection: {
+          weaponType: 'Hand Cannon',
+          frame: 'Aggressive Frame',
+        },
       });
 
       const params = new URLSearchParams(search);
@@ -266,6 +271,8 @@ describe('metrics-url-filters', () => {
       expect(params.get('mapSort')).toBe('winPct');
       expect(params.get('mapDir')).toBe('asc');
       expect(params.get('mapSearch')).toBe('Javelin');
+      expect(params.get('weaponType')).toBeNull();
+      expect(params.get('weaponFrame')).toBeNull();
 
       const withRoll = buildCharacterMetricsShareSearch({
         time: 'all-time',
@@ -292,6 +299,23 @@ describe('metrics-url-filters', () => {
       const rollParams = new URLSearchParams(withRoll);
       expect(rollParams.get('roll')).toBe('1001:inst-1:101,202');
       expect(rollParams.get('perk')).toBeNull();
+    });
+
+    it('shares a weapon breakdown with the active date and mode', () => {
+      const search = buildCharacterMetricsShareSearch({
+        time: 'one-week',
+        gameMode: 'trials',
+        gearFilters: parseGearFilters(new URLSearchParams()),
+        mapFilters: parseMapTelemetryFilters(new URLSearchParams()),
+        weaponFrameSelection: {
+          weaponType: 'Hand Cannon',
+          frame: 'Aggressive Frame',
+        },
+      });
+
+      expect(search).toBe(
+        '?time=one-week&mode=trials&weaponType=Hand+Cannon&weaponFrame=Aggressive+Frame',
+      );
     });
   });
 });

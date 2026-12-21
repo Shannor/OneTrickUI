@@ -8,11 +8,13 @@ import {
   SheetTitle,
   SheetTrigger,
 } from '~/components/ui/sheet';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '~/components/ui/tabs';
 import type { GearFilterPreview } from '~/hooks/use-metrics-gear-filters';
 import { useIsMobile } from '~/hooks/use-mobile';
 import {
   GEAR_WEAPON_SLOTS,
   GEAR_WEAPON_SLOT_LABELS,
+  type GearFacetItem,
   type GearFilterOptions,
   type GearFilterSelection,
   type GearSlotOptions,
@@ -23,7 +25,11 @@ import {
   parseGearFilters,
   writeGearFilters,
 } from '~/lib/gear-filters';
-import { EXOTIC_TIER_TYPE } from '~/lib/weapon-rarity';
+import {
+  EMPTY_METRICS_WEAPON_FRAME_SELECTION,
+  type MetricsWeaponFrameSelection,
+} from '~/lib/metrics-url-filters';
+import type { WeaponTypeBreakdown } from '~/lib/metrics-weapon-frames';
 
 import { GearFacetPicker } from './gear-facet-picker';
 import { SlotWeaponFilterPicker } from './slot-weapon-filter-picker';
@@ -34,7 +40,20 @@ interface CharacterMetricsFilterDrawerProps {
   totalMatches: number;
   matchedCount: number;
   preview: (filters: GearFilterSelection) => GearFilterPreview;
-  apply: (filters: GearFilterSelection) => void;
+  weaponTypes: WeaponTypeBreakdown[];
+  breakdown: MetricsWeaponFrameSelection;
+  apply: (
+    filters: GearFilterSelection,
+    breakdown: MetricsWeaponFrameSelection,
+  ) => void;
+}
+
+type FilterMode = 'gear' | 'breakdown';
+
+interface FilterDraft {
+  mode: FilterMode;
+  filters: GearFilterSelection;
+  breakdown: MetricsWeaponFrameSelection;
 }
 
 const emptyGearFilters = parseGearFilters(new URLSearchParams());
@@ -52,70 +71,30 @@ function WeaponSlotFields({
 }) {
   const label = GEAR_WEAPON_SLOT_LABELS[slot];
   const typeKey = `${slot}Type` as const;
-  const frameKey = `${slot}Frame` as const;
-  const hasWeaponChoices =
-    options.weapons.length > 0 || options.weaponTypes.length > 0;
-  const frames = options.frames ?? [];
-  const selectedWeapon = options.weapons.find(
-    ({ value }) => value === filters[slot],
-  );
 
   return (
     <section
       aria-label={`${label} weapon filters`}
-      className="min-w-0 border-b border-border/70 py-3 last:border-0"
+      className="min-w-0 space-y-2.5 border-b border-border/70 py-3 last:border-0"
     >
-      <div className="space-y-2.5">
-        <h3 className="text-sm font-semibold">{label}</h3>
-        <div className="grid grid-cols-2 items-start gap-3">
-          {hasWeaponChoices && (
-            <div className="min-w-0 space-y-1">
-              <p className="text-xs text-muted-foreground">Weapon or type</p>
-              <SlotWeaponFilterPicker
-                slotLabel={label}
-                allLabel="Any weapon"
-                searchPlaceholder={`Search ${slot} weapons or types...`}
-                weaponValue={filters[slot]}
-                weaponTypeValue={filters[typeKey]}
-                slotOptions={options}
-                countUnit="match"
-                asField
-                onWeaponChange={(hash) =>
-                  onChange({ [slot]: hash, [typeKey]: '' })
-                }
-                onWeaponTypeChange={(type) =>
-                  onChange({ [slot]: '', [typeKey]: type })
-                }
-                onClearSlot={() => onChange({ [slot]: '', [typeKey]: '' })}
-              />
-            </div>
-          )}
-          {frames.length > 0 && (
-            <div className="min-w-0 space-y-1">
-              <p className="text-xs text-muted-foreground">Frame</p>
-              <GearFacetPicker
-                label={`${label} frame`}
-                allLabel="Any frame"
-                searchPlaceholder={`Search ${slot} frames...`}
-                value={filters[frameKey] ?? ''}
-                items={frames}
-                countUnit="match"
-                asField
-                onValueChange={(hash) => onChange({ [frameKey]: hash })}
-              />
-            </div>
-          )}
-          {frames.length === 0 &&
-            selectedWeapon?.tierType === EXOTIC_TIER_TYPE && (
-              <div className="min-w-0 space-y-1">
-                <p className="text-xs text-muted-foreground">Frame</p>
-                <p className="text-xs text-muted-foreground">
-                  Exotic weapons use their own intrinsic perks.
-                </p>
-              </div>
-            )}
-        </div>
-      </div>
+      <h3 className="text-sm font-semibold">{label}</h3>
+      <FilterField label="Weapon or type">
+        <SlotWeaponFilterPicker
+          slotLabel={label}
+          allLabel="Any weapon"
+          searchPlaceholder={`Search ${slot} weapons or types...`}
+          weaponValue={filters[slot]}
+          weaponTypeValue={filters[typeKey]}
+          slotOptions={options}
+          countUnit="match"
+          asField
+          onWeaponChange={(hash) => onChange({ [slot]: hash, [typeKey]: '' })}
+          onWeaponTypeChange={(type) =>
+            onChange({ [slot]: '', [typeKey]: type })
+          }
+          onClearSlot={() => onChange({ [slot]: '', [typeKey]: '' })}
+        />
+      </FilterField>
     </section>
   );
 }
@@ -207,6 +186,91 @@ function OtherGearFields({
   );
 }
 
+function WeaponBreakdownFields({
+  types,
+  selection,
+  onChange,
+}: {
+  types: WeaponTypeBreakdown[];
+  selection: MetricsWeaponFrameSelection;
+  onChange: (selection: MetricsWeaponFrameSelection) => void;
+}) {
+  const type = types.find(({ name }) => name === selection.weaponType);
+  const typeItems: GearFacetItem[] = types.map(({ name, games }) => ({
+    value: name,
+    label: name,
+    count: games,
+  }));
+  if (selection.weaponType && !type) {
+    typeItems.push({
+      value: selection.weaponType,
+      label: selection.weaponType,
+      count: 0,
+    });
+  }
+  const frameItems: GearFacetItem[] = (type?.frames ?? []).map(
+    ({ name, icon, games }) => ({
+      value: name,
+      label: name,
+      icon,
+      count: games,
+      darkIconBackdrop: true,
+    }),
+  );
+  if (
+    selection.frame &&
+    !frameItems.some(({ value }) => value === selection.frame)
+  ) {
+    frameItems.push({
+      value: selection.frame,
+      label: selection.frame,
+      count: 0,
+    });
+  }
+
+  return (
+    <section aria-label="Weapon breakdown options" className="space-y-3 py-4">
+      <p className="text-xs text-muted-foreground">
+        Compare weapons and frames for the selected date range and game mode.
+      </p>
+      <div className="grid grid-cols-2 gap-3">
+        {typeItems.length > 0 && (
+          <FilterField label="Weapon type">
+            <GearFacetPicker
+              label="Weapon type"
+              allLabel="Choose a type"
+              searchPlaceholder="Search weapon types..."
+              value={selection.weaponType}
+              items={typeItems}
+              countUnit="match"
+              asField
+              onValueChange={(weaponType) => {
+                if (weaponType !== selection.weaponType) {
+                  onChange({ weaponType, frame: '' });
+                }
+              }}
+            />
+          </FilterField>
+        )}
+        {frameItems.length > 0 && (
+          <FilterField label="Frame">
+            <GearFacetPicker
+              label="Breakdown frame"
+              allLabel="All frames"
+              searchPlaceholder="Search frames..."
+              value={selection.frame}
+              items={frameItems}
+              countUnit="match"
+              asField
+              onValueChange={(frame) => onChange({ ...selection, frame })}
+            />
+          </FilterField>
+        )}
+      </div>
+    </section>
+  );
+}
+
 function FilterField({
   label,
   children,
@@ -229,7 +293,7 @@ function getGearChips(
   options: GearFilterOptions,
 ) {
   const chips: {
-    key: keyof GearFilterSelection;
+    key: string;
     group: string;
     label: string;
     removeLabel?: string;
@@ -317,41 +381,90 @@ export function CharacterMetricsFilterDrawer({
   totalMatches,
   matchedCount,
   preview,
+  weaponTypes,
+  breakdown,
   apply,
 }: CharacterMetricsFilterDrawerProps) {
   const isMobile = useIsMobile();
-  const [draft, setDraft] = useState<GearFilterSelection | null>(null);
-  const result = useMemo(() => draft && preview(draft), [draft, preview]);
-  const pending = draft ? serializeGearFilters(draft) : '';
-  const dirty = pending !== serializeGearFilters(filters);
-  const chips = getGearChips(filters, options);
+  const [draft, setDraft] = useState<FilterDraft | null>(null);
+  const editingBreakdown = draft?.mode === 'breakdown';
+  const gearDraft = draft?.mode === 'gear' ? draft.filters : undefined;
+  const result = useMemo(
+    () => gearDraft && preview(gearDraft),
+    [gearDraft, preview],
+  );
+  const activeFilters = gearDraft ?? emptyGearFilters;
+  const activeBreakdown = editingBreakdown
+    ? draft.breakdown
+    : EMPTY_METRICS_WEAPON_FRAME_SELECTION;
+  const breakdownType = weaponTypes.find(
+    ({ name }) => name === activeBreakdown.weaponType,
+  );
+  const breakdownFrame = breakdownType?.frames.find(
+    ({ name }) => name === activeBreakdown.frame,
+  );
+  const breakdownGames = activeBreakdown.frame
+    ? breakdownFrame?.games
+    : breakdownType?.games;
+  const pending = serializeGearFilters(activeFilters);
+  const dirty =
+    draft !== null &&
+    (!editingBreakdown || Boolean(breakdownType || breakdown.weaponType)) &&
+    (pending !== serializeGearFilters(filters) ||
+      activeBreakdown.weaponType !== breakdown.weaponType ||
+      activeBreakdown.frame !== breakdown.frame);
+  const chips = getGearChips(filters, options).map(({ clear, ...chip }) => ({
+    ...chip,
+    onRemove: () => apply({ ...filters, ...clear }, breakdown),
+  }));
+  if (breakdown.weaponType) {
+    chips.push({
+      key: 'weaponBreakdown',
+      group: 'Breakdown',
+      label: [breakdown.weaponType, breakdown.frame]
+        .filter(Boolean)
+        .join(' · '),
+      removeLabel: 'Remove weapon breakdown',
+      onRemove: () => apply(filters, EMPTY_METRICS_WEAPON_FRAME_SELECTION),
+    });
+  }
   const activeCount = chips.length;
   const legacy =
     draft &&
     options.intrinsicFrames?.find(
-      ({ value }) => value === draft.intrinsicFrame,
+      ({ value }) => value === draft.filters.intrinsicFrame,
     );
 
   const availableSlots = result
     ? GEAR_WEAPON_SLOTS.filter((slot) => {
-        const { weapons, weaponTypes, frames } = result.options[slot];
-        return weapons.length || weaponTypes.length || frames?.length;
+        const { weapons, weaponTypes } = result.options[slot];
+        return weapons.length || weaponTypes.length;
       })
     : [];
 
   function updateWeapons(changes: WeaponFilterChanges) {
     setDraft(
-      (previous) => previous && applyWeaponFilterChanges(previous, changes),
+      (previous) =>
+        previous && {
+          ...previous,
+          filters: applyWeaponFilterChanges(previous.filters, changes),
+        },
     );
   }
 
   function updateOtherGear(changes: Partial<GearFilterSelection>) {
-    setDraft((previous) => previous && { ...previous, ...changes });
+    setDraft(
+      (previous) =>
+        previous && {
+          ...previous,
+          filters: { ...previous.filters, ...changes },
+        },
+    );
   }
 
   function applyDraft() {
     if (!draft || !dirty) return;
-    apply(draft);
+    apply(activeFilters, activeBreakdown);
     setDraft(null);
   }
 
@@ -364,7 +477,17 @@ export function CharacterMetricsFilterDrawer({
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <Sheet
           open={draft !== null}
-          onOpenChange={(open) => setDraft(open ? filters : null)}
+          onOpenChange={(open) =>
+            setDraft(
+              open
+                ? {
+                    mode: breakdown.weaponType ? 'breakdown' : 'gear',
+                    filters,
+                    breakdown,
+                  }
+                : null,
+            )
+          }
         >
           <SheetTrigger asChild>
             <Button
@@ -399,82 +522,145 @@ export function CharacterMetricsFilterDrawer({
             <SheetHeader className="shrink-0 border-b border-border/70 px-4 pb-3 pr-12 pt-4 text-left sm:px-6 sm:py-5 sm:pr-12">
               <SheetTitle>Gear filters</SheetTitle>
             </SheetHeader>
-            {draft && result && (
+            {draft && (
               <>
-                <div className="min-h-0 flex-1 divide-y divide-border/70 overflow-y-auto overscroll-contain px-4 sm:px-6">
-                  <section
-                    aria-labelledby="metrics-weapon-filters"
-                    className="pt-4"
+                <Tabs
+                  value={draft.mode}
+                  onValueChange={(mode) =>
+                    setDraft({
+                      ...draft,
+                      mode: mode === 'breakdown' ? 'breakdown' : 'gear',
+                    })
+                  }
+                  className="flex min-h-0 flex-1 flex-col"
+                >
+                  <TabsList
+                    aria-label="Metrics gear mode"
+                    className="mx-4 mt-3 grid w-auto shrink-0 grid-cols-2 sm:mx-6"
                   >
-                    <h2
-                      id="metrics-weapon-filters"
-                      className="text-sm font-semibold"
+                    <TabsTrigger value="gear">Gear</TabsTrigger>
+                    <TabsTrigger
+                      value="breakdown"
+                      disabled={
+                        weaponTypes.length === 0 && !breakdown.weaponType
+                      }
                     >
-                      Weapons
-                    </h2>
-                    {legacy && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="mt-3 gap-2"
-                        onClick={() => updateWeapons({ intrinsicFrame: '' })}
-                      >
-                        Frame · {legacy.label}
-                        <X className="size-3.5" aria-hidden="true" />
-                      </Button>
-                    )}
-                    {availableSlots.length ? (
-                      availableSlots.map((slot) => (
-                        <WeaponSlotFields
-                          key={slot}
-                          slot={slot}
-                          filters={draft}
-                          options={result.options[slot]}
-                          onChange={updateWeapons}
-                        />
-                      ))
-                    ) : (
-                      <p className="py-3 text-xs text-muted-foreground">
-                        No weapon choices for the current filters.
-                      </p>
-                    )}
-                  </section>
-                  <section
-                    aria-labelledby="metrics-other-gear"
-                    className="space-y-3 py-4"
+                      Weapon breakdown
+                    </TabsTrigger>
+                  </TabsList>
+                  <TabsContent
+                    value="gear"
+                    className="min-h-0 flex-1 divide-y divide-border/70 overflow-y-auto overscroll-contain px-4 sm:px-6"
                   >
-                    <h2
-                      id="metrics-other-gear"
-                      className="text-sm font-semibold"
-                    >
-                      Other gear
-                    </h2>
-                    <OtherGearFields
-                      filters={draft}
-                      options={result.options}
-                      onChange={updateOtherGear}
+                    {result && (
+                      <>
+                        <section
+                          aria-labelledby="metrics-weapon-filters"
+                          className="pt-4"
+                        >
+                          <h2
+                            id="metrics-weapon-filters"
+                            className="text-sm font-semibold"
+                          >
+                            Weapons
+                          </h2>
+                          {legacy && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="mt-3 gap-2"
+                              onClick={() =>
+                                updateWeapons({ intrinsicFrame: '' })
+                              }
+                            >
+                              Frame · {legacy.label}
+                              <X className="size-3.5" aria-hidden="true" />
+                            </Button>
+                          )}
+                          {availableSlots.length ? (
+                            availableSlots.map((slot) => (
+                              <WeaponSlotFields
+                                key={slot}
+                                slot={slot}
+                                filters={draft.filters}
+                                options={result.options[slot]}
+                                onChange={updateWeapons}
+                              />
+                            ))
+                          ) : (
+                            <p className="py-3 text-xs text-muted-foreground">
+                              No weapon choices for the current filters.
+                            </p>
+                          )}
+                        </section>
+                        <section
+                          aria-labelledby="metrics-other-gear"
+                          className="space-y-3 py-4"
+                        >
+                          <h2
+                            id="metrics-other-gear"
+                            className="text-sm font-semibold"
+                          >
+                            Other gear
+                          </h2>
+                          <OtherGearFields
+                            filters={draft.filters}
+                            options={result.options}
+                            onChange={updateOtherGear}
+                          />
+                        </section>
+                      </>
+                    )}
+                  </TabsContent>
+                  <TabsContent
+                    value="breakdown"
+                    className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 sm:px-6"
+                  >
+                    <WeaponBreakdownFields
+                      types={weaponTypes}
+                      selection={draft.breakdown}
+                      onChange={(breakdown) =>
+                        setDraft({ ...draft, breakdown })
+                      }
                     />
-                  </section>
-                </div>
+                  </TabsContent>
+                </Tabs>
                 <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border/70 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:px-6">
                   <div>
                     <p
                       role="status"
                       className="text-sm font-semibold tabular-nums"
                     >
-                      {result.matchCount} of{' '}
-                      {formatGearCount(totalMatches, 'match')}
+                      {result &&
+                        `${result.matchCount} of ${formatGearCount(totalMatches, 'match')}`}
+                      {editingBreakdown &&
+                        (activeBreakdown.weaponType
+                          ? formatGearCount(breakdownGames ?? 0, 'match')
+                          : 'Choose a weapon type')}
                     </p>
                     <Button
                       type="button"
                       variant="ghost"
                       size="sm"
                       className="-ml-2 px-2 text-xs text-muted-foreground"
-                      disabled={!pending}
-                      onClick={() => setDraft(emptyGearFilters)}
+                      disabled={
+                        editingBreakdown
+                          ? !activeBreakdown.weaponType
+                          : !pending
+                      }
+                      onClick={() =>
+                        setDraft(
+                          editingBreakdown
+                            ? {
+                                ...draft,
+                                breakdown: EMPTY_METRICS_WEAPON_FRAME_SELECTION,
+                              }
+                            : { ...draft, filters: emptyGearFilters },
+                        )
+                      }
                     >
-                      Reset gear
+                      {editingBreakdown ? 'Reset breakdown' : 'Reset gear'}
                     </Button>
                   </div>
                   <Button type="button" disabled={!dirty} onClick={applyDraft}>
@@ -485,13 +671,15 @@ export function CharacterMetricsFilterDrawer({
             )}
           </SheetContent>
         </Sheet>
-        <span className="text-xs font-medium tabular-nums text-muted-foreground">
-          {matchedCount} of {formatGearCount(totalMatches, 'match')}
-        </span>
+        {!breakdown.weaponType && (
+          <span className="text-xs font-medium tabular-nums text-muted-foreground">
+            {matchedCount} of {formatGearCount(totalMatches, 'match')}
+          </span>
+        )}
       </div>
       {chips.length > 0 && (
         <div className="flex min-w-0 flex-wrap gap-2">
-          {chips.map(({ key, group, label, removeLabel, clear }) => (
+          {chips.map(({ key, group, label, removeLabel, onRemove }) => (
             <Button
               key={key}
               type="button"
@@ -499,7 +687,7 @@ export function CharacterMetricsFilterDrawer({
               variant="outline"
               className="min-h-9 max-w-full gap-1.5 rounded-full border-primary/40 bg-primary/10 px-2.5 text-xs"
               aria-label={removeLabel ?? `Remove ${group} ${label}`}
-              onClick={() => apply({ ...filters, ...clear })}
+              onClick={onRemove}
             >
               <span className="font-semibold text-primary">{group}</span>
               <span className="truncate">{label}</span>
