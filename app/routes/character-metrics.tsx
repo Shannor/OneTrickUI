@@ -14,7 +14,7 @@ import {
 import { MapTelemetryPanel } from '~/charts/map-telemetry';
 import { ProfileMetricsTrendPanel } from '~/charts/metrics-trend';
 import { Empty } from '~/components/empty';
-import { GearFilterDrawer } from '~/components/gear-filters';
+import { CharacterMetricsFilterDrawer } from '~/components/gear-filters';
 import { MetricsAnchorInsights } from '~/components/metrics-anchor-insights';
 import { MetricsFilterBar } from '~/components/metrics-filter-bar';
 import { ShareLinkButton } from '~/components/share-link-button';
@@ -572,10 +572,10 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
               onGameModeChange={setGameMode}
               className="min-[360px]:grid min-[360px]:grid-cols-2 sm:flex"
             />
-            <GearFilterDrawer
+            <CharacterMetricsFilterDrawer
               filters={gearFilters.filters}
               options={gearFilters.options}
-              totalCount={matches.length}
+              totalMatches={matches.length}
               matchedCount={matchSeries.points.length}
               preview={gearFilters.previewFilters}
               apply={gearFilters.replaceGearFilters}
