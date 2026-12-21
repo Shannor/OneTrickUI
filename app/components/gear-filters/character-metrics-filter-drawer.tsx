@@ -222,7 +222,7 @@ function OtherGearFields({
   );
 }
 
-function WeaponBreakdownFields({
+function WeaponBreakdownField({
   types,
   selection,
   onChange,
@@ -231,52 +231,32 @@ function WeaponBreakdownFields({
   selection: MetricsWeaponFrameSelection;
   onChange: (selection: MetricsWeaponFrameSelection) => void;
 }) {
-  const type = types.find(({ name }) => name === selection.weaponType);
-
   return (
     <section aria-label="Weapon breakdown" className="space-y-3 py-4">
       <h2 className="text-sm font-semibold">Weapon breakdown</h2>
       <p className="text-xs text-muted-foreground">
-        Compare weapons and frames in Metrics insights.
+        Choose a weapon type, then open a frame in Metrics insights.
       </p>
-      <div className="grid grid-cols-2 gap-3">
-        <FilterField label="Weapon type">
-          <GearFacetPicker
-            label="Weapon type"
-            allLabel="Choose a type"
-            searchPlaceholder="Search weapon types..."
-            value={selection.weaponType}
-            items={types.map(({ name, games }) => ({
-              value: name,
-              label: name,
-              count: games,
-            }))}
-            countUnit="match"
-            asField
-            onValueChange={(weaponType) => onChange({ weaponType, frame: '' })}
-          />
-        </FilterField>
-        {type && type.frames.length > 0 && (
-          <FilterField label="Frame">
-            <GearFacetPicker
-              label="Breakdown frame"
-              allLabel="All frames"
-              searchPlaceholder="Search frames..."
-              value={selection.frame}
-              items={type.frames.map(({ name, icon, games }) => ({
-                value: name,
-                label: name,
-                icon,
-                count: games,
-                darkIconBackdrop: true,
-              }))}
-              countUnit="match"
-              asField
-              onValueChange={(frame) => onChange({ ...selection, frame })}
-            />
-          </FilterField>
-        )}
-      </div>
+      <FilterField label="Weapon type">
+        <GearFacetPicker
+          label="Weapon type"
+          allLabel="Choose a type"
+          searchPlaceholder="Search weapon types..."
+          value={selection.weaponType}
+          items={types.map(({ name, games }) => ({
+            value: name,
+            label: name,
+            count: games,
+          }))}
+          countUnit="match"
+          asField
+          onValueChange={(weaponType) => {
+            if (weaponType !== selection.weaponType) {
+              onChange({ weaponType, frame: '' });
+            }
+          }}
+        />
+      </FilterField>
     </section>
   );
 }
@@ -551,7 +531,7 @@ export function CharacterMetricsFilterDrawer({
                     )}
                   </section>
                   {weaponTypes.length > 0 && (
-                    <WeaponBreakdownFields
+                    <WeaponBreakdownField
                       types={weaponTypes}
                       selection={draft.breakdown}
                       onChange={(breakdown) =>

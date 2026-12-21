@@ -382,13 +382,9 @@ test.describe('SSR smoke journeys', () => {
       breakdown.getByRole('button', { name: 'Filter by Breakdown frame' }),
     ).toHaveCount(0);
     await chooseType('Hand Cannon');
-    await breakdown
-      .getByRole('button', { name: 'Filter by Breakdown frame' })
-      .click();
-    await page
-      .getByRole('listbox', { name: 'Breakdown frame' })
-      .getByRole('option', { name: /Adaptive Frame/ })
-      .click();
+    await expect(
+      breakdown.getByRole('button', { name: /Filter by .*frame/i }),
+    ).toHaveCount(0);
 
     await drawer
       .getByRole('button', { name: 'Filter by Kinetic', exact: true })
@@ -402,9 +398,12 @@ test.describe('SSR smoke journeys', () => {
     await expect(
       explorer.getByText('Frame data for 13 of 14 matches.'),
     ).toBeVisible();
-    await expect(
-      explorer.getByRole('button', { name: /Adaptive Frame.*10 matches/ }),
-    ).toHaveAttribute('aria-expanded', 'true');
+    const adaptive = explorer.getByRole('button', {
+      name: /Adaptive Frame.*10 matches/,
+    });
+    await expect(adaptive).toHaveAttribute('aria-expanded', 'false');
+    await adaptive.click();
+    await expect(adaptive).toHaveAttribute('aria-expanded', 'true');
     await expect(explorer.getByText('Rose', { exact: true })).toBeVisible();
     await expect(
       explorer.getByRole('region', { name: 'Energy pairings' }),
@@ -421,8 +420,11 @@ test.describe('SSR smoke journeys', () => {
     );
 
     await trigger.click();
+    await chooseType('Hand Cannon');
+    await expect(apply).toBeDisabled();
     await chooseType('Shotgun');
     await apply.click();
+    await expect(page).toHaveURL((url) => !url.searchParams.has('weaponFrame'));
     await expect(
       explorer.getByRole('heading', { name: 'Shotgun frames' }),
     ).toBeVisible();
