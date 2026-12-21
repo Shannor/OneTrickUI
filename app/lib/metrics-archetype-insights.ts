@@ -4,8 +4,10 @@ import type {
   TelemetryWeaponSummary,
 } from '~/api';
 import {
+  GEAR_WEAPON_SLOTS,
   type GearFilterSelection,
   type GearFrameFilter,
+  type GearWeaponSlot,
   getGearFrameFilters,
 } from '~/lib/gear-filters';
 import { summarizeMatchSamples } from '~/lib/metrics';
@@ -26,7 +28,7 @@ export const MIN_FRAME_PAIRING_CANDIDATES = 2;
 export const MIN_FRAME_MAP_MATCHES = 3;
 export const MIN_OTHER_FRAME_MAP_MATCHES = 2;
 
-const MAX_FRAME_PAIRINGS = 4;
+const MAX_FRAME_PAIRINGS_PER_SLOT = 4;
 const MAX_FRAME_MAPS = 3;
 const MAP_KD_DELTA = 0.2;
 const MAP_WIN_PCT_DELTA = 15;
@@ -42,8 +44,13 @@ export interface FramePairing extends ResolvedIntrinsicFrame {
   kd: number;
 }
 
+export interface FramePairingGroup {
+  slot: GearWeaponSlot;
+  frames: FramePairing[];
+}
+
 export interface MetricsArchetypeInsights {
-  pairings: FramePairing[];
+  pairings: FramePairingGroup[];
   maps: MapFitIssue[];
   eligibleMaps: number;
 }
@@ -188,7 +195,11 @@ export function deriveMetricsArchetypeInsights({
     weapons,
     withoutFrame,
   );
-  const partners = new Map<string, FrameSample>();
+  const partners = {
+    kinetic: new Map<string, FrameSample>(),
+    energy: new Map<string, FrameSample>(),
+    power: new Map<string, FrameSample>(),
+  };
   const maps = new Map<string, FrameMapSample>();
 
   for (const match of matches) {
@@ -199,9 +210,11 @@ export function deriveMetricsArchetypeInsights({
       (item) => item.intrinsicFrame?.hash === frame.hash,
     );
     if (anchors.length > 0) {
-      const companions = equipped.filter((item) => !anchors.includes(item));
-      for (const frame of getObservedFrames(companions).values()) {
-        recordFrameSample(partners, frame, match);
+      for (const item of equipped) {
+        const { intrinsicFrame, slot } = item;
+        if (slot && intrinsicFrame && !anchors.includes(item)) {
+          recordFrameSample(partners[slot], intrinsicFrame, match);
+        }
       }
     }
 
@@ -231,19 +244,24 @@ export function deriveMetricsArchetypeInsights({
     }
   }
 
-  const pairings = [...partners.values()]
-    .filter(({ matches }) => matches.length >= MIN_FRAME_PAIRING_MATCHES)
-    .map(({ frame, matches }) => {
-      const { games, winPct, kd } = summarizeMatchSamples(matches);
-      return { ...frame, games, winPct, kd };
-    })
-    .sort(compareFrameResults);
+  const pairings = GEAR_WEAPON_SLOTS.flatMap((slot) => {
+    const frames = [...partners[slot].values()]
+      .filter(({ matches }) => matches.length >= MIN_FRAME_PAIRING_MATCHES)
+      .map(({ frame, matches }) => {
+        const { games, winPct, kd } = summarizeMatchSamples(matches);
+        return { ...frame, games, winPct, kd };
+      })
+      .sort(compareFrameResults)
+      .slice(0, MAX_FRAME_PAIRINGS_PER_SLOT);
+    return frames.length > 0 ? [{ slot, frames }] : [];
+  });
+  const frameCount = pairings.reduce(
+    (count, { frames }) => count + frames.length,
+    0,
+  );
 
   return {
-    pairings:
-      pairings.length >= MIN_FRAME_PAIRING_CANDIDATES
-        ? pairings.slice(0, MAX_FRAME_PAIRINGS)
-        : [],
+    pairings: frameCount >= MIN_FRAME_PAIRING_CANDIDATES ? pairings : [],
     ...evaluateFrameMaps(maps, frame.slot),
   };
 }

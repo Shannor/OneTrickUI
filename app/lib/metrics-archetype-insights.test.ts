@@ -83,7 +83,7 @@ const filters = parseGearFilters(
   new URLSearchParams('intrinsicFrame=601&kineticType=Hand+Cannon'),
 );
 
-it('groups pairings and same-map alternatives by frame and counts a match once per frame', () => {
+it('ranks companion frames by slot and preserves same-map alternatives', () => {
   const insights = deriveMetricsArchetypeInsights({
     baselineMatches: [
       ...sample('aggressive', 5, 8, false),
@@ -91,14 +91,29 @@ it('groups pairings and same-map alternatives by frame and counts a match once p
       ...sample('different', 3, 20, true),
       ...sample('unknown', 8, 1, false),
     ],
-    snapshots,
+    snapshots: {
+      ...snapshots,
+      lightweight: {
+        ...snapshots.lightweight,
+        power: snapshots.aggressive.power,
+      },
+    },
     weapons: {},
     filters,
   });
 
   expect(insights?.pairings).toEqual([
-    expect.objectContaining({ hash: '604', games: 5, kd: 1.1 }),
-    expect.objectContaining({ hash: '603', games: 5, kd: 0.8 }),
+    {
+      slot: 'energy',
+      frames: [
+        expect.objectContaining({ hash: '604', games: 5, kd: 1.1 }),
+        expect.objectContaining({ hash: '603', games: 5, kd: 0.8 }),
+      ],
+    },
+    {
+      slot: 'power',
+      frames: [expect.objectContaining({ hash: '603', games: 10, kd: 0.95 })],
+    },
   ]);
   expect(insights?.maps).toEqual([
     expect.objectContaining({
