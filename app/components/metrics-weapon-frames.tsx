@@ -113,10 +113,84 @@ function FrameDetails({ frame }: { frame: WeaponFrameBreakdown }) {
   );
 }
 
+function WeaponTypeResults({
+  type,
+  openFrame,
+  onChange,
+}: {
+  type: WeaponTypeBreakdown;
+  openFrame?: WeaponFrameBreakdown;
+  onChange: (selection: MetricsWeaponFrameSelection) => void;
+}) {
+  return (
+    <>
+      <div className="flex flex-wrap gap-x-4 gap-y-1 px-4 py-2 text-sm font-medium tabular-nums">
+        <Performance {...type} />
+      </div>
+      {type.frames.length > 0 && (
+        <div className="divide-y divide-border/60">
+          {type.frames.map((frame) => (
+            <Collapsible
+              key={frame.name}
+              open={frame === openFrame}
+              onOpenChange={(open) =>
+                onChange({
+                  weaponType: type.name,
+                  frame: open ? frame.name : '',
+                })
+              }
+            >
+              <CollapsibleTrigger className="group flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2.5 text-left hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+                <span className="flex items-center gap-2 text-sm">
+                  {frame.icon && (
+                    <img
+                      src={setBungieUrl(frame.icon)}
+                      alt=""
+                      className="size-6 rounded bg-zinc-900"
+                      loading="lazy"
+                    />
+                  )}
+                  <span>
+                    <span className="block font-semibold">{frame.name}</span>
+                    <span className="block text-xs text-muted-foreground">
+                      {frame.guns.length}{' '}
+                      {frame.guns.length === 1 ? 'gun' : 'guns'}
+                    </span>
+                  </span>
+                </span>
+                <span className="flex flex-wrap items-center gap-x-3 text-xs tabular-nums text-muted-foreground">
+                  <Performance {...frame} />
+                  <ChevronDown
+                    className="size-4 group-data-[state=open]:rotate-180"
+                    aria-hidden="true"
+                  />
+                </span>
+              </CollapsibleTrigger>
+              <FrameDetails frame={frame} />
+            </Collapsible>
+          ))}
+        </div>
+      )}
+      {openFrame && (
+        <p className="px-4 py-2 text-xs text-muted-foreground">
+          Stats reflect the full match while the weapon was equipped. Weapon
+          match counts can overlap.
+        </p>
+      )}
+    </>
+  );
+}
+
 interface MetricsWeaponFramesProps {
   types: WeaponTypeBreakdown[];
   selection: MetricsWeaponFrameSelection;
   onChange: (selection: MetricsWeaponFrameSelection) => void;
+}
+
+function getFrameCoverage(type: WeaponTypeBreakdown) {
+  if (type.frameGames === 0)
+    return 'No frame data was recorded for this weapon type.';
+  return `Frame data for ${type.frameGames} of ${formatGearCount(type.games, 'match')}.`;
 }
 
 export function MetricsWeaponFrames({
@@ -124,14 +198,13 @@ export function MetricsWeaponFrames({
   selection,
   onChange,
 }: MetricsWeaponFramesProps) {
+  if (!selection.weaponType) return null;
+
   const type = types.find(({ name }) => name === selection.weaponType);
-
-  if (!type) return null;
-
-  const subtitle =
-    type.frameGames > 0
-      ? `Frame data for ${type.frameGames} of ${formatGearCount(type.games, 'match')}.`
-      : 'No frame data was recorded for this weapon type.';
+  const openFrame = type?.frames.find(({ name }) => name === selection.frame);
+  const unavailable = type
+    ? !openFrame && selection.frame
+    : selection.weaponType;
 
   return (
     <section
@@ -140,62 +213,22 @@ export function MetricsWeaponFrames({
       className="scroll-mt-16"
     >
       <AnchorInsightCardFrame
-        title={`${type.name} frames`}
-        subtitle={subtitle}
+        title={`${selection.weaponType} frames`}
+        subtitle={type ? getFrameCoverage(type) : undefined}
         icon={Swords}
       >
-        <div className="flex flex-wrap gap-x-4 gap-y-1 px-4 py-2 text-sm font-medium tabular-nums">
-          <Performance {...type} />
-        </div>
-        {type.frames.length > 0 && (
-          <div className="divide-y divide-border/60">
-            {type.frames.map((frame) => (
-              <Collapsible
-                key={frame.name}
-                open={frame.name === selection.frame}
-                onOpenChange={(open) =>
-                  onChange({
-                    weaponType: type.name,
-                    frame: open ? frame.name : '',
-                  })
-                }
-              >
-                <CollapsibleTrigger className="group flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2.5 text-left hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
-                  <span className="flex items-center gap-2 text-sm">
-                    {frame.icon && (
-                      <img
-                        src={setBungieUrl(frame.icon)}
-                        alt=""
-                        className="size-6 rounded bg-zinc-900"
-                        loading="lazy"
-                      />
-                    )}
-                    <span>
-                      <span className="block font-semibold">{frame.name}</span>
-                      <span className="block text-xs text-muted-foreground">
-                        {frame.guns.length}{' '}
-                        {frame.guns.length === 1 ? 'gun' : 'guns'}
-                      </span>
-                    </span>
-                  </span>
-                  <span className="flex flex-wrap items-center gap-x-3 text-xs tabular-nums text-muted-foreground">
-                    <Performance {...frame} />
-                    <ChevronDown
-                      className="size-4 group-data-[state=open]:rotate-180"
-                      aria-hidden="true"
-                    />
-                  </span>
-                </CollapsibleTrigger>
-                <FrameDetails frame={frame} />
-              </Collapsible>
-            ))}
-          </div>
-        )}
-        {type.frames.some(({ name }) => name === selection.frame) && (
-          <p className="px-4 py-2 text-xs text-muted-foreground">
-            Stats reflect the full match while the weapon was equipped. Weapon
-            match counts can overlap.
+        {unavailable && (
+          <p className="px-4 py-2 text-sm text-muted-foreground">
+            No matches with {unavailable} in the selected date range and game
+            mode.
           </p>
+        )}
+        {type && (
+          <WeaponTypeResults
+            type={type}
+            openFrame={openFrame}
+            onChange={onChange}
+          />
         )}
       </AnchorInsightCardFrame>
     </section>

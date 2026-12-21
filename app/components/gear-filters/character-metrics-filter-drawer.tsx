@@ -14,6 +14,7 @@ import { useIsMobile } from '~/hooks/use-mobile';
 import {
   GEAR_WEAPON_SLOTS,
   GEAR_WEAPON_SLOT_LABELS,
+  type GearFacetItem,
   type GearFilterOptions,
   type GearFilterSelection,
   type GearSlotOptions,
@@ -195,6 +196,37 @@ function WeaponBreakdownFields({
   onChange: (selection: MetricsWeaponFrameSelection) => void;
 }) {
   const type = types.find(({ name }) => name === selection.weaponType);
+  const typeItems: GearFacetItem[] = types.map(({ name, games }) => ({
+    value: name,
+    label: name,
+    count: games,
+  }));
+  if (selection.weaponType && !type) {
+    typeItems.push({
+      value: selection.weaponType,
+      label: selection.weaponType,
+      count: 0,
+    });
+  }
+  const frameItems: GearFacetItem[] = (type?.frames ?? []).map(
+    ({ name, icon, games }) => ({
+      value: name,
+      label: name,
+      icon,
+      count: games,
+      darkIconBackdrop: true,
+    }),
+  );
+  if (
+    selection.frame &&
+    !frameItems.some(({ value }) => value === selection.frame)
+  ) {
+    frameItems.push({
+      value: selection.frame,
+      label: selection.frame,
+      count: 0,
+    });
+  }
 
   return (
     <section aria-label="Weapon breakdown options" className="space-y-3 py-4">
@@ -202,40 +234,32 @@ function WeaponBreakdownFields({
         Compare weapons and frames for the selected date range and game mode.
       </p>
       <div className="grid grid-cols-2 gap-3">
-        <FilterField label="Weapon type">
-          <GearFacetPicker
-            label="Weapon type"
-            allLabel="Choose a type"
-            searchPlaceholder="Search weapon types..."
-            value={selection.weaponType}
-            items={types.map(({ name, games }) => ({
-              value: name,
-              label: name,
-              count: games,
-            }))}
-            countUnit="match"
-            asField
-            onValueChange={(weaponType) => {
-              if (weaponType !== selection.weaponType) {
-                onChange({ weaponType, frame: '' });
-              }
-            }}
-          />
-        </FilterField>
-        {type && type.frames.length > 0 && (
+        {typeItems.length > 0 && (
+          <FilterField label="Weapon type">
+            <GearFacetPicker
+              label="Weapon type"
+              allLabel="Choose a type"
+              searchPlaceholder="Search weapon types..."
+              value={selection.weaponType}
+              items={typeItems}
+              countUnit="match"
+              asField
+              onValueChange={(weaponType) => {
+                if (weaponType !== selection.weaponType) {
+                  onChange({ weaponType, frame: '' });
+                }
+              }}
+            />
+          </FilterField>
+        )}
+        {frameItems.length > 0 && (
           <FilterField label="Frame">
             <GearFacetPicker
               label="Breakdown frame"
               allLabel="All frames"
               searchPlaceholder="Search frames..."
               value={selection.frame}
-              items={type.frames.map(({ name, icon, games }) => ({
-                value: name,
-                label: name,
-                icon,
-                count: games,
-                darkIconBackdrop: true,
-              }))}
+              items={frameItems}
               countUnit="match"
               asField
               onValueChange={(frame) => onChange({ ...selection, frame })}
@@ -379,6 +403,9 @@ export function CharacterMetricsFilterDrawer({
   const breakdownFrame = breakdownType?.frames.find(
     ({ name }) => name === activeBreakdown.frame,
   );
+  const breakdownGames = activeBreakdown.frame
+    ? breakdownFrame?.games
+    : breakdownType?.games;
   const pending = serializeGearFilters(activeFilters);
   const dirty =
     draft !== null &&
@@ -454,10 +481,7 @@ export function CharacterMetricsFilterDrawer({
             setDraft(
               open
                 ? {
-                    mode:
-                      weaponTypes.length && breakdown.weaponType
-                        ? 'breakdown'
-                        : 'gear',
+                    mode: breakdown.weaponType ? 'breakdown' : 'gear',
                     filters,
                     breakdown,
                   }
@@ -517,7 +541,9 @@ export function CharacterMetricsFilterDrawer({
                     <TabsTrigger value="gear">Gear</TabsTrigger>
                     <TabsTrigger
                       value="breakdown"
-                      disabled={weaponTypes.length === 0}
+                      disabled={
+                        weaponTypes.length === 0 && !breakdown.weaponType
+                      }
                     >
                       Weapon breakdown
                     </TabsTrigger>
@@ -609,11 +635,8 @@ export function CharacterMetricsFilterDrawer({
                       {result &&
                         `${result.matchCount} of ${formatGearCount(totalMatches, 'match')}`}
                       {editingBreakdown &&
-                        (breakdownType
-                          ? formatGearCount(
-                              (breakdownFrame ?? breakdownType).games,
-                              'match',
-                            )
+                        (activeBreakdown.weaponType
+                          ? formatGearCount(breakdownGames ?? 0, 'match')
                           : 'Choose a weapon type')}
                     </p>
                     <Button

@@ -474,6 +474,65 @@ test.describe('SSR smoke journeys', () => {
     await guards.assertClean();
   });
 
+  test('A weapon breakdown keeps its selection when the current window has no results', async ({
+    page,
+  }) => {
+    await page.clock.setFixedTime(new Date('2026-12-11T18:00:00Z'));
+    const guards = await attachRuntimeGuards(page);
+    const path = '/profile/smoke-user/c/char-warlock/metrics';
+    await page.goto(
+      `${path}?mode=trials&weaponType=Hand+Cannon&weaponFrame=Precision+Frame`,
+      { waitUntil: 'networkidle' },
+    );
+
+    const breakdown = page.getByRole('region', {
+      name: 'Weapon frame breakdown',
+    });
+    const frame = breakdown.getByRole('button', { name: /Precision Frame/ });
+    await expect(frame).toHaveAttribute('aria-expanded', 'true');
+
+    await page.getByRole('button', { name: 'All Time', exact: true }).click();
+    await page.getByRole('button', { name: 'This Week', exact: true }).click();
+    await expect(breakdown).toContainText(
+      'No matches with Precision Frame in the selected date range and game mode.',
+    );
+    await expect(
+      breakdown.getByRole('button', { name: /Adaptive Frame/ }),
+    ).toBeVisible();
+    await expect(page).toHaveURL(
+      (url) => url.searchParams.get('weaponFrame') === 'Precision Frame',
+    );
+
+    const trigger = page.getByRole('button', {
+      name: 'Gear filters, 1 active',
+    });
+    const drawer = page.getByRole('dialog', { name: 'Gear filters' });
+    await trigger.click();
+    await expect(drawer.getByRole('status')).toHaveText('0 matches');
+    await expect(
+      drawer.getByRole('button', { name: 'Filter by Breakdown frame' }),
+    ).toContainText('Precision Frame');
+    await drawer.getByRole('button', { name: 'Close', exact: true }).click();
+
+    await page.getByRole('button', { name: 'This Week', exact: true }).click();
+    await page.getByRole('button', { name: 'All Time', exact: true }).click();
+    await expect(frame).toHaveAttribute('aria-expanded', 'true');
+
+    await page.goto(
+      `${path}?mode=quickplay&weaponType=Hand+Cannon&weaponFrame=Precision+Frame`,
+      { waitUntil: 'networkidle' },
+    );
+    await expect(breakdown).toContainText(
+      'No matches with Hand Cannon in the selected date range and game mode.',
+    );
+    await trigger.click();
+    await expect(
+      drawer.getByRole('tab', { name: 'Weapon breakdown' }),
+    ).toHaveAttribute('aria-selected', 'true');
+    await expect(drawer.getByRole('status')).toHaveText('0 matches');
+    await guards.assertClean();
+  });
+
   test('Existing slot-frame links load and remain editable through their chips', async ({
     page,
   }) => {
