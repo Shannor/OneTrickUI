@@ -1,4 +1,5 @@
 import { Loader2 } from 'lucide-react';
+import { useMemo } from 'react';
 import {
   Link,
   type ShouldRevalidateFunctionArgs,
@@ -10,13 +11,17 @@ import {
   markPublicCacheable,
   optOutPublicCache,
 } from '~/.server/cache-control';
+import { isLoadoutFiltersEnabled } from '~/.server/loadout-filters';
 import { getRequestLogger } from '~/.server/logger';
 import { type GetSnapshotsResponse, getSnapshot, getSnapshots } from '~/api';
 import { Empty } from '~/components/empty';
 import { GameModeSelector } from '~/components/game-mode-selector';
+import { GearFilterDrawer } from '~/components/gear-filters';
 import { LoadoutCard } from '~/components/loadout-card';
 import { LoadoutComparisonOption } from '~/components/loadout-comparison-option';
+import { LoadoutLibrarySearch } from '~/components/loadout-library-search';
 import { PaginationStepper } from '~/components/pagination-stepper';
+import { ShareLinkButton } from '~/components/share-link-button';
 import { Button } from '~/components/ui/button';
 import { FormLabel } from '~/components/ui/label';
 import {
@@ -28,6 +33,17 @@ import {
 } from '~/components/ui/select';
 import { slimSnapshotForCard } from '~/hooks/use-loadout';
 import { useNavigationState, useProfileData } from '~/hooks/use-route-loaders';
+import { useSearchParamUpdater } from '~/hooks/use-search-param-updater';
+import {
+  type LoadoutLibraryFilters,
+  buildLoadoutLibraryQuery,
+  hasLoadoutSlotFrame,
+  hasLoadoutSlotFrameFacets,
+  parseLoadoutLibraryFilters,
+  parseLoadoutSortDirection,
+  toLoadoutGearOptions,
+  writeLoadoutLibraryFilters,
+} from '~/lib/loadout-library-filters';
 import { readPerformanceFilters } from '~/lib/loadout-performance';
 import {
   LOADOUT_COMPARE_MODE_PARAM,
@@ -36,12 +52,14 @@ import {
   MAX_COMPARED_LOADOUTS,
   buildLoadoutsFilterUrl,
   buildLoadoutsPageUrl,
+  buildLoadoutsShareSearch,
   parseGameMode,
   parseLoadoutSelection,
   parseMinimumGames,
   parsePositivePage,
   parseSortBy,
   sanitizeSearchParams,
+  setLoadoutListFilter,
 } from '~/lib/query-params';
 import { cn, getSiteOrigin } from '~/lib/utils';
 
@@ -70,6 +88,9 @@ export async function loader({ params, request, context }: Route.LoaderArgs) {
     DEFAULT_MINIMUM_GAMES,
   );
   const compareParam = searchParams.get(LOADOUT_COMPARE_PARAM);
+  const library = isLoadoutFiltersEnabled()
+    ? parseLoadoutLibraryFilters(searchParams)
+    : undefined;
 
   const { data: loadoutsData, error } = await getSnapshots({
     query: {
@@ -78,11 +99,13 @@ export async function loader({ params, request, context }: Route.LoaderArgs) {
       count: PAGE_SIZE,
       page: apiPage,
       ...(mode && mode !== 'allGameModes' ? { gameMode: mode } : {}),
-      ...(minimumGames > 0 ? { minimumGames } : {}),
+      ...(library || minimumGames > 0 ? { minimumGames } : {}),
       includeStats: true,
       sortBy: sortParam,
+      ...(library ? buildLoadoutLibraryQuery(library) : {}),
     },
-  });
+    ...(library ? { signal: request.signal } : {}),
+  }).catch((error: unknown) => ({ data: undefined, error }));
 
   log.set({
     route: 'routes/loadouts',
@@ -98,9 +121,11 @@ export async function loader({ params, request, context }: Route.LoaderArgs) {
 
   if (error) {
     optOutPublicCache(context);
-    log.error('Failed to fetch loadouts in loader', {
-      loadouts: { error, userId, characterId, page },
-    });
+    if (!request.signal.aborted) {
+      log.error('Failed to fetch loadouts in loader', {
+        loadouts: { error, userId, characterId, page },
+      });
+    }
     return {
       loadouts: emptyLoadouts,
       selectedLoadouts: [],
@@ -108,10 +133,16 @@ export async function loader({ params, request, context }: Route.LoaderArgs) {
       minimumGames,
       sortBy: sortParam,
       page,
+      library,
+      libraryError: library ? ('request' as const) : undefined,
     };
   }
 
-  const items = loadoutsData?.items ?? [];
+  const unsupportedFrameFilters =
+    library &&
+    hasLoadoutSlotFrame(library.gear) &&
+    !hasLoadoutSlotFrameFacets(loadoutsData?.facets);
+  const items = unsupportedFrameFilters ? [] : (loadoutsData?.items ?? []);
   const visibleIds = new Set(items.map(({ id }) => id));
   const offPageIds = parseLoadoutSelection(compareParam).filter(
     (id) => !visibleIds.has(id),
@@ -132,7 +163,8 @@ export async function loader({ params, request, context }: Route.LoaderArgs) {
         )
       : [];
 
-  if (compareParam === null) markPublicCacheable(context);
+  if (compareParam === null && !unsupportedFrameFilters)
+    markPublicCacheable(context);
   else optOutPublicCache(context);
 
   return {
@@ -147,6 +179,10 @@ export async function loader({ params, request, context }: Route.LoaderArgs) {
     minimumGames,
     sortBy: sortParam,
     page,
+    library,
+    libraryError: unsupportedFrameFilters
+      ? ('slot-frames' as const)
+      : undefined,
   };
 }
 
@@ -181,12 +217,19 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
     minimumGames = DEFAULT_MINIMUM_GAMES,
     sortBy = 'created_at',
     page = 1,
+    library,
+    libraryError,
   } = loaderData;
   const navigate = useNavigate();
   const location = useLocation();
   const { profile, isOwner } = useProfileData();
   const { isSameRoute: isUpdating } = useNavigationState();
+  const { updateSearchParams } = useSearchParamUpdater();
   const searchParams = sanitizeSearchParams(location.search);
+  const libraryEnabled = library !== undefined;
+  const canUseCommittedResults = !libraryEnabled || !isUpdating;
+  const facets = loadouts?.facets;
+  const gearOptions = useMemo(() => toLoadoutGearOptions(facets), [facets]);
   const compareParam = searchParams.get(LOADOUT_COMPARE_PARAM);
   const isSelecting = isOwner && compareParam !== null;
   const selected = isSelecting ? parseLoadoutSelection(compareParam) : [];
@@ -195,21 +238,52 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
   );
   const savedCompareMode = searchParams.get(LOADOUT_COMPARE_MODE_PARAM);
 
-  const setSelection = (ids: string[] | null) => {
-    const next = new URLSearchParams(searchParams);
-    if (ids === null) {
-      next.delete(LOADOUT_COMPARE_PARAM);
-      next.delete(LOADOUT_COMPARE_MODE_PARAM);
-      next.delete('map');
-      next.delete('fireteam');
-    } else {
-      next.set(LOADOUT_COMPARE_PARAM, ids.join(','));
+  function updateComparisonSearch(mutate: (params: URLSearchParams) => void) {
+    if (libraryEnabled) {
+      updateSearchParams(mutate);
+      return;
     }
+
+    const next = new URLSearchParams(searchParams);
+    mutate(next);
     navigate(
       { search: next.toString() },
       { replace: true, preventScrollReset: true, flushSync: true },
     );
-  };
+  }
+
+  function setComparisonMode(active: boolean) {
+    updateComparisonSearch((params) => {
+      if (active) {
+        if (!params.has(LOADOUT_COMPARE_PARAM)) {
+          params.set(LOADOUT_COMPARE_PARAM, '');
+        }
+        return;
+      }
+
+      params.delete(LOADOUT_COMPARE_PARAM);
+      params.delete(LOADOUT_COMPARE_MODE_PARAM);
+      params.delete('map');
+      params.delete('fireteam');
+    });
+  }
+
+  function toggleSelection(snapshotId: string) {
+    updateComparisonSearch((params) => {
+      const comparison = params.get(LOADOUT_COMPARE_PARAM);
+      if (comparison === null) return;
+
+      const ids = parseLoadoutSelection(comparison);
+      if (ids.includes(snapshotId)) {
+        params.set(
+          LOADOUT_COMPARE_PARAM,
+          ids.filter((id) => id !== snapshotId).join(','),
+        );
+      } else if (ids.length < MAX_COMPARED_LOADOUTS) {
+        params.set(LOADOUT_COMPARE_PARAM, [...ids, snapshotId].join(','));
+      }
+    });
+  }
 
   const compareQuery = new URLSearchParams({
     [LOADOUT_COMPARE_PARAM]: selected.join(','),
@@ -222,7 +296,7 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
 
   const rawItems = loadouts?.items ?? [];
   const displayLoadouts =
-    sortBy === 'created_at'
+    !libraryEnabled && sortBy === 'created_at'
       ? [...rawItems].sort((a, b) => {
           const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
           const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
@@ -230,12 +304,23 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
         })
       : rawItems;
 
-  const hasNextPage = (loadouts?.items?.length ?? 0) === PAGE_SIZE;
+  const totalCount = libraryEnabled ? loadouts?.totalCount : undefined;
+  const hasNextPage =
+    totalCount === undefined
+      ? rawItems.length === PAGE_SIZE
+      : page * PAGE_SIZE < totalCount;
 
   const handleFilterChange = (
     key: 'mode' | 'minimum' | 'sortBy',
     val: string,
   ) => {
+    if (libraryEnabled) {
+      updateSearchParams((params) =>
+        setLoadoutListFilter(params, key, val, DEFAULT_MINIMUM_GAMES),
+      );
+      return;
+    }
+
     const nextUrl = buildLoadoutsFilterUrl(
       location.search,
       location.pathname,
@@ -246,12 +331,26 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
     navigate(nextUrl, { replace: true });
   };
 
+  function updateLibraryFilter<Key extends keyof LoadoutLibraryFilters>(
+    key: Key,
+    value: LoadoutLibraryFilters[Key],
+  ) {
+    updateSearchParams((params) => {
+      const current = parseLoadoutLibraryFilters(params);
+      if (current[key] === value) return;
+
+      writeLoadoutLibraryFilters(params, { ...current, [key]: value });
+      params.delete('page');
+    });
+  }
+
   const buildPageUrl = (newPage: number) =>
     buildLoadoutsPageUrl(
       location.search,
       location.pathname,
       newPage,
       DEFAULT_MINIMUM_GAMES,
+      libraryEnabled,
     );
 
   const origin = getSiteOrigin();
@@ -263,6 +362,7 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
   const pageTitle = `${headingTitle} | 1 Trick`;
   const pageDescription = `Explore ${profile?.displayName ?? 'Guardian'}'s loadouts with filters for mode and minimum matches on 1 Trick.`;
   const canonicalUrl = `https://d2onetrick.com${location.pathname}`;
+  const shareUrl = `${origin}${location.pathname}${buildLoadoutsShareSearch(location.search, DEFAULT_MINIMUM_GAMES)}`;
 
   return (
     <div
@@ -286,7 +386,12 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
       <meta name="twitter:description" content={pageDescription} />
       <meta name="twitter:image" content={`${origin}/twitter-image.png`} />
       <link rel="canonical" href={canonicalUrl} />
-      <div className="flex flex-row items-center justify-between gap-4 border-b pb-4">
+      <div
+        className={cn(
+          'flex flex-row items-center justify-between gap-4 border-b pb-4',
+          libraryEnabled && 'flex-wrap',
+        )}
+      >
         <div className="flex flex-col">
           <h1 className="scroll-m-20 text-3xl font-normal tracking-wide first:mt-0 sm:text-4xl">
             {headingTitle}
@@ -301,16 +406,25 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
             <span>Updating…</span>
           </span>
         )}
-        {isOwner && !isSelecting && (
-          <Button
-            type="button"
-            variant="outline"
-            className="min-h-11"
-            onClick={() => setSelection([])}
-          >
-            Compare
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {libraryEnabled && (
+            <ShareLinkButton
+              shareUrl={shareUrl}
+              tooltip="Copy shareable Loadouts link"
+              actionName="loadouts.copy_share_url"
+            />
+          )}
+          {isOwner && !isSelecting && (
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-11"
+              onClick={() => setComparisonMode(true)}
+            >
+              Compare
+            </Button>
+          )}
+        </div>
       </div>
       {isSelecting && (
         <section
@@ -327,11 +441,11 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
               size="sm"
               variant="ghost"
               type="button"
-              onClick={() => setSelection(null)}
+              onClick={() => setComparisonMode(false)}
             >
               Cancel
             </Button>
-            {selected.length >= 2 ? (
+            {selected.length >= 2 && canUseCommittedResults ? (
               <Button asChild size="sm">
                 <Link to={`compare?${compareQuery}`}>Compare loadouts</Link>
               </Button>
@@ -352,14 +466,19 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
               snapshot={snapshot}
               checked
               disabled={false}
-              onChange={() =>
-                setSelection(selected.filter((id) => id !== snapshot.id))
-              }
+              onChange={() => toggleSelection(snapshot.id)}
             />
           ))}
         </section>
       )}
       <div className="flex flex-col gap-4">
+        {library && (
+          <LoadoutLibrarySearch
+            key={library.search}
+            search={library.search}
+            onSearch={(search) => updateLibraryFilter('search', search)}
+          />
+        )}
         <GameModeSelector
           value={gameMode}
           onValueChange={(val) => handleFilterChange('mode', val)}
@@ -374,7 +493,10 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
               name="minimum"
               onValueChange={(val) => handleFilterChange('minimum', val)}
             >
-              <SelectTrigger className="h-11 w-full touch-manipulation text-sm md:h-10 md:max-w-[200px]">
+              <SelectTrigger
+                id="minimum"
+                className="h-11 w-full touch-manipulation text-sm md:h-10 md:max-w-[200px]"
+              >
                 <SelectValue placeholder="Minimum Matches" />
               </SelectTrigger>
               <SelectContent>
@@ -396,25 +518,75 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
               name="sortBy"
               onValueChange={(val) => handleFilterChange('sortBy', val)}
             >
-              <SelectTrigger className="h-11 w-full touch-manipulation text-sm md:h-10 md:max-w-[200px]">
+              <SelectTrigger
+                id="sortBy"
+                className="h-11 w-full touch-manipulation text-sm md:h-10 md:max-w-[200px]"
+              >
                 <SelectValue placeholder="Sort By" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="created_at">Newest</SelectItem>
+                <SelectItem value="created_at">
+                  {libraryEnabled ? 'Date created' : 'Newest'}
+                </SelectItem>
                 <SelectItem value="win_rate">Win Rate</SelectItem>
                 <SelectItem value="kd_ratio">K/D</SelectItem>
                 <SelectItem value="matches_played">Matches Played</SelectItem>
               </SelectContent>
             </Select>
           </div>
+          {library && (
+            <div>
+              <FormLabel htmlFor="loadouts-sort-direction">Direction</FormLabel>
+              <Select
+                value={library.sortDir}
+                onValueChange={(value) =>
+                  updateLibraryFilter(
+                    'sortDir',
+                    parseLoadoutSortDirection(value),
+                  )
+                }
+              >
+                <SelectTrigger
+                  id="loadouts-sort-direction"
+                  className="h-11 w-full touch-manipulation text-sm md:h-10"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="desc">Descending</SelectItem>
+                  <SelectItem value="asc">Ascending</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          )}
         </div>
+        {library && (
+          <GearFilterDrawer
+            filters={library.gear}
+            options={gearOptions}
+            countUnit="loadout"
+            showLegacyFramePicker={!hasLoadoutSlotFrameFacets(facets)}
+            apply={(gear) => updateLibraryFilter('gear', gear)}
+          />
+        )}
       </div>
 
-      {displayLoadouts.length === 0 && (
+      {libraryError ? (
         <Empty
-          title="Get in the Crucible!"
-          description="Play more games so your loadouts will start showing up!"
+          title="Unable to Load Loadouts"
+          description={
+            libraryError === 'slot-frames'
+              ? 'Slot-specific frame filters are unavailable. Reset gear filters to see your loadouts.'
+              : 'Please try again in a moment.'
+          }
         />
+      ) : (
+        displayLoadouts.length === 0 && (
+          <Empty
+            title="Get in the Crucible!"
+            description="Play more games so your loadouts will start showing up!"
+          />
+        )
       )}
 
       <div
@@ -439,13 +611,7 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
                 winRate={stats?.standing?.value}
                 checked={checked}
                 disabled={!checked && selected.length >= MAX_COMPARED_LOADOUTS}
-                onChange={() =>
-                  setSelection(
-                    checked
-                      ? selected.filter((id) => id !== snapshot.id)
-                      : [...selected, snapshot.id],
-                  )
-                }
+                onChange={() => toggleSelection(snapshot.id)}
               />
             );
           }
@@ -467,12 +633,20 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
         })}
       </div>
 
-      {(page > 1 || hasNextPage) && (
+      {!libraryError && (page > 1 || hasNextPage) && (
         <PaginationStepper
           ariaLabel="Loadouts pagination"
           page={page}
-          prevHref={page > 1 ? buildPageUrl(page - 1) : undefined}
-          nextHref={hasNextPage ? buildPageUrl(page + 1) : undefined}
+          prevHref={
+            canUseCommittedResults && page > 1
+              ? buildPageUrl(page - 1)
+              : undefined
+          }
+          nextHref={
+            canUseCommittedResults && hasNextPage
+              ? buildPageUrl(page + 1)
+              : undefined
+          }
         />
       )}
     </div>

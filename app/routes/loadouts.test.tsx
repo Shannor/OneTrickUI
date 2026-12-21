@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom';
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
 import {
@@ -7,9 +7,14 @@ import {
   createMemoryRouter,
   useLoaderData,
 } from 'react-router';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFixtureAuth, getAuth } from '~/.server/auth';
-import { type CharacterSnapshot, getSnapshot, getSnapshots } from '~/api';
+import {
+  type CharacterSnapshot,
+  type SnapshotLibraryFacets,
+  getSnapshot,
+  getSnapshots,
+} from '~/api';
 import { apiOk, makeCharacter, makeProfile } from '~/test/api-helpers';
 import { makeSnapshot } from '~/test/loadout-fixtures';
 import { makeLoaderArgs } from '~/test/router-helpers';
@@ -19,6 +24,14 @@ import { Loadouts, loader, shouldRevalidate } from './loadouts';
 type LoadoutsProps = ComponentProps<typeof Loadouts>;
 
 const DEFAULT_PARAMS = { id: 'user-1', characterId: 'char-1' };
+
+function createDeferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
 
 function makeLoadoutsProps(
   overrides: Partial<LoadoutsProps['loaderData']> = {},
@@ -49,11 +62,16 @@ if (typeof window !== 'undefined' && !window.ResizeObserver) {
 }
 
 const mockUseProfileData = vi.fn();
-const mockUseNavigationState = vi.fn();
+const mockLogError = vi.fn();
 
-vi.mock('~/hooks/use-route-loaders', () => ({
+vi.mock('~/hooks/use-route-loaders', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/hooks/use-route-loaders')>()),
   useProfileData: () => mockUseProfileData(),
-  useNavigationState: () => mockUseNavigationState(),
+}));
+
+vi.mock('~/.server/logger', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/.server/logger')>()),
+  getRequestLogger: () => ({ set: vi.fn(), error: mockLogError }),
 }));
 
 vi.mock('~/.server/auth', async (importOriginal) => ({
@@ -86,15 +104,6 @@ describe('Loadouts Route Component', () => {
       isOwner: true,
       profile: ownerProfile,
       character: hunterCharacter,
-    });
-    mockUseNavigationState.mockReturnValue({
-      scope: 'idle',
-      isNavigating: false,
-      isCrossRoute: false,
-      isSameRoute: false,
-      isSubTab: false,
-      isScopedPending: false,
-      nextLocation: undefined,
     });
   });
 
@@ -528,42 +537,6 @@ describe('Loadouts Route Component', () => {
     expect(router.state.location.search).toBe('?minimum=0');
   });
 
-  it('shows a non-blocking updating indicator and marks the loadout list aria-busy during same-route filter transitions', () => {
-    mockUseNavigationState.mockReturnValue({
-      scope: 'same-route',
-      isNavigating: true,
-      isCrossRoute: false,
-      isSameRoute: true,
-      isSubTab: false,
-      isScopedPending: true,
-      nextLocation: { pathname: '/loadouts', search: '?mode=trials' },
-    });
-
-    const props = makeLoadoutsProps({
-      loadouts: {
-        items: [olderSnapshot],
-        count: { 'snap-1': 5 },
-        stats: {},
-        similarCounts: {},
-      },
-    });
-
-    const router = createMemoryRouter(
-      [
-        {
-          path: '/loadouts',
-          element: <Loadouts {...props} />,
-        },
-      ],
-      { initialEntries: ['/loadouts'] },
-    );
-
-    const { container } = render(<RouterProvider router={router} />);
-
-    expect(screen.getByRole('status')).toHaveTextContent('Updating…');
-    expect(container.querySelector('[aria-busy="true"]')).toBeInTheDocument();
-  });
-
   it('renders clean pagination hrefs with zero recursive &amp; growth even when current search is corrupted', () => {
     const fullPage = Array.from({ length: 10 }, (_, idx) =>
       makeSnapshot({
@@ -643,6 +616,374 @@ describe('Loadouts Route Component', () => {
         includeStats: true,
         sortBy: 'created_at',
       },
+    });
+  });
+  describe('Loadouts library filters', () => {
+    const path = '/profile/user-1/c/char-1/loadouts';
+    const facets: SnapshotLibraryFacets = {
+      kinetic: [],
+      kineticType: [],
+      energy: [],
+      energyType: [],
+      power: [],
+      powerType: [],
+      intrinsicFrame: [{ value: '401', label: 'Adaptive Frame', count: 12 }],
+      kineticFrame: [{ value: '401', label: 'Adaptive Frame', count: 12 }],
+      energyFrame: [{ value: '402', label: 'Aggressive Frame', count: 11 }],
+      powerFrame: [],
+      exotic: [],
+      perk: [],
+    };
+
+    beforeEach(() => vi.stubEnv('ENABLE_LOADOUT_FILTERS', 'true'));
+    afterEach(() => vi.unstubAllEnvs());
+
+    function renderLibraryRoute(search: string) {
+      const router = createMemoryRouter(
+        [
+          {
+            path,
+            loader: ({ request }) =>
+              loader(makeLoaderArgs({ request, params: DEFAULT_PARAMS })),
+            shouldRevalidate,
+            HydrateFallback: () => null,
+            Component: () => (
+              <Loadouts
+                {...makeLoadoutsProps(
+                  useLoaderData<LoadoutsProps['loaderData']>(),
+                )}
+              />
+            ),
+          },
+        ],
+        { initialEntries: [`${path}${search}`] },
+      );
+      const view = render(<RouterProvider router={router} />);
+      return { router, container: view.container };
+    }
+
+    it('forwards normalized slot frames, gear, and library sorting with a zero-match minimum', async () => {
+      vi.mocked(getSnapshots).mockResolvedValueOnce(
+        apiOk({ items: [], facets }),
+      );
+      await loader(
+        makeLoaderArgs({
+          params: DEFAULT_PARAMS,
+          request: `http://localhost${path}?minimum=0&page=2&mode=trials&sortBy=kd_ratio&sortDir=asc&search=+Solar+&kinetic=1001&kineticType=Hand+Cannon&energyType=Shotgun&exotic=10000000000&perk=Slideshot&kineticFrame=401&energyFrame=402&powerFrame=403&intrinsicFrame=999&roll=irrelevant`,
+        }),
+      );
+
+      expect(getSnapshots).toHaveBeenCalledWith({
+        signal: expect.any(AbortSignal),
+        query: {
+          userId: DEFAULT_PARAMS.id,
+          characterId: DEFAULT_PARAMS.characterId,
+          page: 1,
+          count: 10,
+          minimumGames: 0,
+          gameMode: 'trials',
+          includeStats: true,
+          sortBy: 'kd_ratio',
+          sortDir: 'asc',
+          search: 'Solar',
+          kinetic: '1001',
+          energyType: 'Shotgun',
+          kineticFrame: '401',
+          energyFrame: '402',
+          powerFrame: '403',
+          perk: 'Slideshot',
+        },
+      });
+    });
+
+    it('honors older any-slot links and withholds results when the server lacks explicit slot facets', async () => {
+      const {
+        kineticFrame: _kinetic,
+        energyFrame: _energy,
+        powerFrame: _power,
+        ...legacyFacets
+      } = facets;
+      vi.mocked(getSnapshots).mockResolvedValue(
+        apiOk({
+          items: [olderSnapshot],
+          facets: legacyFacets,
+        }),
+      );
+      const result = await loader(
+        makeLoaderArgs({
+          params: DEFAULT_PARAMS,
+          request: `http://localhost${path}?intrinsicFrame=401`,
+        }),
+      );
+      expect(result.loadouts.items).toHaveLength(1);
+      expect(
+        vi.mocked(getSnapshots).mock.calls[0][0]?.query?.intrinsicFrame,
+      ).toBe('401');
+      expect(result.libraryError).toBeUndefined();
+
+      const explicit = await loader(
+        makeLoaderArgs({
+          params: DEFAULT_PARAMS,
+          request: `http://localhost${path}?kineticFrame=401&energyFrame=402`,
+        }),
+      );
+      expect(explicit.loadouts.items).toEqual([]);
+      expect(explicit.libraryError).toBe('slot-frames');
+    });
+
+    it('uses slot-specific results when an empty facet is omitted', async () => {
+      const { powerFrame: _power, ...partialFacets } = facets;
+      vi.mocked(getSnapshots).mockResolvedValueOnce(
+        apiOk({ items: [olderSnapshot], facets: partialFacets }),
+      );
+
+      const result = await loader(
+        makeLoaderArgs({
+          params: DEFAULT_PARAMS,
+          request: `http://localhost${path}?kineticFrame=401&energyFrame=402`,
+        }),
+      );
+      expect(result.loadouts.items).toHaveLength(1);
+      expect(result.libraryError).toBeUndefined();
+    });
+
+    it.each([true, false])(
+      'logs request failures only when navigation was not canceled (aborted: %s)',
+      async (aborted) => {
+        const controller = new AbortController();
+        const request = new Request(`http://localhost${path}?search=Solar`, {
+          signal: controller.signal,
+        });
+        const error = new DOMException(
+          aborted ? 'This request was canceled' : 'Snapshots unavailable',
+          aborted ? 'AbortError' : 'NetworkError',
+        );
+        vi.mocked(getSnapshots).mockRejectedValueOnce(error);
+
+        const result = loader(
+          makeLoaderArgs({ params: DEFAULT_PARAMS, request }),
+        );
+        if (aborted) controller.abort();
+        expect(await result).toMatchObject({ libraryError: 'request' });
+        expect(mockLogError).toHaveBeenCalledTimes(aborted ? 0 : 1);
+      },
+    );
+
+    it('ignores the library filters when their feature flag is disabled', async () => {
+      vi.stubEnv('ENABLE_LOADOUT_FILTERS', 'false');
+      vi.mocked(getSnapshots).mockResolvedValueOnce(
+        apiOk({ items: [olderSnapshot], facets }),
+      );
+      const result = await loader(
+        makeLoaderArgs({
+          params: DEFAULT_PARAMS,
+          request: `http://localhost${path}?search=Solar&kineticFrame=401&sortDir=asc`,
+        }),
+      );
+      expect(result.library).toBeUndefined();
+      expect(result.loadouts.items).toHaveLength(1);
+      expect(getSnapshots).toHaveBeenCalledWith({
+        query: {
+          userId: 'user-1',
+          characterId: 'char-1',
+          includeStats: true,
+          page: 0,
+          count: 10,
+          minimumGames: 5,
+          sortBy: 'created_at',
+        },
+      });
+    });
+
+    it('applies gear and search, resets page, and keeps selection and shareable filters', async () => {
+      const user = userEvent.setup();
+      const copy = vi.spyOn(navigator.clipboard, 'writeText');
+      vi.mocked(getAuth).mockResolvedValue(createFixtureAuth('user-1', '123'));
+      vi.mocked(getSnapshots).mockResolvedValue(
+        apiOk({
+          items: [olderSnapshot],
+          facets,
+          totalCount: 21,
+        }),
+      );
+      vi.mocked(getSnapshot).mockResolvedValue(apiOk(olderSnapshot));
+      const { router } = renderLibraryRoute(
+        '?page=2&minimum=0&compare=snap-1&sortDir=asc&utm_source=ignored',
+      );
+      await user.click(
+        await screen.findByRole('button', { name: 'Gear filters' }),
+      );
+      const drawer = screen.getByRole('dialog', { name: 'Gear filters' });
+      await user.click(
+        within(drawer).getByRole('button', { name: 'Filter by Kinetic frame' }),
+      );
+      await user.click(
+        screen.getByRole('option', { name: /Adaptive Frame\s*12 loadouts/ }),
+      );
+      await user.click(
+        within(drawer).getByRole('button', { name: 'Filter by Energy frame' }),
+      );
+      await user.click(
+        screen.getByRole('option', { name: /Aggressive Frame\s*11 loadouts/ }),
+      );
+      expect(vi.mocked(getSnapshots)).toHaveBeenCalledTimes(1);
+      await user.click(
+        within(drawer).getByRole('button', { name: 'Apply filters' }),
+      );
+      await waitFor(() => {
+        const params = new URLSearchParams(router.state.location.search);
+        expect(params.get('kineticFrame')).toBe('401');
+        expect(params.get('energyFrame')).toBe('402');
+        expect(params.get('compare')).toBe('snap-1');
+        expect(params.has('page')).toBe(false);
+      });
+
+      await user.type(
+        screen.getByRole('searchbox', { name: 'Search loadouts' }),
+        'Solar',
+      );
+      await user.click(screen.getByRole('button', { name: 'Search' }));
+      await waitFor(() =>
+        expect(router.state.location.search).toContain('search=Solar'),
+      );
+      const next = screen.getByRole('link', { name: 'Next' });
+      const nextParams = new URL(next.getAttribute('href')!, 'http://localhost')
+        .searchParams;
+      expect(Object.fromEntries(nextParams)).toEqual({
+        page: '2',
+        minimum: '0',
+        compare: 'snap-1',
+        sortDir: 'asc',
+        search: 'Solar',
+        kineticFrame: '401',
+        energyFrame: '402',
+      });
+      await user.click(screen.getByRole('button', { name: 'Share' }));
+      const copied = new URL(copy.mock.calls.at(-1)![0]);
+      expect(Object.fromEntries(copied.searchParams)).toEqual({
+        minimum: '0',
+        sortDir: 'asc',
+        search: 'Solar',
+        kineticFrame: '401',
+        energyFrame: '402',
+      });
+
+      await user.click(screen.getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => {
+        const params = new URLSearchParams(router.state.location.search);
+        expect(params.has('compare')).toBe(false);
+        expect(params.get('search')).toBe('Solar');
+        expect(params.get('kineticFrame')).toBe('401');
+      });
+    });
+    it('disables paging until a pending search and its page reset commit', async () => {
+      const user = userEvent.setup();
+      const pending = createDeferred();
+      vi.mocked(getSnapshots).mockImplementation(async ({ query }) => {
+        if (query.search) await pending.promise;
+        return apiOk({ items: [olderSnapshot], facets, totalCount: 30 });
+      });
+      const { router, container } = renderLibraryRoute('?page=2');
+
+      const pager = await screen.findByRole('navigation', {
+        name: 'Loadouts pagination',
+      });
+      expect(
+        within(pager).getByRole('link', { name: 'Previous' }),
+      ).toBeVisible();
+      expect(within(pager).getByRole('link', { name: 'Next' })).toBeVisible();
+
+      await user.type(
+        screen.getByRole('searchbox', { name: 'Search loadouts' }),
+        'Solar',
+      );
+      await user.click(screen.getByRole('button', { name: 'Search' }));
+      expect(screen.getByRole('status')).toHaveTextContent('Updating…');
+      expect(container.querySelector('[aria-busy="true"]')).toBeInTheDocument();
+      expect(
+        within(pager).getByRole('button', { name: 'Previous' }),
+      ).toBeDisabled();
+      const next = within(pager).getByRole('button', { name: 'Next' });
+      expect(next).toBeDisabled();
+      await user.click(next);
+      expect(router.state.navigation.location?.search).toBe('?search=Solar');
+
+      await act(async () => pending.resolve());
+      expect(router.state.location.search).toBe('?search=Solar');
+      expect(within(pager).getByRole('link', { name: 'Next' })).toHaveAttribute(
+        'href',
+        `${path}?search=Solar&page=2`,
+      );
+    });
+
+    it('keeps rapid Compare selections and enforces the limit against the pending list', async () => {
+      const user = userEvent.setup();
+      const pending = createDeferred();
+      const items = [
+        olderSnapshot,
+        newerSnapshot,
+        makeSnapshot({ id: 'snap-3', name: 'Third Loadout' }),
+        makeSnapshot({ id: 'snap-4', name: 'Fourth Loadout' }),
+      ];
+      vi.mocked(getSnapshots).mockImplementation(async ({ query }) => {
+        if (query.search) await pending.promise;
+        return apiOk({ items, facets, totalCount: items.length });
+      });
+      const { router } = renderLibraryRoute('?compare=snap-1');
+
+      const box = await screen.findByRole('searchbox', {
+        name: 'Search loadouts',
+      });
+      await user.type(box, 'Solar');
+      await user.click(screen.getByRole('button', { name: 'Search' }));
+      expect(screen.getByRole('status')).toHaveTextContent('Updating…');
+      await user.click(
+        screen.getByRole('checkbox', { name: 'Include Newer Loadout' }),
+      );
+      await user.click(
+        screen.getByRole('checkbox', { name: 'Include Third Loadout' }),
+      );
+      await user.click(
+        screen.getByRole('checkbox', { name: 'Include Fourth Loadout' }),
+      );
+
+      await act(async () => pending.resolve());
+      const params = new URLSearchParams(router.state.location.search);
+      expect(params.get('search')).toBe('Solar');
+      expect(params.get('compare')).toBe('snap-1,snap-2,snap-3');
+      expect(screen.getByText('3 of 3 selected')).toBeInTheDocument();
+      expect(
+        screen.getByRole('checkbox', { name: 'Include Fourth Loadout' }),
+      ).toBeDisabled();
+      expect(
+        screen.getByRole('link', { name: 'Compare loadouts' }),
+      ).toBeVisible();
+    });
+
+    it('clears an in-flight search before the first query has committed', async () => {
+      const user = userEvent.setup();
+      const pending = createDeferred();
+      vi.mocked(getSnapshots).mockImplementation(async ({ query }) => {
+        if (query.search) await pending.promise;
+        return apiOk({ items: [olderSnapshot], facets, totalCount: 1 });
+      });
+      const { router } = renderLibraryRoute('?sortDir=asc');
+
+      await user.type(
+        await screen.findByRole('searchbox', { name: 'Search loadouts' }),
+        'Solar',
+      );
+      await user.click(screen.getByRole('button', { name: 'Search' }));
+      expect(router.state.navigation.location?.search).toContain(
+        'search=Solar',
+      );
+      await user.click(screen.getByRole('button', { name: 'Clear search' }));
+
+      await act(async () => pending.resolve());
+      expect(router.state.location.search).toBe('?sortDir=asc');
+      expect(
+        screen.getByRole('searchbox', { name: 'Search loadouts' }),
+      ).toHaveValue('');
     });
   });
 });

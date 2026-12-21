@@ -600,6 +600,103 @@ function sendJson(res, status, payload) {
   res.end(body);
 }
 
+const libraryLoadouts = [
+  {
+    snapshot,
+    kineticFrame: '601',
+    energyFrame: '603',
+  },
+  {
+    snapshot: {
+      ...snapshot,
+      id: 'snap-trials-precision',
+      name: 'Trials Precision Scout',
+      hash: 'smoke-hash-precision',
+      createdAt: '2026-12-08T18:00:00Z',
+    },
+    kineticFrame: '602',
+    energyFrame: '603',
+  },
+  {
+    snapshot: {
+      ...snapshot,
+      id: 'snap-control-rose',
+      name: 'Control Adaptive Rose',
+      description: 'Control smoke fixture build',
+      hash: 'smoke-hash-control',
+      createdAt: '2026-12-05T18:00:00Z',
+    },
+    kineticFrame: '601',
+    energyFrame: '604',
+  },
+];
+
+const libraryFrameNames = {
+  601: 'Adaptive Frame',
+  602: 'Precision Frame',
+  603: 'Aggressive Frame',
+  604: 'Lightweight Frame',
+};
+const libraryFrameSlots = ['kineticFrame', 'energyFrame'];
+
+function getFixtureSnapshotLibrary(params) {
+  const term = (params.get('search') ?? '').trim().toLowerCase();
+  const searchable = libraryLoadouts.filter(({ snapshot }) =>
+    `${snapshot.name} ${snapshot.description}`.toLowerCase().includes(term),
+  );
+  const matchesFrames = (item, excludedSlot) =>
+    libraryFrameSlots.every(
+      (slot) =>
+        slot === excludedSlot ||
+        !params.get(slot) ||
+        item[slot] === params.get(slot),
+    );
+  const frameFacets = Object.fromEntries(
+    libraryFrameSlots.map((slot) => {
+      const counts = new Map();
+      for (const item of searchable) {
+        if (matchesFrames(item, slot)) {
+          const frame = item[slot];
+          counts.set(frame, (counts.get(frame) ?? 0) + 1);
+        }
+      }
+      return [
+        slot,
+        Array.from(counts, ([value, count]) => ({
+          value,
+          label: libraryFrameNames[value],
+          count,
+        })),
+      ];
+    }),
+  );
+  const sortSign = params.get('sortDir') === 'asc' ? 1 : -1;
+  const items = searchable
+    .filter((item) => matchesFrames(item))
+    .map(({ snapshot }) => snapshot)
+    .sort((a, b) => sortSign * a.createdAt.localeCompare(b.createdAt));
+  const count = Number(params.get('count') ?? 10);
+  const offset = Number(params.get('page') ?? 0) * count;
+  return {
+    items: items.slice(offset, offset + count),
+    totalCount: items.length,
+    unfilteredTotalCount: libraryLoadouts.length,
+    facets: {
+      kinetic: [],
+      kineticType: [],
+      energy: [],
+      energyType: [],
+      power: [],
+      powerType: [],
+      exotic: [],
+      perk: [],
+      intrinsicFrame: [],
+      powerFrame: [],
+      ...frameFacets,
+    },
+  };
+}
+
 export function createFixtureApiServer() {
   return http.createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://127.0.0.1');
@@ -643,6 +740,10 @@ export function createFixtureApiServer() {
 
     if (pathname === `/sessions/${SESSION_ID}/detail`) {
       return sendJson(res, 200, sessionDetail);
+    }
+
+    if (pathname === '/snapshots') {
+      return sendJson(res, 200, getFixtureSnapshotLibrary(url.searchParams));
     }
 
     if (pathname === `/snapshots/${SNAPSHOT_ID}`) {

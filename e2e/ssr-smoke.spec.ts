@@ -257,6 +257,85 @@ test.describe('SSR smoke journeys', () => {
     expect(backLink).toContain(`href="${loadoutsPath}"`);
   });
 
+  test('Loadouts searches and sorts the library, then applies a frame per slot', async ({
+    page,
+  }) => {
+    const guards = await attachRuntimeGuards(page);
+    const response = await page.goto(
+      '/profile/smoke-user/c/char-hunter/loadouts?minimum=0',
+      {
+        waitUntil: 'networkidle',
+      },
+    );
+    expect(response?.status()).toBe(200);
+    await expect(
+      page.getByText('Control Adaptive Rose', { exact: true }),
+    ).toBeVisible();
+
+    await page
+      .getByRole('searchbox', { name: 'Search loadouts' })
+      .fill('Trials');
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await expect(page).toHaveURL(
+      (url) => url.searchParams.get('search') === 'Trials',
+    );
+    await expect(
+      page.getByText('Control Adaptive Rose', { exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByText('Trials Precision Scout', { exact: true }),
+    ).toBeVisible();
+
+    await page.getByRole('combobox', { name: 'Direction' }).click();
+    await page.getByRole('option', { name: 'Ascending', exact: true }).click();
+    await expect(page).toHaveURL(
+      (url) => url.searchParams.get('sortDir') === 'asc',
+    );
+    await expect(
+      page.getByText(/^(Solar Rose Hunter|Trials Precision Scout)$/),
+    ).toHaveText(['Solar Rose Hunter', 'Trials Precision Scout']);
+
+    await page
+      .getByRole('button', { name: 'Gear filters', exact: true })
+      .click();
+    const drawer = page.getByRole('dialog', { name: 'Gear filters' });
+    await drawer
+      .getByRole('button', { name: 'Filter by Kinetic frame' })
+      .click();
+    await page
+      .getByRole('option', { name: /Adaptive Frame.*1 loadout/ })
+      .click();
+    await drawer
+      .getByRole('button', { name: 'Filter by Energy frame' })
+      .click();
+    await page
+      .getByRole('option', { name: /Aggressive Frame.*2 loadouts/ })
+      .click();
+    await drawer.getByRole('button', { name: 'Apply filters' }).click();
+    await expect(page).toHaveURL(
+      (url) =>
+        url.searchParams.get('minimum') === '0' &&
+        url.searchParams.get('kineticFrame') === '601' &&
+        url.searchParams.get('energyFrame') === '603' &&
+        url.searchParams.get('search') === 'Trials' &&
+        url.searchParams.get('sortDir') === 'asc',
+    );
+    await expect(
+      page.getByText('Solar Rose Hunter', { exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByText('Trials Precision Scout', { exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole('button', { name: 'Remove Kinetic Adaptive Frame' }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Remove Energy Aggressive Frame' }),
+    ).toBeVisible();
+
+    await guards.assertClean();
+  });
+
   test('Character metrics keeps date and mode above the gear drawer and preserves them when resetting gear', async ({
     page,
   }) => {
