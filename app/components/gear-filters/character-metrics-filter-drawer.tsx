@@ -25,7 +25,6 @@ import {
 } from '~/lib/gear-filters';
 import type { MetricsWeaponFrameSelection } from '~/lib/metrics-url-filters';
 import type { WeaponTypeBreakdown } from '~/lib/metrics-weapon-frames';
-import { EXOTIC_TIER_TYPE } from '~/lib/weapon-rarity';
 
 import { GearFacetPicker } from './gear-facet-picker';
 import { SlotWeaponFilterPicker } from './slot-weapon-filter-picker';
@@ -67,70 +66,30 @@ function WeaponSlotFields({
 }) {
   const label = GEAR_WEAPON_SLOT_LABELS[slot];
   const typeKey = `${slot}Type` as const;
-  const frameKey = `${slot}Frame` as const;
-  const hasWeaponChoices =
-    options.weapons.length > 0 || options.weaponTypes.length > 0;
-  const frames = options.frames ?? [];
-  const selectedWeapon = options.weapons.find(
-    ({ value }) => value === filters[slot],
-  );
 
   return (
     <section
       aria-label={`${label} weapon filters`}
-      className="min-w-0 border-b border-border/70 py-3 last:border-0"
+      className="min-w-0 space-y-2.5 border-b border-border/70 py-3 last:border-0"
     >
-      <div className="space-y-2.5">
-        <h3 className="text-sm font-semibold">{label}</h3>
-        <div className="grid grid-cols-2 items-start gap-3">
-          {hasWeaponChoices && (
-            <div className="min-w-0 space-y-1">
-              <p className="text-xs text-muted-foreground">Weapon or type</p>
-              <SlotWeaponFilterPicker
-                slotLabel={label}
-                allLabel="Any weapon"
-                searchPlaceholder={`Search ${slot} weapons or types...`}
-                weaponValue={filters[slot]}
-                weaponTypeValue={filters[typeKey]}
-                slotOptions={options}
-                countUnit="match"
-                asField
-                onWeaponChange={(hash) =>
-                  onChange({ [slot]: hash, [typeKey]: '' })
-                }
-                onWeaponTypeChange={(type) =>
-                  onChange({ [slot]: '', [typeKey]: type })
-                }
-                onClearSlot={() => onChange({ [slot]: '', [typeKey]: '' })}
-              />
-            </div>
-          )}
-          {frames.length > 0 && (
-            <div className="min-w-0 space-y-1">
-              <p className="text-xs text-muted-foreground">Frame</p>
-              <GearFacetPicker
-                label={`${label} frame`}
-                allLabel="Any frame"
-                searchPlaceholder={`Search ${slot} frames...`}
-                value={filters[frameKey] ?? ''}
-                items={frames}
-                countUnit="match"
-                asField
-                onValueChange={(hash) => onChange({ [frameKey]: hash })}
-              />
-            </div>
-          )}
-          {frames.length === 0 &&
-            selectedWeapon?.tierType === EXOTIC_TIER_TYPE && (
-              <div className="min-w-0 space-y-1">
-                <p className="text-xs text-muted-foreground">Frame</p>
-                <p className="text-xs text-muted-foreground">
-                  Exotic weapons use their own intrinsic perks.
-                </p>
-              </div>
-            )}
-        </div>
-      </div>
+      <h3 className="text-sm font-semibold">{label}</h3>
+      <FilterField label="Weapon or type">
+        <SlotWeaponFilterPicker
+          slotLabel={label}
+          allLabel="Any weapon"
+          searchPlaceholder={`Search ${slot} weapons or types...`}
+          weaponValue={filters[slot]}
+          weaponTypeValue={filters[typeKey]}
+          slotOptions={options}
+          countUnit="match"
+          asField
+          onWeaponChange={(hash) => onChange({ [slot]: hash, [typeKey]: '' })}
+          onWeaponTypeChange={(type) =>
+            onChange({ [slot]: '', [typeKey]: type })
+          }
+          onClearSlot={() => onChange({ [slot]: '', [typeKey]: '' })}
+        />
+      </FilterField>
     </section>
   );
 }
@@ -222,7 +181,7 @@ function OtherGearFields({
   );
 }
 
-function WeaponBreakdownField({
+function WeaponBreakdownFields({
   types,
   selection,
   onChange,
@@ -231,32 +190,56 @@ function WeaponBreakdownField({
   selection: MetricsWeaponFrameSelection;
   onChange: (selection: MetricsWeaponFrameSelection) => void;
 }) {
+  const type = types.find(({ name }) => name === selection.weaponType);
+
   return (
     <section aria-label="Weapon breakdown" className="space-y-3 py-4">
       <h2 className="text-sm font-semibold">Weapon breakdown</h2>
       <p className="text-xs text-muted-foreground">
-        Choose a weapon type, then open a frame in Metrics insights.
+        Compare weapons and frames in Metrics insights.
       </p>
-      <FilterField label="Weapon type">
-        <GearFacetPicker
-          label="Weapon type"
-          allLabel="Choose a type"
-          searchPlaceholder="Search weapon types..."
-          value={selection.weaponType}
-          items={types.map(({ name, games }) => ({
-            value: name,
-            label: name,
-            count: games,
-          }))}
-          countUnit="match"
-          asField
-          onValueChange={(weaponType) => {
-            if (weaponType !== selection.weaponType) {
-              onChange({ weaponType, frame: '' });
-            }
-          }}
-        />
-      </FilterField>
+      <div className="grid grid-cols-2 gap-3">
+        <FilterField label="Weapon type">
+          <GearFacetPicker
+            label="Weapon type"
+            allLabel="Choose a type"
+            searchPlaceholder="Search weapon types..."
+            value={selection.weaponType}
+            items={types.map(({ name, games }) => ({
+              value: name,
+              label: name,
+              count: games,
+            }))}
+            countUnit="match"
+            asField
+            onValueChange={(weaponType) => {
+              if (weaponType !== selection.weaponType) {
+                onChange({ weaponType, frame: '' });
+              }
+            }}
+          />
+        </FilterField>
+        {type && type.frames.length > 0 && (
+          <FilterField label="Frame">
+            <GearFacetPicker
+              label="Breakdown frame"
+              allLabel="All frames"
+              searchPlaceholder="Search frames..."
+              value={selection.frame}
+              items={type.frames.map(({ name, icon, games }) => ({
+                value: name,
+                label: name,
+                icon,
+                count: games,
+                darkIconBackdrop: true,
+              }))}
+              countUnit="match"
+              asField
+              onValueChange={(frame) => onChange({ ...selection, frame })}
+            />
+          </FilterField>
+        )}
+      </div>
     </section>
   );
 }
@@ -412,8 +395,8 @@ export function CharacterMetricsFilterDrawer({
 
   const availableSlots = result
     ? GEAR_WEAPON_SLOTS.filter((slot) => {
-        const { weapons, weaponTypes, frames } = result.options[slot];
-        return weapons.length || weaponTypes.length || frames?.length;
+        const { weapons, weaponTypes } = result.options[slot];
+        return weapons.length || weaponTypes.length;
       })
     : [];
 
@@ -531,7 +514,7 @@ export function CharacterMetricsFilterDrawer({
                     )}
                   </section>
                   {weaponTypes.length > 0 && (
-                    <WeaponBreakdownField
+                    <WeaponBreakdownFields
                       types={weaponTypes}
                       selection={draft.breakdown}
                       onChange={(breakdown) =>

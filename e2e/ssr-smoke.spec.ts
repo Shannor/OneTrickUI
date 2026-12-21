@@ -381,10 +381,26 @@ test.describe('SSR smoke journeys', () => {
     await expect(
       breakdown.getByRole('button', { name: 'Filter by Breakdown frame' }),
     ).toHaveCount(0);
+    for (const slot of ['Kinetic', 'Energy', 'Power']) {
+      const filters = drawer.getByRole('region', {
+        name: `${slot} weapon filters`,
+      });
+      await expect(
+        filters.getByRole('button', { name: `Filter by ${slot}`, exact: true }),
+      ).toBeVisible();
+      await expect(filters.getByRole('button', { name: /frame/i })).toHaveCount(
+        0,
+      );
+    }
     await chooseType('Hand Cannon');
+    await breakdown
+      .getByRole('button', { name: 'Filter by Breakdown frame' })
+      .click();
+    const frameChoices = page.getByRole('listbox', { name: 'Breakdown frame' });
     await expect(
-      breakdown.getByRole('button', { name: /Filter by .*frame/i }),
+      frameChoices.getByRole('option', { name: /Memento Mori/ }),
     ).toHaveCount(0);
+    await frameChoices.getByRole('option', { name: /Adaptive Frame/ }).click();
 
     await drawer
       .getByRole('button', { name: 'Filter by Kinetic', exact: true })
@@ -401,8 +417,6 @@ test.describe('SSR smoke journeys', () => {
     const adaptive = explorer.getByRole('button', {
       name: /Adaptive Frame.*10 matches/,
     });
-    await expect(adaptive).toHaveAttribute('aria-expanded', 'false');
-    await adaptive.click();
     await expect(adaptive).toHaveAttribute('aria-expanded', 'true');
     await expect(explorer.getByText('Rose', { exact: true })).toBeVisible();
     await expect(
@@ -444,29 +458,19 @@ test.describe('SSR smoke journeys', () => {
     await guards.assertClean();
   });
 
-  test('Weapon archetype filters combine across equipped slots and compare frames', async ({
+  test('Existing slot-frame links load and remain editable through their chips', async ({
     page,
   }) => {
     const guards = await attachRuntimeGuards(page);
-    const path = '/profile/smoke-user/c/char-warlock/metrics?mode=trials';
+    const route = '/profile/smoke-user/c/char-warlock/metrics';
+    const path = `${route}?mode=trials&kineticType=Hand+Cannon&kineticFrame=601&energyFrame=603&powerFrame=605`;
     const response = await page.goto(path, { waitUntil: 'networkidle' });
     expect(response?.status()).toBe(200);
 
     const gear = page.getByRole('group', { name: 'Gear filters' });
-    const trigger = gear.getByRole('button', {
-      name: /^Gear filters(?:, \d+ active)?$/,
-    });
+    const trigger = gear.getByRole('button', { name: /^Gear filters/ });
     const drawer = page.getByRole('dialog', { name: 'Gear filters' });
     const previewCount = drawer.getByRole('status');
-    const selectFrame = async (slot: string, name: string) => {
-      await drawer
-        .getByRole('button', { name: `Filter by ${slot} frame` })
-        .click();
-      await page.getByRole('option', { name: new RegExp(name) }).click();
-      await expect(
-        page.getByRole('listbox', { name: `${slot} frame` }),
-      ).toBeHidden();
-    };
     const appliedKinetic = gear.getByRole('button', {
       name: 'Remove Kinetic Adaptive Frame',
     });
@@ -477,82 +481,21 @@ test.describe('SSR smoke journeys', () => {
       name: 'Remove Power Heavy Burst',
     });
 
-    await trigger.click();
-    await expect(
-      drawer.getByRole('button', { name: 'Apply filters' }),
-    ).toBeDisabled();
-    await drawer
-      .getByRole('button', { name: 'Filter by Kinetic frame' })
-      .click();
-    const kineticFrames = page.getByRole('listbox', { name: 'Kinetic frame' });
-    await expect(
-      kineticFrames.getByRole('option', { name: /Adaptive Frame/ }),
-    ).toBeVisible();
-    await expect(
-      kineticFrames.getByRole('option', { name: /Memento Mori/ }),
-    ).toHaveCount(0);
-    await page.keyboard.press('Escape');
-    await expect(kineticFrames).toBeHidden();
-    await drawer
-      .getByRole('button', { name: 'Filter by Kinetic', exact: true })
-      .click();
-    await page.getByRole('option', { name: /Ace of Spades/ }).click();
-    await expect(
-      drawer.getByText('Exotic weapons use their own intrinsic perks.'),
-    ).toBeVisible();
-    await expect(
-      page.getByRole('listbox', { name: 'Kinetic', exact: true }),
-    ).toBeHidden();
-    await expect(previewCount).toHaveText('1 of 14 matches');
-    await expect(page).toHaveURL(
-      (url) => !url.searchParams.has('kineticFrame'),
-    );
-    await page.keyboard.press('Escape');
-    await expect(drawer).toBeHidden();
-    await expect(trigger).toBeFocused();
-    await expect(appliedKinetic).toHaveCount(0);
-
-    await trigger.click();
-    await expect(previewCount).toHaveText('14 of 14 matches');
-    await drawer
-      .getByRole('button', { name: 'Filter by Kinetic', exact: true })
-      .click();
-    await page.getByRole('button', { name: 'Types (1)' }).click();
-    await page.getByRole('option', { name: /Hand Cannon/ }).click();
-    await expect(
-      page.getByRole('listbox', { name: 'Kinetic', exact: true }),
-    ).toBeHidden();
-    await selectFrame('Kinetic', 'Adaptive Frame');
-    await selectFrame('Energy', 'Aggressive Frame');
-    await selectFrame('Power', 'Heavy Burst');
-    await expect(previewCount).toHaveText('5 of 14 matches');
-    await expect(page).toHaveURL(
-      (url) => url.searchParams.toString() === 'mode=trials',
-    );
-    await drawer.getByRole('button', { name: 'Apply filters' }).click();
-    await expect(drawer).toBeHidden();
-    await expect(page).toHaveURL(
-      (url) =>
-        url.searchParams.get('mode') === 'trials' &&
-        url.searchParams.get('kineticType') === 'Hand Cannon' &&
-        url.searchParams.get('kineticFrame') === '601' &&
-        url.searchParams.get('energyFrame') === '603' &&
-        url.searchParams.get('powerFrame') === '605',
-    );
-    await page.reload({ waitUntil: 'networkidle' });
-    await expect(appliedKinetic).toBeVisible();
-    await expect(appliedEnergy).toBeVisible();
-    await expect(appliedPower).toBeVisible();
     await expect(gear.getByText('5 of 14 matches')).toBeVisible();
+    for (const chip of [appliedKinetic, appliedEnergy, appliedPower]) {
+      await expect(chip).toBeVisible();
+    }
 
     await trigger.click();
+    await expect(previewCount).toHaveText('5 of 14 matches');
     await drawer.getByRole('button', { name: 'Reset gear' }).click();
     await expect(previewCount).toHaveText('14 of 14 matches');
     await page.keyboard.press('Escape');
     await expect(drawer).toBeHidden();
-    await expect(appliedKinetic).toBeVisible();
-    await expect(appliedEnergy).toBeVisible();
-    await expect(appliedPower).toBeVisible();
+    await expect(trigger).toBeFocused();
+    for (const chip of [appliedKinetic, appliedEnergy, appliedPower]) {
+      await expect(chip).toBeVisible();
+    }
 
     const insights = page.getByRole('region', { name: 'Anchor gear insights' });
     const comparison = insights.getByRole('group', {
