@@ -28,6 +28,7 @@ import { formatRollComparisonGap } from './roll-formatters';
 export interface MetricsAnchorInsightsProps {
   insights?: MetricsAnchorGearInsights;
   frameComparisonControl?: ReactNode;
+  showFramePairings?: boolean;
   rollComparison?: WeaponRollComparisonEvaluation;
   selectedRollKey?: string;
   loadoutBasePath?: string;
@@ -42,6 +43,7 @@ export interface MetricsAnchorInsightsProps {
 export function MetricsAnchorInsights({
   insights,
   frameComparisonControl,
+  showFramePairings = true,
   rollComparison,
   selectedRollKey,
   loadoutBasePath,
@@ -60,9 +62,11 @@ export function MetricsAnchorInsights({
   }
 
   const archetype = insights?.archetype;
-  const hasFramePairings = Boolean(archetype?.pairings.length);
+  const framePairings = showFramePairings ? archetype?.pairings : undefined;
+  const hasFramePairings =
+    framePairings !== undefined && framePairings.length > 0;
   const frameGaps: AnchorInsightEmptyReason[] = [];
-  if (archetype && !hasFramePairings) {
+  if (framePairings?.length === 0) {
     frameGaps.push({
       kind: 'framePairings',
       label: 'Archetype Pairings',
@@ -127,10 +131,10 @@ export function MetricsAnchorInsights({
               onSelectPartner={onSelectPartner}
             />
           )}
-          {insights && archetype && hasFramePairings && (
+          {insights && hasFramePairings && (
             <FramePairingCard
               anchorLabel={insights.anchorLabel}
-              pairings={archetype.pairings}
+              pairings={framePairings}
             />
           )}
           {insights?.exoticPairing && (
