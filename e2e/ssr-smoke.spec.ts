@@ -351,6 +351,97 @@ test.describe('SSR smoke journeys', () => {
     await guards.assertClean();
   });
 
+  test('The gear drawer opens a weapon breakdown alongside Metrics insights', async ({
+    page,
+  }) => {
+    const guards = await attachRuntimeGuards(page);
+    const path = '/profile/smoke-user/c/char-warlock/metrics?mode=trials';
+    await page.goto(path, { waitUntil: 'networkidle' });
+
+    const gear = page.getByRole('group', { name: 'Gear filters' });
+    const trigger = gear.getByRole('button', { name: /^Gear filters/ });
+    const drawer = page.getByRole('dialog', { name: 'Gear filters' });
+    const breakdown = drawer.getByRole('region', { name: 'Weapon breakdown' });
+    const explorer = page.getByRole('region', {
+      name: 'Weapon frame breakdown',
+    });
+    const apply = drawer.getByRole('button', { name: 'Apply filters' });
+    const chooseType = async (name: string) => {
+      await breakdown
+        .getByRole('button', { name: 'Filter by Weapon type' })
+        .click();
+      await page
+        .getByRole('listbox', { name: 'Weapon type' })
+        .getByRole('option', { name: new RegExp(name) })
+        .click();
+    };
+
+    await expect(explorer).toHaveCount(0);
+    await trigger.click();
+    await expect(
+      breakdown.getByRole('button', { name: 'Filter by Breakdown frame' }),
+    ).toHaveCount(0);
+    await chooseType('Hand Cannon');
+    await breakdown
+      .getByRole('button', { name: 'Filter by Breakdown frame' })
+      .click();
+    await page
+      .getByRole('listbox', { name: 'Breakdown frame' })
+      .getByRole('option', { name: /Adaptive Frame/ })
+      .click();
+
+    await drawer
+      .getByRole('button', { name: 'Filter by Kinetic', exact: true })
+      .click();
+    await page.getByRole('option', { name: /Rose/ }).click();
+    await expect(page).toHaveURL(
+      (url) => url.searchParams.toString() === 'mode=trials',
+    );
+    await apply.click();
+
+    await expect(
+      explorer.getByText('Frame data for 13 of 14 matches.'),
+    ).toBeVisible();
+    await expect(
+      explorer.getByRole('button', { name: /Adaptive Frame.*10 matches/ }),
+    ).toHaveAttribute('aria-expanded', 'true');
+    await expect(explorer.getByText('Rose', { exact: true })).toBeVisible();
+    await expect(
+      explorer.getByRole('region', { name: 'Energy pairings' }),
+    ).toContainText('Matador 64');
+    await expect(
+      explorer.getByRole('region', { name: 'Power pairings' }),
+    ).toContainText('Heavy Machine Gun');
+    await expect(page).toHaveURL(
+      (url) =>
+        url.searchParams.get('mode') === 'trials' &&
+        url.searchParams.has('kinetic') &&
+        url.searchParams.get('weaponType') === 'Hand Cannon' &&
+        url.searchParams.get('weaponFrame') === 'Adaptive Frame',
+    );
+
+    await trigger.click();
+    await chooseType('Shotgun');
+    await apply.click();
+    await expect(
+      explorer.getByRole('heading', { name: 'Shotgun frames' }),
+    ).toBeVisible();
+    await expect(explorer.getByText('Rose', { exact: true })).toHaveCount(0);
+    await explorer
+      .getByRole('button', { name: /Adaptive Frame.*3 matches/ })
+      .click();
+    await page.reload({ waitUntil: 'networkidle' });
+    await expect(
+      explorer.getByText(
+        'No companion weapon reached 5 matches with this frame.',
+      ),
+    ).toBeVisible();
+    await gear.getByRole('button', { name: 'Remove weapon breakdown' }).click();
+    await expect(explorer).toHaveCount(0);
+    await expect(gear.getByText('10 of 14 matches')).toBeVisible();
+    await guards.assertClean();
+  });
+
   test('Weapon archetype filters combine across equipped slots and compare frames', async ({
     page,
   }) => {

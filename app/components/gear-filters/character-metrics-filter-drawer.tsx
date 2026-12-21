@@ -23,6 +23,8 @@ import {
   parseGearFilters,
   writeGearFilters,
 } from '~/lib/gear-filters';
+import type { MetricsWeaponFrameSelection } from '~/lib/metrics-url-filters';
+import type { WeaponTypeBreakdown } from '~/lib/metrics-weapon-frames';
 import { EXOTIC_TIER_TYPE } from '~/lib/weapon-rarity';
 
 import { GearFacetPicker } from './gear-facet-picker';
@@ -34,10 +36,23 @@ interface CharacterMetricsFilterDrawerProps {
   totalMatches: number;
   matchedCount: number;
   preview: (filters: GearFilterSelection) => GearFilterPreview;
-  apply: (filters: GearFilterSelection) => void;
+  weaponTypes: WeaponTypeBreakdown[];
+  breakdown: MetricsWeaponFrameSelection;
+  apply: (
+    filters: GearFilterSelection,
+    breakdown: MetricsWeaponFrameSelection,
+  ) => void;
 }
 
-const emptyGearFilters = parseGearFilters(new URLSearchParams());
+interface FilterDraft {
+  filters: GearFilterSelection;
+  breakdown: MetricsWeaponFrameSelection;
+}
+
+const emptyDraft: FilterDraft = {
+  filters: parseGearFilters(new URLSearchParams()),
+  breakdown: { weaponType: '', frame: '' },
+};
 
 function WeaponSlotFields({
   slot,
@@ -207,6 +222,65 @@ function OtherGearFields({
   );
 }
 
+function WeaponBreakdownFields({
+  types,
+  selection,
+  onChange,
+}: {
+  types: WeaponTypeBreakdown[];
+  selection: MetricsWeaponFrameSelection;
+  onChange: (selection: MetricsWeaponFrameSelection) => void;
+}) {
+  const type = types.find(({ name }) => name === selection.weaponType);
+
+  return (
+    <section aria-label="Weapon breakdown" className="space-y-3 py-4">
+      <h2 className="text-sm font-semibold">Weapon breakdown</h2>
+      <p className="text-xs text-muted-foreground">
+        Compare weapons and frames in Metrics insights.
+      </p>
+      <div className="grid grid-cols-2 gap-3">
+        <FilterField label="Weapon type">
+          <GearFacetPicker
+            label="Weapon type"
+            allLabel="Choose a type"
+            searchPlaceholder="Search weapon types..."
+            value={selection.weaponType}
+            items={types.map(({ name, games }) => ({
+              value: name,
+              label: name,
+              count: games,
+            }))}
+            countUnit="match"
+            asField
+            onValueChange={(weaponType) => onChange({ weaponType, frame: '' })}
+          />
+        </FilterField>
+        {type && type.frames.length > 0 && (
+          <FilterField label="Frame">
+            <GearFacetPicker
+              label="Breakdown frame"
+              allLabel="All frames"
+              searchPlaceholder="Search frames..."
+              value={selection.frame}
+              items={type.frames.map(({ name, icon, games }) => ({
+                value: name,
+                label: name,
+                icon,
+                count: games,
+                darkIconBackdrop: true,
+              }))}
+              countUnit="match"
+              asField
+              onValueChange={(frame) => onChange({ ...selection, frame })}
+            />
+          </FilterField>
+        )}
+      </div>
+    </section>
+  );
+}
+
 function FilterField({
   label,
   children,
@@ -229,7 +303,7 @@ function getGearChips(
   options: GearFilterOptions,
 ) {
   const chips: {
-    key: keyof GearFilterSelection;
+    key: string;
     group: string;
     label: string;
     removeLabel?: string;
@@ -317,19 +391,43 @@ export function CharacterMetricsFilterDrawer({
   totalMatches,
   matchedCount,
   preview,
+  weaponTypes,
+  breakdown,
   apply,
 }: CharacterMetricsFilterDrawerProps) {
   const isMobile = useIsMobile();
-  const [draft, setDraft] = useState<GearFilterSelection | null>(null);
-  const result = useMemo(() => draft && preview(draft), [draft, preview]);
-  const pending = draft ? serializeGearFilters(draft) : '';
-  const dirty = pending !== serializeGearFilters(filters);
-  const chips = getGearChips(filters, options);
+  const [draft, setDraft] = useState<FilterDraft | null>(null);
+  const draftFilters = draft?.filters;
+  const result = useMemo(
+    () => draftFilters && preview(draftFilters),
+    [draftFilters, preview],
+  );
+  const pending = draftFilters ? serializeGearFilters(draftFilters) : '';
+  const dirty =
+    draft !== null &&
+    (pending !== serializeGearFilters(filters) ||
+      draft.breakdown.weaponType !== breakdown.weaponType ||
+      draft.breakdown.frame !== breakdown.frame);
+  const chips = getGearChips(filters, options).map(({ clear, ...chip }) => ({
+    ...chip,
+    onRemove: () => apply({ ...filters, ...clear }, breakdown),
+  }));
+  if (breakdown.weaponType) {
+    chips.push({
+      key: 'weaponBreakdown',
+      group: 'Breakdown',
+      label: [breakdown.weaponType, breakdown.frame]
+        .filter(Boolean)
+        .join(' · '),
+      removeLabel: 'Remove weapon breakdown',
+      onRemove: () => apply(filters, emptyDraft.breakdown),
+    });
+  }
   const activeCount = chips.length;
   const legacy =
     draft &&
     options.intrinsicFrames?.find(
-      ({ value }) => value === draft.intrinsicFrame,
+      ({ value }) => value === draft.filters.intrinsicFrame,
     );
 
   const availableSlots = result
@@ -341,17 +439,27 @@ export function CharacterMetricsFilterDrawer({
 
   function updateWeapons(changes: WeaponFilterChanges) {
     setDraft(
-      (previous) => previous && applyWeaponFilterChanges(previous, changes),
+      (previous) =>
+        previous && {
+          ...previous,
+          filters: applyWeaponFilterChanges(previous.filters, changes),
+        },
     );
   }
 
   function updateOtherGear(changes: Partial<GearFilterSelection>) {
-    setDraft((previous) => previous && { ...previous, ...changes });
+    setDraft(
+      (previous) =>
+        previous && {
+          ...previous,
+          filters: { ...previous.filters, ...changes },
+        },
+    );
   }
 
   function applyDraft() {
     if (!draft || !dirty) return;
-    apply(draft);
+    apply(draft.filters, draft.breakdown);
     setDraft(null);
   }
 
@@ -364,7 +472,9 @@ export function CharacterMetricsFilterDrawer({
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <Sheet
           open={draft !== null}
-          onOpenChange={(open) => setDraft(open ? filters : null)}
+          onOpenChange={(open) =>
+            setDraft(open ? { filters, breakdown } : null)
+          }
         >
           <SheetTrigger asChild>
             <Button
@@ -429,7 +539,7 @@ export function CharacterMetricsFilterDrawer({
                         <WeaponSlotFields
                           key={slot}
                           slot={slot}
-                          filters={draft}
+                          filters={draft.filters}
                           options={result.options[slot]}
                           onChange={updateWeapons}
                         />
@@ -440,6 +550,15 @@ export function CharacterMetricsFilterDrawer({
                       </p>
                     )}
                   </section>
+                  {weaponTypes.length > 0 && (
+                    <WeaponBreakdownFields
+                      types={weaponTypes}
+                      selection={draft.breakdown}
+                      onChange={(breakdown) =>
+                        setDraft({ ...draft, breakdown })
+                      }
+                    />
+                  )}
                   <section
                     aria-labelledby="metrics-other-gear"
                     className="space-y-3 py-4"
@@ -451,7 +570,7 @@ export function CharacterMetricsFilterDrawer({
                       Other gear
                     </h2>
                     <OtherGearFields
-                      filters={draft}
+                      filters={draft.filters}
                       options={result.options}
                       onChange={updateOtherGear}
                     />
@@ -471,8 +590,8 @@ export function CharacterMetricsFilterDrawer({
                       variant="ghost"
                       size="sm"
                       className="-ml-2 px-2 text-xs text-muted-foreground"
-                      disabled={!pending}
-                      onClick={() => setDraft(emptyGearFilters)}
+                      disabled={!pending && !draft.breakdown.weaponType}
+                      onClick={() => setDraft(emptyDraft)}
                     >
                       Reset gear
                     </Button>
@@ -491,7 +610,7 @@ export function CharacterMetricsFilterDrawer({
       </div>
       {chips.length > 0 && (
         <div className="flex min-w-0 flex-wrap gap-2">
-          {chips.map(({ key, group, label, removeLabel, clear }) => (
+          {chips.map(({ key, group, label, removeLabel, onRemove }) => (
             <Button
               key={key}
               type="button"
@@ -499,7 +618,7 @@ export function CharacterMetricsFilterDrawer({
               variant="outline"
               className="min-h-9 max-w-full gap-1.5 rounded-full border-primary/40 bg-primary/10 px-2.5 text-xs"
               aria-label={removeLabel ?? `Remove ${group} ${label}`}
-              onClick={() => apply({ ...filters, ...clear })}
+              onClick={onRemove}
             >
               <span className="font-semibold text-primary">{group}</span>
               <span className="truncate">{label}</span>

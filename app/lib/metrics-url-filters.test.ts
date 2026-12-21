@@ -252,6 +252,10 @@ describe('metrics-url-filters', () => {
           sortDir: 'asc',
           searchQuery: 'Javelin',
         },
+        weaponFrameSelection: {
+          weaponType: 'Hand Cannon',
+          frame: 'Aggressive Frame',
+        },
       });
 
       const params = new URLSearchParams(search);
@@ -266,6 +270,8 @@ describe('metrics-url-filters', () => {
       expect(params.get('mapSort')).toBe('winPct');
       expect(params.get('mapDir')).toBe('asc');
       expect(params.get('mapSearch')).toBe('Javelin');
+      expect(params.get('weaponType')).toBe('Hand Cannon');
+      expect(params.get('weaponFrame')).toBe('Aggressive Frame');
 
       const withRoll = buildCharacterMetricsShareSearch({
         time: 'all-time',

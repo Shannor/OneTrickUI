@@ -27,6 +27,10 @@ export const CHANGELOG: ReleaseNote[] = [
         type: 'fix',
         text: 'Archetype Pairings groups frames by weapon slot, so you can compare alternatives for the same slot. With all three frames selected, Metrics shows eligible map swaps without repeating the selected pairings.',
       },
+      {
+        type: 'feature',
+        text: 'Use Weapon breakdown in the Character Metrics Gear filters drawer to explore a weapon type. Open a frame in Metrics insights to see the guns and companion weapons behind its results.',
+      },
     ],
   },
   {
