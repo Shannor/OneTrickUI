@@ -37,7 +37,6 @@ import {
   filterTelemetryMatches,
   generateMapTelemetry,
   generateMatchSeries,
-  timeWindowToCustom,
 } from '~/lib/metrics';
 import { buildTelemetryKillBreakdown } from '~/lib/metrics-gear-filters';
 import {
@@ -230,17 +229,14 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
     searchParams,
     updateSearchParams,
     time,
+    customTime,
     setTime,
     gameMode,
     setGameMode,
     mapFilters,
     setMapFilters,
     hasActiveUrlFilter,
-  } = useMetricsUrlFilters();
-
-  const customTime = useMemo(() => {
-    return timeWindowToCustom(time, matches);
-  }, [time, matches]);
+  } = useMetricsUrlFilters(matches);
 
   const scopedBaselineMatches = useMemo(() => {
     return filterTelemetryMatches(customTime, matches, gameMode);

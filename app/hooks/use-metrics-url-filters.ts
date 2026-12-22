@@ -1,5 +1,5 @@
-import { useCallback, useMemo } from 'react';
-import type { GameMode } from '~/api';
+import { useCallback, useMemo, useState } from 'react';
+import type { GameMode, TelemetryMatch } from '~/api';
 import type {
   MapTelemetryFilterState,
   MapTelemetryFilterUpdater,
@@ -8,7 +8,11 @@ import {
   type SearchParamMutator,
   useSearchParamUpdater,
 } from '~/hooks/use-search-param-updater';
-import type { CustomTimeWindow, TimeWindow } from '~/lib/metrics';
+import {
+  type CustomTimeWindow,
+  type TimeWindow,
+  timeWindowToCustom,
+} from '~/lib/metrics';
 import {
   DEFAULT_METRICS_MODE,
   DEFAULT_METRICS_TIME,
@@ -25,6 +29,7 @@ export interface MetricsUrlFiltersState {
   searchParams: URLSearchParams;
   updateSearchParams: SearchParamMutator;
   time: TimeWindow | CustomTimeWindow;
+  customTime: CustomTimeWindow;
   setTime: (nextTime: TimeWindow | CustomTimeWindow) => void;
   gameMode: GameMode;
   setGameMode: (nextMode: GameMode) => void;
@@ -33,13 +38,26 @@ export interface MetricsUrlFiltersState {
   hasActiveUrlFilter: boolean;
 }
 
-export function useMetricsUrlFilters(): MetricsUrlFiltersState {
+export function useMetricsUrlFilters(
+  matches: readonly TelemetryMatch[],
+): MetricsUrlFiltersState {
   const { searchParams, updateSearchParams } = useSearchParamUpdater();
+  const [refreshedTime, setRefreshedTime] = useState<{
+    base: CustomTimeWindow;
+    range: CustomTimeWindow;
+  }>();
 
   const time = useMemo(
     () => parseMetricsTimeFilter(searchParams),
     [searchParams],
   );
+  const baseTime = useMemo(
+    () => timeWindowToCustom(time, matches),
+    [time, matches],
+  );
+  const customTime =
+    refreshedTime?.base === baseTime ? refreshedTime.range : baseTime;
+
   const gameMode = useMemo(
     () => parseMetricsGameModeFilter(searchParams),
     [searchParams],
@@ -51,9 +69,16 @@ export function useMetricsUrlFilters(): MetricsUrlFiltersState {
 
   const setTime = useCallback(
     (nextTime: TimeWindow | CustomTimeWindow) => {
+      if (nextTime === 'one-day' && time === nextTime) {
+        setRefreshedTime({
+          base: baseTime,
+          range: timeWindowToCustom(nextTime, matches),
+        });
+        return;
+      }
       updateSearchParams((next) => writeMetricsTimeFilter(next, nextTime));
     },
-    [updateSearchParams],
+    [baseTime, matches, time, updateSearchParams],
   );
 
   const setGameMode = useCallback(
@@ -86,6 +111,7 @@ export function useMetricsUrlFilters(): MetricsUrlFiltersState {
       searchParams,
       updateSearchParams,
       time,
+      customTime,
       setTime,
       gameMode,
       setGameMode,
@@ -97,6 +123,7 @@ export function useMetricsUrlFilters(): MetricsUrlFiltersState {
       searchParams,
       updateSearchParams,
       time,
+      customTime,
       setTime,
       gameMode,
       setGameMode,
