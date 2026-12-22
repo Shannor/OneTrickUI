@@ -97,7 +97,10 @@ describe('metrics telemetry helpers', () => {
     );
 
     const oneDay = timeWindowToCustom('one-day', []);
-    expect(oneDay.start.getTime()).toBeLessThan(oneDay.end.getTime());
+    expect(oneDay).toEqual({
+      start: new Date('2026-11-23T18:00:00Z'),
+      end: now,
+    });
 
     const oneWeek = timeWindowToCustom('one-week', []);
     expect(oneWeek.start.getTime()).toBeLessThan(oneDay.start.getTime());

@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { subDays } from 'date-fns';
+import { subDays, subHours } from 'date-fns';
 import type { ComponentProps } from 'react';
 import {
   MemoryRouter,
@@ -1066,7 +1066,7 @@ describe('character-metrics route loader and component', () => {
       ...makeCharacterMatch('1', 'Javelin-4', 18, 9, true, {
         snapshotId: 'snap-ace',
       }),
-      period: subDays(now, 2),
+      period: subHours(now, 12),
     };
     const oldAceMatch: TelemetryMatch = {
       ...makeCharacterMatch('2', 'Burnout', 15, 10, true, {
@@ -1102,9 +1102,14 @@ describe('character-metrics route loader and component', () => {
     // All Time: 2 of 3 matches for Ace of Spades
     expect(screen.getByText('2 of 3 matches')).toBeInTheDocument();
 
-    // The date range takes effect before the gear drawer is opened.
     await user.click(screen.getByRole('button', { name: 'All Time' }));
-    await user.click(screen.getByRole('button', { name: 'This Month' }));
+    expect(
+      screen.queryByRole('button', { name: 'Today' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Last 3 Hours' }),
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '24 hours' }));
     expect(screen.getByText('1 of 3 matches')).toBeInTheDocument();
     await openFilters(user);
 
@@ -1124,6 +1129,62 @@ describe('character-metrics route loader and component', () => {
     expect(
       within(kineticList).queryByRole('option', { name: /Rose/i }),
     ).not.toBeInTheDocument();
+  });
+
+  it('refreshes the active 24-hour cutoff without changing the URL', async ({
+    onTestFinished,
+  }) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    vi.setSystemTime(new Date('2026-11-24T12:00:00Z'));
+    const user = userEvent.setup();
+    const matches = [
+      makeTelemetryMatch({
+        activityId: 'older',
+        period: new Date('2026-11-23T14:00:00Z'),
+        estimatedGameMode: 'trials',
+      }),
+      makeTelemetryMatch({
+        activityId: 'newer',
+        period: new Date('2026-11-24T10:00:00Z'),
+        estimatedGameMode: 'trials',
+      }),
+    ];
+    const search = '?time=one-day&mode=trials';
+
+    render(
+      <MemoryRouter
+        initialEntries={[`/profile/user-1/c/char-1/metrics${search}`]}
+      >
+        <LocationSearchProbe />
+        <CharacterMetrics
+          {...makeCharacterMetricsProps({
+            matches,
+            snapshots: {},
+            weapons: {},
+            hasWeaponTelemetry: false,
+            totalCount: matches.length,
+            truncated: false,
+            error: undefined,
+          })}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('2 of 2 matches')).toBeInTheDocument();
+
+    vi.setSystemTime(new Date('2026-11-24T18:00:00Z'));
+    await user.click(screen.getByRole('button', { name: '24 hours' }));
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', {
+        name: '24 hours',
+      }),
+    );
+
+    expect(screen.getByText('1 of 2 matches')).toBeInTheDocument();
+    expect(screen.getByTestId('location-search').textContent).toBe(search);
   });
 
   it('clears other gear filter facets when applying a single-gear map pivot from a multi-facet filter', async () => {

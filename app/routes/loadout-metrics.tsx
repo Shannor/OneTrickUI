@@ -24,7 +24,6 @@ import {
   type MatchPoint,
   generateMapTelemetry,
   generateMatchSeries,
-  timeWindowToCustom,
 } from '~/lib/metrics';
 import { buildTelemetryKillBreakdown } from '~/lib/metrics-gear-filters';
 
@@ -180,12 +179,15 @@ export function LoadoutMetrics({ loaderData }: Route.ComponentProps) {
     </>
   );
 
-  const { time, setTime, gameMode, setGameMode, mapFilters, setMapFilters } =
-    useMetricsUrlFilters();
-
-  const customTime = useMemo(() => {
-    return timeWindowToCustom(time, matches);
-  }, [time, matches]);
+  const {
+    time,
+    customTime,
+    setTime,
+    gameMode,
+    setGameMode,
+    mapFilters,
+    setMapFilters,
+  } = useMetricsUrlFilters(matches);
 
   const matchSeries = useMemo(() => {
     return generateMatchSeries(matches, customTime, gameMode);

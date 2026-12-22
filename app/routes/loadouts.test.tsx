@@ -843,20 +843,22 @@ describe('Loadouts Route Component', () => {
         'Solar',
       );
       await user.click(screen.getByRole('button', { name: 'Search' }));
-      await waitFor(() =>
-        expect(router.state.location.search).toContain('search=Solar'),
-      );
-      const next = screen.getByRole('link', { name: 'Next' });
-      const nextParams = new URL(next.getAttribute('href')!, 'http://localhost')
-        .searchParams;
-      expect(Object.fromEntries(nextParams)).toEqual({
-        page: '2',
-        minimum: '0',
-        compare: 'snap-1',
-        sortDir: 'asc',
-        search: 'Solar',
-        kineticFrame: '401',
-        energyFrame: '402',
+      await waitFor(() => {
+        expect(router.state.location.search).toContain('search=Solar');
+        const next = screen.getByRole('link', { name: 'Next' });
+        const nextParams = new URL(
+          next.getAttribute('href')!,
+          'http://localhost',
+        ).searchParams;
+        expect(Object.fromEntries(nextParams)).toEqual({
+          page: '2',
+          minimum: '0',
+          compare: 'snap-1',
+          sortDir: 'asc',
+          search: 'Solar',
+          kineticFrame: '401',
+          energyFrame: '402',
+        });
       });
       await user.click(screen.getByRole('button', { name: 'Share' }));
       const copied = new URL(copy.mock.calls.at(-1)![0]);
