@@ -37,9 +37,8 @@ TimeInput.displayName = 'TimeInput';
 
 const presets: { label: string; value: TimeWindow }[] = [
   { label: 'Last Hour', value: 'last-hour' },
-  { label: 'Last 3 Hours', value: 'last-3-hours' },
   { label: 'Last 6 Hours', value: 'last-6-hours' },
-  { label: 'Today', value: 'one-day' },
+  { label: '24 hours', value: 'one-day' },
   { label: 'This Week', value: 'one-week' },
   { label: 'This Month', value: 'one-month' },
   { label: 'Last 3 Months', value: 'three-months' },
@@ -81,6 +80,9 @@ function DisplayValue({
   value: TimeWindow | CustomTimeWindow;
   isHydrated: boolean;
 }) {
+  if (value === 'last-3-hours') {
+    return <>Last 3 Hours</>;
+  }
   if (typeof value === 'string') {
     const preset = presets.find((p) => p.value === value);
     return <>{preset ? preset.label : 'Select Date Range'}</>;

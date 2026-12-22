@@ -1,6 +1,5 @@
 import {
   addMinutes,
-  endOfToday,
   format,
   startOfToday,
   subHours,
@@ -182,7 +181,7 @@ export function timeWindowToCustom(
     case 'last-6-hours':
       return { start: subHours(end, 6), end };
     case 'one-day':
-      return { start: startOfToday(), end: endOfToday() };
+      return { start: subHours(end, 24), end };
     case 'one-week':
       return { start: subWeeks(startOfToday(), 1), end };
     case 'one-month':

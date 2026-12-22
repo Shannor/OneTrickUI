@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { subDays } from 'date-fns';
+import { subDays, subHours } from 'date-fns';
 import type { ComponentProps } from 'react';
 import {
   MemoryRouter,
@@ -1066,7 +1066,7 @@ describe('character-metrics route loader and component', () => {
       ...makeCharacterMatch('1', 'Javelin-4', 18, 9, true, {
         snapshotId: 'snap-ace',
       }),
-      period: subDays(now, 2),
+      period: subHours(now, 12),
     };
     const oldAceMatch: TelemetryMatch = {
       ...makeCharacterMatch('2', 'Burnout', 15, 10, true, {
@@ -1102,9 +1102,14 @@ describe('character-metrics route loader and component', () => {
     // All Time: 2 of 3 matches for Ace of Spades
     expect(screen.getByText('2 of 3 matches')).toBeInTheDocument();
 
-    // The date range takes effect before the gear drawer is opened.
     await user.click(screen.getByRole('button', { name: 'All Time' }));
-    await user.click(screen.getByRole('button', { name: 'This Month' }));
+    expect(
+      screen.queryByRole('button', { name: 'Today' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Last 3 Hours' }),
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '24 hours' }));
     expect(screen.getByText('1 of 3 matches')).toBeInTheDocument();
     await openFilters(user);
 
