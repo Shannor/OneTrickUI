@@ -285,6 +285,7 @@ test.describe('SSR smoke journeys', () => {
     await expect(
       page.getByText('Trials Precision Scout', { exact: true }),
     ).toBeVisible();
+    await expect(page.getByText('Showing 2 of 3 loadouts')).toBeVisible();
 
     await page.getByRole('combobox', { name: 'Direction' }).click();
     await page.getByRole('option', { name: 'Ascending', exact: true }).click();
@@ -326,11 +327,32 @@ test.describe('SSR smoke journeys', () => {
     await expect(
       page.getByText('Trials Precision Scout', { exact: true }),
     ).toHaveCount(0);
+    await expect(page.getByText('Showing 1 of 3 loadouts')).toBeVisible();
     await expect(
       page.getByRole('button', { name: 'Remove Kinetic Adaptive Frame' }),
     ).toBeVisible();
     await expect(
       page.getByRole('button', { name: 'Remove Energy Aggressive Frame' }),
+    ).toBeVisible();
+
+    await page
+      .getByRole('searchbox', { name: 'Search loadouts' })
+      .fill('NonexistentBuild');
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await expect(page.getByText('Showing 0 of 3 loadouts')).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'No Loadouts Match Your Filters' }),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Clear filters' }).click();
+    await expect(page).toHaveURL(
+      (url) =>
+        !url.searchParams.has('search') &&
+        !url.searchParams.has('kineticFrame') &&
+        !url.searchParams.has('energyFrame') &&
+        url.searchParams.get('sortDir') === 'asc',
+    );
+    await expect(
+      page.getByText('Control Adaptive Rose', { exact: true }),
     ).toBeVisible();
 
     await guards.assertClean();

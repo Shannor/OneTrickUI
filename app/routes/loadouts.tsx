@@ -19,6 +19,8 @@ import { GameModeSelector } from '~/components/game-mode-selector';
 import { GearFilterDrawer } from '~/components/gear-filters';
 import { LoadoutCard } from '~/components/loadout-card';
 import { LoadoutComparisonOption } from '~/components/loadout-comparison-option';
+import { LoadoutLibraryEmptyState } from '~/components/loadout-library-empty-state';
+import { LoadoutLibraryResultStrip } from '~/components/loadout-library-result-strip';
 import { LoadoutLibrarySearch } from '~/components/loadout-library-search';
 import { PaginationStepper } from '~/components/pagination-stepper';
 import { ShareLinkButton } from '~/components/share-link-button';
@@ -37,10 +39,12 @@ import { useSearchParamUpdater } from '~/hooks/use-search-param-updater';
 import {
   type LoadoutLibraryFilters,
   buildLoadoutLibraryQuery,
+  clearLoadoutLibraryFilters,
   hasLoadoutSlotFrame,
   hasLoadoutSlotFrameFacets,
   parseLoadoutLibraryFilters,
   parseLoadoutSortDirection,
+  resolveLoadoutLibraryViewState,
   toLoadoutGearOptions,
   writeLoadoutLibraryFilters,
 } from '~/lib/loadout-library-filters';
@@ -305,6 +309,20 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
       : rawItems;
 
   const totalCount = libraryEnabled ? loadouts?.totalCount : undefined;
+  const unfilteredTotalCount = libraryEnabled
+    ? loadouts?.unfilteredTotalCount
+    : undefined;
+  const viewState = resolveLoadoutLibraryViewState({
+    library,
+    libraryError,
+    gameMode,
+    minimumGames,
+    defaultMinimumGames: DEFAULT_MINIMUM_GAMES,
+    page,
+    itemCount: displayLoadouts.length,
+    totalCount,
+    unfilteredTotalCount,
+  });
   const hasNextPage =
     totalCount === undefined
       ? rawItems.length === PAGE_SIZE
@@ -342,6 +360,14 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
       writeLoadoutLibraryFilters(params, { ...current, [key]: value });
       params.delete('page');
     });
+  }
+
+  function clearLibraryFilters() {
+    updateSearchParams(clearLoadoutLibraryFilters);
+  }
+
+  function disableMinimumMatches() {
+    handleFilterChange('minimum', '0');
   }
 
   const buildPageUrl = (newPage: number) =>
@@ -571,6 +597,18 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
         )}
       </div>
 
+      {viewState.showResultStrip && (
+        <LoadoutLibraryResultStrip
+          totalCount={totalCount}
+          unfilteredTotalCount={unfilteredTotalCount}
+          hasActiveFilters={viewState.hasActiveFilters}
+          canShowAll={viewState.hasHiddenByMinimum}
+          showActions={viewState.showStripActions}
+          onClearFilters={clearLibraryFilters}
+          onDisableMinimum={disableMinimumMatches}
+        />
+      )}
+
       {libraryError ? (
         <Empty
           title="Unable to Load Loadouts"
@@ -580,11 +618,23 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
               : 'Please try again in a moment.'
           }
         />
+      ) : viewState.emptyKind === 'past_last_page' ? (
+        <Empty
+          title="No Loadouts on This Page"
+          description="Return to the first page to browse matching loadouts."
+        >
+          <Button asChild variant="outline" className="min-h-11">
+            <Link to={buildPageUrl(1)}>First page</Link>
+          </Button>
+        </Empty>
       ) : (
-        displayLoadouts.length === 0 && (
-          <Empty
-            title="Get in the Crucible!"
-            description="Play more games so your loadouts will start showing up!"
+        viewState.emptyKind !== 'none' && (
+          <LoadoutLibraryEmptyState
+            kind={viewState.emptyKind}
+            minimumGames={minimumGames}
+            unfilteredTotalCount={unfilteredTotalCount}
+            onClearFilters={clearLibraryFilters}
+            onDisableMinimum={disableMinimumMatches}
           />
         )
       )}
