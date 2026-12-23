@@ -1,10 +1,12 @@
 import type { GameMode } from '~/api';
 import type {
+  ModeBucket,
   NormalizedTraitPerk,
-  RollModeBucket,
   WeaponRollCandidate,
   WeaponRollComparisonGap,
-} from '~/lib/metrics-perk-insights';
+} from '~/lib/recommendations';
+
+import { FALLBACK_WEAPON_NAME } from './insight-formatters';
 
 export interface RollComparisonGapDisplay {
   kind: 'rollComparison';
@@ -18,7 +20,7 @@ export interface RollModeDisplayLabels {
 }
 
 export function formatRollModeBucketLabel(
-  bucket: RollModeBucket,
+  bucket: ModeBucket,
   modes: readonly GameMode[],
 ): RollModeDisplayLabels {
   if (bucket === 'threeVsThree') {
@@ -50,7 +52,7 @@ export function formatTraitPerkList(
   if (perks.length === 0) {
     return 'Unknown Roll';
   }
-  return perks.map((perk) => perk.name).join(' + ');
+  return perks.map((perk) => perk.name || 'Unknown Perk').join(' + ');
 }
 
 export function formatRollLabel(candidate: WeaponRollCandidate): string {
@@ -68,30 +70,31 @@ export function formatRollLabel(candidate: WeaponRollCandidate): string {
 export function formatRollComparisonGap(
   gap: WeaponRollComparisonGap,
 ): RollComparisonGapDisplay {
+  const weaponName = gap.weaponName.trim() || FALLBACK_WEAPON_NAME;
   if (gap.code === 'no_trait_telemetry') {
     return {
       kind: 'rollComparison',
       label: 'Roll vs. Roll',
-      detail: `No active weapon trait perk snapshots recorded for ${gap.weaponName} yet.`,
+      detail: `No active weapon trait perk snapshots recorded for ${weaponName} yet.`,
     };
   }
   if (gap.code === 'single_roll_recorded') {
     return {
       kind: 'rollComparison',
       label: 'Roll vs. Roll',
-      detail: `Only 1 trait perk roll recorded for ${gap.weaponName} — needs ${gap.minRollsRequired}+ distinct rolls with ${gap.minGamesRequired}+ matches each.`,
+      detail: `Only 1 trait perk roll recorded for ${weaponName} — needs ${gap.minRollsRequired}+ distinct rolls with ${gap.minGamesRequired}+ matches each.`,
     };
   }
   if (gap.code === 'single_qualifying_roll') {
     return {
       kind: 'rollComparison',
       label: 'Roll vs. Roll',
-      detail: `Only 1 ${gap.weaponName} roll has ${gap.minGamesRequired}+ matches (next closest has ${gap.secondRollGames}/${gap.minGamesRequired}).`,
+      detail: `Only 1 ${weaponName} roll has ${gap.minGamesRequired}+ matches (next closest has ${gap.secondRollGames}/${gap.minGamesRequired}).`,
     };
   }
   return {
     kind: 'rollComparison',
     label: 'Roll vs. Roll',
-    detail: `Needs ${gap.minGamesRequired}+ matches on ${gap.minRollsRequired}+ ${gap.weaponName} rolls (most played has ${gap.topRollGames}/${gap.minGamesRequired}).`,
+    detail: `Needs ${gap.minGamesRequired}+ matches on ${gap.minRollsRequired}+ ${weaponName} rolls (most played has ${gap.topRollGames}/${gap.minGamesRequired}).`,
   };
 }

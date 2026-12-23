@@ -1,10 +1,8 @@
 import type {
-  TelemetryIntrinsicFrame,
   TelemetryMatch,
   TelemetrySnapshotSummary,
   TelemetryWeaponSummary,
 } from '~/api';
-import { EnergyBucket, KineticBucket, PowerBucket } from '~/constants/hashes';
 import {
   GEAR_WEAPON_SLOTS,
   type GearFilterSelection,
@@ -13,13 +11,23 @@ import {
   hasActiveGearFilter,
 } from '~/lib/gear-filters';
 import {
+  type AttributedIntrinsicFrame,
+  type AttributedWeapon,
+  type GearScope,
   type NormalizedTraitPerk,
-  buildWeaponRollKey,
+  getWeaponsInFrameScope as getAttributedWeaponsInFrameScope,
+  getWeaponsInPerkScope as getAttributedWeaponsInPerkScope,
+  isValidHash,
   normalizeTraitPerkNameKey,
-  normalizeWeaponTraitPerks,
-} from '~/lib/metrics-perk-insights';
+  resolveAttributedWeapon,
+  resolveEquippedWeapons,
+  resolveMatchGearSnapshot,
+  resolveWeaponsFromKills as resolveRawWeaponsFromKills,
+} from '~/lib/recommendations';
 import type { SessionKillBreakdown } from '~/lib/session-kill-share';
 import { EXOTIC_TIER_TYPE } from '~/lib/weapon-rarity';
+
+export { resolveMatchGearSnapshot };
 
 export const MAX_TELEMETRY_KILL_SHARE_WEAPONS = 8;
 
@@ -28,12 +36,6 @@ const FALLBACK_EXOTIC_ARMOR_NAME = 'Unknown Exotic Armor';
 
 export type TelemetryWeaponSlot = GearWeaponSlot;
 const WEAPON_SLOTS = GEAR_WEAPON_SLOTS;
-
-const BUCKET_HASH_TO_SLOT: ReadonlyMap<number, TelemetryWeaponSlot> = new Map([
-  [KineticBucket, 'kinetic'],
-  [EnergyBucket, 'energy'],
-  [PowerBucket, 'power'],
-]);
 
 export interface MetricsGearTraitPerkOption {
   name: string;
@@ -47,7 +49,7 @@ export interface MetricsGearWeaponRollOption {
   weaponHash: string;
   weaponName: string;
   slot: TelemetryWeaponSlot;
-  traitPerks: NormalizedTraitPerk[];
+  traitPerks: readonly NormalizedTraitPerk[];
   matchCount: number;
 }
 
@@ -105,26 +107,14 @@ export interface TelemetryKillBreakdownOptions {
   maxWeapons?: number;
 }
 
-export interface ResolvedWeaponSlot {
-  itemHash: string;
-  name: string;
-  icon?: string;
-  itemTypeDisplayName?: string;
-  tierType: number;
-  slot?: TelemetryWeaponSlot;
-  instanceId?: string;
-  traitPerks: NormalizedTraitPerk[];
-  rollKey?: string;
-  intrinsicFrame?: ResolvedIntrinsicFrame;
-}
+export type ResolvedIntrinsicFrame = AttributedIntrinsicFrame;
 
-export interface ResolvedIntrinsicFrame {
+export type ResolvedWeaponSlot = AttributedWeapon;
+
+interface MetricsIntrinsicFrameOption {
   hash: string;
   name: string;
   icon?: string;
-}
-
-interface MetricsIntrinsicFrameOption extends ResolvedIntrinsicFrame {
   matchCount: number;
   weaponNames: Set<string>;
 }
@@ -140,16 +130,46 @@ interface SlotFilterPair {
   weaponType: string;
 }
 
-function isValidHash(hash: string): boolean {
-  return Boolean(hash && hash !== '0');
+function toDisplayWeapon(weapon: AttributedWeapon): ResolvedWeaponSlot {
+  if (weapon.name) {
+    return weapon;
+  }
+  return { ...weapon, name: FALLBACK_WEAPON_NAME };
 }
 
-function resolveBucketWeaponSlot(
-  bucketHash?: bigint | number,
-): TelemetryWeaponSlot | undefined {
-  return bucketHash == null
-    ? undefined
-    : BUCKET_HASH_TO_SLOT.get(Number(bucketHash));
+function toDisplayPerk(perk: NormalizedTraitPerk): NormalizedTraitPerk {
+  if (perk.name) {
+    return perk;
+  }
+  return { ...perk, name: 'Unknown Perk' };
+}
+
+function withDisplayFallbacks(weapon: AttributedWeapon): ResolvedWeaponSlot {
+  const traitPerks = weapon.traitPerks.some((perk) => !perk.name)
+    ? weapon.traitPerks.map(toDisplayPerk)
+    : weapon.traitPerks;
+  return {
+    ...toDisplayWeapon(weapon),
+    traitPerks,
+  };
+}
+
+function toGearScope(filters: GearFilterSelection): GearScope {
+  return {
+    kinetic: filters.kinetic || undefined,
+    kineticType: filters.kineticType || undefined,
+    energy: filters.energy || undefined,
+    energyType: filters.energyType || undefined,
+    power: filters.power || undefined,
+    powerType: filters.powerType || undefined,
+    intrinsicFrame: filters.intrinsicFrame || undefined,
+    kineticFrame: filters.kineticFrame || undefined,
+    energyFrame: filters.energyFrame || undefined,
+    powerFrame: filters.powerFrame || undefined,
+    exoticArmor: filters.exoticArmor || undefined,
+    traitPerk: filters.traitPerk || undefined,
+    weaponRoll: filters.weaponRoll || undefined,
+  };
 }
 
 function getSlotFilterPair(
@@ -192,39 +212,6 @@ function compareByMatchCountAndName(
   return b.matchCount - a.matchCount || a.name.localeCompare(b.name);
 }
 
-export function resolveMatchGearSnapshot(
-  match: TelemetryMatch,
-  snapshots: Record<string, TelemetrySnapshotSummary>,
-): TelemetrySnapshotSummary | undefined {
-  if (
-    match.snapshotConfidence === 'noMatch' ||
-    match.snapshotConfidence === 'notFound'
-  ) {
-    return undefined;
-  }
-
-  const primary = match.snapshotId ? snapshots[match.snapshotId] : undefined;
-  const original = match.originalSnapshotId
-    ? snapshots[match.originalSnapshotId]
-    : undefined;
-
-  if (!original) return primary;
-  if (!primary) return original;
-
-  // Merge per-slot so pre-merge records preserve exact weapons/perks, Power, and Exotic Armor while falling back to snapshotId for omitted slots
-  return {
-    id: primary.id,
-    name: primary.name,
-    isFocused: primary.isFocused,
-    focusedAt: primary.focusedAt,
-    kinetic: original.kinetic ?? primary.kinetic,
-    energy: original.energy ?? primary.energy,
-    power: original.power ?? primary.power,
-    exoticArmor: original.exoticArmor ?? primary.exoticArmor,
-    subclass: original.subclass ?? primary.subclass,
-  };
-}
-
 function getSnapshotWeaponSlots(
   snapshot?: TelemetrySnapshotSummary,
 ): Array<{ slot: TelemetryWeaponSlot; weapon: TelemetryWeaponSummary }> {
@@ -244,50 +231,15 @@ function getSnapshotWeaponSlots(
   return entries;
 }
 
-function normalizeIntrinsicFrame(
-  frame?: TelemetryIntrinsicFrame,
-): ResolvedIntrinsicFrame | undefined {
-  const name = frame?.name?.trim();
-  if (frame && name && frame.hash > 0n) {
-    return { hash: String(frame.hash), name, icon: frame.icon };
-  }
-}
-
 function normalizeWeaponSummary(
   hash: string,
   primary?: TelemetryWeaponSummary,
   secondary?: TelemetryWeaponSummary,
   slotHint?: TelemetryWeaponSlot,
 ): ResolvedWeaponSlot {
-  const traitPerks = normalizeWeaponTraitPerks(
-    primary?.traitPerks ?? secondary?.traitPerks,
+  return withDisplayFallbacks(
+    resolveAttributedWeapon(hash, primary, secondary, slotHint),
   );
-  const instanceId =
-    primary?.instanceId?.trim() || secondary?.instanceId?.trim() || undefined;
-  const tierType = primary?.tierType || secondary?.tierType || 0;
-  const canCompareFrame = tierType > 0 && tierType < EXOTIC_TIER_TYPE;
-  return {
-    itemHash: hash,
-    name:
-      primary?.name?.trim() || secondary?.name?.trim() || FALLBACK_WEAPON_NAME,
-    icon: primary?.icon || secondary?.icon,
-    itemTypeDisplayName:
-      primary?.itemTypeDisplayName?.trim() ||
-      secondary?.itemTypeDisplayName?.trim() ||
-      undefined,
-    tierType,
-    slot:
-      slotHint ??
-      resolveBucketWeaponSlot(primary?.bucketHash) ??
-      resolveBucketWeaponSlot(secondary?.bucketHash),
-    instanceId,
-    traitPerks,
-    rollKey: buildWeaponRollKey(hash, instanceId, traitPerks),
-    intrinsicFrame: canCompareFrame
-      ? (normalizeIntrinsicFrame(primary?.intrinsicFrame) ??
-        normalizeIntrinsicFrame(secondary?.intrinsicFrame))
-      : undefined,
-  };
 }
 
 export function resolveEquippedMatchWeapons(
@@ -295,39 +247,18 @@ export function resolveEquippedMatchWeapons(
   snapshots: Record<string, TelemetrySnapshotSummary>,
   weapons: Record<string, TelemetryWeaponSummary>,
 ): ResolvedWeaponSlot[] | undefined {
-  const snapshotSlots = getSnapshotWeaponSlots(
-    resolveMatchGearSnapshot(match, snapshots),
-  );
-
-  if (snapshotSlots.length === 0) {
-    return undefined;
-  }
-
-  const seen = new Set<string>();
-  const resolved: ResolvedWeaponSlot[] = [];
-  for (const { slot, weapon } of snapshotSlots) {
-    const hash = String(weapon.itemHash);
-    if (!isValidHash(hash) || seen.has(hash)) {
-      continue;
-    }
-    seen.add(hash);
-    resolved.push(normalizeWeaponSummary(hash, weapon, weapons[hash], slot));
-  }
-  return resolved;
+  const snapshot = resolveMatchGearSnapshot(match, snapshots);
+  const resolved = resolveEquippedWeapons(snapshot, weapons);
+  return resolved?.map(withDisplayFallbacks);
 }
 
 function resolveWeaponsFromKills(
   match: TelemetryMatch,
   weapons: Record<string, TelemetryWeaponSummary>,
 ): ResolvedWeaponSlot[] {
-  const resolved: ResolvedWeaponSlot[] = [];
-  for (const [hash, kills] of Object.entries(match.weaponKills ?? {})) {
-    const meta = kills > 0 && isValidHash(hash) ? weapons[hash] : undefined;
-    if (meta) {
-      resolved.push(normalizeWeaponSummary(hash, meta));
-    }
-  }
-  return resolved;
+  return resolveRawWeaponsFromKills(match.weaponKills, weapons).map(
+    withDisplayFallbacks,
+  );
 }
 
 export function resolveMatchWeapons(
@@ -346,16 +277,7 @@ export function getWeaponsInFrameScope(
   filters: GearFilterSelection,
   slot?: TelemetryWeaponSlot,
 ): readonly ResolvedWeaponSlot[] {
-  if (slot) {
-    return equipped.filter((item) => item.slot === slot);
-  }
-  if (!filters.kineticType && !filters.energyType && !filters.powerType) {
-    return equipped;
-  }
-  return equipped.filter((item) => {
-    const type = item.slot && getSlotFilterPair(filters, item.slot).weaponType;
-    return Boolean(type && type === item.itemTypeDisplayName);
-  });
+  return getAttributedWeaponsInFrameScope(equipped, toGearScope(filters), slot);
 }
 
 function recordIntrinsicFrames(
@@ -654,22 +576,7 @@ export function getWeaponsInPerkScope(
   matchWeapons: readonly ResolvedWeaponSlot[],
   filters: GearFilterSelection,
 ): ResolvedWeaponSlot[] {
-  if (!hasAnyWeaponFilter(filters)) {
-    return [...matchWeapons];
-  }
-
-  return matchWeapons.filter((item) => {
-    if (!item.slot) {
-      return false;
-    }
-    const { weapon, weaponType } = getSlotFilterPair(filters, item.slot);
-    if (!weapon && !weaponType) {
-      return false;
-    }
-    return weapon
-      ? item.itemHash === weapon
-      : item.itemTypeDisplayName === weaponType;
-  });
+  return getAttributedWeaponsInPerkScope(matchWeapons, toGearScope(filters));
 }
 
 export function filterTelemetryMatchesByGear(

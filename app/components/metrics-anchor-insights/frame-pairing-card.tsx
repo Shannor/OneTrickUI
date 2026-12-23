@@ -1,12 +1,14 @@
 import { Swords } from 'lucide-react';
 import { GEAR_WEAPON_SLOT_LABELS, formatGearCount } from '~/lib/gear-filters';
 import {
+  DEFAULT_THRESHOLDS,
   type FramePairingGroup,
-  MIN_FRAME_PAIRING_MATCHES,
-} from '~/lib/metrics-archetype-insights';
+} from '~/lib/recommendations';
 import { setBungieUrl } from '~/lib/utils';
 
 import { AnchorInsightCardFrame } from './anchor-insight-card-frame';
+
+const MIN_FRAME_PAIRING_MATCHES = DEFAULT_THRESHOLDS.minFramePairingGames;
 
 export function FramePairingCard({
   anchorLabel,

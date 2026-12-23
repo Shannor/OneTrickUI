@@ -6,14 +6,13 @@ import {
 } from 'lucide-react';
 import { WinLossRecord } from '~/components/win-loss-record';
 import {
-  MIN_ROLL_COMPARISON_GAMES,
-  MIN_ROLL_MODE_SPLIT_GAMES,
+  DEFAULT_THRESHOLDS,
   type NormalizedTraitPerk,
   type RollModeWinner,
   type RollPerformanceStats,
   type WeaponRollCandidate,
   type WeaponRollComparisonInsight,
-} from '~/lib/metrics-perk-insights';
+} from '~/lib/recommendations';
 import { cn, setBungieUrl } from '~/lib/utils';
 import { getWeaponRarityClass } from '~/lib/weapon-rarity';
 
@@ -24,11 +23,11 @@ import {
   formatSignedPctDelta,
   getSemanticDeltaClassName,
 } from './insight-formatters';
-import {
-  formatRollLabel,
-  formatRollModeBucketLabel,
-} from './roll-formatters';
+import { formatRollLabel, formatRollModeBucketLabel } from './roll-formatters';
 import { SharedTraitPerksPopover } from './shared-trait-perks-popover';
+
+const MIN_ROLL_COMPARISON_GAMES = DEFAULT_THRESHOLDS.minRollComparisonGames;
+const MIN_ROLL_MODE_SPLIT_GAMES = DEFAULT_THRESHOLDS.minRollModeSplitGames;
 
 export interface RollComparisonCardProps {
   insight: WeaponRollComparisonInsight;
@@ -58,7 +57,7 @@ function TraitPerkBadgeList({
               <img
                 src={iconUrl}
                 alt=""
-                className="h-4 w-4 shrink-0 rounded-full bg-zinc-900 p-0.5 object-contain dark:bg-transparent dark:p-0"
+                className="h-4 w-4 shrink-0 rounded-full bg-zinc-900 object-contain p-0.5 dark:bg-transparent dark:p-0"
               />
             )}
             <span className="truncate">{perk.name}</span>
@@ -220,7 +219,7 @@ function RollComparisonRow({
       data-focused={isSelected ? 'true' : undefined}
       className={cn(
         'flex flex-col gap-1.5 py-2.5 text-xs',
-        isSelected && 'rounded-md bg-primary/5 px-2 -mx-2',
+        isSelected && '-mx-2 rounded-md bg-primary/5 px-2',
       )}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -232,7 +231,7 @@ function RollComparisonRow({
                 key={perk.hash}
                 src={iconUrl}
                 alt=""
-                className="h-4 w-4 shrink-0 rounded-full bg-zinc-900 p-0.5 object-contain dark:bg-transparent dark:p-0"
+                className="h-4 w-4 shrink-0 rounded-full bg-zinc-900 object-contain p-0.5 dark:bg-transparent dark:p-0"
               />
             ) : null;
           })}
@@ -270,7 +269,9 @@ function RollComparisonRow({
               type="button"
               onClick={() => onSelectRoll(isSelected ? '' : candidate.rollKey)}
               aria-label={
-                isSelected ? `Clear roll filter for ${label}` : `Focus roll ${label}`
+                isSelected
+                  ? `Clear roll filter for ${label}`
+                  : `Focus roll ${label}`
               }
               aria-pressed={isSelected}
               className="inline-flex min-h-8 items-center gap-1 rounded px-1.5 text-primary transition-colors hover:bg-secondary/60 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0"
@@ -325,7 +326,9 @@ export function RollComparisonCard({
     );
   const showSharedPopover =
     insight.sharedTraitPerks.length > 0 &&
-    allCandidates.some((candidate) => candidate.differentiatingPerks.length > 0);
+    allCandidates.some(
+      (candidate) => candidate.differentiatingPerks.length > 0,
+    );
 
   const weaponIconUrl = setBungieUrl(insight.weaponIcon);
   const weaponRarityClass = getWeaponRarityClass({

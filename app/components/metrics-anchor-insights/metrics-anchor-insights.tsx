@@ -1,17 +1,11 @@
 import type { ReactNode } from 'react';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import {
-  MIN_FRAME_MAP_MATCHES,
-  MIN_FRAME_PAIRING_CANDIDATES,
-  MIN_FRAME_PAIRING_MATCHES,
-  MIN_OTHER_FRAME_MAP_MATCHES,
-} from '~/lib/metrics-archetype-insights';
-import type {
-  AnchorWeaponSlot,
-  MapFitPivotSuggestion,
-  MetricsAnchorGearInsights,
-} from '~/lib/metrics-gear-insights';
-import type { WeaponRollComparisonEvaluation } from '~/lib/metrics-perk-insights';
+  type AnchorWeaponSlot,
+  DEFAULT_THRESHOLDS,
+  type MapFitPivotSuggestion,
+  type WeaponRollComparisonEvaluation,
+} from '~/lib/recommendations';
 
 import {
   type AnchorInsightEmptyReason,
@@ -20,10 +14,20 @@ import {
 import { CompanionPairingCard } from './companion-pairing-card';
 import { ExoticPairingCard } from './exotic-pairing-card';
 import { FramePairingCard } from './frame-pairing-card';
-import { getInsightGridClassName } from './insight-formatters';
+import {
+  type MetricsAnchorGearInsights,
+  getInsightGridClassName,
+} from './insight-formatters';
 import { MapFitCard } from './map-fit-card';
 import { RollComparisonCard } from './roll-comparison-card';
 import { formatRollComparisonGap } from './roll-formatters';
+
+const MIN_FRAME_MAP_MATCHES = DEFAULT_THRESHOLDS.minMapFitGearGames;
+const MIN_FRAME_PAIRING_CANDIDATES =
+  DEFAULT_THRESHOLDS.minFramePairingCandidates;
+const MIN_FRAME_PAIRING_MATCHES = DEFAULT_THRESHOLDS.minFramePairingGames;
+const MIN_OTHER_FRAME_MAP_MATCHES =
+  DEFAULT_THRESHOLDS.minMapFitBaselineOtherGames;
 
 export interface MetricsAnchorInsightsProps {
   insights?: MetricsAnchorGearInsights;

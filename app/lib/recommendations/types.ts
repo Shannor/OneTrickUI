@@ -282,18 +282,24 @@ export interface AnchorGearReport<
   TCompanion = unknown,
   TExotic = unknown,
   TMapFit = unknown,
+  TCompanionGap = SampleGap,
+  TExoticGap = SampleGap,
+  TMapFitGap = SampleGap,
 > {
-  readonly companionPairing: EvaluationOutcome<TCompanion>;
-  readonly exoticPairing: EvaluationOutcome<TExotic>;
-  readonly mapFit: EvaluationOutcome<TMapFit>;
+  readonly companionPairing: EvaluationOutcome<TCompanion, TCompanionGap>;
+  readonly exoticPairing: EvaluationOutcome<TExotic, TExoticGap>;
+  readonly mapFit: EvaluationOutcome<TMapFit, TMapFitGap>;
 }
 
 export interface AnchorGearEvaluators<
   TCompanion = unknown,
   TExotic = unknown,
   TMapFit = unknown,
+  TCompanionGap = SampleGap,
+  TExoticGap = SampleGap,
+  TMapFitGap = SampleGap,
 > {
-  readonly companionPairing: Evaluator<GearScope, TCompanion>;
-  readonly exoticPairing: Evaluator<GearScope, TExotic>;
-  readonly mapFit: Evaluator<GearScope, TMapFit>;
+  readonly companionPairing: Evaluator<GearScope, TCompanion, TCompanionGap>;
+  readonly exoticPairing: Evaluator<GearScope, TExotic, TExoticGap>;
+  readonly mapFit: Evaluator<GearScope, TMapFit, TMapFitGap>;
 }

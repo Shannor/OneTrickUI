@@ -5,11 +5,13 @@ import type {
 } from '~/api';
 import type { GearWeaponSlot } from '~/lib/gear-filters';
 import { summarizeMatchSamples } from '~/lib/metrics';
-import { MIN_FRAME_PAIRING_MATCHES } from '~/lib/metrics-archetype-insights';
 import {
   type ResolvedWeaponSlot,
   resolveEquippedMatchWeapons,
 } from '~/lib/metrics-gear-filters';
+import { DEFAULT_THRESHOLDS } from '~/lib/recommendations';
+
+const MIN_FRAME_PAIRING_MATCHES = DEFAULT_THRESHOLDS.minFramePairingGames;
 
 export interface WeaponFramePerformance {
   games: number;

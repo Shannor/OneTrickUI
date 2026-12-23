@@ -1,5 +1,20 @@
 import { getScopedMatchKillTotals } from './attribution';
+import {
+  type CompanionPairingGap,
+  type CompanionWeaponPairingInsight,
+  evaluateCompanionPairing,
+} from './companion-pairing';
 import { selectScopedMatches } from './context';
+import {
+  type ExoticArmorPairingInsight,
+  type ExoticPairingGap,
+  evaluateExoticPairing,
+} from './exotic-pairing';
+import {
+  type GearMapFitInsight,
+  type MapFitGap,
+  evaluateMapFit,
+} from './map-fit';
 import {
   addKillSample,
   addMatchToAccumulator,
@@ -153,34 +168,68 @@ export function evaluateScopePerformance(
   });
 }
 
-const unimplementedEvaluator: Evaluator<GearScope, never> = () =>
-  notApplicable();
-
 export const DEFAULT_ANCHOR_GEAR_EVALUATORS: AnchorGearEvaluators<
-  never,
-  never,
-  never
+  CompanionWeaponPairingInsight,
+  ExoticArmorPairingInsight,
+  GearMapFitInsight,
+  CompanionPairingGap,
+  ExoticPairingGap,
+  MapFitGap
 > = {
-  companionPairing: unimplementedEvaluator,
-  exoticPairing: unimplementedEvaluator,
-  mapFit: unimplementedEvaluator,
+  companionPairing: evaluateCompanionPairing,
+  exoticPairing: evaluateExoticPairing,
+  mapFit: evaluateMapFit,
 };
 
 export function evaluateAnchorGear<
-  TCompanion = unknown,
-  TExotic = unknown,
-  TMapFit = unknown,
+  TCompanion = CompanionWeaponPairingInsight,
+  TExotic = ExoticArmorPairingInsight,
+  TMapFit = GearMapFitInsight,
+  TCompanionGap = CompanionPairingGap,
+  TExoticGap = ExoticPairingGap,
+  TMapFitGap = MapFitGap,
 >(
   ctx: EvaluationContext,
   scope: GearScope,
-  evaluators?: Partial<AnchorGearEvaluators<TCompanion, TExotic, TMapFit>>,
-): AnchorGearReport<TCompanion, TExotic, TMapFit> {
+  evaluators?: Partial<
+    AnchorGearEvaluators<
+      TCompanion,
+      TExotic,
+      TMapFit,
+      TCompanionGap,
+      TExoticGap,
+      TMapFitGap
+    >
+  >,
+): AnchorGearReport<
+  TCompanion,
+  TExotic,
+  TMapFit,
+  TCompanionGap,
+  TExoticGap,
+  TMapFitGap
+> {
   const companionPairing =
     evaluators?.companionPairing ??
-    DEFAULT_ANCHOR_GEAR_EVALUATORS.companionPairing;
+    (DEFAULT_ANCHOR_GEAR_EVALUATORS.companionPairing as Evaluator<
+      GearScope,
+      TCompanion,
+      TCompanionGap
+    >);
   const exoticPairing =
-    evaluators?.exoticPairing ?? DEFAULT_ANCHOR_GEAR_EVALUATORS.exoticPairing;
-  const mapFit = evaluators?.mapFit ?? DEFAULT_ANCHOR_GEAR_EVALUATORS.mapFit;
+    evaluators?.exoticPairing ??
+    (DEFAULT_ANCHOR_GEAR_EVALUATORS.exoticPairing as Evaluator<
+      GearScope,
+      TExotic,
+      TExoticGap
+    >);
+  const mapFit =
+    evaluators?.mapFit ??
+    (DEFAULT_ANCHOR_GEAR_EVALUATORS.mapFit as Evaluator<
+      GearScope,
+      TMapFit,
+      TMapFitGap
+    >);
 
   return {
     companionPairing: companionPairing(ctx, scope),

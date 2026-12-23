@@ -10,7 +10,6 @@ import {
   GEAR_WEAPON_SLOT_LABELS,
   formatGearCount,
 } from '~/lib/gear-filters';
-import { MIN_FRAME_PAIRING_MATCHES } from '~/lib/metrics-archetype-insights';
 import type { MetricsWeaponFrameSelection } from '~/lib/metrics-url-filters';
 import type {
   WeaponFrameBreakdown,
@@ -18,7 +17,10 @@ import type {
   WeaponFramePerformance,
   WeaponTypeBreakdown,
 } from '~/lib/metrics-weapon-frames';
+import { DEFAULT_THRESHOLDS } from '~/lib/recommendations';
 import { setBungieUrl } from '~/lib/utils';
+
+const MIN_FRAME_PAIRING_MATCHES = DEFAULT_THRESHOLDS.minFramePairingGames;
 
 const winRate = new Intl.NumberFormat('en-US', {
   style: 'percent',

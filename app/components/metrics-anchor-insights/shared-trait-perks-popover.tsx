@@ -5,7 +5,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '~/components/ui/popover';
-import type { NormalizedTraitPerk } from '~/lib/metrics-perk-insights';
+import type { NormalizedTraitPerk } from '~/lib/recommendations';
 import { cn, setBungieUrl } from '~/lib/utils';
 
 const HOVER_CLOSE_DELAY_MS = 180;
@@ -106,7 +106,7 @@ export function SharedTraitPerksPopover({
                   <img
                     src={iconUrl}
                     alt=""
-                    className="h-4 w-4 shrink-0 rounded-full bg-zinc-900 p-0.5 object-contain dark:bg-transparent dark:p-0"
+                    className="h-4 w-4 shrink-0 rounded-full bg-zinc-900 object-contain p-0.5 dark:bg-transparent dark:p-0"
                   />
                 )}
                 <span className="truncate">{perk.name}</span>
