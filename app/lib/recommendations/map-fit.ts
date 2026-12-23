@@ -97,7 +97,34 @@ function getExcludedSlotFilter(
   };
 }
 
+function resolvePivotSortName(
+  pivot: MapFitPivotSuggestion,
+  ctx: EvaluationContext,
+): string {
+  if (pivot.name) {
+    return pivot.name;
+  }
+  if (pivot.kind === 'exoticArmor') {
+    return ctx.sortFallbacks?.exoticArmor ?? '';
+  }
+  if (pivot.kind === 'loadout') {
+    return ctx.sortFallbacks?.loadout ?? '';
+  }
+  return ctx.sortFallbacks?.weapon ?? '';
+}
+
+function resolvePrimarySnapshotId(
+  match: IndexedMatch,
+  snapshots: EvaluationContext['snapshots'],
+): string | undefined {
+  if (!match.hasReliableSnapshot || !match.snapshotId) {
+    return undefined;
+  }
+  return snapshots[match.snapshotId] ? match.snapshotId : undefined;
+}
+
 function pickBestPivotCandidate(
+  ctx: EvaluationContext,
   accumulators: Iterable<PivotAccumulator>,
   gearStats: PerformanceSummary,
   minMapPivotGames: number,
@@ -130,7 +157,12 @@ function pickBestPivotCandidate(
     });
   }
 
-  candidates.sort(compareByKdThenWinPct);
+  candidates.sort((a, b) =>
+    compareByKdThenWinPct(
+      { ...a, name: resolvePivotSortName(a, ctx) },
+      { ...b, name: resolvePivotSortName(b, ctx) },
+    ),
+  );
   return candidates[0];
 }
 
@@ -238,7 +270,7 @@ function collectLoadoutPivots(
   const byLoadout = new Map<string, PivotAccumulator>();
 
   for (const match of alternativeMatches) {
-    const snapId = resolveEffectiveSnapshotId(match, ctx.snapshots);
+    const snapId = resolvePrimarySnapshotId(match, ctx.snapshots);
     if (!snapId) {
       continue;
     }
@@ -281,7 +313,11 @@ function hasKnownDifferentSlotWeapon(
   });
 }
 
-function hasKnownDifferentGear(match: IndexedMatch, scope: GearScope): boolean {
+function hasKnownDifferentGear(
+  match: IndexedMatch,
+  scope: GearScope,
+  snapshots: EvaluationContext['snapshots'],
+): boolean {
   const kinetic = scope.kinetic?.trim() ?? '';
   const kineticType = scope.kineticType?.trim() ?? '';
   const energy = scope.energy?.trim() ?? '';
@@ -333,6 +369,14 @@ function hasKnownDifferentGear(match: IndexedMatch, scope: GearScope): boolean {
     }
   }
 
+  const snapshotId = scope.snapshotId?.trim() ?? '';
+  if (snapshotId) {
+    const matchSnapId = resolveEffectiveSnapshotId(match, snapshots);
+    if (matchSnapId && matchSnapId !== snapshotId) {
+      return true;
+    }
+  }
+
   return false;
 }
 
@@ -361,7 +405,13 @@ function findBestMapPivot(
   const hasExotic = Boolean(exoticArmor);
 
   const pick = (acc: Iterable<PivotAccumulator>) =>
-    pickBestPivotCandidate(acc, gearStats, minMapPivotGames, pivotKdTolerance);
+    pickBestPivotCandidate(
+      ctx,
+      acc,
+      gearStats,
+      minMapPivotGames,
+      pivotKdTolerance,
+    );
 
   const singleWeaponSlot = (): RecommendationWeaponSlot | undefined => {
     if (hasKinetic && !hasEnergy && !hasPower && !hasExotic) return 'kinetic';
@@ -467,7 +517,7 @@ export function evaluateMapFit(
     for (const match of mapBaselineMatches) {
       if (matchedIds.has(match.activityId)) {
         gearMatches.push(match);
-      } else if (hasKnownDifferentGear(match, scope)) {
+      } else if (hasKnownDifferentGear(match, scope, ctx.snapshots)) {
         attributedAlternativeMatches.push(match);
       }
     }

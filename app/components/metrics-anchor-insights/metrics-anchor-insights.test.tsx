@@ -13,6 +13,7 @@ const FULL_INSIGHTS: MetricsAnchorGearInsights = {
   matchCount: 14,
   unmetReasons: [],
   companionPairing: {
+    anchor: { slot: 'kinetic', weaponHash: '1001' },
     anchorLabel: 'Ace of Spades',
     partnerSlot: 'energy',
     qualifyingCount: 3,

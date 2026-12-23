@@ -9,11 +9,13 @@ import {
   formatExoticPairingGap,
   formatMapFitGap,
   resolveAnchorDisplayLabel,
+  resolveCompanionAnchorLabel,
 } from '~/components/metrics-anchor-insights/insight-formatters';
 import { EnergyBucket, KineticBucket } from '~/constants/hashes';
 
+import { UNNAMED_TRAIT_PERK_KEY, getTraitPerkFilterKey } from './attribution';
 import { evaluateCompanionPairing } from './companion-pairing';
-import { createEvaluationContext } from './context';
+import { createEvaluationContext, selectScopedMatches } from './context';
 import { evaluateAnchorGear } from './engine';
 import { evaluateExoticPairing } from './exotic-pairing';
 import { evaluateMapFit } from './map-fit';
@@ -676,6 +678,209 @@ describe('evaluateMapFit', () => {
             'Needs 3+ matches with Ace of Spades and 2+ matches on other gear on the same map.',
         },
       ]);
+    }
+  });
+
+  it('indexes unnamed trait perks under UNNAMED_TRAIT_PERK_KEY and keeps companion anchor labels weapon-specific', () => {
+    const unnamedPerkSnap: TelemetrySnapshotSummary = {
+      id: 'snap-unnamed-perk',
+      name: 'Unnamed Perk Build',
+      isFocused: false,
+      kinetic: {
+        ...WEAPONS['1001'],
+        traitPerks: [{ hash: 777n, name: '   ' }],
+      },
+      energy: WEAPONS['2002'],
+      exoticArmor: STOMPEES,
+    };
+    const ctx = createEvaluationContext({
+      matches: [
+        ...makeBatch(5, () => ({
+          snapshotId: 'snap-unnamed-perk',
+          kills: 15,
+          deaths: 10,
+          won: true,
+        })),
+        ...makeBatch(5, () => ({
+          snapshotId: 'snap-ace-beloved-stomp',
+          kills: 10,
+          deaths: 10,
+          won: false,
+        })),
+      ],
+      snapshots: {
+        ...SNAPSHOTS,
+        'snap-unnamed-perk': unnamedPerkSnap,
+      },
+      weapons: WEAPONS,
+    });
+
+    expect(getTraitPerkFilterKey('   ')).toBe(UNNAMED_TRAIT_PERK_KEY);
+    expect(
+      selectScopedMatches(ctx, { traitPerk: UNNAMED_TRAIT_PERK_KEY }),
+    ).toHaveLength(5);
+    expect(
+      resolveAnchorDisplayLabel(ctx, { traitPerk: UNNAMED_TRAIT_PERK_KEY }),
+    ).toBe('Unknown Perk');
+
+    const outcome = evaluateCompanionPairing(ctx, {
+      kinetic: '1001',
+      exoticArmor: '9001',
+    });
+    expect(outcome.status).toBe('ready');
+    if (outcome.status === 'ready') {
+      expect(outcome.insight.anchor).toEqual({
+        slot: 'kinetic',
+        weaponHash: '1001',
+      });
+      expect(resolveCompanionAnchorLabel(ctx, outcome.insight.anchor)).toBe(
+        'Ace of Spades',
+      );
+      expect(
+        resolveAnchorDisplayLabel(ctx, {
+          kinetic: '1001',
+          exoticArmor: '9001',
+        }),
+      ).toBe('Ace of Spades + St0mp-EE5');
+    }
+  });
+
+  it('uses sortFallbacks when breaking ties for unnamed weapons and keeps primary snapshot eligibility for loadout pivots', () => {
+    const unnamedEnergy = {
+      itemHash: 2999n,
+      name: '',
+      itemTypeDisplayName: 'Shotgun',
+      tierType: 5,
+      bucketHash: BigInt(EnergyBucket),
+    };
+    const tieSnapshots: Record<string, TelemetrySnapshotSummary> = {
+      'snap-named-ace': {
+        id: 'snap-named-ace',
+        name: 'Ace Named Energy',
+        isFocused: false,
+        kinetic: WEAPONS['1001'],
+        energy: { ...WEAPONS['2002'], name: 'Ace Partner' },
+      },
+      'snap-unnamed-energy': {
+        id: 'snap-unnamed-energy',
+        name: 'Ace Unnamed Energy',
+        isFocused: false,
+        kinetic: WEAPONS['1001'],
+        energy: unnamedEnergy,
+      },
+      'snap-archived-only': {
+        id: 'snap-archived-only',
+        name: 'Archived Build',
+        isFocused: false,
+        kinetic: WEAPONS['1002'],
+        energy: WEAPONS['2001'],
+      },
+    };
+    const tieCtx = createEvaluationContext(
+      {
+        matches: [
+          ...makeBatch(5, (idx) => ({
+            location: 'Cauldron',
+            snapshotId: 'snap-named-ace',
+            kills: 15,
+            deaths: 10,
+            won: idx < 3,
+          })),
+          ...makeBatch(5, (idx) => ({
+            location: 'Cauldron',
+            snapshotId: 'snap-unnamed-energy',
+            kills: 15,
+            deaths: 10,
+            won: idx < 3,
+          })),
+        ],
+        snapshots: tieSnapshots,
+        weapons: {
+          ...WEAPONS,
+          '2999': unnamedEnergy,
+        },
+      },
+      DEFAULT_THRESHOLDS,
+      {
+        weapon: 'Unknown Weapon',
+        exoticArmor: 'Unknown Exotic Armor',
+        loadout: 'Loadout',
+      },
+    );
+
+    const tieOutcome = evaluateCompanionPairing(tieCtx, { kinetic: '1001' });
+    expect(tieOutcome.status).toBe('ready');
+    if (tieOutcome.status === 'ready') {
+      expect(tieOutcome.insight.top.name).toBe('Ace Partner');
+      expect(tieOutcome.insight.alternatives[0]?.name).toBe('');
+    }
+
+    const archivedPivotCtx = createEvaluationContext({
+      matches: [
+        ...makeBatch(3, () => ({
+          location: 'Cauldron',
+          snapshotId: 'snap-ace-matador-stomp',
+          kills: 7,
+          deaths: 10,
+          won: false,
+        })),
+        ...makeBatch(3, () => ({
+          location: 'Cauldron',
+          snapshotId: 'snap-omitted-primary',
+          originalSnapshotId: 'snap-archived-only',
+          kills: 20,
+          deaths: 10,
+          won: true,
+        })),
+      ],
+      snapshots: {
+        ...SNAPSHOTS,
+        'snap-archived-only': tieSnapshots['snap-archived-only'],
+      },
+      weapons: WEAPONS,
+    });
+
+    const archivedPivot = evaluateMapFit(archivedPivotCtx, {
+      kinetic: '1001',
+      energy: '2002',
+    });
+    expect(archivedPivot.status).toBe('ready');
+    if (archivedPivot.status === 'ready') {
+      expect(archivedPivot.insight.maps[0]?.pivot).toMatchObject({
+        kind: 'weapon',
+        id: '1002',
+      });
+    }
+
+    const focusCtx = createEvaluationContext({
+      matches: [
+        ...makeBatch(3, () => ({
+          location: 'Javelin-4',
+          snapshotId: 'snap-ace-matador-stomp',
+          kills: 7,
+          deaths: 10,
+          won: false,
+        })),
+        ...makeBatch(3, () => ({
+          location: 'Javelin-4',
+          snapshotId: 'snap-multimach-sidearm-stomp',
+          kills: 19,
+          deaths: 10,
+          won: true,
+        })),
+      ],
+      snapshots: SNAPSHOTS,
+      weapons: WEAPONS,
+    });
+    const focusMapFit = evaluateMapFit(focusCtx, {
+      snapshotId: 'snap-ace-matador-stomp',
+    });
+    expect(focusMapFit.status).toBe('ready');
+    if (focusMapFit.status === 'ready') {
+      expect(focusMapFit.insight.maps[0]?.pivot).toMatchObject({
+        kind: 'loadout',
+        id: 'snap-multimach-sidearm-stomp',
+      });
     }
   });
 });

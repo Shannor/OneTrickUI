@@ -39,7 +39,14 @@ export interface WeaponPairingCandidate {
   readonly partnerKillSharePct: number | null;
 }
 
+export interface CompanionPairingAnchor {
+  readonly slot: AnchorWeaponSlot;
+  readonly weaponHash?: string;
+  readonly weaponType?: string;
+}
+
 export interface CompanionWeaponPairingInsight {
+  readonly anchor: CompanionPairingAnchor;
   readonly partnerSlot: AnchorWeaponSlot;
   readonly qualifyingCount: number;
   readonly loadoutCount: number;
@@ -295,6 +302,7 @@ export function evaluateCompanionPairing(
     };
   }
 
+  const weaponNameFallback = ctx.sortFallbacks?.weapon ?? '';
   const ranked = qualifying
     .map((entry) => {
       const summary = summarizeAccumulator(entry);
@@ -322,7 +330,18 @@ export function evaluateCompanionPairing(
       };
       return { candidate, raw: entry };
     })
-    .sort((a, b) => compareByWinPctThenKd(a.candidate, b.candidate));
+    .sort((a, b) =>
+      compareByWinPctThenKd(
+        {
+          ...a.candidate,
+          name: a.candidate.name || weaponNameFallback,
+        },
+        {
+          ...b.candidate,
+          name: b.candidate.name || weaponNameFallback,
+        },
+      ),
+    );
 
   const topEntry = ranked[0];
   const restEntries = ranked.slice(1);
@@ -340,6 +359,11 @@ export function evaluateCompanionPairing(
   return {
     status: 'ready',
     insight: {
+      anchor: {
+        slot: anchor.anchorSlot,
+        weaponHash: anchor.anchorWeaponHash,
+        weaponType: anchor.anchorWeaponType,
+      },
       partnerSlot: anchor.partnerSlot,
       qualifyingCount: ranked.length,
       loadoutCount: allLoadoutIds.size,

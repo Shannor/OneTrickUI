@@ -7,12 +7,17 @@ import type {
 } from '~/api';
 import {
   type AnchorInsightGapReason,
+  FALLBACK_EXOTIC_ARMOR_NAME,
+  FALLBACK_LOADOUT_NAME,
+  FALLBACK_PERK_NAME,
+  FALLBACK_WEAPON_NAME,
   type MetricsAnchorGearInsights,
   formatCompanionPairingGap,
   formatExoticPairingGap,
   formatMapFitGap,
   formatMapFitNoFinding,
   resolveAnchorDisplayLabel,
+  resolveCompanionAnchorLabel,
   resolveDisplayExoticName,
   resolveDisplayPivotName,
   resolveDisplayWeaponName,
@@ -25,7 +30,11 @@ import {
 import type { CustomTimeWindow } from '~/lib/metrics';
 import {
   type ArchetypeFrameKey,
+  DEFAULT_THRESHOLDS,
   type GearScope,
+  type NormalizedTraitPerk,
+  UNNAMED_TRAIT_PERK_KEY,
+  type WeaponRollCandidate,
   type WeaponRollComparisonEvaluation,
   createEvaluationContext,
   evaluateAnchorGear,
@@ -33,6 +42,41 @@ import {
   evaluateWeaponRollComparison,
   selectScopedMatches,
 } from '~/lib/recommendations';
+
+const METRICS_SORT_FALLBACKS = {
+  weapon: FALLBACK_WEAPON_NAME,
+  exoticArmor: FALLBACK_EXOTIC_ARMOR_NAME,
+  loadout: FALLBACK_LOADOUT_NAME,
+} as const;
+
+function toTraitPerkScopeKey(rawPerk?: string): string | undefined {
+  const trimmed = rawPerk?.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+  if (trimmed.toLowerCase() === FALLBACK_PERK_NAME.toLowerCase()) {
+    return UNNAMED_TRAIT_PERK_KEY;
+  }
+  return trimmed;
+}
+
+function normalizeDisplayPerk(perk: NormalizedTraitPerk): NormalizedTraitPerk {
+  if (perk.name) {
+    return perk;
+  }
+  return { ...perk, name: FALLBACK_PERK_NAME };
+}
+
+function normalizeRollCandidate(
+  candidate: WeaponRollCandidate,
+): WeaponRollCandidate {
+  return {
+    ...candidate,
+    traitPerks: candidate.traitPerks.map(normalizeDisplayPerk),
+    differentiatingPerks:
+      candidate.differentiatingPerks.map(normalizeDisplayPerk),
+  };
+}
 
 export function toGearScope(
   filters: Partial<GearFilterSelection>,
@@ -51,7 +95,7 @@ export function toGearScope(
     energyFrame: filters.energyFrame || undefined,
     powerFrame: filters.powerFrame || undefined,
     exoticArmor: filters.exoticArmor || undefined,
-    traitPerk: filters.traitPerk || undefined,
+    traitPerk: toTraitPerkScopeKey(filters.traitPerk),
     weaponRoll: filters.weaponRoll || undefined,
     gameMode,
     timeWindow: timeWindow
@@ -91,12 +135,16 @@ export function useAnchorRecommendations({
 }: UseAnchorRecommendationsParams): AnchorRecommendationsResult {
   const ctx = useMemo(
     () =>
-      createEvaluationContext({
-        matches,
-        snapshots,
-        weapons,
-        hasWeaponTelemetry,
-      }),
+      createEvaluationContext(
+        {
+          matches,
+          snapshots,
+          weapons,
+          hasWeaponTelemetry,
+        },
+        DEFAULT_THRESHOLDS,
+        METRICS_SORT_FALLBACKS,
+      ),
     [matches, snapshots, weapons, hasWeaponTelemetry],
   );
 
@@ -130,7 +178,7 @@ export function useAnchorRecommendations({
         const insight = report.companionPairing.insight;
         companionPairing = {
           ...insight,
-          anchorLabel,
+          anchorLabel: resolveCompanionAnchorLabel(ctx, insight.anchor),
           top: {
             ...insight.top,
             name: resolveDisplayWeaponName(insight.top.name),
@@ -216,34 +264,26 @@ export function useAnchorRecommendations({
       insight: {
         ...raw.insight,
         weaponName: resolveDisplayWeaponName(raw.insight.weaponName),
-        sharedTraitPerks: raw.insight.sharedTraitPerks.map((perk) => ({
-          ...perk,
-          name: perk.name || 'Unknown Perk',
-        })),
-        top: {
-          ...raw.insight.top,
-          traitPerks: raw.insight.top.traitPerks.map((perk) => ({
-            ...perk,
-            name: perk.name || 'Unknown Perk',
-          })),
-          differentiatingPerks: raw.insight.top.differentiatingPerks.map(
-            (perk) => ({
-              ...perk,
-              name: perk.name || 'Unknown Perk',
-            }),
-          ),
-        },
-        alternatives: raw.insight.alternatives.map((alt) => ({
-          ...alt,
-          traitPerks: alt.traitPerks.map((perk) => ({
-            ...perk,
-            name: perk.name || 'Unknown Perk',
-          })),
-          differentiatingPerks: alt.differentiatingPerks.map((perk) => ({
-            ...perk,
-            name: perk.name || 'Unknown Perk',
-          })),
-        })),
+        sharedTraitPerks:
+          raw.insight.sharedTraitPerks.map(normalizeDisplayPerk),
+        top: normalizeRollCandidate(raw.insight.top),
+        alternatives: raw.insight.alternatives.map(normalizeRollCandidate),
+        threeVsThreeWinner: raw.insight.threeVsThreeWinner
+          ? {
+              ...raw.insight.threeVsThreeWinner,
+              candidate: normalizeRollCandidate(
+                raw.insight.threeVsThreeWinner.candidate,
+              ),
+            }
+          : undefined,
+        sixVsSixWinner: raw.insight.sixVsSixWinner
+          ? {
+              ...raw.insight.sixVsSixWinner,
+              candidate: normalizeRollCandidate(
+                raw.insight.sixVsSixWinner.candidate,
+              ),
+            }
+          : undefined,
       },
     };
   }, [ctx, scope]);

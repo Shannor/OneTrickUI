@@ -259,6 +259,12 @@ export interface EvaluationIndexes {
   readonly byModeBucket: ReadonlyMap<ModeBucket, readonly number[]>;
 }
 
+export interface CandidateSortFallbacks {
+  readonly weapon: string;
+  readonly exoticArmor: string;
+  readonly loadout: string;
+}
+
 export interface EvaluationContext {
   readonly matches: readonly IndexedMatch[];
   readonly snapshots: Readonly<Record<string, TelemetrySnapshotSummary>>;
@@ -267,6 +273,7 @@ export interface EvaluationContext {
   readonly indexes: EvaluationIndexes;
   readonly thresholds: RecommendationThresholds;
   readonly hasWeaponTelemetry: boolean;
+  readonly sortFallbacks?: CandidateSortFallbacks;
 }
 
 export interface ScopePerformanceInsight {

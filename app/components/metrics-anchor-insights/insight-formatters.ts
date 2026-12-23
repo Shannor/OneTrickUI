@@ -1,5 +1,6 @@
 import type {
   ArchetypeInsights,
+  CompanionPairingAnchor,
   CompanionPairingGap,
   CompanionWeaponPairingInsight,
   EvaluationContext,
@@ -12,6 +13,7 @@ import type {
   RecommendationWeaponSlot,
 } from '~/lib/recommendations';
 import {
+  UNNAMED_TRAIT_PERK_KEY,
   getFrameFiltersFromScope,
   resolveWeaponNameFromContext,
 } from '~/lib/recommendations';
@@ -22,6 +24,7 @@ const KILL_SHARE_DOMINANCE_GAP = 15;
 export const FALLBACK_WEAPON_NAME = 'Unknown Weapon';
 export const FALLBACK_EXOTIC_ARMOR_NAME = 'Unknown Exotic Armor';
 export const FALLBACK_LOADOUT_NAME = 'Loadout';
+export const FALLBACK_PERK_NAME = 'Unknown Perk';
 
 export interface MetricsCompanionPairingView extends CompanionWeaponPairingInsight {
   readonly anchorLabel: string;
@@ -124,6 +127,18 @@ export function resolveDisplayPivotName(pivot: MapFitPivotSuggestion): string {
   return FALLBACK_WEAPON_NAME;
 }
 
+export function resolveCompanionAnchorLabel(
+  ctx: EvaluationContext,
+  anchor: CompanionPairingAnchor,
+): string {
+  if (anchor.weaponHash) {
+    return resolveDisplayWeaponName(
+      resolveWeaponNameFromContext(ctx, anchor.weaponHash),
+    );
+  }
+  return anchor.weaponType ?? '';
+}
+
 export function resolveAnchorDisplayLabel(
   ctx: EvaluationContext,
   scope: GearScope,
@@ -155,7 +170,11 @@ export function resolveAnchorDisplayLabel(
   }
 
   if (scope.traitPerk) {
-    parts.push(scope.traitPerk);
+    parts.push(
+      scope.traitPerk === UNNAMED_TRAIT_PERK_KEY
+        ? FALLBACK_PERK_NAME
+        : scope.traitPerk,
+    );
   } else if (scope.weaponRoll && parts.length === 0) {
     parts.push('Selected Roll');
   }

@@ -157,6 +157,7 @@ export function evaluateExoticPairing(
     };
   }
 
+  const exoticNameFallback = ctx.sortFallbacks?.exoticArmor ?? '';
   const ranked = qualifying
     .map((entry) => {
       const summary = summarizeAccumulator(entry);
@@ -174,7 +175,12 @@ export function evaluateExoticPairing(
       };
       return { candidate, raw: entry };
     })
-    .sort((a, b) => compareByWinPctThenKd(a.candidate, b.candidate));
+    .sort((a, b) =>
+      compareByWinPctThenKd(
+        { ...a.candidate, name: a.candidate.name || exoticNameFallback },
+        { ...b.candidate, name: b.candidate.name || exoticNameFallback },
+      ),
+    );
 
   const topEntry = ranked[0];
   const restEntries = ranked.slice(1);

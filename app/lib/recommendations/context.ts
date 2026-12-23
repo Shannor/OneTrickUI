@@ -13,6 +13,7 @@ import {
 import { classifyModeBucket } from './stats';
 import {
   type AttributedExoticArmor,
+  type CandidateSortFallbacks,
   DEFAULT_THRESHOLDS,
   type EvaluationContext,
   type GearScope,
@@ -119,6 +120,7 @@ function toPeriodMs(period: Date | string): number {
 export function createEvaluationContext(
   input: RawTelemetryInput,
   thresholds: RecommendationThresholds = DEFAULT_THRESHOLDS,
+  sortFallbacks?: CandidateSortFallbacks,
 ): EvaluationContext {
   const matches: IndexedMatch[] = [];
   const exoticArmorRegistry = new Map<string, AttributedExoticArmor>();
@@ -260,6 +262,7 @@ export function createEvaluationContext(
     },
     thresholds,
     hasWeaponTelemetry: input.hasWeaponTelemetry ?? detectedWeaponTelemetry,
+    sortFallbacks,
   };
 }
 
