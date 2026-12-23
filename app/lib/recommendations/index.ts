@@ -84,6 +84,8 @@ export {
   notApplicable,
   ready,
   runEvaluators,
+  type AnchorGearEvaluatorOverrides,
+  type ResolvedAnchorGearReport,
 } from './engine';
 export {
   SIX_V_SIX_MODE_ORDER,

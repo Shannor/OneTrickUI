@@ -479,4 +479,61 @@ describe('evaluateWeaponRollComparison', () => {
     );
     expect(result.insight.hasModeSplitDivergence).toBe(true);
   });
+
+  it('keeps unnamed perks distinct in copy grouping and shared/differentiating perk lists', () => {
+    const unnamedPerk = makeTelemetryTraitPerk({ hash: 901n, name: '   ' });
+    const snapshots: Record<string, TelemetrySnapshotSummary> = {
+      'snap-slideshot-only': makeTelemetrySnapshotSummary({
+        id: 'snap-slideshot-only',
+        kinetic: makeTelemetryWeaponSummary({
+          itemHash: ROSE_HASH,
+          instanceId: 'inst-solo',
+          traitPerks: [SLIDESHOT],
+        }),
+      }),
+      'snap-slideshot-unnamed': makeTelemetrySnapshotSummary({
+        id: 'snap-slideshot-unnamed',
+        kinetic: makeTelemetryWeaponSummary({
+          itemHash: ROSE_HASH,
+          instanceId: 'inst-unnamed',
+          traitPerks: [SLIDESHOT, unnamedPerk],
+        }),
+      }),
+    };
+
+    const ctx = createEvaluationContext({
+      matches: [
+        ...Array.from({ length: MIN_ROLL_COMPARISON_GAMES }, () =>
+          makeRollMatch({
+            snapshotId: 'snap-slideshot-only',
+            kills: 15,
+            deaths: 10,
+            won: false,
+          }),
+        ),
+        ...Array.from({ length: MIN_ROLL_COMPARISON_GAMES }, () =>
+          makeRollMatch({
+            snapshotId: 'snap-slideshot-unnamed',
+            kills: 18,
+            deaths: 9,
+            won: true,
+          }),
+        ),
+      ],
+      snapshots,
+      weapons: WEAPONS,
+    });
+
+    const result = evaluateWeaponRollComparison(ctx, { kinetic: ROSE_KEY });
+    expect(result.status).toBe('ready');
+    if (result.status !== 'ready') return;
+    expect(result.insight.top.copyIndex).toBeUndefined();
+    expect(result.insight.alternatives[0].copyIndex).toBeUndefined();
+    expect(result.insight.sharedTraitPerks.map((p) => p.hash)).toEqual([
+      String(SLIDESHOT.hash),
+    ]);
+    expect(result.insight.top.differentiatingPerks.map((p) => p.hash)).toEqual([
+      '901',
+    ]);
+  });
 });

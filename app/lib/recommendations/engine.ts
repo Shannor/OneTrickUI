@@ -208,13 +208,22 @@ export interface ResolvedAnchorGearReport<
   >;
 }
 
+export function evaluateAnchorGear(
+  ctx: EvaluationContext,
+  scope: GearScope,
+): ResolvedAnchorGearReport<Record<never, never>>;
 export function evaluateAnchorGear<
-  TOverrides extends AnchorGearEvaluatorOverrides = Record<never, never>,
+  TOverrides extends AnchorGearEvaluatorOverrides,
 >(
   ctx: EvaluationContext,
   scope: GearScope,
-  evaluators?: TOverrides,
-): ResolvedAnchorGearReport<TOverrides> {
+  evaluators: TOverrides,
+): ResolvedAnchorGearReport<TOverrides>;
+export function evaluateAnchorGear(
+  ctx: EvaluationContext,
+  scope: GearScope,
+  evaluators?: AnchorGearEvaluatorOverrides,
+) {
   const companionPairing =
     evaluators?.companionPairing ??
     DEFAULT_ANCHOR_GEAR_EVALUATORS.companionPairing;
@@ -226,7 +235,7 @@ export function evaluateAnchorGear<
     companionPairing: companionPairing(ctx, scope),
     exoticPairing: exoticPairing(ctx, scope),
     mapFit: mapFit(ctx, scope),
-  } as ResolvedAnchorGearReport<TOverrides>;
+  };
 }
 
 export function runEvaluators<

@@ -2,7 +2,7 @@ import type { GameMode } from '~/api';
 
 import {
   buildTraitPerkNameSignature,
-  normalizeTraitPerkNameKey,
+  getTraitPerkFilterKey,
 } from './attribution';
 import { selectScopedMatches } from './context';
 import {
@@ -170,15 +170,11 @@ function computeSharedPerkNameKeys(
     return new Set();
   }
   const shared = new Set(
-    groups[0].traitPerks
-      .map((perk) => normalizeTraitPerkNameKey(perk.name))
-      .filter(Boolean),
+    groups[0].traitPerks.map((perk) => getTraitPerkFilterKey(perk.name)),
   );
   for (let index = 1; index < groups.length; index += 1) {
     const currentNames = new Set(
-      groups[index].traitPerks.map((perk) =>
-        normalizeTraitPerkNameKey(perk.name),
-      ),
+      groups[index].traitPerks.map((perk) => getTraitPerkFilterKey(perk.name)),
     );
     for (const nameKey of shared) {
       if (!currentNames.has(nameKey)) {
@@ -459,7 +455,7 @@ function evaluateSingleAnchorWeapon(
 
   const sharedNameKeys = computeSharedPerkNameKeys(qualifyingGroups);
   const sharedTraitPerks = qualifyingGroups[0].traitPerks.filter((perk) =>
-    sharedNameKeys.has(normalizeTraitPerkNameKey(perk.name)),
+    sharedNameKeys.has(getTraitPerkFilterKey(perk.name)),
   );
   const copyIndexByRollKey = computeCopyIndexByRollKey(qualifyingGroups);
 
@@ -482,7 +478,7 @@ function evaluateSingleAnchorWeapon(
         copyIndex: copyIndexByRollKey.get(group.rollKey),
         traitPerks: group.traitPerks,
         differentiatingPerks: group.traitPerks.filter(
-          (perk) => !sharedNameKeys.has(normalizeTraitPerkNameKey(perk.name)),
+          (perk) => !sharedNameKeys.has(getTraitPerkFilterKey(perk.name)),
         ),
         overall,
         threeVsThree,

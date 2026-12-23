@@ -130,7 +130,8 @@ function pickBestPivotCandidate(
   minMapPivotGames: number,
   pivotKdTolerance: number,
 ): MapFitPivotSuggestion | undefined {
-  const candidates: MapFitPivotSuggestion[] = [];
+  let best: MapFitPivotSuggestion | undefined;
+  let bestSortName = '';
 
   for (const acc of accumulators) {
     if (acc.games < minMapPivotGames) {
@@ -144,7 +145,7 @@ function pickBestPivotCandidate(
     if (!beatsKd && !beatsWinPct) {
       continue;
     }
-    candidates.push({
+    const candidate: MapFitPivotSuggestion = {
       kind: acc.kind,
       id: acc.id,
       name: acc.name,
@@ -154,16 +155,21 @@ function pickBestPivotCandidate(
       games: summary.games,
       winPct: summary.winPct,
       kd: summary.kd,
-    });
+    };
+    const sortName = resolvePivotSortName(candidate, ctx);
+    if (
+      !best ||
+      compareByKdThenWinPct(
+        { ...candidate, name: sortName },
+        { ...best, name: bestSortName },
+      ) < 0
+    ) {
+      best = candidate;
+      bestSortName = sortName;
+    }
   }
 
-  candidates.sort((a, b) =>
-    compareByKdThenWinPct(
-      { ...a, name: resolvePivotSortName(a, ctx) },
-      { ...b, name: resolvePivotSortName(b, ctx) },
-    ),
-  );
-  return candidates[0];
+  return best;
 }
 
 function collectSlotWeaponPivots(
@@ -204,6 +210,9 @@ function collectSlotWeaponPivots(
           byWeapon.set(weapon.itemHash, weaponEntry);
         }
         addMatchToAccumulator(weaponEntry, match);
+        if (!weaponEntry.name && weapon.name) {
+          weaponEntry.name = weapon.name;
+        }
         if (!weaponEntry.icon && weapon.icon) {
           weaponEntry.icon = weapon.icon;
         }
@@ -258,6 +267,12 @@ function collectExoticArmorPivots(
       byExotic.set(exotic.itemHash, entry);
     }
     addMatchToAccumulator(entry, match);
+    if (!entry.name && exotic.name) {
+      entry.name = exotic.name;
+    }
+    if (!entry.icon && exotic.icon) {
+      entry.icon = exotic.icon;
+    }
   }
 
   return byExotic;

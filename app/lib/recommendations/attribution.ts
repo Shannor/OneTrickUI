@@ -157,11 +157,7 @@ export function buildTraitPerkNameSignature(
   traitPerks: readonly NormalizedTraitPerk[],
 ): string {
   return [
-    ...new Set(
-      traitPerks
-        .map((perk) => normalizeTraitPerkNameKey(perk.name))
-        .filter(Boolean),
-    ),
+    ...new Set(traitPerks.map((perk) => getTraitPerkFilterKey(perk.name))),
   ]
     .sort()
     .join(',');
