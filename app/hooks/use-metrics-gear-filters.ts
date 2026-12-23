@@ -44,7 +44,6 @@ export interface MetricsGearFiltersState {
   filters: GearFilterSelection;
   hasActiveFilter: boolean;
   filteredMatches: TelemetryMatch[];
-  filteredMatchesWithoutRoll: TelemetryMatch[];
   previewFilters: (selection: GearFilterSelection) => GearFilterPreview;
   setKinetic: (itemHash: string) => void;
   setKineticType: (typeName: string) => void;
@@ -208,16 +207,6 @@ export function useMetricsGearFilters({
     () => filterTelemetryMatchesByGear(matches, snapshots, weapons, filters),
     [matches, snapshots, weapons, filters],
   );
-
-  const filteredMatchesWithoutRoll = useMemo(() => {
-    if (!filters.weaponRoll) {
-      return filteredMatches;
-    }
-    return filterTelemetryMatchesByGear(matches, snapshots, weapons, {
-      ...filters,
-      weaponRoll: '',
-    });
-  }, [filteredMatches, matches, snapshots, weapons, filters]);
 
   const setExclusiveParam = useCallback(
     (setKey: string, clearKey: string, value: string) => {
@@ -410,7 +399,6 @@ export function useMetricsGearFilters({
       filters,
       hasActiveFilter,
       filteredMatches,
-      filteredMatchesWithoutRoll,
       previewFilters,
       setKinetic,
       setKineticType,
@@ -435,7 +423,6 @@ export function useMetricsGearFilters({
       filters,
       hasActiveFilter,
       filteredMatches,
-      filteredMatchesWithoutRoll,
       previewFilters,
       setKinetic,
       setKineticType,

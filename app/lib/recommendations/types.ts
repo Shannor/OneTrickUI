@@ -259,6 +259,12 @@ export interface EvaluationIndexes {
   readonly byModeBucket: ReadonlyMap<ModeBucket, readonly number[]>;
 }
 
+export interface CandidateSortFallbacks {
+  readonly weapon: string;
+  readonly exoticArmor: string;
+  readonly loadout: string;
+}
+
 export interface EvaluationContext {
   readonly matches: readonly IndexedMatch[];
   readonly snapshots: Readonly<Record<string, TelemetrySnapshotSummary>>;
@@ -267,6 +273,7 @@ export interface EvaluationContext {
   readonly indexes: EvaluationIndexes;
   readonly thresholds: RecommendationThresholds;
   readonly hasWeaponTelemetry: boolean;
+  readonly sortFallbacks?: CandidateSortFallbacks;
 }
 
 export interface ScopePerformanceInsight {
@@ -282,18 +289,24 @@ export interface AnchorGearReport<
   TCompanion = unknown,
   TExotic = unknown,
   TMapFit = unknown,
+  TCompanionGap = SampleGap,
+  TExoticGap = SampleGap,
+  TMapFitGap = SampleGap,
 > {
-  readonly companionPairing: EvaluationOutcome<TCompanion>;
-  readonly exoticPairing: EvaluationOutcome<TExotic>;
-  readonly mapFit: EvaluationOutcome<TMapFit>;
+  readonly companionPairing: EvaluationOutcome<TCompanion, TCompanionGap>;
+  readonly exoticPairing: EvaluationOutcome<TExotic, TExoticGap>;
+  readonly mapFit: EvaluationOutcome<TMapFit, TMapFitGap>;
 }
 
 export interface AnchorGearEvaluators<
   TCompanion = unknown,
   TExotic = unknown,
   TMapFit = unknown,
+  TCompanionGap = SampleGap,
+  TExoticGap = SampleGap,
+  TMapFitGap = SampleGap,
 > {
-  readonly companionPairing: Evaluator<GearScope, TCompanion>;
-  readonly exoticPairing: Evaluator<GearScope, TExotic>;
-  readonly mapFit: Evaluator<GearScope, TMapFit>;
+  readonly companionPairing: Evaluator<GearScope, TCompanion, TCompanionGap>;
+  readonly exoticPairing: Evaluator<GearScope, TExotic, TExoticGap>;
+  readonly mapFit: Evaluator<GearScope, TMapFit, TMapFitGap>;
 }

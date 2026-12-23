@@ -1,25 +1,27 @@
 import { ArrowRight, MapPin } from 'lucide-react';
 import { Link } from 'react-router';
 import { WinLossRecord } from '~/components/win-loss-record';
-import { MIN_FRAME_MAP_MATCHES } from '~/lib/metrics-archetype-insights';
 import {
-  type GearMapFitInsight,
-  MIN_MAP_FIT_GEAR_GAMES,
+  DEFAULT_THRESHOLDS,
   type MapFitIssue,
   type MapFitPivotSuggestion,
-} from '~/lib/metrics-gear-insights';
+} from '~/lib/recommendations';
 import { cn, setBungieUrl } from '~/lib/utils';
 import { EXOTIC_TIER_TYPE, getWeaponRarityClass } from '~/lib/weapon-rarity';
 
 import { AnchorInsightCardFrame } from './anchor-insight-card-frame';
 import {
+  type MetricsMapFitView,
   formatSignedKdDelta,
   formatSignedPctDelta,
   getSemanticDeltaClassName,
 } from './insight-formatters';
 
+const MIN_FRAME_MAP_MATCHES = DEFAULT_THRESHOLDS.minMapFitGearGames;
+const MIN_MAP_FIT_GEAR_GAMES = DEFAULT_THRESHOLDS.minMapFitGearGames;
+
 export interface MapFitCardProps {
-  insight: GearMapFitInsight;
+  insight: MetricsMapFitView;
   compareFrames?: boolean;
   loadoutBasePath?: string;
   onApplyPivot?: (pivot: MapFitPivotSuggestion) => void;

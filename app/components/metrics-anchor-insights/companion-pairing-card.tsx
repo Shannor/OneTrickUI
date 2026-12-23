@@ -2,15 +2,15 @@ import { ArrowRight, Swords } from 'lucide-react';
 import { WinLossRecord } from '~/components/win-loss-record';
 import {
   type AnchorWeaponSlot,
-  type CompanionWeaponPairingInsight,
-  MIN_PAIRING_GAMES,
+  DEFAULT_THRESHOLDS,
   type WeaponPairingCandidate,
-} from '~/lib/metrics-gear-insights';
+} from '~/lib/recommendations';
 import { cn, setBungieUrl } from '~/lib/utils';
 import { getWeaponRarityClass } from '~/lib/weapon-rarity';
 
 import { AnchorInsightCardFrame } from './anchor-insight-card-frame';
 import {
+  type MetricsCompanionPairingView,
   describeKillShareSplit,
   formatMatchCountCompact,
   formatSignedKdDelta,
@@ -19,8 +19,10 @@ import {
   getSemanticDeltaClassName,
 } from './insight-formatters';
 
+const MIN_PAIRING_GAMES = DEFAULT_THRESHOLDS.minPairingGames;
+
 export interface CompanionPairingCardProps {
-  insight: CompanionWeaponPairingInsight;
+  insight: MetricsCompanionPairingView;
   onSelectPartner?: (slot: AnchorWeaponSlot, itemHash: string) => void;
 }
 
@@ -83,7 +85,12 @@ function PairingKillShareSection({
       </div>
 
       <p className="text-xs text-muted-foreground">
-        {describeKillShareSplit(anchorLabel, partnerName, anchorPct, partnerPct)}
+        {describeKillShareSplit(
+          anchorLabel,
+          partnerName,
+          anchorPct,
+          partnerPct,
+        )}
       </p>
     </div>
   );
@@ -197,9 +204,7 @@ export function CompanionPairingCard({
               {top.name}
             </p>
             <p className="truncate text-xs text-muted-foreground">
-              {top.itemTypeDisplayName
-                ? `${top.itemTypeDisplayName} · `
-                : ''}
+              {top.itemTypeDisplayName ? `${top.itemTypeDisplayName} · ` : ''}
               {formatMatchCountCompact(top.games)} with {insight.anchorLabel}
             </p>
           </div>

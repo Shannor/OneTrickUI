@@ -1,5 +1,20 @@
 import { getScopedMatchKillTotals } from './attribution';
+import {
+  type CompanionPairingGap,
+  type CompanionWeaponPairingInsight,
+  evaluateCompanionPairing,
+} from './companion-pairing';
 import { selectScopedMatches } from './context';
+import {
+  type ExoticArmorPairingInsight,
+  type ExoticPairingGap,
+  evaluateExoticPairing,
+} from './exotic-pairing';
+import {
+  type GearMapFitInsight,
+  type MapFitGap,
+  evaluateMapFit,
+} from './map-fit';
 import {
   addKillSample,
   addMatchToAccumulator,
@@ -11,7 +26,6 @@ import {
 } from './stats';
 import type {
   AnchorGearEvaluators,
-  AnchorGearReport,
   EvaluationContext,
   EvaluationOutcome,
   Evaluator,
@@ -153,28 +167,88 @@ export function evaluateScopePerformance(
   });
 }
 
-const unimplementedEvaluator: Evaluator<GearScope, never> = () =>
-  notApplicable();
-
 export const DEFAULT_ANCHOR_GEAR_EVALUATORS: AnchorGearEvaluators<
-  never,
-  never,
-  never
+  CompanionWeaponPairingInsight,
+  ExoticArmorPairingInsight,
+  GearMapFitInsight,
+  CompanionPairingGap,
+  ExoticPairingGap,
+  MapFitGap
 > = {
-  companionPairing: unimplementedEvaluator,
-  exoticPairing: unimplementedEvaluator,
-  mapFit: unimplementedEvaluator,
+  companionPairing: evaluateCompanionPairing,
+  exoticPairing: evaluateExoticPairing,
+  mapFit: evaluateMapFit,
 };
 
+export interface AnchorGearEvaluatorOverrides {
+  readonly companionPairing?: Evaluator<GearScope, unknown, unknown>;
+  readonly exoticPairing?: Evaluator<GearScope, unknown, unknown>;
+  readonly mapFit?: Evaluator<GearScope, unknown, unknown>;
+}
+
+type EvaluatorOutcomeOf<TOverride, TDefault> =
+  TOverride extends Evaluator<GearScope, infer TInsight, infer TGap>
+    ? EvaluationOutcome<TInsight, TGap>
+    : TDefault;
+
+export interface ResolvedAnchorGearReport<
+  TOverrides extends AnchorGearEvaluatorOverrides,
+> {
+  readonly companionPairing: EvaluatorOutcomeOf<
+    TOverrides['companionPairing'],
+    EvaluationOutcome<CompanionWeaponPairingInsight, CompanionPairingGap>
+  >;
+  readonly exoticPairing: EvaluatorOutcomeOf<
+    TOverrides['exoticPairing'],
+    EvaluationOutcome<ExoticArmorPairingInsight, ExoticPairingGap>
+  >;
+  readonly mapFit: EvaluatorOutcomeOf<
+    TOverrides['mapFit'],
+    EvaluationOutcome<GearMapFitInsight, MapFitGap>
+  >;
+}
+
+export type DefaultAnchorGearReport = ResolvedAnchorGearReport<
+  Record<never, never>
+>;
+
+export interface OptionalAnchorGearReport<
+  TOverrides extends AnchorGearEvaluatorOverrides,
+> {
+  readonly companionPairing:
+    | ResolvedAnchorGearReport<TOverrides>['companionPairing']
+    | DefaultAnchorGearReport['companionPairing'];
+  readonly exoticPairing:
+    | ResolvedAnchorGearReport<TOverrides>['exoticPairing']
+    | DefaultAnchorGearReport['exoticPairing'];
+  readonly mapFit:
+    | ResolvedAnchorGearReport<TOverrides>['mapFit']
+    | DefaultAnchorGearReport['mapFit'];
+}
+
+export function evaluateAnchorGear(
+  ctx: EvaluationContext,
+  scope: GearScope,
+): DefaultAnchorGearReport;
 export function evaluateAnchorGear<
-  TCompanion = unknown,
-  TExotic = unknown,
-  TMapFit = unknown,
+  TOverrides extends AnchorGearEvaluatorOverrides,
 >(
   ctx: EvaluationContext,
   scope: GearScope,
-  evaluators?: Partial<AnchorGearEvaluators<TCompanion, TExotic, TMapFit>>,
-): AnchorGearReport<TCompanion, TExotic, TMapFit> {
+  evaluators: TOverrides,
+): ResolvedAnchorGearReport<TOverrides>;
+export function evaluateAnchorGear<
+  TOverrides extends AnchorGearEvaluatorOverrides,
+>(
+  ctx: EvaluationContext,
+  scope: GearScope,
+  evaluators: TOverrides | undefined,
+): OptionalAnchorGearReport<TOverrides>;
+export function evaluateAnchorGear(
+  ctx: EvaluationContext,
+  scope: GearScope,
+  evaluators?: AnchorGearEvaluatorOverrides,
+) {
   const companionPairing =
     evaluators?.companionPairing ??
     DEFAULT_ANCHOR_GEAR_EVALUATORS.companionPairing;

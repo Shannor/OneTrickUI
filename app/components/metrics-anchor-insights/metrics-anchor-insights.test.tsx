@@ -3,9 +3,9 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
-import type { MetricsAnchorGearInsights } from '~/lib/metrics-gear-insights';
-import type { WeaponRollComparisonEvaluation } from '~/lib/metrics-perk-insights';
+import type { WeaponRollComparisonEvaluation } from '~/lib/recommendations';
 
+import type { MetricsAnchorGearInsights } from './insight-formatters';
 import { MetricsAnchorInsights } from './metrics-anchor-insights';
 
 const FULL_INSIGHTS: MetricsAnchorGearInsights = {
@@ -13,6 +13,7 @@ const FULL_INSIGHTS: MetricsAnchorGearInsights = {
   matchCount: 14,
   unmetReasons: [],
   companionPairing: {
+    anchor: { slot: 'kinetic', weaponHash: '1001' },
     anchorLabel: 'Ace of Spades',
     partnerSlot: 'energy',
     qualifyingCount: 3,
@@ -409,7 +410,10 @@ describe('MetricsAnchorInsights', () => {
         ],
         top: {
           ...topCandidate,
-          overall: { ...topCandidate.overall, modes: [...topCandidate.overall.modes] },
+          overall: {
+            ...topCandidate.overall,
+            modes: [...topCandidate.overall.modes],
+          },
           threeVsThree: {
             ...topCandidate.threeVsThree,
             modes: [...topCandidate.threeVsThree.modes],
@@ -422,7 +426,10 @@ describe('MetricsAnchorInsights', () => {
         alternatives: [
           {
             ...altCandidate,
-            overall: { ...altCandidate.overall, modes: [...altCandidate.overall.modes] },
+            overall: {
+              ...altCandidate.overall,
+              modes: [...altCandidate.overall.modes],
+            },
             threeVsThree: {
               ...altCandidate.threeVsThree,
               modes: [...altCandidate.threeVsThree.modes],
@@ -444,7 +451,10 @@ describe('MetricsAnchorInsights', () => {
           rollKey: altCandidate.rollKey,
           candidate: {
             ...altCandidate,
-            overall: { ...altCandidate.overall, modes: [...altCandidate.overall.modes] },
+            overall: {
+              ...altCandidate.overall,
+              modes: [...altCandidate.overall.modes],
+            },
             threeVsThree: {
               ...altCandidate.threeVsThree,
               modes: [...altCandidate.threeVsThree.modes],
@@ -465,7 +475,10 @@ describe('MetricsAnchorInsights', () => {
           rollKey: topCandidate.rollKey,
           candidate: {
             ...topCandidate,
-            overall: { ...topCandidate.overall, modes: [...topCandidate.overall.modes] },
+            overall: {
+              ...topCandidate.overall,
+              modes: [...topCandidate.overall.modes],
+            },
             threeVsThree: {
               ...topCandidate.threeVsThree,
               modes: [...topCandidate.threeVsThree.modes],

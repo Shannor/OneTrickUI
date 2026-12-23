@@ -1,27 +1,29 @@
 import { ArrowRight, Shield } from 'lucide-react';
 import { WinLossRecord } from '~/components/win-loss-record';
 import {
-  type ExoticArmorPairingInsight,
+  DEFAULT_THRESHOLDS,
   type ExoticPairingCandidate,
-  MIN_EXOTIC_PAIRING_GAMES,
-} from '~/lib/metrics-gear-insights';
+} from '~/lib/recommendations';
 import { cn, setBungieUrl } from '~/lib/utils';
 import { EXOTIC_TIER_TYPE, getWeaponRarityClass } from '~/lib/weapon-rarity';
 
 import { AnchorInsightCardFrame } from './anchor-insight-card-frame';
 import {
+  type MetricsExoticPairingView,
   formatMatchCountCompact,
   formatSignedKdDelta,
   formatSignedPctDelta,
   getSemanticDeltaClassName,
 } from './insight-formatters';
 
+const MIN_EXOTIC_PAIRING_GAMES = DEFAULT_THRESHOLDS.minExoticPairingGames;
+
 const EXOTIC_RARITY_CLASS = getWeaponRarityClass({
   tierType: EXOTIC_TIER_TYPE,
 });
 
 export interface ExoticPairingCardProps {
-  insight: ExoticArmorPairingInsight;
+  insight: MetricsExoticPairingView;
   onSelectExoticArmor?: (itemHash: string) => void;
 }
 
@@ -45,10 +47,7 @@ function AlternativeExoticRow({
           />
         )}
         <span
-          className={cn(
-            'truncate font-sans font-medium',
-            EXOTIC_RARITY_CLASS,
-          )}
+          className={cn('truncate font-sans font-medium', EXOTIC_RARITY_CLASS)}
         >
           {candidate.name}
         </span>
@@ -126,9 +125,7 @@ export function ExoticPairingCard({
               {top.name}
             </p>
             <p className="truncate text-xs text-muted-foreground">
-              {top.itemTypeDisplayName
-                ? `${top.itemTypeDisplayName} · `
-                : ''}
+              {top.itemTypeDisplayName ? `${top.itemTypeDisplayName} · ` : ''}
               {formatMatchCountCompact(top.games)}
             </p>
           </div>

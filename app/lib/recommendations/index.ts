@@ -1,9 +1,17 @@
 export {
+  evaluateArchetype,
+  type ArchetypeFrameKey,
+  type ArchetypeInsights,
+  type FramePairing,
+  type FramePairingGroup,
+} from './archetype';
+export {
   buildTraitPerkNameSignature,
   buildTraitPerkSignature,
   buildWeaponRollKey,
   getFrameFiltersFromScope,
   getScopedMatchKillTotals,
+  getTraitPerkFilterKey,
   getWeaponsInFrameScope,
   getWeaponsInPerkScope,
   hasActiveGearFacet,
@@ -15,6 +23,7 @@ export {
   normalizeIntrinsicFrame,
   normalizeTraitPerkNameKey,
   normalizeWeaponTraitPerks,
+  UNNAMED_TRAIT_PERK_KEY,
   resolveAttributedWeapon,
   resolveBucketWeaponSlot,
   resolveEffectiveSnapshotId,
@@ -26,10 +35,45 @@ export {
   resolveWeaponsFromKills,
 } from './attribution';
 export {
+  evaluateCompanionPairing,
+  resolveWeaponNameFromContext,
+  type CompanionPairingAnchor,
+  type CompanionPairingGap,
+  type CompanionPairingGapCode,
+  type CompanionWeaponPairingInsight,
+  type WeaponPairingCandidate,
+} from './companion-pairing';
+export {
   createEvaluationContext,
   selectBaselineMatches,
   selectScopedMatches,
 } from './context';
+export {
+  evaluateExoticPairing,
+  type ExoticArmorPairingInsight,
+  type ExoticPairingGap,
+  type ExoticPairingGapCode,
+  type ExoticPairingCandidate,
+} from './exotic-pairing';
+export {
+  evaluateMapFit,
+  type GearMapFitInsight,
+  type MapFitGap,
+  type MapFitIssue,
+  type MapFitPivotKind,
+  type MapFitPivotSuggestion,
+} from './map-fit';
+export {
+  evaluateWeaponRollComparison,
+  type AnchorWeaponTarget,
+  type RollModeWinner,
+  type RollPerformanceStats,
+  type WeaponRollCandidate,
+  type WeaponRollComparisonEvaluation,
+  type WeaponRollComparisonGap,
+  type WeaponRollComparisonGapCode,
+  type WeaponRollComparisonInsight,
+} from './roll-comparison';
 export {
   DEFAULT_ANCHOR_GEAR_EVALUATORS,
   createSampleGap,
@@ -40,6 +84,10 @@ export {
   notApplicable,
   ready,
   runEvaluators,
+  type AnchorGearEvaluatorOverrides,
+  type DefaultAnchorGearReport,
+  type OptionalAnchorGearReport,
+  type ResolvedAnchorGearReport,
 } from './engine';
 export {
   SIX_V_SIX_MODE_ORDER,
@@ -74,6 +122,7 @@ export {
   type AttributedSnapshot,
   type AttributedSubclass,
   type AttributedWeapon,
+  type CandidateSortFallbacks,
   type EvaluationContext,
   type EvaluationIndexes,
   type EvaluationOutcome,

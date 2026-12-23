@@ -21,6 +21,7 @@ import { MetricsWeaponFrames } from '~/components/metrics-weapon-frames';
 import { ShareLinkButton } from '~/components/share-link-button';
 import { TelemetryTruncationNotice } from '~/components/telemetry-truncation-notice';
 import { Button } from '~/components/ui/button';
+import { useAnchorRecommendations } from '~/hooks/use-anchor-recommendations';
 import { useMetricsGearFilters } from '~/hooks/use-metrics-gear-filters';
 import { useMetricsUrlFilters } from '~/hooks/use-metrics-url-filters';
 import { useOptionalProfileData } from '~/hooks/use-route-loaders';
@@ -40,15 +41,6 @@ import {
 } from '~/lib/metrics';
 import { buildTelemetryKillBreakdown } from '~/lib/metrics-gear-filters';
 import {
-  type AnchorWeaponSlot,
-  type MapFitPivotSuggestion,
-  deriveMetricsAnchorGearInsights,
-} from '~/lib/metrics-gear-insights';
-import {
-  type AnchorWeaponTarget,
-  deriveWeaponRollComparison,
-} from '~/lib/metrics-perk-insights';
-import {
   DEFAULT_METRICS_MODE,
   DEFAULT_METRICS_TIME,
   EMPTY_METRICS_WEAPON_FRAME_SELECTION,
@@ -60,6 +52,10 @@ import {
   writeMetricsWeaponFrameSelection,
 } from '~/lib/metrics-url-filters';
 import { deriveWeaponTypeFrames } from '~/lib/metrics-weapon-frames';
+import type {
+  AnchorWeaponSlot,
+  MapFitPivotSuggestion,
+} from '~/lib/recommendations';
 import { getSiteOrigin } from '~/lib/utils';
 
 import type { Route } from './+types/character-metrics';
@@ -309,75 +305,6 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
     );
   }, [gearFilters.filteredMatches, customTime, gameMode, snapshots]);
 
-  const scopedGearMatches = useMemo(() => {
-    if (!gearFilters.hasActiveFilter) {
-      return scopedBaselineMatches;
-    }
-    return filterTelemetryMatches(
-      customTime,
-      gearFilters.filteredMatches,
-      gameMode,
-    );
-  }, [
-    customTime,
-    gameMode,
-    gearFilters.filteredMatches,
-    gearFilters.hasActiveFilter,
-    scopedBaselineMatches,
-  ]);
-
-  const scopedGearMatchesWithoutRoll = useMemo(() => {
-    if (!gearFilters.filters.weaponRoll) {
-      return scopedGearMatches;
-    }
-    return filterTelemetryMatches(
-      customTime,
-      gearFilters.filteredMatchesWithoutRoll,
-      gameMode,
-    );
-  }, [
-    customTime,
-    gameMode,
-    gearFilters.filteredMatchesWithoutRoll,
-    gearFilters.filters.weaponRoll,
-    scopedGearMatches,
-  ]);
-
-  const rollComparison = useMemo(() => {
-    const anchorWeapons: AnchorWeaponTarget[] = [];
-    if (gearFilters.filters.kinetic) {
-      anchorWeapons.push({
-        slot: 'kinetic',
-        weaponHash: gearFilters.filters.kinetic,
-      });
-    }
-    if (gearFilters.filters.energy) {
-      anchorWeapons.push({
-        slot: 'energy',
-        weaponHash: gearFilters.filters.energy,
-      });
-    }
-    if (gearFilters.filters.power) {
-      anchorWeapons.push({
-        slot: 'power',
-        weaponHash: gearFilters.filters.power,
-      });
-    }
-    return deriveWeaponRollComparison({
-      matches: scopedGearMatchesWithoutRoll,
-      snapshots,
-      weapons,
-      anchorWeapons,
-    });
-  }, [
-    gearFilters.filters.energy,
-    gearFilters.filters.kinetic,
-    gearFilters.filters.power,
-    scopedGearMatchesWithoutRoll,
-    snapshots,
-    weapons,
-  ]);
-
   const [frameComparisonKey, setFrameComparisonKey] =
     useState<GearFrameFilter['key']>();
   const frameComparisons = useMemo(
@@ -406,25 +333,16 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
   const hasOpenFrameSlot = GEAR_WEAPON_SLOTS.some(
     (slot) => !gearFilters.filters[`${slot}Frame`],
   );
-  const anchorInsights = useMemo(() => {
-    return deriveMetricsAnchorGearInsights({
-      scopedBaselineMatches,
-      scopedGearMatches,
-      snapshots,
-      weapons,
-      filters: gearFilters.filters,
-      hasWeaponTelemetry,
-      frameComparison,
-    });
-  }, [
-    scopedBaselineMatches,
-    scopedGearMatches,
+  const { anchorInsights, rollComparison } = useAnchorRecommendations({
+    matches,
     snapshots,
     weapons,
-    gearFilters.filters,
     hasWeaponTelemetry,
+    filters: gearFilters.filters,
+    timeWindow: customTime,
+    gameMode,
     frameComparison,
-  ]);
+  });
 
   const {
     setKinetic,

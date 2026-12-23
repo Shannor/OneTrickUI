@@ -113,8 +113,14 @@ export function resolveBucketWeaponSlot(
   return BUCKET_HASH_TO_SLOT.get(Number(bucketHash));
 }
 
+export const UNNAMED_TRAIT_PERK_KEY = '__unnamed__';
+
 export function normalizeTraitPerkNameKey(name: string): string {
   return name.trim().toLowerCase();
+}
+
+export function getTraitPerkFilterKey(name: string): string {
+  return normalizeTraitPerkNameKey(name) || UNNAMED_TRAIT_PERK_KEY;
 }
 
 export function normalizeWeaponTraitPerks(
@@ -151,11 +157,7 @@ export function buildTraitPerkNameSignature(
   traitPerks: readonly NormalizedTraitPerk[],
 ): string {
   return [
-    ...new Set(
-      traitPerks
-        .map((perk) => normalizeTraitPerkNameKey(perk.name))
-        .filter(Boolean),
-    ),
+    ...new Set(traitPerks.map((perk) => getTraitPerkFilterKey(perk.name))),
   ]
     .sort()
     .join(',');
@@ -221,11 +223,7 @@ export function resolveAttributedWeapon(
     primary?.traitPerks ?? secondary?.traitPerks,
   );
   const traitPerkNameKeys = [
-    ...new Set(
-      traitPerks
-        .map((perk) => normalizeTraitPerkNameKey(perk.name))
-        .filter(Boolean),
-    ),
+    ...new Set(traitPerks.map((perk) => getTraitPerkFilterKey(perk.name))),
   ];
   const instanceId =
     primary?.instanceId?.trim() || secondary?.instanceId?.trim() || undefined;
