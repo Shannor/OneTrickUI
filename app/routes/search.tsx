@@ -326,30 +326,64 @@ export function Search({ loaderData }: Route.ComponentProps) {
         <SearchForm query={query} isLoading={isSearching} />
       </div>
 
-      {errorMessage ? (
-        <SearchErrorBanner message={errorMessage} query={query} page={page} />
-      ) : !query ? (
-        <SearchInitialPrompt isSignedIn={isSignedIn} />
-      ) : results.length === 0 ? (
-        <SearchNoResults query={query} isSignedIn={isSignedIn} />
-      ) : (
-        <div
-          aria-busy={isSearching}
-          className={`flex flex-col gap-4 transition-opacity duration-150 ${isSearching ? 'opacity-60' : ''}`}
-        >
-          <SearchResultsSummary query={query} results={results} page={page} />
-          <div className="grid grid-cols-1 gap-4 2xl:grid-cols-2">
-            {results.map((result, idx) => (
-              <SearchResultItem
-                key={`${result.userId ?? result.primaryMembershipId}-${result.uniqueName || result.displayName}-${idx}`}
-                result={result}
-                isSignedIn={isSignedIn}
-              />
-            ))}
-          </div>
-          <SearchPagination query={query} page={page} hasMore={hasMore} />
-        </div>
-      )}
+      <SearchResultsContent
+        errorMessage={errorMessage}
+        query={query}
+        page={page}
+        results={results}
+        hasMore={hasMore}
+        isSignedIn={isSignedIn}
+        isSearching={isSearching}
+      />
+    </div>
+  );
+}
+
+function SearchResultsContent({
+  errorMessage,
+  query,
+  page,
+  results,
+  hasMore,
+  isSignedIn,
+  isSearching,
+}: {
+  errorMessage?: string;
+  query: string;
+  page: number;
+  results: SearchUserResult[];
+  hasMore: boolean;
+  isSignedIn: boolean;
+  isSearching: boolean;
+}) {
+  if (errorMessage) {
+    return (
+      <SearchErrorBanner message={errorMessage} query={query} page={page} />
+    );
+  }
+  if (!query) {
+    return <SearchInitialPrompt isSignedIn={isSignedIn} />;
+  }
+  if (results.length === 0) {
+    return <SearchNoResults query={query} isSignedIn={isSignedIn} />;
+  }
+
+  return (
+    <div
+      aria-busy={isSearching}
+      className={`flex flex-col gap-4 transition-opacity duration-150 ${isSearching ? 'opacity-60' : ''}`}
+    >
+      <SearchResultsSummary query={query} results={results} page={page} />
+      <div className="grid grid-cols-1 gap-4 2xl:grid-cols-2">
+        {results.map((result, idx) => (
+          <SearchResultItem
+            key={`${result.userId ?? result.primaryMembershipId}-${result.uniqueName || result.displayName}-${idx}`}
+            result={result}
+            isSignedIn={isSignedIn}
+          />
+        ))}
+      </div>
+      <SearchPagination query={query} page={page} hasMore={hasMore} />
     </div>
   );
 }

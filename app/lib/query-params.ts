@@ -226,12 +226,14 @@ export function setLoadoutListFilter(
   val: string,
   defaultMinimumGames: LoadoutMinimumGamesOption = 5,
 ): void {
-  const value =
-    key === 'mode'
-      ? parseGameMode(val)
-      : key === 'minimum'
-        ? parseMinimumGames(val, defaultMinimumGames).toString()
-        : parseSortBy(val);
+  let value: string;
+  if (key === 'mode') {
+    value = parseGameMode(val);
+  } else if (key === 'minimum') {
+    value = parseMinimumGames(val, defaultMinimumGames).toString();
+  } else {
+    value = parseSortBy(val);
+  }
   const defaultValue = {
     mode: 'allGameModes',
     minimum: defaultMinimumGames.toString(),

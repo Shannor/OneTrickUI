@@ -32,18 +32,19 @@ export interface ArmorSetBonusPerkIconProps {
   className?: string;
 }
 
+const PERK_ICON_SIZE_CLASSES: Record<'xs' | 'sm' | 'md', string> = {
+  xs: 'h-4 w-4 p-0.5',
+  sm: 'h-6 w-6 p-0.5',
+  md: 'h-9 w-9 p-1',
+};
+
 export function ArmorSetBonusPerkIcon({
   perk,
   size = 'md',
   className,
 }: ArmorSetBonusPerkIconProps) {
   const iconUrl = setBungieUrl(perk.iconPath);
-  const sizeClasses =
-    size === 'xs'
-      ? 'h-4 w-4 p-0.5'
-      : size === 'sm'
-        ? 'h-6 w-6 p-0.5'
-        : 'h-9 w-9 p-1';
+  const sizeClasses = PERK_ICON_SIZE_CLASSES[size];
 
   return (
     <div

@@ -694,18 +694,13 @@ export async function buildSessionOgElement({
   const wins = summary.wins;
   const losses = Math.max(0, gamesCount - wins);
   const winRate = gamesCount > 0 ? Math.round((wins / gamesCount) * 100) : 0;
-  const kd =
-    summary.games > 0
-      ? summary.deaths > 0
-        ? summary.kills / summary.deaths
-        : summary.kills
-      : 0;
-  const kda =
-    summary.games > 0
-      ? summary.deaths > 0
-        ? (summary.kills + summary.assists) / summary.deaths
-        : summary.kills + summary.assists
-      : 0;
+  let kd = 0;
+  let kda = 0;
+  if (summary.games > 0) {
+    kd = summary.deaths > 0 ? summary.kills / summary.deaths : summary.kills;
+    const ka = summary.kills + summary.assists;
+    kda = summary.deaths > 0 ? ka / summary.deaths : ka;
+  }
 
   const isLive = session.status === 'pending';
   const sessionTitle = session.name || 'Crucible Session';

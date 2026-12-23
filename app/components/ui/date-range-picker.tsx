@@ -149,14 +149,16 @@ export function DateRangePicker({
               value.start.getHours(),
             )
           : range.from;
-      const end = range.to
-        ? typeof value !== 'string' && value?.end
-          ? setHours(
-              setMinutes(range.to, value.end.getMinutes()),
-              value.end.getHours(),
-            )
-          : range.to
-        : start;
+      let end = start;
+      if (range.to) {
+        end =
+          typeof value !== 'string' && value?.end
+            ? setHours(
+                setMinutes(range.to, value.end.getMinutes()),
+                value.end.getHours(),
+              )
+            : range.to;
+      }
       onValueChange({ start, end });
     }
   };

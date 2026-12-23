@@ -211,11 +211,12 @@ export function Landing({ loaderData }: Route.ComponentProps) {
     validCachedCharId ||
     selectedCharacterId ||
     (profile?.characters?.[0]?.id ?? null);
-  const continueUrl = profile
-    ? targetCharacterId
+  let continueUrl = '/login';
+  if (profile) {
+    continueUrl = targetCharacterId
       ? `/profile/${profile.id}/c/${targetCharacterId}`
-      : `/profile/${profile.id}`
-    : '/login';
+      : `/profile/${profile.id}`;
+  }
 
   const origin = getSiteOrigin();
   const pageTitle = '1 Trick — Destiny 2 PvP Loadout & Session Tracker';

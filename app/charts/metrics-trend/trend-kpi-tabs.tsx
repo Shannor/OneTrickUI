@@ -121,12 +121,12 @@ export function KpiStatCellContent({
     ? SEMANTIC_TEXT_CLASSES.positive
     : SEMANTIC_TEXT_CLASSES.negative;
 
-  const valueSizeClassName =
-    item.key === 'combat'
-      ? showSparkline
-        ? 'whitespace-nowrap text-base sm:text-sm md:text-base xl:text-lg'
-        : 'whitespace-nowrap text-base sm:text-base md:text-lg xl:text-xl'
-      : 'whitespace-nowrap text-xl sm:text-2xl';
+  let valueSizeClassName = 'whitespace-nowrap text-xl sm:text-2xl';
+  if (item.key === 'combat') {
+    valueSizeClassName = showSparkline
+      ? 'whitespace-nowrap text-base sm:text-sm md:text-base xl:text-lg'
+      : 'whitespace-nowrap text-base sm:text-base md:text-lg xl:text-xl';
+  }
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-1">

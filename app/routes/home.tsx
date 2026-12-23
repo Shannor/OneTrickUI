@@ -211,11 +211,12 @@ export function Home({ loaderData, params }: Route.ComponentProps) {
       userId && characterId
         ? `https://d2onetrick.com/profile/${userId}/c/${characterId}`
         : '';
-    const shareImageUrl = character?.emblemBackgroundURL
-      ? character.emblemBackgroundURL.startsWith('http')
+    let shareImageUrl = `${origin}/og-image.png`;
+    if (character?.emblemBackgroundURL) {
+      shareImageUrl = character.emblemBackgroundURL.startsWith('http')
         ? character.emblemBackgroundURL
-        : `https://www.bungie.net${character.emblemBackgroundURL}`
-      : `${origin}/og-image.png`;
+        : `https://www.bungie.net${character.emblemBackgroundURL}`;
+    }
 
     return (
       <div>

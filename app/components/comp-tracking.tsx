@@ -206,37 +206,7 @@ export function SessionCompTrackingBanner({
           <span>Competitive:</span>
         </span>
 
-        {start && end ? (
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
-            <CompDivisionSnapshot snapshot={start} />
-            <ArrowRightIcon
-              aria-label="to"
-              className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
-            />
-            <CompDivisionSnapshot snapshot={end} />
-          </div>
-        ) : start ? (
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <CompDivisionSnapshot
-              snapshot={start}
-              prefix="Start"
-              showPointsWithUnit
-            />
-            <span className="text-xs text-muted-foreground">
-              · Finalizing rank...
-            </span>
-          </div>
-        ) : end ? (
-          <CompDivisionSnapshot
-            snapshot={end}
-            prefix="End"
-            showPointsWithUnit
-          />
-        ) : (
-          <span className="text-xs text-muted-foreground">
-            Competitive score snapshot pending
-          </span>
-        )}
+        <CompSnapshotRange start={start} end={end} />
 
         {divisionChange === 'promoted' && (
           <Badge
@@ -274,5 +244,50 @@ export function SessionCompTrackingBanner({
         ))}
       {autoTriggeredNotice}
     </div>
+  );
+}
+
+function CompSnapshotRange({
+  start,
+  end,
+}: {
+  start?: CompRankSnapshot;
+  end?: CompRankSnapshot;
+}) {
+  if (start && end) {
+    return (
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
+        <CompDivisionSnapshot snapshot={start} />
+        <ArrowRightIcon
+          aria-label="to"
+          className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
+        />
+        <CompDivisionSnapshot snapshot={end} />
+      </div>
+    );
+  }
+  if (start) {
+    return (
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <CompDivisionSnapshot
+          snapshot={start}
+          prefix="Start"
+          showPointsWithUnit
+        />
+        <span className="text-xs text-muted-foreground">
+          · Finalizing rank...
+        </span>
+      </div>
+    );
+  }
+  if (end) {
+    return (
+      <CompDivisionSnapshot snapshot={end} prefix="End" showPointsWithUnit />
+    );
+  }
+  return (
+    <span className="text-xs text-muted-foreground">
+      Competitive score snapshot pending
+    </span>
   );
 }

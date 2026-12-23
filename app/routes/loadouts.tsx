@@ -47,6 +47,7 @@ import {
   resolveLoadoutLibraryViewState,
   toLoadoutGearOptions,
   writeLoadoutLibraryFilters,
+  type LoadoutLibraryEmptyKind,
 } from '~/lib/loadout-library-filters';
 import { readPerformanceFilters } from '~/lib/loadout-performance';
 import {
@@ -380,11 +381,12 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
     );
 
   const origin = getSiteOrigin();
-  const headingTitle = isOwner
-    ? 'My Loadouts'
-    : profile?.displayName
-      ? `${profile.displayName}'s Loadouts`
-      : 'Loadouts';
+  let headingTitle = 'Loadouts';
+  if (isOwner) {
+    headingTitle = 'My Loadouts';
+  } else if (profile?.displayName) {
+    headingTitle = `${profile.displayName}'s Loadouts`;
+  }
   const pageTitle = `${headingTitle} | 1 Trick`;
   const pageDescription = `Explore ${profile?.displayName ?? 'Guardian'}'s loadouts with filters for mode and minimum matches on 1 Trick.`;
   const canonicalUrl = `https://d2onetrick.com${location.pathname}`;
@@ -609,35 +611,15 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
         />
       )}
 
-      {libraryError ? (
-        <Empty
-          title="Unable to Load Loadouts"
-          description={
-            libraryError === 'slot-frames'
-              ? 'Slot-specific frame filters are unavailable. Reset gear filters to see your loadouts.'
-              : 'Please try again in a moment.'
-          }
-        />
-      ) : viewState.emptyKind === 'past_last_page' ? (
-        <Empty
-          title="No Loadouts on This Page"
-          description="Return to the first page to browse matching loadouts."
-        >
-          <Button asChild variant="outline" className="min-h-11">
-            <Link to={buildPageUrl(1)}>First page</Link>
-          </Button>
-        </Empty>
-      ) : (
-        viewState.emptyKind !== 'none' && (
-          <LoadoutLibraryEmptyState
-            kind={viewState.emptyKind}
-            minimumGames={minimumGames}
-            unfilteredTotalCount={unfilteredTotalCount}
-            onClearFilters={clearLibraryFilters}
-            onDisableMinimum={disableMinimumMatches}
-          />
-        )
-      )}
+      <LoadoutsEmptyNotice
+        libraryError={libraryError}
+        emptyKind={viewState.emptyKind}
+        firstPageHref={buildPageUrl(1)}
+        minimumGames={minimumGames}
+        unfilteredTotalCount={unfilteredTotalCount}
+        onClearFilters={clearLibraryFilters}
+        onDisableMinimum={disableMinimumMatches}
+      />
 
       <div
         aria-busy={isUpdating}
@@ -700,6 +682,61 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
         />
       )}
     </div>
+  );
+}
+
+function LoadoutsEmptyNotice({
+  libraryError,
+  emptyKind,
+  firstPageHref,
+  minimumGames,
+  unfilteredTotalCount,
+  onClearFilters,
+  onDisableMinimum,
+}: {
+  libraryError?: 'request' | 'slot-frames';
+  emptyKind: LoadoutLibraryEmptyKind;
+  firstPageHref: string;
+  minimumGames: number;
+  unfilteredTotalCount?: number;
+  onClearFilters: () => void;
+  onDisableMinimum: () => void;
+}) {
+  if (libraryError) {
+    return (
+      <Empty
+        title="Unable to Load Loadouts"
+        description={
+          libraryError === 'slot-frames'
+            ? 'Slot-specific frame filters are unavailable. Reset gear filters to see your loadouts.'
+            : 'Please try again in a moment.'
+        }
+      />
+    );
+  }
+  if (emptyKind === 'past_last_page') {
+    return (
+      <Empty
+        title="No Loadouts on This Page"
+        description="Return to the first page to browse matching loadouts."
+      >
+        <Button asChild variant="outline" className="min-h-11">
+          <Link to={firstPageHref}>First page</Link>
+        </Button>
+      </Empty>
+    );
+  }
+  if (emptyKind === 'none') {
+    return null;
+  }
+  return (
+    <LoadoutLibraryEmptyState
+      kind={emptyKind}
+      minimumGames={minimumGames}
+      unfilteredTotalCount={unfilteredTotalCount}
+      onClearFilters={onClearFilters}
+      onDisableMinimum={onDisableMinimum}
+    />
   );
 }
 

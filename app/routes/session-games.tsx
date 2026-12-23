@@ -101,24 +101,34 @@ export function SessionGames({ params }: Route.ComponentProps) {
     );
   }
 
+  const showModeOrLoadoutEmpty =
+    hasModeOrLoadoutFilter && filteredMatches.length === 0;
+  const showTeammateEmpty =
+    !showModeOrLoadoutEmpty &&
+    hasTeammateFilter &&
+    filteredMatches.length === 0;
+
   return (
     <TooltipProvider>
       <div className="flex flex-col gap-4">
         {metaTags}
 
-        {hasModeOrLoadoutFilter && filteredMatches.length === 0 ? (
+        {showModeOrLoadoutEmpty && (
           <Empty
             title="No matches found"
             description="Try changing your filters."
           />
-        ) : hasTeammateFilter && filteredMatches.length === 0 ? (
+        )}
+        {showTeammateEmpty && (
           <EmptyFilteredMatches
             selectedCompanions={selectedCompanions}
             excludedCompanions={excludedCompanions}
             onClearFilters={clearFilters}
             context="games"
           />
-        ) : (
+        )}
+        {!showModeOrLoadoutEmpty &&
+          !showTeammateEmpty &&
           filteredMatches.map((match, index, matches) => {
             const loadout = match.snapshotId
               ? loadouts?.[match.snapshotId]
@@ -159,8 +169,7 @@ export function SessionGames({ params }: Route.ComponentProps) {
                 </SessionMatchCard>
               </div>
             );
-          })
-        )}
+          })}
       </div>
     </TooltipProvider>
   );

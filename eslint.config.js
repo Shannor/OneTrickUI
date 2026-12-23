@@ -24,6 +24,9 @@ export default defineConfig([
         },
       },
     },
+    rules: {
+      'no-nested-ternary': 'error',
+    },
   },
   reactHooks.configs.flat.recommended,
   reactYouMightNotNeedAnEffect.configs.recommended,
@@ -31,12 +34,6 @@ export default defineConfig([
     files: ['app/.server/**', 'app/actions/**', '**/*.server.ts'],
     rules: {
       'react-hooks/rules-of-hooks': 'off',
-    },
-  },
-  {
-    files: ['app/lib/recommendations/**/*.{ts,tsx}'],
-    rules: {
-      'no-nested-ternary': 'error',
     },
   },
   {
