@@ -987,5 +987,269 @@ describe('Loadouts Route Component', () => {
         screen.getByRole('searchbox', { name: 'Search loadouts' }),
       ).toHaveValue('');
     });
+
+    it('shows a filtered result strip and clears filters while keeping sort and comparison params', async () => {
+      const user = userEvent.setup();
+      vi.mocked(getAuth).mockResolvedValue(createFixtureAuth('user-1', '123'));
+      vi.mocked(getSnapshots).mockImplementation(async ({ query }) => {
+        const filtered = Boolean(query.search || query.kineticFrame);
+        return apiOk({
+          items: [olderSnapshot],
+          facets,
+          totalCount: filtered ? 3 : 42,
+          unfilteredTotalCount: 42,
+        });
+      });
+      const { router } = renderLibraryRoute(
+        '?search=Solar&kineticFrame=401&mode=trials&minimum=10&page=2&sortBy=kd_ratio&sortDir=asc&compare=snap-1',
+      );
+
+      expect(await screen.findByText('Showing 3 of 42 loadouts')).toBeVisible();
+      const clearButton = screen.getByRole('button', {
+        name: 'Clear filters',
+      });
+      await user.click(clearButton);
+
+      await waitFor(() => {
+        const params = new URLSearchParams(router.state.location.search);
+        expect(Object.fromEntries(params)).toEqual({
+          sortBy: 'kd_ratio',
+          sortDir: 'asc',
+          compare: 'snap-1',
+        });
+      });
+      expect(
+        screen.queryByText(/Showing \d+ of \d+ loadouts/),
+      ).not.toBeInTheDocument();
+    });
+
+    it('hides the strip when all loadouts are shown and surfaces hidden default-minimum counts', async () => {
+      const user = userEvent.setup();
+      vi.mocked(getSnapshots).mockImplementation(async ({ query }) => ({
+        ...apiOk({
+          items: [olderSnapshot],
+          facets,
+          totalCount: query.minimumGames === 0 ? 42 : 12,
+          unfilteredTotalCount: 42,
+        }),
+      }));
+      const { router } = renderLibraryRoute('');
+
+      expect(
+        await screen.findByText('Showing 12 of 42 loadouts'),
+      ).toBeVisible();
+      expect(
+        screen.queryByRole('button', { name: 'Clear filters' }),
+      ).not.toBeInTheDocument();
+
+      await user.click(
+        screen.getByRole('button', {
+          name: 'Show all loadouts (Minimum Matches: Off)',
+        }),
+      );
+      await waitFor(() => {
+        expect(
+          new URLSearchParams(router.state.location.search).get('minimum'),
+        ).toBe('0');
+      });
+      expect(
+        screen.queryByText(/Showing \d+ of \d+ loadouts/),
+      ).not.toBeInTheDocument();
+    });
+
+    it('renders a contextual zero-match empty state with Clear filters and Minimum Matches Off actions', async () => {
+      const user = userEvent.setup();
+      vi.mocked(getSnapshots).mockImplementation(async ({ query }) =>
+        apiOk({
+          items: query.minimumGames === 0 ? [olderSnapshot] : [],
+          facets,
+          totalCount: query.minimumGames === 0 ? 1 : 0,
+          unfilteredTotalCount: 42,
+        }),
+      );
+      const { router } = renderLibraryRoute('?search=Solar&kineticFrame=401');
+
+      expect(
+        await screen.findByRole('heading', {
+          name: 'No Loadouts Match Your Filters',
+        }),
+      ).toBeVisible();
+      expect(screen.getByText('Showing 0 of 42 loadouts')).toBeVisible();
+      expect(
+        screen.getAllByRole('button', { name: 'Clear filters' }),
+      ).toHaveLength(1);
+
+      await user.click(
+        screen.getByRole('button', {
+          name: 'Show all loadouts (Minimum Matches: Off)',
+        }),
+      );
+      await waitFor(() => {
+        const params = new URLSearchParams(router.state.location.search);
+        expect(params.get('minimum')).toBe('0');
+        expect(params.get('search')).toBe('Solar');
+        expect(params.get('kineticFrame')).toBe('401');
+      });
+      expect(await screen.findByText('Showing 1 of 42 loadouts')).toBeVisible();
+    });
+
+    it('hides the Minimum Matches Off action when minimum is already off', async () => {
+      vi.mocked(getSnapshots).mockResolvedValueOnce(
+        apiOk({
+          items: [],
+          facets,
+          totalCount: 0,
+          unfilteredTotalCount: 42,
+        }),
+      );
+      renderLibraryRoute('?search=NoMatch&minimum=0');
+
+      expect(
+        await screen.findByRole('heading', {
+          name: 'No Loadouts Match Your Filters',
+        }),
+      ).toBeVisible();
+      expect(
+        screen.getByRole('button', { name: 'Clear filters' }),
+      ).toBeVisible();
+      expect(
+        screen.queryByRole('button', {
+          name: 'Show all loadouts (Minimum Matches: Off)',
+        }),
+      ).not.toBeInTheDocument();
+    });
+
+    it.each([
+      [42, 'None of your 42 loadouts meet the 5-match minimum.'],
+      [1, 'Your 1 loadout does not meet the 5-match minimum.'],
+    ])(
+      'distinguishes loadouts hidden only by Minimum Matches from an empty library (%d total)',
+      async (unfilteredTotalCount, expectedDescription) => {
+        vi.mocked(getSnapshots).mockResolvedValueOnce(
+          apiOk({
+            items: [],
+            facets,
+            totalCount: 0,
+            unfilteredTotalCount,
+          }),
+        );
+        renderLibraryRoute('');
+
+        expect(
+          await screen.findByRole('heading', {
+            name: 'No Loadouts Match Your Filters',
+          }),
+        ).toBeVisible();
+        expect(screen.getByText(expectedDescription)).toBeVisible();
+        expect(
+          screen.queryByRole('button', { name: 'Clear filters' }),
+        ).not.toBeInTheDocument();
+        expect(
+          screen.getByRole('button', {
+            name: 'Show all loadouts (Minimum Matches: Off)',
+          }),
+        ).toBeVisible();
+      },
+    );
+
+    it('falls back to the generic empty state when the character has no loadouts recorded yet', async () => {
+      vi.mocked(getSnapshots).mockResolvedValueOnce(
+        apiOk({
+          items: [],
+          facets,
+          totalCount: 0,
+          unfilteredTotalCount: 0,
+        }),
+      );
+      renderLibraryRoute('');
+
+      expect(
+        await screen.findByRole('heading', { name: 'Get in the Crucible!' }),
+      ).toBeVisible();
+      expect(
+        screen.queryByText(/Showing \d+ of \d+ loadouts/),
+      ).not.toBeInTheDocument();
+    });
+
+    it('keeps Clear filters accessible in the strip when active filters are applied to an empty library', async () => {
+      vi.mocked(getSnapshots).mockResolvedValueOnce(
+        apiOk({
+          items: [],
+          facets,
+          totalCount: 0,
+          unfilteredTotalCount: 0,
+        }),
+      );
+      renderLibraryRoute('?search=Solar');
+
+      expect(
+        await screen.findByRole('heading', { name: 'Get in the Crucible!' }),
+      ).toBeVisible();
+      expect(screen.getByText('Showing 0 of 0 loadouts')).toBeVisible();
+      expect(
+        screen.getByRole('button', { name: 'Clear filters' }),
+      ).toBeVisible();
+    });
+
+    it('offers a link back to page 1 instead of a filter empty state when past the last page', async () => {
+      vi.mocked(getSnapshots).mockResolvedValueOnce(
+        apiOk({
+          items: [],
+          facets,
+          totalCount: 12,
+          unfilteredTotalCount: 42,
+        }),
+      );
+      renderLibraryRoute('?search=Solar&page=3');
+
+      expect(
+        await screen.findByRole('heading', {
+          name: 'No Loadouts on This Page',
+        }),
+      ).toBeVisible();
+      expect(screen.getByRole('link', { name: 'First page' })).toHaveAttribute(
+        'href',
+        `${path}?search=Solar`,
+      );
+    });
+
+    it('keeps the original empty state and hides the result strip when the feature flag is off', async () => {
+      vi.stubEnv('ENABLE_LOADOUT_FILTERS', 'false');
+      vi.mocked(getSnapshots).mockResolvedValueOnce(
+        apiOk({
+          items: [],
+          facets,
+          totalCount: 0,
+          unfilteredTotalCount: 42,
+        }),
+      );
+      renderLibraryRoute('?search=Solar');
+
+      expect(
+        await screen.findByRole('heading', { name: 'Get in the Crucible!' }),
+      ).toBeVisible();
+      expect(
+        screen.queryByText(/Showing \d+ of \d+ loadouts/),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Clear filters' }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('falls back to matching count when unfilteredTotalCount is absent', async () => {
+      vi.mocked(getSnapshots).mockResolvedValueOnce(
+        apiOk({
+          items: [olderSnapshot],
+          facets,
+          totalCount: 1,
+        }),
+      );
+      renderLibraryRoute('?search=Solar');
+
+      expect(await screen.findByText('1 matching loadout')).toBeVisible();
+      expect(
+        screen.getByRole('button', { name: 'Clear filters' }),
+      ).toBeVisible();
+    });
   });
 });

@@ -1,15 +1,18 @@
 import type {
+  GameMode,
   GetSnapshotsData,
   SnapshotFacetOptions,
   SnapshotLibraryFacets,
 } from '~/api';
 
 import {
+  GEAR_FILTER_PARAMS,
   GEAR_WEAPON_SLOTS,
   type GearFacetItem,
   type GearFilterOptions,
   type GearFilterSelection,
   type GearWeaponSlot,
+  hasActiveGearFilter,
   parseGearFilters,
   writeGearFilters,
 } from './gear-filters';
@@ -88,6 +91,30 @@ export function hasLoadoutSlotFrameFacets(
   return GEAR_WEAPON_SLOTS.some((slot) =>
     Array.isArray(facets?.[`${slot}Frame`]),
   );
+}
+
+export function hasActiveLoadoutLibraryFilters(
+  filters: LoadoutLibraryFilters,
+  gameMode: GameMode,
+  minimumGames: number,
+  defaultMinimumGames: number,
+): boolean {
+  return (
+    Boolean(filters.search) ||
+    hasActiveGearFilter(filters.gear) ||
+    gameMode !== 'allGameModes' ||
+    minimumGames > defaultMinimumGames
+  );
+}
+
+export function clearLoadoutLibraryFilters(params: URLSearchParams): void {
+  params.delete('mode');
+  params.delete('minimum');
+  params.delete('page');
+  params.delete('search');
+  for (const key of Object.values(GEAR_FILTER_PARAMS)) {
+    params.delete(key);
+  }
 }
 
 function toFacetItems(facets: SnapshotFacetOptions = []): GearFacetItem[] {
