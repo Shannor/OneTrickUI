@@ -40,11 +40,11 @@ import {
   type LoadoutLibraryFilters,
   buildLoadoutLibraryQuery,
   clearLoadoutLibraryFilters,
-  hasActiveLoadoutLibraryFilters,
   hasLoadoutSlotFrame,
   hasLoadoutSlotFrameFacets,
   parseLoadoutLibraryFilters,
   parseLoadoutSortDirection,
+  resolveLoadoutLibraryViewState,
   toLoadoutGearOptions,
   writeLoadoutLibraryFilters,
 } from '~/lib/loadout-library-filters';
@@ -312,35 +312,17 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
   const unfilteredTotalCount = libraryEnabled
     ? loadouts?.unfilteredTotalCount
     : undefined;
-  const hasActiveFilters = library
-    ? hasActiveLoadoutLibraryFilters(
-        library,
-        gameMode,
-        minimumGames,
-        DEFAULT_MINIMUM_GAMES,
-      )
-    : false;
-  const hasHiddenByMinimum =
-    libraryEnabled &&
-    minimumGames > 0 &&
-    totalCount !== undefined &&
-    unfilteredTotalCount !== undefined &&
-    totalCount < unfilteredTotalCount;
-  const showResultStrip =
-    libraryEnabled && !libraryError && (hasActiveFilters || hasHiddenByMinimum);
-  const isPastLastPage =
-    libraryEnabled &&
-    !libraryError &&
-    displayLoadouts.length === 0 &&
-    page > 1 &&
-    (totalCount ?? 0) > 0;
-  const showFilterEmptyState =
-    libraryEnabled &&
-    !libraryError &&
-    displayLoadouts.length === 0 &&
-    !isPastLastPage &&
-    unfilteredTotalCount !== 0 &&
-    (hasActiveFilters || (minimumGames > 0 && (unfilteredTotalCount ?? 0) > 0));
+  const viewState = resolveLoadoutLibraryViewState({
+    library,
+    libraryError,
+    gameMode,
+    minimumGames,
+    defaultMinimumGames: DEFAULT_MINIMUM_GAMES,
+    page,
+    itemCount: displayLoadouts.length,
+    totalCount,
+    unfilteredTotalCount,
+  });
   const hasNextPage =
     totalCount === undefined
       ? rawItems.length === PAGE_SIZE
@@ -615,13 +597,13 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
         )}
       </div>
 
-      {showResultStrip && (
+      {viewState.showResultStrip && (
         <LoadoutLibraryResultStrip
           totalCount={totalCount}
           unfilteredTotalCount={unfilteredTotalCount}
-          hasActiveFilters={hasActiveFilters}
-          canShowAll={hasHiddenByMinimum}
-          showActions={!showFilterEmptyState}
+          hasActiveFilters={viewState.hasActiveFilters}
+          canShowAll={viewState.hasHiddenByMinimum}
+          showActions={viewState.showStripActions}
           onClearFilters={clearLibraryFilters}
           onDisableMinimum={disableMinimumMatches}
         />
@@ -636,31 +618,25 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
               : 'Please try again in a moment.'
           }
         />
+      ) : viewState.emptyKind === 'past_last_page' ? (
+        <Empty
+          title="No Loadouts on This Page"
+          description="Return to the first page to browse matching loadouts."
+        >
+          <Button asChild variant="outline" className="min-h-11">
+            <Link to={buildPageUrl(1)}>First page</Link>
+          </Button>
+        </Empty>
       ) : (
-        displayLoadouts.length === 0 &&
-        (isPastLastPage ? (
-          <Empty
-            title="No Loadouts on This Page"
-            description="Return to the first page to browse matching loadouts."
-          >
-            <Button asChild variant="outline" className="min-h-11">
-              <Link to={buildPageUrl(1)}>First page</Link>
-            </Button>
-          </Empty>
-        ) : libraryEnabled ? (
+        viewState.emptyKind !== 'none' && (
           <LoadoutLibraryEmptyState
-            hasActiveFilters={hasActiveFilters}
+            kind={viewState.emptyKind}
             minimumGames={minimumGames}
             unfilteredTotalCount={unfilteredTotalCount}
             onClearFilters={clearLibraryFilters}
             onDisableMinimum={disableMinimumMatches}
           />
-        ) : (
-          <Empty
-            title="Get in the Crucible!"
-            description="Play more games so your loadouts will start showing up!"
-          />
-        ))
+        )
       )}
 
       <div

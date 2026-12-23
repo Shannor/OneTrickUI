@@ -117,6 +117,116 @@ export function clearLoadoutLibraryFilters(params: URLSearchParams): void {
   }
 }
 
+export type LoadoutLibraryEmptyKind =
+  | 'none'
+  | 'past_last_page'
+  | 'empty_library'
+  | 'filtered_empty'
+  | 'minimum_only';
+
+export interface LoadoutLibraryViewState {
+  hasActiveFilters: boolean;
+  hasHiddenByMinimum: boolean;
+  showResultStrip: boolean;
+  showStripActions: boolean;
+  emptyKind: LoadoutLibraryEmptyKind;
+}
+
+function resolveEmptyKind({
+  itemCount,
+  page,
+  totalCount,
+  unfilteredTotalCount,
+  minimumGames,
+  hasActiveFilters,
+}: {
+  itemCount: number;
+  page: number;
+  totalCount?: number;
+  unfilteredTotalCount?: number;
+  minimumGames: number;
+  hasActiveFilters: boolean;
+}): LoadoutLibraryEmptyKind {
+  if (itemCount > 0) return 'none';
+  if (page > 1 && (totalCount ?? 0) > 0) return 'past_last_page';
+  if (unfilteredTotalCount === 0) return 'empty_library';
+  if (hasActiveFilters) return 'filtered_empty';
+  if (minimumGames > 0) return 'minimum_only';
+  return 'empty_library';
+}
+
+export function resolveLoadoutLibraryViewState({
+  library,
+  libraryError,
+  gameMode,
+  minimumGames,
+  defaultMinimumGames,
+  page,
+  itemCount,
+  totalCount,
+  unfilteredTotalCount,
+}: {
+  library?: LoadoutLibraryFilters;
+  libraryError?: 'request' | 'slot-frames';
+  gameMode: GameMode;
+  minimumGames: number;
+  defaultMinimumGames: number;
+  page: number;
+  itemCount: number;
+  totalCount?: number;
+  unfilteredTotalCount?: number;
+}): LoadoutLibraryViewState {
+  if (!library) {
+    return {
+      hasActiveFilters: false,
+      hasHiddenByMinimum: false,
+      showResultStrip: false,
+      showStripActions: false,
+      emptyKind: itemCount === 0 ? 'empty_library' : 'none',
+    };
+  }
+
+  const hasActiveFilters = hasActiveLoadoutLibraryFilters(
+    library,
+    gameMode,
+    minimumGames,
+    defaultMinimumGames,
+  );
+  const hasHiddenByMinimum =
+    minimumGames > 0 &&
+    totalCount !== undefined &&
+    unfilteredTotalCount !== undefined &&
+    totalCount < unfilteredTotalCount;
+
+  if (libraryError) {
+    return {
+      hasActiveFilters,
+      hasHiddenByMinimum,
+      showResultStrip: false,
+      showStripActions: false,
+      emptyKind: 'none',
+    };
+  }
+
+  const emptyKind = resolveEmptyKind({
+    itemCount,
+    page,
+    totalCount,
+    unfilteredTotalCount,
+    minimumGames,
+    hasActiveFilters,
+  });
+
+  return {
+    hasActiveFilters,
+    hasHiddenByMinimum,
+    showResultStrip: hasActiveFilters || hasHiddenByMinimum,
+    showStripActions:
+      emptyKind !== 'filtered_empty' && emptyKind !== 'minimum_only',
+    emptyKind,
+  };
+}
+
 function toFacetItems(facets: SnapshotFacetOptions = []): GearFacetItem[] {
   return facets.map(({ value, label, count, icon, tierType }) => ({
     value,

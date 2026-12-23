@@ -1122,15 +1122,18 @@ describe('Loadouts Route Component', () => {
     it.each([
       [42, 'None of your 42 loadouts meet the 5-match minimum.'],
       [1, 'Your 1 loadout does not meet the 5-match minimum.'],
+      [undefined, 'No loadouts meet the 5-match minimum.'],
     ])(
-      'distinguishes loadouts hidden only by Minimum Matches from an empty library (%d total)',
+      'distinguishes loadouts hidden only by Minimum Matches from an empty library (%s total)',
       async (unfilteredTotalCount, expectedDescription) => {
         vi.mocked(getSnapshots).mockResolvedValueOnce(
           apiOk({
             items: [],
             facets,
             totalCount: 0,
-            unfilteredTotalCount,
+            ...(unfilteredTotalCount !== undefined
+              ? { unfilteredTotalCount }
+              : {}),
           }),
         );
         renderLibraryRoute('');
