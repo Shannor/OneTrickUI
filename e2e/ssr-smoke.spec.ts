@@ -535,6 +535,9 @@ test.describe('SSR smoke journeys', () => {
     await expect(
       explorer.getByRole('button', { name: /Adaptive Frame.*10 matches/ }),
     ).toHaveAttribute('aria-expanded', 'true');
+    await expect(
+      explorer.getByRole('button', { name: /Precision Frame/ }),
+    ).toHaveCount(0);
     await expect(explorer.getByText('Rose', { exact: true })).toBeVisible();
     await expect(
       explorer.getByRole('region', { name: 'Energy pairings' }),
@@ -599,7 +602,7 @@ test.describe('SSR smoke journeys', () => {
     );
     await expect(
       breakdown.getByRole('button', { name: /Adaptive Frame/ }),
-    ).toBeVisible();
+    ).toHaveCount(0);
     await expect(page).toHaveURL(
       (url) => url.searchParams.get('weaponFrame') === 'Precision Frame',
     );

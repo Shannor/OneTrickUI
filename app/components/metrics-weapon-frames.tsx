@@ -122,14 +122,18 @@ function WeaponTypeResults({
   openFrame?: WeaponFrameBreakdown;
   onChange: (selection: MetricsWeaponFrameSelection) => void;
 }) {
+  const frames = openFrame ? [openFrame] : type.frames;
+
   return (
     <>
-      <div className="flex flex-wrap gap-x-4 gap-y-1 px-4 py-2 text-sm font-medium tabular-nums">
-        <Performance {...type} />
-      </div>
-      {type.frames.length > 0 && (
+      {!openFrame && (
+        <div className="flex flex-wrap gap-x-4 gap-y-1 px-4 py-2 text-sm font-medium tabular-nums">
+          <Performance {...type} />
+        </div>
+      )}
+      {frames.length > 0 && (
         <div className="divide-y divide-border/60">
-          {type.frames.map((frame) => (
+          {frames.map((frame) => (
             <Collapsible
               key={frame.name}
               open={frame === openFrame}
@@ -223,7 +227,7 @@ export function MetricsWeaponFrames({
             mode.
           </p>
         )}
-        {type && (
+        {type && !unavailable && (
           <WeaponTypeResults
             type={type}
             openFrame={openFrame}
