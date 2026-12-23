@@ -1,3 +1,4 @@
+import { getScopedMatchKillTotals } from './attribution';
 import { selectScopedMatches } from './context';
 import {
   addKillSample,
@@ -22,7 +23,7 @@ import type {
 
 export function ready<TInsight>(
   insight: TInsight,
-): EvaluationOutcome<TInsight> {
+): EvaluationOutcome<TInsight, never> {
   return { status: 'ready', insight };
 }
 
@@ -78,14 +79,27 @@ export function evaluateScopePerformance(
   scope: GearScope,
 ): EvaluationOutcome<ScopePerformanceInsight> {
   const matches = selectScopedMatches(ctx, scope);
-  if (matches.length === 0) {
-    return notApplicable();
-  }
-
-  const isFocusScope = Boolean(scope.snapshotId?.trim());
+  const snapshotId = scope.snapshotId?.trim();
+  const isFocusScope = Boolean(snapshotId);
   const requiredGames = isFocusScope
     ? ctx.thresholds.focusCalibrationGames
     : ctx.thresholds.minPairingGames;
+
+  if (matches.length === 0) {
+    if (snapshotId && ctx.snapshots[snapshotId]?.isFocused) {
+      return insufficientSample(
+        createSampleGap({
+          code: 'calibration_incomplete',
+          currentGames: 0,
+          requiredGames,
+          candidateCount: 1,
+          qualifyingCount: 0,
+          requiredCandidates: 1,
+        }),
+      );
+    }
+    return notApplicable();
+  }
 
   if (matches.length < requiredGames) {
     return insufficientSample(
@@ -107,23 +121,24 @@ export function evaluateScopePerformance(
   let precisionKills = 0;
 
   for (const match of matches) {
+    const scopedKills = getScopedMatchKillTotals(match, scope);
     addMatchToAccumulator(overallAcc, match);
-    weaponKills += match.totalWeaponKills;
-    precisionKills += match.totalPrecisionKills;
+    weaponKills += scopedKills.weaponKills;
+    precisionKills += scopedKills.precisionKills;
 
     if (match.modeBucket === 'threeVsThree') {
       addKillSample(
         threeVsThreeAcc,
         match,
-        match.totalWeaponKills,
-        match.totalPrecisionKills,
+        scopedKills.weaponKills,
+        scopedKills.precisionKills,
       );
     } else if (match.modeBucket === 'sixVsSix') {
       addKillSample(
         sixVsSixAcc,
         match,
-        match.totalWeaponKills,
-        match.totalPrecisionKills,
+        scopedKills.weaponKills,
+        scopedKills.precisionKills,
       );
     }
   }

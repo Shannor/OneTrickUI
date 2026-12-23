@@ -12,6 +12,7 @@ import {
   buildTraitPerkSignature,
   buildWeaponRollKey,
   getFrameFiltersFromScope,
+  getWeaponsInFrameScope,
   hasActiveGearFacet,
   isReliableSnapshotMatch,
   matchesGearScope,
@@ -321,5 +322,29 @@ describe('recommendations/attribution', () => {
       { hash: '9999' },
     ]);
     expect(getFrameFiltersFromScope({ intrinsicFrame: '0' })).toEqual([]);
+  });
+
+  it('treats whitespace-only weapon type filters as empty in getWeaponsInFrameScope', () => {
+    const equipped = [
+      resolveAttributedWeapon(
+        String(ROSE_HASH),
+        makeTelemetryWeaponSummary({
+          itemHash: ROSE_HASH,
+          name: 'Rose',
+          bucketHash: BigInt(KineticBucket),
+          tierType: 5,
+          weaponFrame: LIGHTWEIGHT_FRAME,
+        }),
+        undefined,
+        'kinetic',
+      ),
+    ];
+
+    expect(
+      getWeaponsInFrameScope(equipped, {
+        kineticType: '   ',
+        intrinsicFrame: '1001',
+      }),
+    ).toEqual(equipped);
   });
 });

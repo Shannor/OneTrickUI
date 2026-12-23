@@ -214,4 +214,90 @@ describe('recommendations/context', () => {
       }).map((m) => m.activityId),
     ).toEqual(['m-1', 'm-2']);
   });
+
+  it('indexes reliable snapshotId and originalSnapshotId even when summaries are missing from input.snapshots', () => {
+    const ctx = createEvaluationContext(
+      makeCharacterTelemetry({
+        matches: [
+          makeTelemetryMatch({
+            activityId: 'm-missing-primary',
+            snapshotId: ' snap-omitted-primary ',
+            snapshotConfidence: 'high',
+          }),
+          makeTelemetryMatch({
+            activityId: 'm-missing-original',
+            snapshotId: 'snap-present',
+            originalSnapshotId: ' snap-omitted-original ',
+            snapshotConfidence: 'medium',
+          }),
+          makeTelemetryMatch({
+            activityId: 'm-unreliable',
+            snapshotId: 'snap-omitted-primary',
+            snapshotConfidence: 'noMatch',
+          }),
+        ],
+        snapshots: {
+          'snap-present': makeTelemetrySnapshotSummary({
+            id: 'snap-present',
+            name: 'Present',
+          }),
+        },
+      }),
+    );
+
+    expect(ctx.indexes.bySnapshotId.get('snap-omitted-primary')).toEqual([0]);
+    expect(
+      ctx.indexes.byOriginalSnapshotId.get('snap-omitted-original'),
+    ).toEqual([1]);
+    expect(
+      selectScopedMatches(ctx, { snapshotId: 'snap-omitted-primary' }).map(
+        (m) => m.activityId,
+      ),
+    ).toEqual(['m-missing-primary']);
+    expect(
+      selectScopedMatches(ctx, { snapshotId: 'snap-omitted-original' }).map(
+        (m) => m.activityId,
+      ),
+    ).toEqual(['m-missing-original']);
+  });
+
+  it('excludes un-snapshotted kill-attributed weapons from byFrameHash', () => {
+    const framedRose = makeTelemetryWeaponSummary({
+      itemHash: ROSE_HASH,
+      name: 'Rose',
+      bucketHash: BigInt(KineticBucket),
+      tierType: 5,
+      weaponFrame: { hash: 1001n, name: 'Lightweight Frame' },
+    });
+
+    const ctx = createEvaluationContext(
+      makeCharacterTelemetry({
+        matches: [
+          makeTelemetryMatch({
+            activityId: 'm-kill-only',
+            snapshotConfidence: 'noMatch',
+            weaponKills: { [String(ROSE_HASH)]: 5 },
+          }),
+          makeTelemetryMatch({
+            activityId: 'm-equipped',
+            snapshotId: 'snap-equipped',
+            snapshotConfidence: 'high',
+          }),
+        ],
+        snapshots: {
+          'snap-equipped': makeTelemetrySnapshotSummary({
+            id: 'snap-equipped',
+            name: 'Equipped',
+            kinetic: framedRose,
+          }),
+        },
+        weapons: {
+          [String(ROSE_HASH)]: framedRose,
+        },
+      }),
+    );
+
+    expect(ctx.indexes.byWeaponHash.get(String(ROSE_HASH))).toEqual([0, 1]);
+    expect(ctx.indexes.byFrameHash.get('1001')).toEqual([1]);
+  });
 });

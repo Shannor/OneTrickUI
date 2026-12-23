@@ -426,13 +426,120 @@ export function getWeaponsInFrameScope(
   if (slot) {
     return equipped.filter((item) => item.slot === slot);
   }
-  if (!scope.kineticType && !scope.energyType && !scope.powerType) {
+  const hasTypeFilter = RECOMMENDATION_WEAPON_SLOTS.some((itemSlot) =>
+    Boolean(getScopeSlotFilter(scope, itemSlot).weaponType),
+  );
+  if (!hasTypeFilter) {
     return equipped;
   }
   return equipped.filter((item) => {
     const type = item.slot && getScopeSlotFilter(scope, item.slot).weaponType;
     return Boolean(type && type === item.itemTypeDisplayName);
   });
+}
+
+export function getScopedMatchKillTotals(
+  match: IndexedMatch,
+  scope: GearScope,
+): { weaponKills: number; precisionKills: number } {
+  const frameFilters = getFrameFiltersFromScope(scope);
+  const hasWeaponFilter = hasAnyWeaponScope(scope);
+  const weaponRoll = scope.weaponRoll?.trim() ?? '';
+  const traitPerkKey = scope.traitPerk
+    ? normalizeTraitPerkNameKey(scope.traitPerk)
+    : '';
+  const hasPerkOrRollFilter = Boolean(weaponRoll || traitPerkKey);
+
+  if (!hasWeaponFilter && frameFilters.length === 0 && !hasPerkOrRollFilter) {
+    return {
+      weaponKills: match.totalWeaponKills,
+      precisionKills: match.totalPrecisionKills,
+    };
+  }
+
+  const matchesPerkOrRoll = (item: AttributedWeapon): boolean => {
+    if (weaponRoll && item.rollKey !== weaponRoll) {
+      return false;
+    }
+    if (traitPerkKey && !item.traitPerkNameKeys.includes(traitPerkKey)) {
+      return false;
+    }
+    return true;
+  };
+
+  const frameMatches = new Set<string>();
+  const equipped = match.equippedWeapons ?? [];
+  for (const { slot, hash } of frameFilters) {
+    for (const item of getWeaponsInFrameScope(equipped, scope, slot)) {
+      if (item.intrinsicFrame?.hash === hash) {
+        frameMatches.add(item.itemHash);
+      }
+    }
+  }
+
+  const matchedHashes = new Set<string>();
+
+  if (hasWeaponFilter) {
+    for (const slot of RECOMMENDATION_WEAPON_SLOTS) {
+      const filter = getScopeSlotFilter(scope, slot);
+      if (!filter.weapon && !filter.weaponType) {
+        continue;
+      }
+      const slotHasFrameFilter = frameFilters.some(
+        (frame) => frame.slot === slot,
+      );
+      for (const item of match.weapons) {
+        if (item.slot !== slot) {
+          continue;
+        }
+        const slotMatches = filter.weapon
+          ? item.itemHash === filter.weapon
+          : item.itemTypeDisplayName === filter.weaponType;
+        if (!slotMatches || !matchesPerkOrRoll(item)) {
+          continue;
+        }
+        if (slotHasFrameFilter && !frameMatches.has(item.itemHash)) {
+          continue;
+        }
+        matchedHashes.add(item.itemHash);
+      }
+    }
+    for (const { slot, hash } of frameFilters) {
+      if (slot) {
+        const filter = getScopeSlotFilter(scope, slot);
+        if (filter.weapon || filter.weaponType) {
+          continue;
+        }
+      }
+      for (const item of getWeaponsInFrameScope(equipped, scope, slot)) {
+        if (item.intrinsicFrame?.hash === hash) {
+          matchedHashes.add(item.itemHash);
+        }
+      }
+    }
+  } else if (hasPerkOrRollFilter) {
+    for (const item of match.weapons) {
+      if (!matchesPerkOrRoll(item)) {
+        continue;
+      }
+      if (frameFilters.length > 0 && !frameMatches.has(item.itemHash)) {
+        continue;
+      }
+      matchedHashes.add(item.itemHash);
+    }
+  } else {
+    for (const hash of frameMatches) {
+      matchedHashes.add(hash);
+    }
+  }
+
+  let weaponKills = 0;
+  let precisionKills = 0;
+  for (const hash of matchedHashes) {
+    weaponKills += match.weaponKills[hash] ?? 0;
+    precisionKills += match.weaponPrecisionKills[hash] ?? 0;
+  }
+  return { weaponKills, precisionKills };
 }
 
 export function getWeaponsInPerkScope(

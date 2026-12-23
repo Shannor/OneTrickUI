@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { KineticBucket } from '~/constants/hashes';
+import { EnergyBucket, KineticBucket } from '~/constants/hashes';
 import {
   makeCharacterTelemetry,
   makeTelemetryMatch,
@@ -17,9 +17,10 @@ import {
   ready,
   runEvaluators,
 } from './engine';
-import { DEFAULT_THRESHOLDS } from './types';
+import { DEFAULT_THRESHOLDS, type Evaluator } from './types';
 
 const ROSE_HASH = 882778888n;
+const MATADOR_HASH = 2995271001n;
 
 function makeMatches(count: number, snapshotId: string) {
   return Array.from({ length: count }, (_, idx) =>
@@ -189,5 +190,142 @@ describe('recommendations/engine', () => {
     expect(results.perf.status).toBe('insufficient_sample');
     expect(results.skipped.status).toBe('not_applicable');
     expect(JSON.parse(JSON.stringify(results))).toEqual(results);
+  });
+
+  it('allows ready() inside evaluators with custom gap types and reports 0/15 for focused snapshots with zero matches', () => {
+    const customEvaluator: Evaluator<
+      { readonly flag: boolean },
+      { readonly value: number },
+      { readonly customReason: string }
+    > = (_ctx, scope) =>
+      scope.flag
+        ? ready({ value: 42 })
+        : insufficientSample({ customReason: 'disabled' });
+
+    const ctx = createEvaluationContext(
+      makeCharacterTelemetry({
+        matches: [],
+        snapshots: {
+          'snap-focused-empty': makeTelemetrySnapshotSummary({
+            id: 'snap-focused-empty',
+            name: 'New Focus',
+            isFocused: true,
+          }),
+          'snap-unfocused-empty': makeTelemetrySnapshotSummary({
+            id: 'snap-unfocused-empty',
+            name: 'Old Unfocused',
+            isFocused: false,
+          }),
+        },
+      }),
+    );
+
+    expect(customEvaluator(ctx, { flag: true })).toEqual({
+      status: 'ready',
+      insight: { value: 42 },
+    });
+    expect(customEvaluator(ctx, { flag: false })).toEqual({
+      status: 'insufficient_sample',
+      gap: { customReason: 'disabled' },
+    });
+
+    expect(
+      evaluateScopePerformance(ctx, { snapshotId: 'snap-focused-empty' }),
+    ).toEqual({
+      status: 'insufficient_sample',
+      gap: {
+        code: 'calibration_incomplete',
+        currentGames: 0,
+        requiredGames: DEFAULT_THRESHOLDS.focusCalibrationGames,
+        candidateCount: 1,
+        qualifyingCount: 0,
+        requiredCandidates: 1,
+      },
+    });
+    expect(
+      evaluateScopePerformance(ctx, { snapshotId: 'snap-unfocused-empty' }),
+    ).toEqual({ status: 'not_applicable' });
+    expect(
+      evaluateScopePerformance(ctx, { snapshotId: 'snap-unknown' }),
+    ).toEqual({ status: 'not_applicable' });
+  });
+
+  it('scopes weapon kills and critKillPct to matching weapon facets while keeping snapshot scopes match-wide', () => {
+    const roseWeapon = makeTelemetryWeaponSummary({
+      itemHash: ROSE_HASH,
+      name: 'Rose',
+      bucketHash: BigInt(KineticBucket),
+      tierType: 5,
+      weaponFrame: { hash: 1001n, name: 'Lightweight Frame' },
+    });
+    const matadorWeapon = makeTelemetryWeaponSummary({
+      itemHash: MATADOR_HASH,
+      name: 'Matador 64',
+      bucketHash: BigInt(EnergyBucket),
+      tierType: 5,
+      weaponFrame: { hash: 2002n, name: 'Precision Frame' },
+    });
+    const snap = makeTelemetrySnapshotSummary({
+      id: 'snap-dual',
+      name: 'Dual',
+      kinetic: roseWeapon,
+      energy: matadorWeapon,
+    });
+
+    const ctx = createEvaluationContext(
+      makeCharacterTelemetry({
+        matches: Array.from({ length: 5 }, (_, idx) =>
+          makeTelemetryMatch({
+            activityId: `dual-${idx + 1}`,
+            snapshotId: 'snap-dual',
+            snapshotConfidence: 'high',
+            weaponKills: {
+              [String(ROSE_HASH)]: 5,
+              [String(MATADOR_HASH)]: 5,
+            },
+            weaponPrecisionKills: {
+              [String(ROSE_HASH)]: 4,
+              [String(MATADOR_HASH)]: 0,
+            },
+          }),
+        ),
+        snapshots: { 'snap-dual': snap },
+        weapons: {
+          [String(ROSE_HASH)]: roseWeapon,
+          [String(MATADOR_HASH)]: matadorWeapon,
+        },
+      }),
+      { ...DEFAULT_THRESHOLDS, focusCalibrationGames: 5 },
+    );
+
+    const kineticOutcome = evaluateScopePerformance(ctx, {
+      kinetic: String(ROSE_HASH),
+    });
+    expect(kineticOutcome.status).toBe('ready');
+    if (kineticOutcome.status === 'ready') {
+      expect(kineticOutcome.insight.weaponKills).toBe(25);
+      expect(kineticOutcome.insight.precisionKills).toBe(20);
+      expect(kineticOutcome.insight.critKillPct).toBe(80);
+    }
+
+    const frameOutcome = evaluateScopePerformance(ctx, {
+      kineticFrame: '1001',
+    });
+    expect(frameOutcome.status).toBe('ready');
+    if (frameOutcome.status === 'ready') {
+      expect(frameOutcome.insight.weaponKills).toBe(25);
+      expect(frameOutcome.insight.precisionKills).toBe(20);
+      expect(frameOutcome.insight.critKillPct).toBe(80);
+    }
+
+    const snapshotOutcome = evaluateScopePerformance(ctx, {
+      snapshotId: 'snap-dual',
+    });
+    expect(snapshotOutcome.status).toBe('ready');
+    if (snapshotOutcome.status === 'ready') {
+      expect(snapshotOutcome.insight.weaponKills).toBe(50);
+      expect(snapshotOutcome.insight.precisionKills).toBe(20);
+      expect(snapshotOutcome.insight.critKillPct).toBe(40);
+    }
   });
 });

@@ -3,6 +3,7 @@ export {
   buildTraitPerkSignature,
   buildWeaponRollKey,
   getFrameFiltersFromScope,
+  getScopedMatchKillTotals,
   getWeaponsInFrameScope,
   getWeaponsInPerkScope,
   hasActiveGearFacet,

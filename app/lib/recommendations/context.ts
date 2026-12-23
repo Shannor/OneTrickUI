@@ -173,8 +173,8 @@ export function createEvaluationContext(
       won: raw.won,
       timePlayedSeconds: raw.timePlayedSeconds,
       sessionId: raw.sessionId,
-      snapshotId: raw.snapshotId,
-      originalSnapshotId: raw.originalSnapshotId,
+      snapshotId: raw.snapshotId?.trim() || undefined,
+      originalSnapshotId: raw.originalSnapshotId?.trim() || undefined,
       snapshotConfidence: raw.snapshotConfidence,
       hasReliableSnapshot,
       effectiveSnapshot,
@@ -195,19 +195,11 @@ export function createEvaluationContext(
     if (location) {
       appendIndex(byLocation, location, index);
     }
-    if (
-      hasReliableSnapshot &&
-      raw.snapshotId &&
-      input.snapshots[raw.snapshotId]
-    ) {
-      appendIndex(bySnapshotId, raw.snapshotId, index);
+    if (hasReliableSnapshot && indexed.snapshotId) {
+      appendIndex(bySnapshotId, indexed.snapshotId, index);
     }
-    if (
-      hasReliableSnapshot &&
-      raw.originalSnapshotId &&
-      input.snapshots[raw.originalSnapshotId]
-    ) {
-      appendIndex(byOriginalSnapshotId, raw.originalSnapshotId, index);
+    if (hasReliableSnapshot && indexed.originalSnapshotId) {
+      appendIndex(byOriginalSnapshotId, indexed.originalSnapshotId, index);
     }
     if (modeBucket) {
       appendIndex(byModeBucket, modeBucket, index);
@@ -227,13 +219,6 @@ export function createEvaluationContext(
         seenWeapons.add(weapon.itemHash);
         appendIndex(byWeaponHash, weapon.itemHash, index);
       }
-      if (
-        weapon.intrinsicFrame &&
-        !seenFrames.has(weapon.intrinsicFrame.hash)
-      ) {
-        seenFrames.add(weapon.intrinsicFrame.hash);
-        appendIndex(byFrameHash, weapon.intrinsicFrame.hash, index);
-      }
       for (const perkKey of weapon.traitPerkNameKeys) {
         if (!seenPerks.has(perkKey)) {
           seenPerks.add(perkKey);
@@ -243,6 +228,16 @@ export function createEvaluationContext(
       if (weapon.rollKey && !seenRolls.has(weapon.rollKey)) {
         seenRolls.add(weapon.rollKey);
         appendIndex(byRollKey, weapon.rollKey, index);
+      }
+    }
+
+    for (const weapon of equippedWeapons ?? []) {
+      if (
+        weapon.intrinsicFrame &&
+        !seenFrames.has(weapon.intrinsicFrame.hash)
+      ) {
+        seenFrames.add(weapon.intrinsicFrame.hash);
+        appendIndex(byFrameHash, weapon.intrinsicFrame.hash, index);
       }
     }
   }
