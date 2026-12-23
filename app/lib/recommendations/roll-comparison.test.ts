@@ -536,4 +536,61 @@ describe('evaluateWeaponRollComparison', () => {
       '901',
     ]);
   });
+
+  it('places blank-name perks present on both rolls in sharedTraitPerks and excludes them from differentiatingPerks', () => {
+    const unnamedA = makeTelemetryTraitPerk({ hash: 901n, name: '   ' });
+    const unnamedB = makeTelemetryTraitPerk({ hash: 902n, name: '' });
+    const snapshots: Record<string, TelemetrySnapshotSummary> = {
+      'snap-a': makeTelemetrySnapshotSummary({
+        id: 'snap-a',
+        kinetic: makeTelemetryWeaponSummary({
+          itemHash: ROSE_HASH,
+          instanceId: 'inst-a',
+          traitPerks: [SLIDESHOT, unnamedA],
+        }),
+      }),
+      'snap-b': makeTelemetrySnapshotSummary({
+        id: 'snap-b',
+        kinetic: makeTelemetryWeaponSummary({
+          itemHash: ROSE_HASH,
+          instanceId: 'inst-b',
+          traitPerks: [KILL_CLIP, unnamedB],
+        }),
+      }),
+    };
+
+    const ctx = createEvaluationContext({
+      matches: [
+        ...Array.from({ length: MIN_ROLL_COMPARISON_GAMES }, () =>
+          makeRollMatch({
+            snapshotId: 'snap-a',
+            kills: 18,
+            deaths: 9,
+            won: true,
+          }),
+        ),
+        ...Array.from({ length: MIN_ROLL_COMPARISON_GAMES }, () =>
+          makeRollMatch({
+            snapshotId: 'snap-b',
+            kills: 12,
+            deaths: 10,
+            won: false,
+          }),
+        ),
+      ],
+      snapshots,
+      weapons: WEAPONS,
+    });
+
+    const result = evaluateWeaponRollComparison(ctx, { kinetic: ROSE_KEY });
+    expect(result.status).toBe('ready');
+    if (result.status !== 'ready') return;
+    expect(result.insight.sharedTraitPerks.map((p) => p.hash)).toEqual(['901']);
+    expect(result.insight.top.differentiatingPerks.map((p) => p.name)).toEqual([
+      'Slideshot',
+    ]);
+    expect(
+      result.insight.alternatives[0].differentiatingPerks.map((p) => p.name),
+    ).toEqual(['Kill Clip']);
+  });
 });

@@ -70,6 +70,7 @@ interface PivotAccumulator extends PerformanceAccumulator {
   kind: MapFitPivotKind;
   id: string;
   name: string;
+  sortName: string;
   icon?: string;
   tierType?: number;
   slot?: RecommendationWeaponSlot;
@@ -98,16 +99,16 @@ function getExcludedSlotFilter(
 }
 
 function resolvePivotSortName(
-  pivot: MapFitPivotSuggestion,
+  acc: Pick<PivotAccumulator, 'kind' | 'sortName'>,
   ctx: EvaluationContext,
 ): string {
-  if (pivot.name) {
-    return pivot.name;
+  if (acc.sortName) {
+    return acc.sortName;
   }
-  if (pivot.kind === 'exoticArmor') {
+  if (acc.kind === 'exoticArmor') {
     return ctx.sortFallbacks?.exoticArmor ?? '';
   }
-  if (pivot.kind === 'loadout') {
+  if (acc.kind === 'loadout') {
     return ctx.sortFallbacks?.loadout ?? '';
   }
   return ctx.sortFallbacks?.weapon ?? '';
@@ -156,7 +157,7 @@ function pickBestPivotCandidate(
       winPct: summary.winPct,
       kd: summary.kd,
     };
-    const sortName = resolvePivotSortName(candidate, ctx);
+    const sortName = resolvePivotSortName(acc, ctx);
     if (
       !best ||
       compareByKdThenWinPct(
@@ -203,6 +204,7 @@ function collectSlotWeaponPivots(
             kind: 'weapon',
             id: weapon.itemHash,
             name: weapon.name,
+            sortName: weapon.name,
             icon: weapon.icon,
             tierType: weapon.tierType,
             slot,
@@ -231,6 +233,7 @@ function collectSlotWeaponPivots(
             kind: 'weaponType',
             id: weapon.itemTypeDisplayName,
             name: weapon.itemTypeDisplayName,
+            sortName: weapon.itemTypeDisplayName,
             slot,
           };
           byType.set(weapon.itemTypeDisplayName, typeEntry);
@@ -261,6 +264,7 @@ function collectExoticArmorPivots(
         kind: 'exoticArmor',
         id: exotic.itemHash,
         name: exotic.name,
+        sortName: exotic.name,
         icon: exotic.icon,
         tierType: exotic.tierType || EXOTIC_TIER_TYPE,
       };
@@ -296,6 +300,7 @@ function collectLoadoutPivots(
         kind: 'loadout',
         id: snapId,
         name: ctx.snapshots[snapId]?.name?.trim() || '',
+        sortName: ctx.snapshots[snapId]?.name?.trim() || '',
       };
       byLoadout.set(snapId, entry);
     }

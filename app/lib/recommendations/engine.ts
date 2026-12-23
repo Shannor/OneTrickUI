@@ -208,10 +208,28 @@ export interface ResolvedAnchorGearReport<
   >;
 }
 
+export type DefaultAnchorGearReport = ResolvedAnchorGearReport<
+  Record<never, never>
+>;
+
+export interface OptionalAnchorGearReport<
+  TOverrides extends AnchorGearEvaluatorOverrides,
+> {
+  readonly companionPairing:
+    | ResolvedAnchorGearReport<TOverrides>['companionPairing']
+    | DefaultAnchorGearReport['companionPairing'];
+  readonly exoticPairing:
+    | ResolvedAnchorGearReport<TOverrides>['exoticPairing']
+    | DefaultAnchorGearReport['exoticPairing'];
+  readonly mapFit:
+    | ResolvedAnchorGearReport<TOverrides>['mapFit']
+    | DefaultAnchorGearReport['mapFit'];
+}
+
 export function evaluateAnchorGear(
   ctx: EvaluationContext,
   scope: GearScope,
-): ResolvedAnchorGearReport<Record<never, never>>;
+): DefaultAnchorGearReport;
 export function evaluateAnchorGear<
   TOverrides extends AnchorGearEvaluatorOverrides,
 >(
@@ -219,6 +237,13 @@ export function evaluateAnchorGear<
   scope: GearScope,
   evaluators: TOverrides,
 ): ResolvedAnchorGearReport<TOverrides>;
+export function evaluateAnchorGear<
+  TOverrides extends AnchorGearEvaluatorOverrides,
+>(
+  ctx: EvaluationContext,
+  scope: GearScope,
+  evaluators: TOverrides | undefined,
+): OptionalAnchorGearReport<TOverrides>;
 export function evaluateAnchorGear(
   ctx: EvaluationContext,
   scope: GearScope,

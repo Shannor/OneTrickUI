@@ -883,4 +883,195 @@ describe('evaluateMapFit', () => {
       });
     }
   });
+
+  it('keeps the first sample sort label separately from display-name backfill on tied weapon, Exotic, and pairing candidates', () => {
+    const fallbackOpts = {
+      weapon: 'Unknown Weapon',
+      exoticArmor: 'Unknown Exotic Armor',
+      loadout: 'Loadout',
+    };
+    const unnamedWeapon = {
+      itemHash: 1999n,
+      name: '',
+      itemTypeDisplayName: 'Hand Cannon',
+      tierType: 5,
+      bucketHash: BigInt(KineticBucket),
+    };
+    const aceLaterWeapon = {
+      ...unnamedWeapon,
+      name: 'Ace',
+    };
+    const belovedKinetic = {
+      itemHash: 1888n,
+      name: 'Beloved',
+      itemTypeDisplayName: 'Sniper Rifle',
+      tierType: 5,
+      bucketHash: BigInt(KineticBucket),
+    };
+    const unnamedExotic = {
+      ...STOMPEES,
+      itemHash: 9999n,
+      name: '',
+    };
+    const alphaLaterExotic = {
+      ...unnamedExotic,
+      name: 'Alpha Exotic',
+    };
+    const belovedExotic = {
+      ...WORMHUSK,
+      itemHash: 9888n,
+      name: 'Beloved Exotic',
+    };
+    const unnamedEnergy = {
+      ...WEAPONS['2002'],
+      itemHash: 2888n,
+      name: '',
+    };
+    const aceLaterEnergy = {
+      ...unnamedEnergy,
+      name: 'Ace Energy',
+    };
+    const belovedEnergy = {
+      ...WEAPONS['2003'],
+      itemHash: 2777n,
+      name: 'Beloved Energy',
+    };
+
+    const customSnaps: Record<string, TelemetrySnapshotSummary> = {
+      'snap-anchor': {
+        id: 'snap-anchor',
+        name: 'Anchor',
+        isFocused: false,
+        kinetic: WEAPONS['1001'],
+        energy: WEAPONS['2001'],
+        exoticArmor: STOMPEES,
+      },
+      'snap-w-blank': {
+        id: 'snap-w-blank',
+        name: 'W Blank',
+        isFocused: false,
+        kinetic: unnamedWeapon,
+        energy: unnamedEnergy,
+        exoticArmor: unnamedExotic,
+      },
+      'snap-w-named': {
+        id: 'snap-w-named',
+        name: 'W Named',
+        isFocused: false,
+        kinetic: aceLaterWeapon,
+        energy: aceLaterEnergy,
+        exoticArmor: alphaLaterExotic,
+      },
+      'snap-w-beloved': {
+        id: 'snap-w-beloved',
+        name: 'W Beloved',
+        isFocused: false,
+        kinetic: belovedKinetic,
+        energy: belovedEnergy,
+        exoticArmor: belovedExotic,
+      },
+      'snap-p-blank': {
+        id: 'snap-p-blank',
+        name: 'P Blank',
+        isFocused: false,
+        kinetic: WEAPONS['1001'],
+        energy: unnamedEnergy,
+        exoticArmor: unnamedExotic,
+      },
+      'snap-p-named': {
+        id: 'snap-p-named',
+        name: 'P Named',
+        isFocused: false,
+        kinetic: WEAPONS['1001'],
+        energy: aceLaterEnergy,
+        exoticArmor: alphaLaterExotic,
+      },
+      'snap-p-beloved': {
+        id: 'snap-p-beloved',
+        name: 'P Beloved',
+        isFocused: false,
+        kinetic: WEAPONS['1001'],
+        energy: belovedEnergy,
+        exoticArmor: belovedExotic,
+      },
+    };
+
+    const ctx = createEvaluationContext(
+      {
+        matches: [
+          ...makeBatch(3, () => ({
+            location: 'Cauldron',
+            snapshotId: 'snap-anchor',
+            kills: 6,
+            deaths: 10,
+            won: false,
+          })),
+          makeMatch({
+            location: 'Cauldron',
+            snapshotId: 'snap-w-blank',
+            kills: 15,
+            deaths: 10,
+            won: true,
+          }),
+          makeMatch({
+            location: 'Cauldron',
+            snapshotId: 'snap-w-named',
+            kills: 15,
+            deaths: 10,
+            won: true,
+          }),
+          ...makeBatch(2, () => ({
+            location: 'Cauldron',
+            snapshotId: 'snap-w-beloved',
+            kills: 15,
+            deaths: 10,
+            won: true,
+          })),
+          ...makeBatch(2, (idx) => ({
+            location: 'Javelin-4',
+            snapshotId: 'snap-p-blank',
+            kills: 15,
+            deaths: 10,
+            won: idx < 1,
+          })),
+          ...makeBatch(3, (idx) => ({
+            location: 'Javelin-4',
+            snapshotId: 'snap-p-named',
+            kills: 15,
+            deaths: 10,
+            won: idx < 2,
+          })),
+          ...makeBatch(5, (idx) => ({
+            location: 'Javelin-4',
+            snapshotId: 'snap-p-beloved',
+            kills: 15,
+            deaths: 10,
+            won: idx < 3,
+          })),
+        ],
+        snapshots: customSnaps,
+        weapons: WEAPONS,
+      },
+      DEFAULT_THRESHOLDS,
+      fallbackOpts,
+    );
+
+    const weaponPivot = evaluateMapFit(ctx, { kinetic: '1001' });
+    expect(weaponPivot.status).toBe('ready');
+    if (weaponPivot.status === 'ready') {
+      expect(weaponPivot.insight.maps[0]?.pivot?.id).toBe('1888');
+    }
+
+    const exoticPivot = evaluateMapFit(ctx, { exoticArmor: '9001' });
+    expect(exoticPivot.status).toBe('ready');
+    if (exoticPivot.status === 'ready') {
+      expect(exoticPivot.insight.maps[0]?.pivot?.id).toBe('9888');
+    }
+
+    const pairing = evaluateCompanionPairing(ctx, { kinetic: '1001' });
+    expect(pairing.status).toBe('ready');
+    if (pairing.status === 'ready') {
+      expect(pairing.insight.top.itemHash).toBe('2777');
+    }
+  });
 });

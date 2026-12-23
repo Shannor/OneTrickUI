@@ -166,6 +166,16 @@ describe('recommendations/engine', () => {
       },
       mapFit: { status: 'no_finding', evaluatedGames: 12 },
     });
+
+    const customOverride = {
+      companionPairing: () => ready({ partnerHash: '2995271001' }),
+    };
+    const maybeOverrides: typeof customOverride | undefined = undefined;
+    const forwarded = evaluateAnchorGear(ctx, {}, maybeOverrides);
+    expect(forwarded.companionPairing.status).toBe('not_applicable');
+
+    // @ts-expect-error explicit custom override type requires passing the 3rd argument
+    evaluateAnchorGear<typeof customOverride>(ctx, {});
   });
 
   it('composes arbitrary named evaluators through runEvaluators and returns SSR-serializable JSON shapes', () => {

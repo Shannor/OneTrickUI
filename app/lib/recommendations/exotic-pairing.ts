@@ -57,6 +57,7 @@ export interface ExoticPairingGap {
 interface ExoticAccumulator extends PerformanceAccumulator {
   itemHash: string;
   name: string;
+  sortName: string;
   icon?: string;
   itemTypeDisplayName?: string;
   tierType: number;
@@ -111,6 +112,7 @@ export function evaluateExoticPairing(
         ...createAccumulator(),
         itemHash: exotic.itemHash,
         name: exotic.name,
+        sortName: exotic.name,
         icon: exotic.icon,
         itemTypeDisplayName: exotic.itemTypeDisplayName,
         tierType: exotic.tierType || EXOTIC_TIER_TYPE,
@@ -177,8 +179,8 @@ export function evaluateExoticPairing(
     })
     .sort((a, b) =>
       compareByWinPctThenKd(
-        { ...a.candidate, name: a.candidate.name || exoticNameFallback },
-        { ...b.candidate, name: b.candidate.name || exoticNameFallback },
+        { ...a.candidate, name: a.raw.sortName || exoticNameFallback },
+        { ...b.candidate, name: b.raw.sortName || exoticNameFallback },
       ),
     );
 

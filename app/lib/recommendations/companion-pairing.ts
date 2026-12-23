@@ -84,6 +84,7 @@ interface PairingAnchor {
 interface PairingAccumulator extends PerformanceAccumulator {
   itemHash: string;
   name: string;
+  sortName: string;
   icon?: string;
   itemTypeDisplayName?: string;
   tierType: number;
@@ -234,6 +235,7 @@ export function evaluateCompanionPairing(
         ...createAccumulator(),
         itemHash: partner.itemHash,
         name: partner.name,
+        sortName: partner.name,
         icon: partner.icon,
         itemTypeDisplayName: partner.itemTypeDisplayName,
         tierType: partner.tierType,
@@ -334,11 +336,11 @@ export function evaluateCompanionPairing(
       compareByWinPctThenKd(
         {
           ...a.candidate,
-          name: a.candidate.name || weaponNameFallback,
+          name: a.raw.sortName || weaponNameFallback,
         },
         {
           ...b.candidate,
-          name: b.candidate.name || weaponNameFallback,
+          name: b.raw.sortName || weaponNameFallback,
         },
       ),
     );

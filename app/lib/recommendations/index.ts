@@ -85,6 +85,8 @@ export {
   ready,
   runEvaluators,
   type AnchorGearEvaluatorOverrides,
+  type DefaultAnchorGearReport,
+  type OptionalAnchorGearReport,
   type ResolvedAnchorGearReport,
 } from './engine';
 export {
