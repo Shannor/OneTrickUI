@@ -379,16 +379,23 @@ function getScopeSlotFilter(
   };
 }
 
+function getScopeSlotFrameHash(
+  scope: GearScope,
+  slot: RecommendationWeaponSlot,
+): string | undefined {
+  if (slot === 'kinetic') {
+    return scope.kineticFrame;
+  }
+  if (slot === 'energy') {
+    return scope.energyFrame;
+  }
+  return scope.powerFrame;
+}
+
 export function getFrameFiltersFromScope(scope: GearScope): SlotFrameScope[] {
   const frames: SlotFrameScope[] = [];
   for (const slot of RECOMMENDATION_WEAPON_SLOTS) {
-    const raw =
-      slot === 'kinetic'
-        ? scope.kineticFrame
-        : slot === 'energy'
-          ? scope.energyFrame
-          : scope.powerFrame;
-    const hash = parsePositiveFrameHash(raw);
+    const hash = parsePositiveFrameHash(getScopeSlotFrameHash(scope, slot));
     if (hash) {
       frames.push({ slot, hash });
     }

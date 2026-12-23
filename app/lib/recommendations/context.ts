@@ -342,13 +342,13 @@ function collectScopedCandidates(
   if (snapshotId) {
     const primary = ctx.indexes.bySnapshotId.get(snapshotId) ?? [];
     const original = ctx.indexes.byOriginalSnapshotId.get(snapshotId) ?? [];
-    lists.push(
-      primary.length === 0
-        ? original
-        : original.length === 0
-          ? primary
-          : mergeSortedUniqueIndices(primary, original),
-    );
+    if (primary.length === 0) {
+      lists.push(original);
+    } else if (original.length === 0) {
+      lists.push(primary);
+    } else {
+      lists.push(mergeSortedUniqueIndices(primary, original));
+    }
   }
 
   const exotic = scope.exoticArmor?.trim();

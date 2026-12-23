@@ -59,17 +59,21 @@ export function classifyModeBucket(
   return undefined;
 }
 
+function getOrderForBucket(bucket?: ModeBucket): readonly GameMode[] {
+  if (bucket === 'threeVsThree') {
+    return THREE_V_THREE_MODE_ORDER;
+  }
+  if (bucket === 'sixVsSix') {
+    return SIX_V_SIX_MODE_ORDER;
+  }
+  return ALL_MODES_ORDER;
+}
+
 export function orderModesForBucket(
   modes: ReadonlySet<GameMode>,
   bucket?: ModeBucket,
 ): GameMode[] {
-  const order =
-    bucket === 'threeVsThree'
-      ? THREE_V_THREE_MODE_ORDER
-      : bucket === 'sixVsSix'
-        ? SIX_V_SIX_MODE_ORDER
-        : ALL_MODES_ORDER;
-  return order.filter((mode) => modes.has(mode));
+  return getOrderForBucket(bucket).filter((mode) => modes.has(mode));
 }
 
 export function createAccumulator(): PerformanceAccumulator {
