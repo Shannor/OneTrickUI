@@ -34,6 +34,12 @@ export default defineConfig([
     },
   },
   {
+    files: ['app/lib/recommendations/**/*.{ts,tsx}'],
+    rules: {
+      'no-nested-ternary': 'error',
+    },
+  },
+  {
     files: ['app/**/*.test.{ts,tsx}', 'app/test/**/*.{ts,tsx}'],
     rules: {
       'no-restricted-syntax': [
