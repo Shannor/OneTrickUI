@@ -370,12 +370,15 @@ export function CommunitySessionsGrid({
   buildPageUrl: (page: number) => string;
 }) {
   if (sessions.length === 0) {
-    const description =
-      page > 1
-        ? 'No sessions found on this page. Try navigating back to earlier pages.'
-        : auth
-          ? 'No community sessions found matching your filter. Head over to your sessions page to start tracking!'
-          : 'No community sessions found matching your filter. Sign in to start your own tracking session!';
+    let description =
+      'No community sessions found matching your filter. Sign in to start your own tracking session!';
+    if (page > 1) {
+      description =
+        'No sessions found on this page. Try navigating back to earlier pages.';
+    } else if (auth) {
+      description =
+        'No community sessions found matching your filter. Head over to your sessions page to start tracking!';
+    }
 
     return (
       <Empty

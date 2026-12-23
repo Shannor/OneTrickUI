@@ -135,15 +135,11 @@ export function SessionCardSummary({ summary }: { summary: SessionSummary }) {
   const losses =
     summary.losses ?? (totalMatches > wins ? totalMatches - wins : 0);
 
-  const rawWinRate = summary.winRate;
-  const calculatedWinRate =
-    rawWinRate === undefined
-      ? totalMatches > 0
-        ? Math.round((wins / totalMatches) * 100)
-        : 0
-      : rawWinRate <= 1
-        ? Math.round(rawWinRate * 100)
-        : Math.round(rawWinRate);
+  const calculatedWinRate = calculateSessionWinRate(
+    summary.winRate,
+    wins,
+    totalMatches,
+  );
 
   const isPositiveWinRate = calculatedWinRate >= 50;
   const hasModes = Boolean(
@@ -229,12 +225,13 @@ export function SessionCardSummary({ summary }: { summary: SessionSummary }) {
         <div className="flex w-full min-w-0 flex-col gap-3 border-t border-border/50 pt-3.5 md:grid md:grid-cols-2 md:gap-6 lg:gap-8">
           {hasModes && <SessionCardModes modes={summary.modesPlayed!} />}
 
-          {hasWeapons ? (
+          {hasWeapons && (
             <SessionCardTopWeapons
               weapons={summary.topWeapons!}
               killBreakdown={killBreakdown}
             />
-          ) : summary.kills == null ? null : (
+          )}
+          {!hasWeapons && summary.kills != null && (
             <div className="flex min-w-0 flex-col gap-1.5">
               <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground lg:text-sm">
                 K/D/A Breakdown
@@ -357,6 +354,19 @@ export function SessionCardFallback({ session }: { session: Session }) {
       </span>
     </div>
   );
+}
+
+function calculateSessionWinRate(
+  rawWinRate: number | undefined,
+  wins: number,
+  totalMatches: number,
+): number {
+  if (rawWinRate === undefined) {
+    return totalMatches > 0 ? Math.round((wins / totalMatches) * 100) : 0;
+  }
+  return rawWinRate <= 1
+    ? Math.round(rawWinRate * 100)
+    : Math.round(rawWinRate);
 }
 
 export function SessionCardFooter({ isPending }: { isPending: boolean }) {

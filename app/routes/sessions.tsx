@@ -222,13 +222,7 @@ export function Sessions({ params, loaderData }: Route.ComponentProps) {
         <PaginationStepper
           ariaLabel="Sessions pagination"
           page={page}
-          prevHref={
-            page > 1
-              ? page - 1 === 1
-                ? location.pathname
-                : `?page=${page - 1}`
-              : undefined
-          }
+          prevHref={getSessionsPrevHref(location.pathname, page)}
           nextHref={
             data.length === SESSIONS_PAGE_SIZE ? `?page=${page + 1}` : undefined
           }
@@ -256,6 +250,11 @@ function CurrentSession({
       <SessionCard session={data} onClick={onClick} />
     </div>
   );
+}
+
+function getSessionsPrevHref(pathname: string, page: number) {
+  if (page <= 1) return undefined;
+  return page - 1 === 1 ? pathname : `?page=${page - 1}`;
 }
 
 export default Sessions;

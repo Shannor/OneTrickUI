@@ -363,27 +363,30 @@ export function RecentFormPulse({
               {stats.winRate == null ? '--' : `${stats.winRate}%`}
             </span>
             {stats.latestWinRateDelta != null &&
-            stats.latestWinRateDelta !== 0 ? (
-              <TrendDeltaIndicator
-                delta={stats.latestWinRateDelta}
-                formattedDelta={
-                  stats.latestWinRateDelta > 0
-                    ? `+${stats.latestWinRateDelta}%`
-                    : `${stats.latestWinRateDelta}%`
-                }
-              />
-            ) : stats.winRate == null ? null : (
-              <span
-                className={cn(
-                  'text-xs font-semibold',
-                  isPositiveWinRate
-                    ? SEMANTIC_TEXT_CLASSES.positive
-                    : SEMANTIC_TEXT_CLASSES.negative,
-                )}
-              >
-                {isPositiveWinRate ? 'Positive' : 'Negative'}
-              </span>
-            )}
+              stats.latestWinRateDelta !== 0 && (
+                <TrendDeltaIndicator
+                  delta={stats.latestWinRateDelta}
+                  formattedDelta={
+                    stats.latestWinRateDelta > 0
+                      ? `+${stats.latestWinRateDelta}%`
+                      : `${stats.latestWinRateDelta}%`
+                  }
+                />
+              )}
+            {(stats.latestWinRateDelta == null ||
+              stats.latestWinRateDelta === 0) &&
+              stats.winRate != null && (
+                <span
+                  className={cn(
+                    'text-xs font-semibold',
+                    isPositiveWinRate
+                      ? SEMANTIC_TEXT_CLASSES.positive
+                      : SEMANTIC_TEXT_CLASSES.negative,
+                  )}
+                >
+                  {isPositiveWinRate ? 'Positive' : 'Negative'}
+                </span>
+              )}
           </div>
         </div>
 

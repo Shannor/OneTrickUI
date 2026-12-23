@@ -353,7 +353,9 @@ describe('MetricsTrendPanel', () => {
   it('compares Last 10g against the immediately preceding 10 matches instead of full career history', async () => {
     const user = userEvent.setup();
     const careerPoints: MatchPoint[] = Array.from({ length: 30 }, (_, idx) => {
-      const kills = idx < 10 ? 4 : idx < 20 ? 12 : 17;
+      let kills = 17;
+      if (idx < 10) kills = 4;
+      else if (idx < 20) kills = 12;
       return {
         ...mockPoints[0],
         matchIndex: idx + 1,

@@ -25,6 +25,22 @@ const dimensionNouns = {
   fireteam: ['fireteam status', 'fireteam statuses'],
 } as const;
 
+const DIMENSION_COLUMN_LABELS: Record<PerformanceBreakdown, string> = {
+  map: 'Map',
+  mode: 'Mode',
+  fireteam: 'Fireteam status',
+};
+
+function getCoverageGroupTitle(count: number, seriesLength: number): string {
+  if (count === 2 && seriesLength === 2) {
+    return 'Both builds played';
+  }
+  if (count === 3) {
+    return 'All 3 builds played';
+  }
+  return `${count} ${count === 1 ? 'build' : 'builds'} played`;
+}
+
 const columnCounts = [
   'grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_0.75rem]',
   'grid-cols-[minmax(0,1.25fr)_repeat(2,minmax(0,1fr))_0.75rem]',
@@ -291,13 +307,7 @@ function CoverageGroup({
             'min-h-8 border-t bg-muted/40 text-xs text-muted-foreground',
           )}
         >
-          <span>
-            {dimension === 'map'
-              ? 'Map'
-              : dimension === 'mode'
-                ? 'Mode'
-                : 'Fireteam status'}
-          </span>
+          <span>{DIMENSION_COLUMN_LABELS[dimension]}</span>
           {series.map((build) => (
             <BuildName key={build.id} {...build} />
           ))}
@@ -375,13 +385,7 @@ export function LoadoutBreakdownRows({
           <CoverageGroup
             key={`${dimension}:${count}`}
             groups={matching}
-            title={
-              count === 2 && series.length === 2
-                ? 'Both builds played'
-                : count === 3
-                  ? 'All 3 builds played'
-                  : `${count} ${count === 1 ? 'build' : 'builds'} played`
-            }
+            title={getCoverageGroupTitle(count, series.length)}
             series={series}
             layout={layout}
             metric={metric}

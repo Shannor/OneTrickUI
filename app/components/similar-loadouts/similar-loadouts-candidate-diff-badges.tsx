@@ -131,15 +131,14 @@ export function SimilarLoadoutCandidateDiffBadges({
         </TooltipTrigger>
         <TooltipContent className="flex w-[calc(100vw-2rem)] flex-col gap-3 p-3 sm:w-auto sm:max-w-sm">
           <div className="border-b border-border/60 pb-1.5 text-xs font-semibold sm:text-sm">
-            {bothLackExoticArmor
-              ? 'Neither loadout has Exotic Armor equipped'
-              : item.exoticArmorMatch
-                ? isSameExoticDiffInstance
-                  ? `Same Exotic Armor (${candidateExoticName}), different armor roll`
-                  : `Same Exotic Armor as Primary (${candidateExoticName})`
-                : isSameExoticNameDiffRoll
-                  ? `Different version / stat roll of ${candidateExoticName}`
-                  : `Different Exotic Armor than Primary (${targetExoticName})`}
+            {getExoticArmorTooltipHeading({
+              bothLackExoticArmor,
+              exoticArmorMatch: Boolean(item.exoticArmorMatch),
+              isSameExoticDiffInstance,
+              isSameExoticNameDiffRoll,
+              candidateExoticName,
+              targetExoticName,
+            })}
           </div>
           <div className="grid grid-cols-1 gap-3">
             <GearItemDetailsSummary
@@ -210,11 +209,12 @@ export function SimilarLoadoutCandidateDiffBadges({
         </TooltipTrigger>
         <TooltipContent className="flex w-[calc(100vw-2rem)] flex-col gap-3 p-3 sm:w-auto sm:max-w-sm">
           <div className="border-b border-border/60 pb-1.5 text-xs font-semibold sm:text-sm">
-            {item.powerWeaponMatch
-              ? `Same Power Weapon as Primary (${candidatePowerName})`
-              : isSamePowerNameDiffRoll
-                ? `Different roll of ${candidatePowerName}`
-                : `Different Power Weapon than Primary (${targetPowerName})`}
+            {getPowerWeaponTooltipHeading({
+              powerWeaponMatch: Boolean(item.powerWeaponMatch),
+              isSamePowerNameDiffRoll,
+              candidatePowerName,
+              targetPowerName,
+            })}
           </div>
           <div className="grid grid-cols-1 gap-3">
             <GearItemDetailsSummary
@@ -295,4 +295,53 @@ export function SimilarLoadoutCandidateDiffBadges({
       )}
     </div>
   );
+}
+
+function getExoticArmorTooltipHeading({
+  bothLackExoticArmor,
+  exoticArmorMatch,
+  isSameExoticDiffInstance,
+  isSameExoticNameDiffRoll,
+  candidateExoticName,
+  targetExoticName,
+}: {
+  bothLackExoticArmor: boolean;
+  exoticArmorMatch: boolean;
+  isSameExoticDiffInstance: boolean;
+  isSameExoticNameDiffRoll: boolean;
+  candidateExoticName: string;
+  targetExoticName: string;
+}): string {
+  if (bothLackExoticArmor) {
+    return 'Neither loadout has Exotic Armor equipped';
+  }
+  if (exoticArmorMatch) {
+    return isSameExoticDiffInstance
+      ? `Same Exotic Armor (${candidateExoticName}), different armor roll`
+      : `Same Exotic Armor as Primary (${candidateExoticName})`;
+  }
+  if (isSameExoticNameDiffRoll) {
+    return `Different version / stat roll of ${candidateExoticName}`;
+  }
+  return `Different Exotic Armor than Primary (${targetExoticName})`;
+}
+
+function getPowerWeaponTooltipHeading({
+  powerWeaponMatch,
+  isSamePowerNameDiffRoll,
+  candidatePowerName,
+  targetPowerName,
+}: {
+  powerWeaponMatch: boolean;
+  isSamePowerNameDiffRoll: boolean;
+  candidatePowerName: string;
+  targetPowerName: string;
+}): string {
+  if (powerWeaponMatch) {
+    return `Same Power Weapon as Primary (${candidatePowerName})`;
+  }
+  if (isSamePowerNameDiffRoll) {
+    return `Different roll of ${candidatePowerName}`;
+  }
+  return `Different Power Weapon than Primary (${targetPowerName})`;
 }

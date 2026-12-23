@@ -218,11 +218,13 @@ export function SessionMetrics({ params }: Route.ComponentProps) {
       killBreakdown && loadouts?.[snapshotId]?.weapons.some(({ icon }) => icon),
   )?.snapshotId;
   const matchCount = `${filteredMatches.length} ${filteredMatches.length === 1 ? 'match' : 'matches'}`;
-  const overallCaption = hasModeOrLoadoutFilter
-    ? `Stats for ${matchCount} matching your filters.`
-    : hasTeammateFilter
-      ? `Stats for ${matchCount} ${filterPhrase}, including games where no snapshot was found.`
-      : 'Stats for all games including ones where no snapshot was found.';
+  let overallCaption =
+    'Stats for all games including ones where no snapshot was found.';
+  if (hasModeOrLoadoutFilter) {
+    overallCaption = `Stats for ${matchCount} matching your filters.`;
+  } else if (hasTeammateFilter) {
+    overallCaption = `Stats for ${matchCount} ${filterPhrase}, including games where no snapshot was found.`;
+  }
 
   return (
     <div className="mt-4 flex flex-col gap-14">

@@ -92,15 +92,11 @@ export function ActiveSessionCard({
                   {session.name ||
                     (isPending ? 'Active Session' : 'Completed Session')}
                 </h4>
-                {character?.class ? (
+                {(character?.class || profile?.displayName) && (
                   <p className="truncate text-xs font-semibold uppercase tracking-wider text-primary">
-                    {character.class}
+                    {character?.class || profile?.displayName}
                   </p>
-                ) : profile?.displayName ? (
-                  <p className="truncate text-xs font-semibold uppercase tracking-wider text-primary">
-                    {profile.displayName}
-                  </p>
-                ) : null}
+                )}
               </div>
               {isPending ? (
                 <Badge className="shrink-0 animate-pulse gap-1 bg-primary text-primary-foreground">
@@ -136,16 +132,17 @@ export function ActiveSessionCard({
                     Competitive
                   </span>
                 )}
-                {isPending ? (
+                {isPending && (
                   <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wider text-primary">
                     Tracking
                   </span>
-                ) : compDelta != null ? (
+                )}
+                {!isPending && compDelta != null && (
                   <CompPointDeltaBadge
                     delta={compDelta}
                     className="text-xs sm:text-xs"
                   />
-                ) : null}
+                )}
               </div>
             )}
 

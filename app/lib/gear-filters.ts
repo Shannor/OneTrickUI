@@ -113,8 +113,8 @@ export interface GearFilterOptions {
 }
 
 export function formatGearCount(count: number, unit: GearCountUnit): string {
-  const label = count === 1 ? unit : unit === 'match' ? 'matches' : 'loadouts';
-  return `${count} ${label}`;
+  if (count === 1) return `${count} ${unit}`;
+  return `${count} ${unit === 'match' ? 'matches' : 'loadouts'}`;
 }
 
 function validateFilter(value: string, choices?: ReadonlySet<string>): string {

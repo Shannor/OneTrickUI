@@ -95,12 +95,12 @@ export function MapInsightItem({
   tone,
   loadoutBasePath,
 }: MapInsightItemProps) {
-  const kdClassName =
-    tone === 'strong'
-      ? 'text-emerald-600 dark:text-emerald-400'
-      : map.kd < EVEN_KD_TARGET
-        ? 'text-red-600 dark:text-red-400'
-        : 'text-foreground';
+  let kdClassName = 'text-foreground';
+  if (tone === 'strong') {
+    kdClassName = 'text-emerald-600 dark:text-emerald-400';
+  } else if (map.kd < EVEN_KD_TARGET) {
+    kdClassName = 'text-red-600 dark:text-red-400';
+  }
 
   const showSwapLink =
     tone === 'swap' &&

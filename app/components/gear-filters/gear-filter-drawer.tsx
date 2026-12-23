@@ -419,35 +419,16 @@ export function GearFilterDrawer({
                     <h2 id={weaponsHeadingId} className="text-sm font-semibold">
                       Weapons
                     </h2>
-                    {showLegacyFramePicker &&
-                    !getGearFrameFilters(draft).some(({ slot }) => slot) &&
-                    draftOptions.intrinsicFrames?.length ? (
-                      <div className="mt-3">
-                        <GearFacetPicker
-                          label="Weapon frame"
-                          allLabel="Any frame"
-                          searchPlaceholder="Search weapon frames..."
-                          value={draft.intrinsicFrame}
-                          items={draftOptions.intrinsicFrames}
-                          countUnit={countUnit}
-                          asField
-                          onValueChange={(intrinsicFrame) =>
-                            updateWeapons({ intrinsicFrame })
-                          }
-                        />
-                      </div>
-                    ) : draft.intrinsicFrame ? (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="mt-3 gap-2"
-                        onClick={() => updateWeapons({ intrinsicFrame: '' })}
-                      >
-                        Frame · {legacy?.label ?? draft.intrinsicFrame}
-                        <X className="size-3.5" aria-hidden="true" />
-                      </Button>
-                    ) : null}
+                    <LegacyFrameFilterControl
+                      showLegacyFramePicker={showLegacyFramePicker}
+                      draft={draft}
+                      intrinsicFrames={draftOptions.intrinsicFrames}
+                      legacyLabel={legacy?.label}
+                      countUnit={countUnit}
+                      onChange={(intrinsicFrame) =>
+                        updateWeapons({ intrinsicFrame })
+                      }
+                    />
                     {availableSlots.length ? (
                       availableSlots.map((slot) => (
                         <WeaponSlotFields
@@ -548,4 +529,56 @@ export function GearFilterDrawer({
       )}
     </div>
   );
+}
+
+function LegacyFrameFilterControl({
+  showLegacyFramePicker,
+  draft,
+  intrinsicFrames,
+  legacyLabel,
+  countUnit,
+  onChange,
+}: {
+  showLegacyFramePicker: boolean;
+  draft: GearFilterSelection;
+  intrinsicFrames: GearFilterOptions['intrinsicFrames'];
+  legacyLabel?: string;
+  countUnit: GearCountUnit;
+  onChange: (intrinsicFrame: string) => void;
+}) {
+  const showPicker =
+    showLegacyFramePicker &&
+    !getGearFrameFilters(draft).some(({ slot }) => slot) &&
+    Boolean(intrinsicFrames?.length);
+  if (showPicker) {
+    return (
+      <div className="mt-3">
+        <GearFacetPicker
+          label="Weapon frame"
+          allLabel="Any frame"
+          searchPlaceholder="Search weapon frames..."
+          value={draft.intrinsicFrame}
+          items={intrinsicFrames ?? []}
+          countUnit={countUnit}
+          asField
+          onValueChange={onChange}
+        />
+      </div>
+    );
+  }
+  if (draft.intrinsicFrame) {
+    return (
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="mt-3 gap-2"
+        onClick={() => onChange('')}
+      >
+        Frame · {legacyLabel ?? draft.intrinsicFrame}
+        <X className="size-3.5" aria-hidden="true" />
+      </Button>
+    );
+  }
+  return null;
 }

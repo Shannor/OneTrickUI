@@ -170,21 +170,19 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     }
   };
 
-  const similarCount: number | Promise<number> = isOwner
-    ? targetsSimilarRoute
+  let similarCount: number | Promise<number> = 0;
+  if (isOwner) {
+    similarCount = targetsSimilarRoute
       ? await fetchSimilarCount(log)
-      : runWithForkedLogger(log, 'loadout.similar_count', fetchSimilarCount)
-    : 0;
+      : runWithForkedLogger(log, 'loadout.similar_count', fetchSimilarCount);
+  }
 
-  const sessionCount: number | Promise<number> = !snapshotBelongsToProfile(
-    snapshot,
-    id,
-    characterId,
-  )
-    ? 0
-    : targetsSessionsRoute
+  let sessionCount: number | Promise<number> = 0;
+  if (snapshotBelongsToProfile(snapshot, id, characterId)) {
+    sessionCount = targetsSessionsRoute
       ? await fetchSessionCount(log)
       : runWithForkedLogger(log, 'loadout.session_count', fetchSessionCount);
+  }
 
   if (!auth) {
     markPublicCacheable(context);
