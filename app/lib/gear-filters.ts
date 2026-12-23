@@ -274,6 +274,19 @@ export function hasActiveGearFilter(filters: GearFilterSelection): boolean {
   return Object.values(filters).some(Boolean);
 }
 
+export function buildGearHandoffSearch(options: {
+  mode?: string;
+  gear: Partial<GearFilterSelection>;
+}): string {
+  const params = new URLSearchParams();
+  if (options.mode && options.mode !== 'allGameModes') {
+    params.set('mode', options.mode);
+  }
+  writeGearFilters(params, { ...options.gear, weaponRoll: '' });
+  const serialized = params.toString();
+  return serialized ? `?${serialized}` : '';
+}
+
 export function applyWeaponFilterChanges(
   current: GearFilterSelection,
   changes: WeaponFilterChanges,

@@ -1254,5 +1254,45 @@ describe('Loadouts Route Component', () => {
         screen.getByRole('button', { name: 'Clear filters' }),
       ).toBeVisible();
     });
+
+    it('links to Metrics preserving mode and gear filters while dropping Loadouts-only params', async () => {
+      vi.mocked(getSnapshots).mockResolvedValueOnce(
+        apiOk({
+          items: [olderSnapshot],
+          facets,
+          totalCount: 1,
+          unfilteredTotalCount: 42,
+        }),
+      );
+      renderLibraryRoute(
+        '?mode=trials&kinetic=1001&exotic=4001&intrinsicFrame=303032099&search=Solar&minimum=10&sortBy=kd_ratio&sortDir=asc&page=2',
+      );
+
+      const link = await screen.findByRole('link', {
+        name: 'Analyze in Metrics',
+      });
+      expect(link).toHaveAttribute(
+        'href',
+        '/profile/user-1/c/char-1/metrics?mode=trials&kinetic=1001&exotic=4001&intrinsicFrame=303032099',
+      );
+    });
+
+    it('hides Analyze in Metrics when ENABLE_LOADOUT_FILTERS is off', async () => {
+      vi.stubEnv('ENABLE_LOADOUT_FILTERS', 'false');
+      vi.mocked(getSnapshots).mockResolvedValueOnce(
+        apiOk({
+          items: [olderSnapshot],
+          facets,
+          totalCount: 1,
+          unfilteredTotalCount: 1,
+        }),
+      );
+      renderLibraryRoute('?mode=trials&kinetic=1001');
+
+      await screen.findByRole('heading', { name: 'My Loadouts' });
+      expect(
+        screen.queryByRole('link', { name: 'Analyze in Metrics' }),
+      ).not.toBeInTheDocument();
+    });
   });
 });

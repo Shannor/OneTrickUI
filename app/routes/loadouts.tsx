@@ -36,6 +36,7 @@ import {
 import { slimSnapshotForCard } from '~/hooks/use-loadout';
 import { useNavigationState, useProfileData } from '~/hooks/use-route-loaders';
 import { useSearchParamUpdater } from '~/hooks/use-search-param-updater';
+import { buildGearHandoffSearch } from '~/lib/gear-filters';
 import {
   type LoadoutLibraryFilters,
   buildLoadoutLibraryQuery,
@@ -214,7 +215,7 @@ export function shouldRevalidate({
   return defaultShouldRevalidate;
 }
 
-export function Loadouts({ loaderData }: Route.ComponentProps) {
+export function Loadouts({ loaderData, params }: Route.ComponentProps) {
   const {
     loadouts,
     selectedLoadouts = [],
@@ -225,6 +226,7 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
     library,
     libraryError,
   } = loaderData;
+  const { id: userId, characterId } = params;
   const navigate = useNavigate();
   const location = useLocation();
   const { profile, isOwner } = useProfileData();
@@ -391,6 +393,12 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
   const pageDescription = `Explore ${profile?.displayName ?? 'Guardian'}'s loadouts with filters for mode and minimum matches on 1 Trick.`;
   const canonicalUrl = `https://d2onetrick.com${location.pathname}`;
   const shareUrl = `${origin}${location.pathname}${buildLoadoutsShareSearch(location.search, DEFAULT_MINIMUM_GAMES)}`;
+  const metricsHref = library
+    ? `/profile/${userId}/c/${characterId}/metrics${buildGearHandoffSearch({
+        mode: gameMode,
+        gear: library.gear,
+      })}`
+    : '';
 
   return (
     <div
@@ -435,6 +443,11 @@ export function Loadouts({ loaderData }: Route.ComponentProps) {
           </span>
         )}
         <div className="flex flex-wrap items-center gap-2">
+          {libraryEnabled && !isSelecting && (
+            <Button asChild variant="outline" className="min-h-11">
+              <Link to={metricsHref}>Analyze in Metrics</Link>
+            </Button>
+          )}
           {libraryEnabled && (
             <ShareLinkButton
               shareUrl={shareUrl}

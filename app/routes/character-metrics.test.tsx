@@ -48,10 +48,17 @@ type CharacterMetricsProps = ComponentProps<typeof CharacterMetrics>;
 const DEFAULT_PARAMS = { id: 'user-1', characterId: 'char-1' };
 
 function makeCharacterMetricsProps(
-  loaderData: CharacterMetricsProps['loaderData'],
+  loaderData: Omit<
+    CharacterMetricsProps['loaderData'],
+    'loadoutFiltersEnabled'
+  > &
+    Partial<Pick<CharacterMetricsProps['loaderData'], 'loadoutFiltersEnabled'>>,
   params: CharacterMetricsProps['params'] = DEFAULT_PARAMS,
 ): CharacterMetricsProps {
-  return { loaderData, params } as CharacterMetricsProps;
+  return {
+    loaderData: { loadoutFiltersEnabled: false, ...loaderData },
+    params,
+  } as CharacterMetricsProps;
 }
 
 function LocationSearchProbe() {
@@ -2090,5 +2097,122 @@ describe('character-metrics route loader and component', () => {
     expect(
       within(breakdown).queryByRole('button', { name: /Adaptive Frame/i }),
     ).not.toBeInTheDocument();
+  });
+
+  it('hides View matching Loadouts when loadoutFiltersEnabled is false', () => {
+    const match = makeTelemetryMatch({
+      activityId: 'handoff-off-1',
+      snapshotId: 'snap-1',
+      snapshotConfidence: 'high',
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/profile/user-1/c/char-1/metrics']}>
+        <CharacterMetrics
+          {...makeCharacterMetricsProps({
+            matches: [match],
+            snapshots: {},
+            weapons: {},
+            hasWeaponTelemetry: true,
+            totalCount: 1,
+            truncated: false,
+            loadoutFiltersEnabled: false,
+            error: undefined,
+          })}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.queryByRole('link', { name: 'View matching Loadouts' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('links to matching Loadouts preserving mode, weapon, exotic, and intrinsicFrame while dropping Metrics-only params', () => {
+    const rose = makeTelemetryWeaponSummary({
+      name: 'Rose',
+      itemHash: 1002n,
+      itemTypeDisplayName: 'Hand Cannon',
+      intrinsicFrame: { hash: 303032099n, name: 'Lightweight Frame' },
+    });
+    const stompees = {
+      itemHash: 4001n,
+      name: 'St0mp-EE5',
+      icon: '/exotic.png',
+    } as TelemetryExoticArmorSummary;
+    const snapshots = {
+      'snap-1': makeTelemetrySnapshotSummary({
+        kinetic: rose,
+        exoticArmor: stompees,
+      }),
+    };
+    const matches = [
+      makeTelemetryMatch({
+        activityId: 'handoff-on-1',
+        snapshotId: 'snap-1',
+        snapshotConfidence: 'high',
+        estimatedGameMode: 'trials',
+      }),
+    ];
+
+    render(
+      <MemoryRouter
+        initialEntries={[
+          '/profile/user-1/c/char-1/metrics?mode=trials&time=one-week&mapFilter=strong&mapSort=kd&mapDir=asc&mapSearch=jav&kinetic=1002&exotic=4001&intrinsicFrame=303032099',
+        ]}
+      >
+        <CharacterMetrics
+          {...makeCharacterMetricsProps({
+            matches,
+            snapshots,
+            weapons: { '1002': rose },
+            hasWeaponTelemetry: true,
+            totalCount: 1,
+            truncated: false,
+            loadoutFiltersEnabled: true,
+            error: undefined,
+          })}
+        />
+      </MemoryRouter>,
+    );
+
+    const link = screen.getByRole('link', { name: 'View matching Loadouts' });
+    expect(link).toHaveAttribute(
+      'href',
+      '/profile/user-1/c/char-1/loadouts?mode=trials&kinetic=1002&exotic=4001&intrinsicFrame=303032099',
+    );
+  });
+
+  it('exposes loadoutFiltersEnabled from the loader based on ENABLE_LOADOUT_FILTERS', async () => {
+    vi.mocked(getCharacterTelemetry).mockResolvedValueOnce(
+      apiOk(makeCharacterTelemetry({ matches: [] })),
+    );
+    vi.stubEnv('ENABLE_LOADOUT_FILTERS', 'true');
+
+    const enabledResult = await loader(
+      makeLoaderArgs({
+        request: new Request(
+          'http://localhost/profile/user-1/c/char-1/metrics',
+        ),
+        params: DEFAULT_PARAMS,
+      }),
+    );
+    expect(enabledResult.loadoutFiltersEnabled).toBe(true);
+
+    vi.mocked(getCharacterTelemetry).mockResolvedValueOnce(
+      apiOk(makeCharacterTelemetry({ matches: [] })),
+    );
+    vi.stubEnv('ENABLE_LOADOUT_FILTERS', 'false');
+
+    const disabledResult = await loader(
+      makeLoaderArgs({
+        request: new Request(
+          'http://localhost/profile/user-1/c/char-1/metrics',
+        ),
+        params: DEFAULT_PARAMS,
+      }),
+    );
+    expect(disabledResult.loadoutFiltersEnabled).toBe(false);
+    vi.unstubAllEnvs();
   });
 });

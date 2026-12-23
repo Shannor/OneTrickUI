@@ -743,4 +743,42 @@ test.describe('SSR smoke journeys', () => {
     );
     await guards.assertClean();
   });
+
+  test('Metrics and Loadouts hand off shared filters in both directions', async ({
+    page,
+  }) => {
+    const guards = await attachRuntimeGuards(page);
+    await page.goto(
+      '/profile/smoke-user/c/char-warlock/metrics?mode=trials&kineticFrame=601&mapFilter=strong',
+      { waitUntil: 'networkidle' },
+    );
+
+    const toLoadouts = page.getByRole('link', {
+      name: 'View matching Loadouts',
+    });
+    await expect(toLoadouts).toBeVisible();
+    await toLoadouts.click();
+    await page.waitForLoadState('networkidle');
+    await expect(page).toHaveURL(
+      (url) =>
+        url.pathname === '/profile/smoke-user/c/char-warlock/loadouts' &&
+        url.searchParams.get('mode') === 'trials' &&
+        url.searchParams.get('kineticFrame') === '601' &&
+        !url.searchParams.has('mapFilter'),
+    );
+
+    const toMetrics = page.getByRole('link', {
+      name: 'Analyze in Metrics',
+    });
+    await expect(toMetrics).toBeVisible();
+    await toMetrics.click();
+    await page.waitForLoadState('networkidle');
+    await expect(page).toHaveURL(
+      (url) =>
+        url.pathname === '/profile/smoke-user/c/char-warlock/metrics' &&
+        url.searchParams.get('mode') === 'trials' &&
+        url.searchParams.get('kineticFrame') === '601',
+    );
+    await guards.assertClean();
+  });
 });

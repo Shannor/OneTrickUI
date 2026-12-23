@@ -3,6 +3,7 @@ import { expect, it } from 'vitest';
 import {
   type GearFilterChoices,
   applyWeaponFilterChanges,
+  buildGearHandoffSearch,
   parseGearFilters,
   validateGearFilters,
   writeGearFilters,
@@ -176,4 +177,41 @@ it('applies weapon drafts without clearing other facets or an unchanged weapon r
     exoticArmor: '4001',
     weaponRoll: '',
   });
+});
+
+it('builds cross-surface handoff queries preserving mode and shared gear while dropping rolls and defaults', () => {
+  expect(
+    buildGearHandoffSearch({
+      mode: 'trials',
+      gear: {
+        kinetic: '1001',
+        energyType: 'Shotgun',
+        power: '3001',
+        exoticArmor: '4001',
+        traitPerk: 'Kill Clip',
+        intrinsicFrame: '303032099',
+        weaponRoll: 'rose:123,456',
+      },
+    }),
+  ).toBe(
+    '?mode=trials&kinetic=1001&energyType=Shotgun&power=3001&exotic=4001&intrinsicFrame=303032099&perk=Kill+Clip',
+  );
+
+  expect(
+    buildGearHandoffSearch({
+      mode: 'allGameModes',
+      gear: {
+        kineticFrame: '601',
+        energyFrame: '602',
+        intrinsicFrame: '303032099',
+      },
+    }),
+  ).toBe('?kineticFrame=601&energyFrame=602');
+
+  expect(
+    buildGearHandoffSearch({
+      mode: 'allGameModes',
+      gear: { weaponRoll: 'rose:123,456', intrinsicFrame: 'not-a-hash' },
+    }),
+  ).toBe('');
 });
