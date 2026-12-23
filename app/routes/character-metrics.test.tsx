@@ -1949,4 +1949,146 @@ describe('character-metrics route loader and component', () => {
       'https://d2onetrick.com/profile/user-1/c/char-1/metrics?mode=trials&mapDir=asc',
     );
   });
+
+  it('filters the weapon frame breakdown to only the selected frame', async () => {
+    const user = userEvent.setup();
+    const aggressiveWeapon = makeTelemetryWeaponSummary({
+      name: "Crimil's Dagger",
+      itemHash: 1001n,
+      itemTypeDisplayName: 'Hand Cannon',
+      intrinsicFrame: { hash: 601n, name: 'Aggressive Frame' },
+    });
+    const adaptiveWeapon = makeTelemetryWeaponSummary({
+      name: 'Rose',
+      itemHash: 1002n,
+      itemTypeDisplayName: 'Hand Cannon',
+      intrinsicFrame: { hash: 602n, name: 'Adaptive Frame' },
+    });
+    const snapshots = {
+      snapAggressive: makeTelemetrySnapshotSummary({
+        kinetic: aggressiveWeapon,
+      }),
+      snapAdaptive: makeTelemetrySnapshotSummary({
+        kinetic: adaptiveWeapon,
+      }),
+    };
+    const matches = [
+      makeTelemetryMatch({
+        activityId: 'agg-1',
+        snapshotId: 'snapAggressive',
+        snapshotConfidence: 'high',
+        won: true,
+        kills: 15,
+        deaths: 10,
+      }),
+      makeTelemetryMatch({
+        activityId: 'agg-2',
+        snapshotId: 'snapAggressive',
+        snapshotConfidence: 'high',
+        won: false,
+        kills: 10,
+        deaths: 10,
+      }),
+      makeTelemetryMatch({
+        activityId: 'adp-1',
+        snapshotId: 'snapAdaptive',
+        snapshotConfidence: 'high',
+        won: true,
+        kills: 12,
+        deaths: 6,
+      }),
+    ];
+
+    render(
+      <MemoryRouter
+        initialEntries={[
+          '/profile/user-1/c/char-1/metrics?weaponType=Hand+Cannon&weaponFrame=Aggressive+Frame',
+        ]}
+      >
+        <CharacterMetrics
+          {...makeCharacterMetricsProps({
+            matches,
+            snapshots,
+            weapons: { '1001': aggressiveWeapon, '1002': adaptiveWeapon },
+            hasWeaponTelemetry: true,
+            totalCount: matches.length,
+            truncated: false,
+            error: undefined,
+          })}
+        />
+      </MemoryRouter>,
+    );
+
+    const breakdown = screen.getByRole('region', {
+      name: 'Weapon frame breakdown',
+    });
+    const aggressiveButton = within(breakdown).getByRole('button', {
+      name: /Aggressive Frame/i,
+    });
+    expect(aggressiveButton).toHaveAttribute('aria-expanded', 'true');
+    expect(
+      within(breakdown).queryByRole('button', { name: /Adaptive Frame/i }),
+    ).not.toBeInTheDocument();
+    expect(within(breakdown).queryByText('3 matches')).not.toBeInTheDocument();
+
+    await user.click(aggressiveButton);
+    expect(
+      within(breakdown).getByRole('button', { name: /Adaptive Frame/i }),
+    ).toBeInTheDocument();
+    expect(within(breakdown).getByText('3 matches')).toBeInTheDocument();
+  });
+
+  it('hides unrelated frames when the selected frame has no matches', () => {
+    const adaptiveWeapon = makeTelemetryWeaponSummary({
+      name: 'Rose',
+      itemHash: 1002n,
+      itemTypeDisplayName: 'Hand Cannon',
+      intrinsicFrame: { hash: 602n, name: 'Adaptive Frame' },
+    });
+    const snapshots = {
+      snapAdaptive: makeTelemetrySnapshotSummary({
+        kinetic: adaptiveWeapon,
+      }),
+    };
+    const matches = [
+      makeTelemetryMatch({
+        activityId: 'adp-1',
+        snapshotId: 'snapAdaptive',
+        snapshotConfidence: 'high',
+        won: true,
+        kills: 12,
+        deaths: 6,
+      }),
+    ];
+
+    render(
+      <MemoryRouter
+        initialEntries={[
+          '/profile/user-1/c/char-1/metrics?weaponType=Hand+Cannon&weaponFrame=Precision+Frame',
+        ]}
+      >
+        <CharacterMetrics
+          {...makeCharacterMetricsProps({
+            matches,
+            snapshots,
+            weapons: { '1002': adaptiveWeapon },
+            hasWeaponTelemetry: true,
+            totalCount: matches.length,
+            truncated: false,
+            error: undefined,
+          })}
+        />
+      </MemoryRouter>,
+    );
+
+    const breakdown = screen.getByRole('region', {
+      name: 'Weapon frame breakdown',
+    });
+    expect(breakdown).toHaveTextContent(
+      'No matches with Precision Frame in the selected date range and game mode.',
+    );
+    expect(
+      within(breakdown).queryByRole('button', { name: /Adaptive Frame/i }),
+    ).not.toBeInTheDocument();
+  });
 });
