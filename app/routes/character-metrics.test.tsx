@@ -2215,4 +2215,45 @@ describe('character-metrics route loader and component', () => {
     expect(disabledResult.loadoutFiltersEnabled).toBe(false);
     vi.unstubAllEnvs();
   });
+
+  it('preserves a handed-off exotic absent from telemetry, shows empty state, and keeps it on the return link', () => {
+    const match = makeTelemetryMatch({
+      activityId: 'handoff-unmatched-1',
+      snapshotId: 'snap-1',
+      snapshotConfidence: 'high',
+      estimatedGameMode: 'trials',
+    });
+
+    render(
+      <MemoryRouter
+        initialEntries={[
+          '/profile/user-1/c/char-1/metrics?mode=trials&exotic=999888777',
+        ]}
+      >
+        <CharacterMetrics
+          {...makeCharacterMetricsProps({
+            matches: [match],
+            snapshots: {},
+            weapons: {},
+            hasWeaponTelemetry: true,
+            totalCount: 1,
+            truncated: false,
+            loadoutFiltersEnabled: true,
+            error: undefined,
+          })}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.getByRole('heading', { name: 'No Matches in Selected Filter' }),
+    ).toBeVisible();
+    expect(screen.getByText('Armor 999888777')).toBeVisible();
+    expect(
+      screen.getByRole('link', { name: 'View matching Loadouts' }),
+    ).toHaveAttribute(
+      'href',
+      '/profile/user-1/c/char-1/loadouts?mode=trials&exotic=999888777',
+    );
+  });
 });

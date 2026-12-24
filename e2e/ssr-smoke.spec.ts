@@ -748,24 +748,30 @@ test.describe('SSR smoke journeys', () => {
     page,
   }) => {
     const guards = await attachRuntimeGuards(page);
-    await page.goto(
-      '/profile/smoke-user/c/char-warlock/metrics?mode=trials&kineticFrame=601&mapFilter=strong',
-      { waitUntil: 'networkidle' },
-    );
-
-    const toLoadouts = page.getByRole('link', {
-      name: 'View matching Loadouts',
+    await page.goto('/profile/smoke-user/c/char-warlock/loadouts?minimum=0', {
+      waitUntil: 'networkidle',
     });
-    await expect(toLoadouts).toBeVisible();
-    await toLoadouts.click();
-    await page.waitForLoadState('networkidle');
+
+    await page
+      .getByRole('button', { name: 'Gear filters', exact: true })
+      .click();
+    const drawer = page.getByRole('dialog', { name: 'Gear filters' });
+    await drawer
+      .getByRole('button', { name: 'Filter by Kinetic frame' })
+      .click();
+    await page
+      .getByRole('option', { name: /Adaptive Frame.*2 loadouts/ })
+      .click();
+    await drawer.getByRole('button', { name: 'Apply filters' }).click();
     await expect(page).toHaveURL(
-      (url) =>
-        url.pathname === '/profile/smoke-user/c/char-warlock/loadouts' &&
-        url.searchParams.get('mode') === 'trials' &&
-        url.searchParams.get('kineticFrame') === '601' &&
-        !url.searchParams.has('mapFilter'),
+      (url) => url.searchParams.get('kineticFrame') === '601',
     );
+    await expect(
+      page.getByText('Control Adaptive Rose', { exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByText('Trials Precision Scout', { exact: true }),
+    ).toHaveCount(0);
 
     const toMetrics = page.getByRole('link', {
       name: 'Analyze in Metrics',
@@ -776,9 +782,29 @@ test.describe('SSR smoke journeys', () => {
     await expect(page).toHaveURL(
       (url) =>
         url.pathname === '/profile/smoke-user/c/char-warlock/metrics' &&
-        url.searchParams.get('mode') === 'trials' &&
         url.searchParams.get('kineticFrame') === '601',
     );
+    await expect(
+      page.getByRole('button', { name: 'Remove Kinetic Adaptive Frame' }),
+    ).toBeVisible();
+
+    const toLoadouts = page.getByRole('link', {
+      name: 'View matching Loadouts',
+    });
+    await expect(toLoadouts).toBeVisible();
+    await toLoadouts.click();
+    await page.waitForLoadState('networkidle');
+    await expect(page).toHaveURL(
+      (url) =>
+        url.pathname === '/profile/smoke-user/c/char-warlock/loadouts' &&
+        url.searchParams.get('kineticFrame') === '601',
+    );
+    await expect(
+      page.getByText('Control Adaptive Rose', { exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByText('Trials Precision Scout', { exact: true }),
+    ).toHaveCount(0);
     await guards.assertClean();
   });
 });

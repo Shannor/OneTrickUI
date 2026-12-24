@@ -256,6 +256,7 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
     weapons,
     searchParams,
     updateSearchParams,
+    preserveUnmatchedFilters: loadoutFiltersEnabled,
   });
 
   const weaponFrameSelection = useMemo(

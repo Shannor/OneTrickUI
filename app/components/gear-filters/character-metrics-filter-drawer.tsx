@@ -308,19 +308,21 @@ function getGearChips(
     const weapon = weapons.find(({ value }) => value === filters[slot]);
     const frame = frames?.find(({ value }) => value === filters[frameKey]);
 
-    if (weapon || filters[typeKey]) {
+    if (weapon || filters[slot] || filters[typeKey]) {
       chips.push({
         key: slot,
         group,
-        label: weapon?.label ?? filters[typeKey],
+        label:
+          weapon?.label ??
+          (filters[slot] ? `Weapon ${filters[slot]}` : filters[typeKey]),
         clear: applyWeaponFilterChanges(filters, { [slot]: '', [typeKey]: '' }),
       });
     }
-    if (frame) {
+    if (frame || filters[frameKey]) {
       chips.push({
         key: frameKey,
         group,
-        label: frame.label,
+        label: frame?.label ?? `Frame ${filters[frameKey]}`,
         clear: { [frameKey]: '' },
       });
     }
@@ -336,18 +338,18 @@ function getGearChips(
     ({ rollKey }) => rollKey === filters.weaponRoll,
   );
 
-  if (legacy)
+  if (legacy || filters.intrinsicFrame)
     chips.push({
       key: 'intrinsicFrame',
       group: 'Frame',
-      label: legacy.label,
+      label: legacy?.label ?? `Frame ${filters.intrinsicFrame}`,
       clear: { intrinsicFrame: '' },
     });
-  if (exotic)
+  if (exotic || filters.exoticArmor)
     chips.push({
       key: 'exoticArmor',
       group: 'Armor',
-      label: exotic.label,
+      label: exotic?.label ?? `Armor ${filters.exoticArmor}`,
       clear: { exoticArmor: '' },
     });
   if (filters.traitPerk)
