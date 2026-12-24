@@ -37,6 +37,7 @@ export interface UseMetricsGearFiltersOptions {
   weapons: Record<string, TelemetryWeaponSummary>;
   searchParams?: URLSearchParams;
   updateSearchParams?: SearchParamMutator;
+  preserveUnmatchedFilters?: boolean;
 }
 
 export interface MetricsGearFiltersState {
@@ -143,6 +144,7 @@ export function useMetricsGearFilters({
   weapons,
   searchParams: externalSearchParams,
   updateSearchParams: externalUpdateSearchParams,
+  preserveUnmatchedFilters = false,
 }: UseMetricsGearFiltersOptions): MetricsGearFiltersState {
   const localUpdater = useSearchParamUpdater();
   const searchParams = externalSearchParams ?? localUpdater.searchParams;
@@ -165,8 +167,11 @@ export function useMetricsGearFilters({
   );
 
   const filters = useMemo(
-    () => validateGearFilters(parseGearFilters(searchParams), allOptions),
-    [searchParams, allOptions],
+    () =>
+      validateGearFilters(parseGearFilters(searchParams), allOptions, {
+        preserveUnmatchedShared: preserveUnmatchedFilters,
+      }),
+    [searchParams, allOptions, preserveUnmatchedFilters],
   );
 
   const optionsForFilters = useCallback(

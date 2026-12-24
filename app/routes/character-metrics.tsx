@@ -1,9 +1,10 @@
 import { useCallback, useMemo, useState } from 'react';
-import type { ShouldRevalidateFunctionArgs } from 'react-router';
+import { Link, type ShouldRevalidateFunctionArgs } from 'react-router';
 import {
   markPublicCacheable,
   optOutPublicCache,
 } from '~/.server/cache-control';
+import { isLoadoutFiltersEnabled } from '~/.server/loadout-filters';
 import { getRequestLogger } from '~/.server/logger';
 import {
   type TelemetryMatch,
@@ -30,6 +31,7 @@ import {
   GEAR_WEAPON_SLOT_LABELS,
   type GearFilterSelection,
   type GearFrameFilter,
+  buildGearHandoffSearch,
   getGearFrameFilters,
   writeGearFilters,
 } from '~/lib/gear-filters';
@@ -63,6 +65,7 @@ import type { Route } from './+types/character-metrics';
 export async function loader({ params, context }: Route.LoaderArgs) {
   const log = getRequestLogger(context);
   const { id: userId, characterId } = params;
+  const loadoutFiltersEnabled = isLoadoutFiltersEnabled();
 
   log.set({
     route: 'routes/character-metrics',
@@ -86,6 +89,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
         hasWeaponTelemetry: false,
         totalCount: 0,
         truncated: false,
+        loadoutFiltersEnabled,
         error: 'Failed to load character metrics',
       };
     }
@@ -118,6 +122,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
       hasWeaponTelemetry,
       totalCount,
       truncated,
+      loadoutFiltersEnabled,
       error: undefined,
     };
   } catch (err) {
@@ -133,6 +138,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
       hasWeaponTelemetry: false,
       totalCount: 0,
       truncated: false,
+      loadoutFiltersEnabled,
       error: 'Failed to load character metrics',
     };
   }
@@ -172,6 +178,7 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
     hasWeaponTelemetry,
     totalCount,
     truncated,
+    loadoutFiltersEnabled = false,
     error,
   } = loaderData;
   const { id: userId, characterId } = params;
@@ -249,6 +256,7 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
     weapons,
     searchParams,
     updateSearchParams,
+    preserveUnmatchedFilters: loadoutFiltersEnabled,
   });
 
   const weaponFrameSelection = useMemo(
@@ -474,6 +482,14 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
   ]);
 
   const loadoutBasePath = `/profile/${userId}/c/${characterId}/loadouts`;
+  const matchingLoadoutsHref = useMemo(
+    () =>
+      `${loadoutBasePath}${buildGearHandoffSearch({
+        mode: gameMode,
+        gear: gearFilters.filters,
+      })}`,
+    [gameMode, gearFilters.filters, loadoutBasePath],
+  );
   const hasMatchFilters =
     gearFilters.hasActiveFilter || canExpandTimeWindow || canExpandGameMode;
   const mapDescription = gearFilters.hasActiveFilter
@@ -496,15 +512,21 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
           </p>
         </div>
         {!error && matches.length > 0 && (
-          <ShareLinkButton
-            shareUrl={shareUrl}
-            tooltip={
-              hasAnyShareableFilter
-                ? 'Copy shareable link with active filters'
-                : 'Copy shareable metrics link'
-            }
-            className="self-start sm:shrink-0"
-          />
+          <div className="flex flex-wrap items-center gap-2 self-start sm:shrink-0">
+            {loadoutFiltersEnabled && (
+              <Button asChild variant="outline" className="min-h-11">
+                <Link to={matchingLoadoutsHref}>View matching Loadouts</Link>
+              </Button>
+            )}
+            <ShareLinkButton
+              shareUrl={shareUrl}
+              tooltip={
+                hasAnyShareableFilter
+                  ? 'Copy shareable link with active filters'
+                  : 'Copy shareable metrics link'
+              }
+            />
+          </div>
         )}
       </div>
 

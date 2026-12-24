@@ -3,6 +3,7 @@ import { expect, it } from 'vitest';
 import {
   type GearFilterChoices,
   applyWeaponFilterChanges,
+  buildGearHandoffSearch,
   parseGearFilters,
   validateGearFilters,
   writeGearFilters,
@@ -175,5 +176,90 @@ it('applies weapon drafts without clearing other facets or an unchanged weapon r
     energyFrame: '602',
     exoticArmor: '4001',
     weaponRoll: '',
+  });
+});
+
+it('builds cross-surface handoff queries preserving mode and shared gear while dropping rolls and defaults', () => {
+  expect(
+    buildGearHandoffSearch({
+      mode: 'trials',
+      gear: {
+        kinetic: '1001',
+        energyType: 'Shotgun',
+        power: '3001',
+        exoticArmor: '4001',
+        traitPerk: 'Kill Clip',
+        intrinsicFrame: '303032099',
+        weaponRoll: 'rose:123,456',
+      },
+    }),
+  ).toBe(
+    '?mode=trials&kinetic=1001&energyType=Shotgun&power=3001&exotic=4001&intrinsicFrame=303032099&perk=Kill+Clip',
+  );
+
+  expect(
+    buildGearHandoffSearch({
+      mode: 'allGameModes',
+      gear: {
+        kineticFrame: '601',
+        energyFrame: '602',
+        intrinsicFrame: '303032099',
+      },
+    }),
+  ).toBe('?kineticFrame=601&energyFrame=602');
+
+  expect(
+    buildGearHandoffSearch({
+      mode: 'allGameModes',
+      gear: { weaponRoll: 'rose:123,456', intrinsicFrame: 'not-a-hash' },
+    }),
+  ).toBe('');
+});
+
+it('preserves valid unmatched shared filters while enforcing hashes, mutual exclusion, and weaponRoll validation', () => {
+  const params = new URLSearchParams({
+    kinetic: '999888777',
+    kineticType: 'Hand Cannon',
+    energy: 'invalid',
+    energyType: 'Shotgun',
+    kineticFrame: '777',
+    intrinsicFrame: '303032099',
+    exotic: '400999',
+    perk: 'Kill Clip',
+    roll: 'stale:1,2',
+  });
+
+  expect(
+    validateGearFilters(parseGearFilters(params), choices, {
+      preserveUnmatchedShared: true,
+    }),
+  ).toEqual({
+    kinetic: '999888777',
+    kineticType: '',
+    energy: '',
+    energyType: 'Shotgun',
+    power: '',
+    powerType: '',
+    kineticFrame: '777',
+    intrinsicFrame: '',
+    exoticArmor: '400999',
+    traitPerk: 'Kill Clip',
+    weaponRoll: '',
+  });
+
+  const withValidRoll = new URLSearchParams({
+    exotic: 'not-a-hash',
+    perk: 'Kill Clip',
+    roll: 'rose:123,456',
+  });
+
+  expect(
+    validateGearFilters(parseGearFilters(withValidRoll), choices, {
+      preserveUnmatchedShared: true,
+    }),
+  ).toMatchObject({
+    exoticArmor: '',
+    traitPerk: '',
+    weaponRoll: 'rose:123,456',
   });
 });
