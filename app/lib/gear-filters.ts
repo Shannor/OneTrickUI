@@ -121,7 +121,7 @@ function validateFilter(value: string, choices?: ReadonlySet<string>): string {
   return choices?.has(value) ? value : '';
 }
 
-function parseIntrinsicFrameHash(value: string): string {
+function parsePositiveDecimalHash(value: string): string {
   const hash = value.trim();
   return /^[1-9]\d*$/.test(hash) ? hash : '';
 }
@@ -132,12 +132,12 @@ export function getGearFrameFilters(
   const frames: GearFrameFilter[] = [];
   for (const slot of GEAR_WEAPON_SLOTS) {
     const key = `${slot}Frame` as const;
-    const hash = parseIntrinsicFrameHash(filters[key] ?? '');
+    const hash = parsePositiveDecimalHash(filters[key] ?? '');
     if (hash) {
       frames.push({ key, slot, hash });
     }
   }
-  const legacyHash = parseIntrinsicFrameHash(filters.intrinsicFrame ?? '');
+  const legacyHash = parsePositiveDecimalHash(filters.intrinsicFrame ?? '');
   if (frames.length === 0 && legacyHash) {
     frames.push({ key: 'intrinsicFrame', hash: legacyHash });
   }
@@ -148,11 +148,17 @@ function validateSlotFilters(
   weaponValue: string,
   weaponTypeValue: string,
   options: SlotFilterOptions,
+  preserveUnmatchedShared = false,
 ) {
-  const weapon = validateFilter(weaponValue, options.weaponHashes);
-  const weaponType = weapon
-    ? ''
-    : validateFilter(weaponTypeValue, options.weaponTypeNames);
+  const weapon = preserveUnmatchedShared
+    ? parsePositiveDecimalHash(weaponValue)
+    : validateFilter(weaponValue, options.weaponHashes);
+  let weaponType = '';
+  if (!weapon) {
+    weaponType = preserveUnmatchedShared
+      ? weaponTypeValue.trim()
+      : validateFilter(weaponTypeValue, options.weaponTypeNames);
+  }
   return { weapon, weaponType };
 }
 
@@ -166,14 +172,14 @@ export function parseGearFilters(params: URLSearchParams): GearFilterSelection {
     energyType: read(keys.energyType),
     power: read(keys.power),
     powerType: read(keys.powerType),
-    intrinsicFrame: parseIntrinsicFrameHash(read(keys.intrinsicFrame)),
+    intrinsicFrame: parsePositiveDecimalHash(read(keys.intrinsicFrame)),
     exoticArmor: read(keys.exoticArmor),
     traitPerk: read(keys.traitPerk),
     weaponRoll: read(keys.weaponRoll),
   };
   for (const slot of GEAR_WEAPON_SLOTS) {
     const key = `${slot}Frame` as const;
-    const hash = parseIntrinsicFrameHash(read(keys[key]));
+    const hash = parsePositiveDecimalHash(read(keys[key]));
     if (hash) {
       filters[key] = hash;
     }
@@ -181,26 +187,44 @@ export function parseGearFilters(params: URLSearchParams): GearFilterSelection {
   return filters;
 }
 
+export interface ValidateGearFiltersOptions {
+  preserveUnmatchedShared?: boolean;
+}
+
 export function validateGearFilters(
   filters: GearFilterSelection,
   choices: GearFilterChoices,
+  { preserveUnmatchedShared = false }: ValidateGearFiltersOptions = {},
 ): GearFilterSelection {
   const kinetic = validateSlotFilters(
     filters.kinetic,
     filters.kineticType,
     choices.kinetic,
+    preserveUnmatchedShared,
   );
   const energy = validateSlotFilters(
     filters.energy,
     filters.energyType,
     choices.energy,
+    preserveUnmatchedShared,
   );
   const power = validateSlotFilters(
     filters.power,
     filters.powerType,
     choices.power,
+    preserveUnmatchedShared,
   );
   const weaponRoll = validateFilter(filters.weaponRoll, choices.weaponRollKeys);
+  const intrinsicHash = parsePositiveDecimalHash(filters.intrinsicFrame);
+  const exoticHash = preserveUnmatchedShared
+    ? parsePositiveDecimalHash(filters.exoticArmor)
+    : validateFilter(filters.exoticArmor, choices.exoticArmorHashes);
+  let traitPerk = '';
+  if (!weaponRoll) {
+    traitPerk = preserveUnmatchedShared
+      ? filters.traitPerk.trim()
+      : validateFilter(filters.traitPerk, choices.traitPerkNames);
+  }
 
   const validated: GearFilterSelection = {
     kinetic: kinetic.weapon,
@@ -209,22 +233,19 @@ export function validateGearFilters(
     energyType: energy.weaponType,
     power: power.weapon,
     powerType: power.weaponType,
-    intrinsicFrame: validateFilter(
-      parseIntrinsicFrameHash(filters.intrinsicFrame),
-      choices.intrinsicFrameHashes,
-    ),
-    exoticArmor: validateFilter(filters.exoticArmor, choices.exoticArmorHashes),
-    traitPerk: weaponRoll
-      ? ''
-      : validateFilter(filters.traitPerk, choices.traitPerkNames),
+    intrinsicFrame: preserveUnmatchedShared
+      ? intrinsicHash
+      : validateFilter(intrinsicHash, choices.intrinsicFrameHashes),
+    exoticArmor: exoticHash,
+    traitPerk,
     weaponRoll,
   };
   for (const slot of GEAR_WEAPON_SLOTS) {
     const key = `${slot}Frame` as const;
-    const hash = validateFilter(
-      parseIntrinsicFrameHash(filters[key] ?? ''),
-      choices[slot].frameHashes,
-    );
+    const rawFrameHash = parsePositiveDecimalHash(filters[key] ?? '');
+    const hash = preserveUnmatchedShared
+      ? rawFrameHash
+      : validateFilter(rawFrameHash, choices[slot].frameHashes);
     if (hash) {
       validated[key] = hash;
       validated.intrinsicFrame = '';

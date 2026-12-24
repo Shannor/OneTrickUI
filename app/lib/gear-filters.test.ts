@@ -215,3 +215,51 @@ it('builds cross-surface handoff queries preserving mode and shared gear while d
     }),
   ).toBe('');
 });
+
+it('preserves valid unmatched shared filters while enforcing hashes, mutual exclusion, and weaponRoll validation', () => {
+  const params = new URLSearchParams({
+    kinetic: '999888777',
+    kineticType: 'Hand Cannon',
+    energy: 'invalid',
+    energyType: 'Shotgun',
+    kineticFrame: '777',
+    intrinsicFrame: '303032099',
+    exotic: '400999',
+    perk: 'Kill Clip',
+    roll: 'stale:1,2',
+  });
+
+  expect(
+    validateGearFilters(parseGearFilters(params), choices, {
+      preserveUnmatchedShared: true,
+    }),
+  ).toEqual({
+    kinetic: '999888777',
+    kineticType: '',
+    energy: '',
+    energyType: 'Shotgun',
+    power: '',
+    powerType: '',
+    kineticFrame: '777',
+    intrinsicFrame: '',
+    exoticArmor: '400999',
+    traitPerk: 'Kill Clip',
+    weaponRoll: '',
+  });
+
+  const withValidRoll = new URLSearchParams({
+    exotic: 'not-a-hash',
+    perk: 'Kill Clip',
+    roll: 'rose:123,456',
+  });
+
+  expect(
+    validateGearFilters(parseGearFilters(withValidRoll), choices, {
+      preserveUnmatchedShared: true,
+    }),
+  ).toMatchObject({
+    exoticArmor: '',
+    traitPerk: '',
+    weaponRoll: 'rose:123,456',
+  });
+});

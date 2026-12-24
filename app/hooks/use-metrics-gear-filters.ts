@@ -166,12 +166,13 @@ export function useMetricsGearFilters({
     [allOptions, matches, optionMatches, snapshots, weapons],
   );
 
-  const filters = useMemo(() => {
-    const parsed = parseGearFilters(searchParams);
-    return preserveUnmatchedFilters
-      ? parsed
-      : validateGearFilters(parsed, allOptions);
-  }, [searchParams, allOptions, preserveUnmatchedFilters]);
+  const filters = useMemo(
+    () =>
+      validateGearFilters(parseGearFilters(searchParams), allOptions, {
+        preserveUnmatchedShared: preserveUnmatchedFilters,
+      }),
+    [searchParams, allOptions, preserveUnmatchedFilters],
+  );
 
   const optionsForFilters = useCallback(
     (selection: GearFilterSelection) =>
