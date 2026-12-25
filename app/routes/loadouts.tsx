@@ -36,10 +36,7 @@ import {
 import { slimSnapshotForCard } from '~/hooks/use-loadout';
 import { useNavigationState, useProfileData } from '~/hooks/use-route-loaders';
 import { useSearchParamUpdater } from '~/hooks/use-search-param-updater';
-import {
-  buildGearHandoffSearch,
-  hasActiveGearFilter,
-} from '~/lib/gear-filters';
+import { buildGearHandoffSearch } from '~/lib/gear-filters';
 import {
   type LoadoutLibraryFilters,
   buildLoadoutLibraryQuery,
@@ -401,18 +398,16 @@ export function Loadouts({ loaderData, params }: Route.ComponentProps) {
   const pageDescription = `Explore ${profile?.displayName ?? 'Guardian'}'s loadouts with filters for mode and minimum matches on 1 Trick.`;
   const canonicalUrl = `https://d2onetrick.com${location.pathname}`;
   const shareUrl = `${origin}${location.pathname}${buildLoadoutsShareSearch(location.search, DEFAULT_MINIMUM_GAMES)}`;
-  const hasMetricsHandoffFilter = Boolean(
-    library &&
-      (gameMode !== 'allGameModes' ||
-        hasActiveGearFilter(library.gear) ||
-        library.weaponBreakdown.weaponType),
-  );
-  const metricsHref = library
-    ? `/profile/${userId}/c/${characterId}/metrics${buildGearHandoffSearch({
+  const metricsSearch = library
+    ? buildGearHandoffSearch({
         mode: gameMode,
         gear: library.gear,
         breakdown: library.weaponBreakdown,
-      })}`
+      })
+    : '';
+  const hasMetricsHandoffFilter = Boolean(metricsSearch);
+  const metricsHref = library
+    ? `/profile/${userId}/c/${characterId}/metrics${metricsSearch}`
     : '';
 
   return (

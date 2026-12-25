@@ -1565,6 +1565,56 @@ describe('Loadouts Route Component', () => {
       expect(button).toBeDisabled();
     });
 
+    it('disables Analyze in Metrics when only a deprecated intrinsicFrame filter is active', async () => {
+      vi.mocked(getSnapshots).mockResolvedValueOnce(
+        apiOk({
+          items: [olderSnapshot],
+          facets,
+          totalCount: 1,
+          unfilteredTotalCount: 1,
+        }),
+      );
+      renderLibraryRoute('?minimum=0&intrinsicFrame=303032099');
+
+      expect(
+        await screen.findByRole('button', { name: 'Analyze in Metrics' }),
+      ).toBeDisabled();
+    });
+
+    it('stays in Loadouts slot breakdown mode when slotTypeFrames facets are empty', async () => {
+      const user = userEvent.setup();
+      vi.mocked(getSnapshots).mockResolvedValue(
+        apiOk({
+          items: [],
+          facets: {
+            ...facets,
+            kineticTypeFrames: [],
+            energyTypeFrames: [],
+            powerTypeFrames: [],
+          },
+          totalCount: 0,
+          unfilteredTotalCount: 10,
+        }),
+      );
+      renderLibraryRoute(
+        '?minimum=0&weaponType=Hand+Cannon&weaponFrame=Aggressive+Frame',
+      );
+
+      await user.click(
+        await screen.findByRole('button', { name: 'Gear filters, 1 active' }),
+      );
+      const drawer = screen.getByRole('dialog', { name: 'Gear filters' });
+      expect(
+        within(drawer).queryByRole('tab', { name: 'Weapon breakdown' }),
+      ).not.toBeInTheDocument();
+      expect(
+        within(drawer).queryByText('0 loadouts'),
+      ).not.toBeInTheDocument();
+      expect(
+        within(drawer).getByRole('button', { name: 'Apply filters' }),
+      ).toBeDisabled();
+    });
+
     it('hides Analyze in Metrics when ENABLE_LOADOUT_FILTERS is off', async () => {
       vi.stubEnv('ENABLE_LOADOUT_FILTERS', 'false');
       vi.mocked(getSnapshots).mockResolvedValueOnce(

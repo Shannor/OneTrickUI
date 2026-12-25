@@ -653,15 +653,16 @@ export function CharacterMetricsFilterDrawer({
 }: CharacterMetricsFilterDrawerProps) {
   const isMobile = useIsMobile();
   const [draft, setDraft] = useState<FilterDraft | null>(null);
-  const hasSlotTypeFrames =
-    slotTypeFrames !== undefined &&
+  const isSlotBreakdownMode = slotTypeFrames !== undefined;
+  const hasSlotTypeFrameOptions =
+    isSlotBreakdownMode &&
     GEAR_WEAPON_SLOTS.some(
       (slot) => (slotTypeFrames[slot]?.length ?? 0) > 0,
     );
   const hasMetricsBreakdown =
     weaponTypesProp !== undefined ||
-    (breakdownProp !== undefined && !hasSlotTypeFrames);
-  const hasBreakdownTab = hasMetricsBreakdown || hasSlotTypeFrames;
+    (breakdownProp !== undefined && !isSlotBreakdownMode);
+  const hasBreakdownTab = hasMetricsBreakdown || hasSlotTypeFrameOptions;
   const weaponTypes = weaponTypesProp ?? [];
   const breakdown = breakdownProp ?? EMPTY_METRICS_WEAPON_FRAME_SELECTION;
   const editingMetricsBreakdown =
@@ -676,7 +677,7 @@ export function CharacterMetricsFilterDrawer({
   const draftOptions = result?.options ?? options;
   const activeFilters = gearDraft ?? emptyGearFilters;
   const activeBreakdown =
-    draft && (editingMetricsBreakdown || hasSlotTypeFrames)
+    draft && (editingMetricsBreakdown || isSlotBreakdownMode)
       ? draft.breakdown
       : EMPTY_METRICS_WEAPON_FRAME_SELECTION;
   const breakdownType = weaponTypes.find(
@@ -696,7 +697,7 @@ export function CharacterMetricsFilterDrawer({
     GEAR_WEAPON_SLOTS.some((slot) =>
       Boolean(activeFilters[`${slot}Type`] || activeFilters[`${slot}Frame`]),
     ) || Boolean(activeBreakdown.weaponType);
-  const editingSlotBreakdown = editingBreakdown && hasSlotTypeFrames;
+  const editingSlotBreakdown = editingBreakdown && isSlotBreakdownMode;
   const resetDisabled = (() => {
     if (editingMetricsBreakdown) return !activeBreakdown.weaponType;
     if (editingSlotBreakdown) return !draftHasSlotBreakdown;
@@ -749,7 +750,7 @@ export function CharacterMetricsFilterDrawer({
         previous && {
           ...previous,
           filters: applyWeaponFilterChanges(previous.filters, changes),
-          breakdown: hasSlotTypeFrames
+          breakdown: isSlotBreakdownMode
             ? EMPTY_METRICS_WEAPON_FRAME_SELECTION
             : previous.breakdown,
         },
@@ -762,7 +763,7 @@ export function CharacterMetricsFilterDrawer({
         previous && {
           ...previous,
           filters: { ...previous.filters, ...changes },
-          breakdown: hasSlotTypeFrames
+          breakdown: isSlotBreakdownMode
             ? EMPTY_METRICS_WEAPON_FRAME_SELECTION
             : previous.breakdown,
         },
@@ -790,7 +791,7 @@ export function CharacterMetricsFilterDrawer({
                 ? {
                     mode:
                       breakdown.weaponType ||
-                      (hasSlotTypeFrames && hasSlotFrameSelection)
+                      (hasSlotTypeFrameOptions && hasSlotFrameSelection)
                         ? 'breakdown'
                         : 'gear',
                     filters,
@@ -854,7 +855,7 @@ export function CharacterMetricsFilterDrawer({
                       <TabsTrigger
                         value="breakdown"
                         disabled={
-                          !hasSlotTypeFrames &&
+                          !hasSlotTypeFrameOptions &&
                           weaponTypes.length === 0 &&
                           !breakdown.weaponType
                         }
@@ -882,7 +883,7 @@ export function CharacterMetricsFilterDrawer({
                       value="breakdown"
                       className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 sm:px-6"
                     >
-                      {hasSlotTypeFrames && slotTypeFrames ? (
+                      {isSlotBreakdownMode && slotTypeFrames ? (
                         <SlotTypeFrameFields
                           slotTypeFrames={slotTypeFrames}
                           filters={draft.filters}
