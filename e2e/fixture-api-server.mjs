@@ -603,6 +603,9 @@ function sendJson(res, status, payload) {
 const libraryLoadouts = [
   {
     snapshot,
+    games: 7,
+    kineticType: 'Hand Cannon',
+    energyType: 'Shotgun',
     kineticFrame: '601',
     energyFrame: '603',
   },
@@ -614,6 +617,9 @@ const libraryLoadouts = [
       hash: 'smoke-hash-precision',
       createdAt: '2026-12-08T18:00:00Z',
     },
+    games: 6,
+    kineticType: 'Scout Rifle',
+    energyType: 'Shotgun',
     kineticFrame: '602',
     energyFrame: '603',
   },
@@ -626,6 +632,9 @@ const libraryLoadouts = [
       hash: 'smoke-hash-control',
       createdAt: '2026-12-05T18:00:00Z',
     },
+    games: 2,
+    kineticType: 'Hand Cannon',
+    energyType: 'Fusion Rifle',
     kineticFrame: '601',
     energyFrame: '604',
   },
@@ -638,16 +647,35 @@ const libraryFrameNames = {
   604: 'Lightweight Frame',
 };
 const libraryFrameSlots = ['kineticFrame', 'energyFrame'];
+const libraryTypeSlots = ['kineticType', 'energyType'];
+const libraryFilterSlots = [...libraryTypeSlots, ...libraryFrameSlots];
 
 function getFixtureSnapshotLibrary(params) {
   const term = (params.get('search') ?? '').trim().toLowerCase();
-  const searchable = libraryLoadouts.filter(({ snapshot }) =>
-    `${snapshot.name} ${snapshot.description}`.toLowerCase().includes(term),
+  const minGames = Number(params.get('minimumGames') ?? 0);
+  const breakdownType = (params.get('weaponType') ?? '').trim().toLowerCase();
+  const breakdownFrame = (params.get('weaponFrame') ?? '').trim().toLowerCase();
+  const matchesBreakdown = (item) => {
+    if (!breakdownType) return true;
+    return libraryTypeSlots.some((typeSlot, index) => {
+      const frameSlot = libraryFrameSlots[index];
+      const typeMatches = item[typeSlot].toLowerCase() === breakdownType;
+      const frameName = (libraryFrameNames[item[frameSlot]] ?? '').toLowerCase();
+      return typeMatches && (!breakdownFrame || frameName === breakdownFrame);
+    });
+  };
+  const searchable = libraryLoadouts.filter(
+    (item) =>
+      item.games >= minGames &&
+      `${item.snapshot.name} ${item.snapshot.description}`
+        .toLowerCase()
+        .includes(term) &&
+      matchesBreakdown(item),
   );
-  const matchesFrames = (item, excludedSlot) =>
-    libraryFrameSlots.every(
+  const matchesFilters = (item, ...excludedSlots) =>
+    libraryFilterSlots.every(
       (slot) =>
-        slot === excludedSlot ||
+        excludedSlots.includes(slot) ||
         !params.get(slot) ||
         item[slot] === params.get(slot),
     );
@@ -655,7 +683,7 @@ function getFixtureSnapshotLibrary(params) {
     libraryFrameSlots.map((slot) => {
       const counts = new Map();
       for (const item of searchable) {
-        if (matchesFrames(item, slot)) {
+        if (matchesFilters(item, slot)) {
           const frame = item[slot];
           counts.set(frame, (counts.get(frame) ?? 0) + 1);
         }
@@ -670,9 +698,61 @@ function getFixtureSnapshotLibrary(params) {
       ];
     }),
   );
+  const typeFacets = Object.fromEntries(
+    libraryTypeSlots.map((slot) => {
+      const counts = new Map();
+      for (const item of searchable) {
+        if (matchesFilters(item, slot)) {
+          const type = item[slot];
+          counts.set(type, (counts.get(type) ?? 0) + 1);
+        }
+      }
+      return [
+        slot,
+        Array.from(counts, ([value, count]) => ({
+          value,
+          label: value,
+          count,
+        })),
+      ];
+    }),
+  );
+  const typeFrameFacets = Object.fromEntries(
+    libraryTypeSlots.map((typeSlot, index) => {
+      const frameSlot = libraryFrameSlots[index];
+      const byType = new Map();
+      for (const item of searchable) {
+        if (!matchesFilters(item, typeSlot, frameSlot)) {
+          continue;
+        }
+        const type = item[typeSlot];
+        const frame = item[frameSlot];
+        let entry = byType.get(type);
+        if (!entry) {
+          entry = { count: 0, frames: new Map() };
+          byType.set(type, entry);
+        }
+        entry.count += 1;
+        entry.frames.set(frame, (entry.frames.get(frame) ?? 0) + 1);
+      }
+      return [
+        `${typeSlot}Frames`,
+        Array.from(byType, ([type, entry]) => ({
+          value: type,
+          label: type,
+          count: entry.count,
+          frames: Array.from(entry.frames, ([frame, count]) => ({
+            value: frame,
+            label: libraryFrameNames[frame],
+            count,
+          })),
+        })),
+      ];
+    }),
+  );
   const sortSign = params.get('sortDir') === 'asc' ? 1 : -1;
   const items = searchable
-    .filter((item) => matchesFrames(item))
+    .filter((item) => matchesFilters(item))
     .map(({ snapshot }) => snapshot)
     .sort((a, b) => sortSign * a.createdAt.localeCompare(b.createdAt));
   const count = Number(params.get('count') ?? 10);
@@ -683,16 +763,17 @@ function getFixtureSnapshotLibrary(params) {
     unfilteredTotalCount: libraryLoadouts.length,
     facets: {
       kinetic: [],
-      kineticType: [],
       energy: [],
-      energyType: [],
       power: [],
       powerType: [],
       exotic: [],
       perk: [],
       intrinsicFrame: [],
       powerFrame: [],
+      powerTypeFrames: [],
+      ...typeFacets,
       ...frameFacets,
+      ...typeFrameFacets,
     },
   };
 }

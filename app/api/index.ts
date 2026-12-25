@@ -319,6 +319,7 @@ export type {
   SnapshotFacetOptions,
   SnapshotGearHash,
   SnapshotLibraryFacets,
+  SnapshotTypeFrameFacet,
   Socket,
   StartFireteamSessionsData,
   StartFireteamSessionsError,

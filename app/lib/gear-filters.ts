@@ -297,13 +297,29 @@ export function hasActiveGearFilter(filters: GearFilterSelection): boolean {
 
 export function buildGearHandoffSearch(options: {
   mode?: string;
+  minimum?: number;
   gear: Partial<GearFilterSelection>;
+  breakdown?: { weaponType: string; frame: string };
 }): string {
   const params = new URLSearchParams();
   if (options.mode && options.mode !== 'allGameModes') {
     params.set('mode', options.mode);
   }
-  writeGearFilters(params, { ...options.gear, weaponRoll: '' });
+  if (options.minimum !== undefined) {
+    params.set('minimum', String(options.minimum));
+  }
+  if (options.breakdown?.weaponType) {
+    params.set('weaponType', options.breakdown.weaponType);
+    if (options.breakdown.frame) {
+      params.set('weaponFrame', options.breakdown.frame);
+    }
+  } else {
+    writeGearFilters(params, {
+      ...options.gear,
+      intrinsicFrame: '',
+      weaponRoll: '',
+    });
+  }
   const serialized = params.toString();
   return serialized ? `?${serialized}` : '';
 }

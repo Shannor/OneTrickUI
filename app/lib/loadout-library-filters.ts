@@ -3,6 +3,7 @@ import type {
   GetSnapshotsData,
   SnapshotFacetOptions,
   SnapshotLibraryFacets,
+  SnapshotTypeFrameFacet,
 } from '~/api';
 
 import {
@@ -16,6 +17,16 @@ import {
   parseGearFilters,
   writeGearFilters,
 } from './gear-filters';
+import {
+  EMPTY_METRICS_WEAPON_FRAME_SELECTION,
+  type MetricsWeaponFrameSelection,
+  parseMetricsWeaponFrameSelection,
+  writeMetricsWeaponFrameSelection,
+} from './metrics-url-filters';
+import {
+  METRICS_WEAPON_FRAME_PARAM,
+  METRICS_WEAPON_TYPE_PARAM,
+} from './query-params';
 
 type SnapshotQuery = GetSnapshotsData['query'];
 
@@ -25,6 +36,7 @@ export interface LoadoutLibraryFilters {
   search: string;
   sortDir: LoadoutSortDirection;
   gear: GearFilterSelection;
+  weaponBreakdown: MetricsWeaponFrameSelection;
 }
 
 function parseSnapshotGearHash(value: string): string {
@@ -55,10 +67,15 @@ export function parseLoadoutLibraryFilters(
     : parseSnapshotGearHash(gear.intrinsicFrame);
   gear.weaponRoll = '';
 
+  const weaponBreakdown = hasActiveGearFilter(gear)
+    ? EMPTY_METRICS_WEAPON_FRAME_SELECTION
+    : parseMetricsWeaponFrameSelection(params);
+
   return {
     search: params.get('search')?.trim() ?? '',
     sortDir: parseLoadoutSortDirection(params.get('sortDir')),
     gear,
+    weaponBreakdown,
   };
 }
 
@@ -68,13 +85,22 @@ export function hasLoadoutSlotFrame(gear: GearFilterSelection): boolean {
 
 export function writeLoadoutLibraryFilters(
   params: URLSearchParams,
-  { search, sortDir, gear }: LoadoutLibraryFilters,
+  { search, sortDir, gear, weaponBreakdown }: LoadoutLibraryFilters,
 ): void {
   params.delete('search');
   params.delete('sortDir');
   if (search) params.set('search', search);
   if (sortDir !== 'desc') params.set('sortDir', sortDir);
-  writeGearFilters(params, { ...gear, weaponRoll: '' });
+  if (weaponBreakdown.weaponType) {
+    writeGearFilters(params, {});
+    writeMetricsWeaponFrameSelection(params, weaponBreakdown);
+  } else {
+    writeGearFilters(params, { ...gear, weaponRoll: '' });
+    writeMetricsWeaponFrameSelection(
+      params,
+      EMPTY_METRICS_WEAPON_FRAME_SELECTION,
+    );
+  }
 }
 
 export function buildLoadoutLibraryQuery(
@@ -102,6 +128,7 @@ export function hasActiveLoadoutLibraryFilters(
   return (
     Boolean(filters.search) ||
     hasActiveGearFilter(filters.gear) ||
+    Boolean(filters.weaponBreakdown.weaponType) ||
     gameMode !== 'allGameModes' ||
     minimumGames > defaultMinimumGames
   );
@@ -112,6 +139,8 @@ export function clearLoadoutLibraryFilters(params: URLSearchParams): void {
   params.delete('minimum');
   params.delete('page');
   params.delete('search');
+  params.delete(METRICS_WEAPON_TYPE_PARAM);
+  params.delete(METRICS_WEAPON_FRAME_PARAM);
   for (const key of Object.values(GEAR_FILTER_PARAMS)) {
     params.delete(key);
   }
@@ -245,6 +274,30 @@ function toSlotOptions(
     weapons: toFacetItems(facets?.[slot]),
     weaponTypes: toFacetItems(facets?.[`${slot}Type`]),
     frames: toFacetItems(facets?.[`${slot}Frame`]),
+  };
+}
+
+function toTypeFrameGroups(
+  groups: readonly SnapshotTypeFrameFacet[] = [],
+) {
+  return groups.map(({ value, label, count, frames }) => ({
+    value,
+    label,
+    count,
+    frames: toFacetItems(frames).map((frame) => ({
+      ...frame,
+      darkIconBackdrop: true,
+    })),
+  }));
+}
+
+export function toLoadoutSlotTypeFrames(
+  facets: SnapshotLibraryFacets | undefined,
+) {
+  return {
+    kinetic: toTypeFrameGroups(facets?.kineticTypeFrames),
+    energy: toTypeFrameGroups(facets?.energyTypeFrames),
+    power: toTypeFrameGroups(facets?.powerTypeFrames),
   };
 }
 

@@ -16,7 +16,7 @@ import { getRequestLogger } from '~/.server/logger';
 import { type GetSnapshotsResponse, getSnapshot, getSnapshots } from '~/api';
 import { Empty } from '~/components/empty';
 import { GameModeSelector } from '~/components/game-mode-selector';
-import { GearFilterDrawer } from '~/components/gear-filters';
+import { CharacterMetricsFilterDrawer } from '~/components/gear-filters';
 import { LoadoutCard } from '~/components/loadout-card';
 import { LoadoutComparisonOption } from '~/components/loadout-comparison-option';
 import { LoadoutLibraryEmptyState } from '~/components/loadout-library-empty-state';
@@ -47,6 +47,7 @@ import {
   parseLoadoutSortDirection,
   resolveLoadoutLibraryViewState,
   toLoadoutGearOptions,
+  toLoadoutSlotTypeFrames,
   writeLoadoutLibraryFilters,
   type LoadoutLibraryEmptyKind,
 } from '~/lib/loadout-library-filters';
@@ -237,6 +238,10 @@ export function Loadouts({ loaderData, params }: Route.ComponentProps) {
   const canUseCommittedResults = !libraryEnabled || !isUpdating;
   const facets = loadouts?.facets;
   const gearOptions = useMemo(() => toLoadoutGearOptions(facets), [facets]);
+  const slotTypeFrames = useMemo(
+    () => toLoadoutSlotTypeFrames(facets),
+    [facets],
+  );
   const compareParam = searchParams.get(LOADOUT_COMPARE_PARAM);
   const isSelecting = isOwner && compareParam !== null;
   const selected = isSelecting ? parseLoadoutSelection(compareParam) : [];
@@ -393,11 +398,16 @@ export function Loadouts({ loaderData, params }: Route.ComponentProps) {
   const pageDescription = `Explore ${profile?.displayName ?? 'Guardian'}'s loadouts with filters for mode and minimum matches on 1 Trick.`;
   const canonicalUrl = `https://d2onetrick.com${location.pathname}`;
   const shareUrl = `${origin}${location.pathname}${buildLoadoutsShareSearch(location.search, DEFAULT_MINIMUM_GAMES)}`;
-  const metricsHref = library
-    ? `/profile/${userId}/c/${characterId}/metrics${buildGearHandoffSearch({
+  const metricsSearch = library
+    ? buildGearHandoffSearch({
         mode: gameMode,
         gear: library.gear,
-      })}`
+        breakdown: library.weaponBreakdown,
+      })
+    : '';
+  const hasMetricsHandoffFilter = Boolean(metricsSearch);
+  const metricsHref = library
+    ? `/profile/${userId}/c/${characterId}/metrics${metricsSearch}`
     : '';
 
   return (
@@ -443,11 +453,28 @@ export function Loadouts({ loaderData, params }: Route.ComponentProps) {
           </span>
         )}
         <div className="flex flex-wrap items-center gap-2">
-          {libraryEnabled && !isSelecting && (
-            <Button asChild variant="outline" className="min-h-11">
-              <Link to={metricsHref}>Analyze in Metrics</Link>
-            </Button>
-          )}
+          {libraryEnabled &&
+            !isSelecting &&
+            (hasMetricsHandoffFilter ? (
+              <Button
+                asChild
+                variant="outline"
+                size="sm"
+                className="min-h-11 sm:min-h-9"
+              >
+                <Link to={metricsHref}>Analyze in Metrics</Link>
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="min-h-11 sm:min-h-9"
+                disabled
+              >
+                Analyze in Metrics
+              </Button>
+            ))}
           {libraryEnabled && (
             <ShareLinkButton
               shareUrl={shareUrl}
@@ -602,12 +629,23 @@ export function Loadouts({ loaderData, params }: Route.ComponentProps) {
           )}
         </div>
         {library && (
-          <GearFilterDrawer
+          <CharacterMetricsFilterDrawer
             filters={library.gear}
             options={gearOptions}
+            slotTypeFrames={slotTypeFrames}
+            breakdown={library.weaponBreakdown}
             countUnit="loadout"
-            showLegacyFramePicker={!hasLoadoutSlotFrameFacets(facets)}
-            apply={(gear) => updateLibraryFilter('gear', gear)}
+            apply={(gear, weaponBreakdown) => {
+              updateSearchParams((params) => {
+                const current = parseLoadoutLibraryFilters(params);
+                writeLoadoutLibraryFilters(params, {
+                  ...current,
+                  gear,
+                  weaponBreakdown,
+                });
+                params.delete('page');
+              });
+            }}
           />
         )}
       </div>
