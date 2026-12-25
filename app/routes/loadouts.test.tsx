@@ -1019,10 +1019,10 @@ describe('Loadouts Route Component', () => {
           sortDir: 'asc',
           compare: 'snap-1',
         });
+        expect(
+          screen.queryByText(/Showing \d+ of \d+ loadouts/),
+        ).not.toBeInTheDocument();
       });
-      expect(
-        screen.queryByText(/Showing \d+ of \d+ loadouts/),
-      ).not.toBeInTheDocument();
     });
 
     it('hides the strip when all loadouts are shown and surfaces hidden default-minimum counts', async () => {
