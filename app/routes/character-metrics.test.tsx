@@ -2256,4 +2256,40 @@ describe('character-metrics route loader and component', () => {
       '/profile/user-1/c/char-1/loadouts?mode=trials&exotic=999888777',
     );
   });
+
+  it('keeps View matching Loadouts available on the successful empty Metrics state while hiding Share', () => {
+    render(
+      <MemoryRouter
+        initialEntries={[
+          '/profile/user-1/c/char-1/metrics?mode=trials&exotic=999888777&kineticFrame=601',
+        ]}
+      >
+        <CharacterMetrics
+          {...makeCharacterMetricsProps({
+            matches: [],
+            snapshots: {},
+            weapons: {},
+            hasWeaponTelemetry: true,
+            totalCount: 0,
+            truncated: false,
+            loadoutFiltersEnabled: true,
+            error: undefined,
+          })}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.getByRole('heading', { name: 'No Metrics Recorded Yet' }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole('link', { name: 'View matching Loadouts' }),
+    ).toHaveAttribute(
+      'href',
+      '/profile/user-1/c/char-1/loadouts?mode=trials&exotic=999888777&kineticFrame=601',
+    );
+    expect(
+      screen.queryByRole('button', { name: 'Share' }),
+    ).not.toBeInTheDocument();
+  });
 });
