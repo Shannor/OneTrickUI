@@ -1514,28 +1514,33 @@ describe('Fireteam Route Component', () => {
       value: { writeText: writeTextMock },
     });
 
-    let submittedMembers: unknown;
-    const bulkAction = vi.fn(async ({ request }: { request: Request }) => {
-      const formData = await request.formData();
-      const parsedMembers = JSON.parse(String(formData.get('members')));
-      submittedMembers = parsedMembers;
-      return {
-        ok: true,
-        results: parsedMembers.map((target: { userId: string; characterId?: string }) => ({
-          userId: target.userId,
-          characterId: target.characterId ?? 'char-2-titan',
-          outcome: 'started',
-          session: makeSession({
-            id: `sess-${target.userId}`,
-            userId: target.userId,
-            characterId: target.characterId ?? 'char-2-titan',
-            startedAt: new Date('2026-12-14T00:05:00Z'),
-            status: 'pending',
-            aggregateIds: [],
-          }),
-        })),
-      };
-    });
+    vi.mocked(getAuth).mockResolvedValueOnce(
+      makeAuthResponse({
+        id: 'user-1',
+        membershipId: 'mem-1',
+        primaryMembershipId: 'mem-1',
+        accessToken: 'token-123',
+      }),
+    );
+    vi.mocked(startFireteamSessions).mockResolvedValueOnce(
+      apiOk({
+        results: [
+          {
+            userId: 'user-2',
+            characterId: 'char-2-titan',
+            outcome: 'started',
+            session: makeSession({
+              id: 'sess-user-2',
+              userId: 'user-2',
+              characterId: 'char-2-titan',
+              startedAt: new Date('2026-12-14T00:05:00Z'),
+              status: 'pending',
+              aggregateIds: [],
+            }),
+          },
+        ],
+      }),
+    );
 
     const membersWithUnregistered: FireteamMember[] = [
       { ...mixedMembers[0], registered: true },
@@ -1558,7 +1563,7 @@ describe('Fireteam Route Component', () => {
 
     renderFireteamRoute(
       { members: membersWithUnregistered },
-      { action: bulkAction },
+      { useRealAction: true },
     );
 
     expect(screen.getByText('4 Teammates')).toBeInTheDocument();
@@ -1594,9 +1599,22 @@ describe('Fireteam Route Component', () => {
       screen.getByRole('button', { name: /start fireteam \(1\)/i }),
     );
     await waitFor(() => {
-      expect(bulkAction).toHaveBeenCalledTimes(1);
+      expect(startFireteamSessions).toHaveBeenCalledTimes(1);
     });
-
-    expect(submittedMembers).toEqual([{ userId: 'user-2' }]);
+    expect(startFireteamSessions).toHaveBeenCalledWith(
+      expect.objectContaining({
+        body: {
+          members: [{ userId: 'user-2' }],
+          trackComp: false,
+        },
+      }),
+    );
+    expect(
+      await screen.findByText('Started 1 fireteam session.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('2 Active')).toBeInTheDocument();
+    expect(
+      screen.getByText('No teammates are ready to start a session.'),
+    ).toBeInTheDocument();
   });
 });

@@ -9,6 +9,7 @@ interface BulkStartStatusTextInput {
   readyCount: number;
   selectedCount: number;
   activeCount: number;
+  unregisteredCount?: number;
   selectedCompUpgradeCount?: number;
   canSelectCompUpgrade?: boolean;
 }
@@ -17,6 +18,7 @@ export function getBulkStartStatusText({
   readyCount,
   selectedCount,
   activeCount,
+  unregisteredCount = 0,
   selectedCompUpgradeCount = 0,
   canSelectCompUpgrade = false,
 }: BulkStartStatusTextInput): string {
@@ -31,7 +33,9 @@ export function getBulkStartStatusText({
     return 'Select a teammate to start a session or enable Competitive tracking.';
   }
   if (readyCount === 0) {
-    return 'All teammates are actively tracking a session.';
+    return unregisteredCount > 0
+      ? 'No teammates are ready to start a session.'
+      : 'All teammates are actively tracking a session.';
   }
   if (selectedCount === 0) {
     return 'Select at least one inactive teammate below to start.';
@@ -131,6 +135,7 @@ export interface StartFireteamBarProps {
 export function StartFireteamBar({ children }: StartFireteamBarProps) {
   const {
     selectedTargets,
+    unregisteredCount,
     readyCount,
     activeSelectedCount,
     trackComp,
@@ -141,6 +146,7 @@ export function StartFireteamBar({ children }: StartFireteamBarProps) {
     readyCount,
     selectedCount: selectedTargets.length,
     activeCount: activeSelectedCount,
+    unregisteredCount,
     selectedCompUpgradeCount,
     canSelectCompUpgrade: trackComp && compUpgradeCount > 0,
   });

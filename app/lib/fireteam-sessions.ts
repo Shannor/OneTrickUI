@@ -550,6 +550,7 @@ export interface FireteamViewModel {
   memberViews: FireteamMemberView[];
   memberNames: Record<string, string>;
   selectedTargets: FireteamSessionMemberTarget[];
+  unregisteredCount: number;
   readyCount: number;
   compUpgradeCount: number;
   selectedCompUpgradeCount: number;
@@ -583,6 +584,7 @@ export function buildFireteamViewModel({
   const memberViews: FireteamMemberView[] = [];
   const memberNames: Record<string, string> = {};
   const targetsByMember = new Map<string, FireteamSessionMemberTarget>();
+  let unregisteredCount = 0;
   let compUpgradeCount = 0;
   let selectedCompUpgradeCount = 0;
   let readyCount = 0;
@@ -592,6 +594,7 @@ export function buildFireteamViewModel({
   for (const member of members) {
     const memberKey = getMemberKey(member);
     if (isUnregisteredMember(member)) {
+      unregisteredCount += 1;
       memberViews.push({
         member,
         memberKey,
@@ -727,6 +730,7 @@ export function buildFireteamViewModel({
     memberViews,
     memberNames,
     selectedTargets: Array.from(targetsByMember.values()),
+    unregisteredCount,
     compUpgradeCount,
     selectedCompUpgradeCount,
     readyCount,

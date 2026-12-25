@@ -18,6 +18,7 @@ function makeContextValue(
     memberViews: [],
     memberNames: {},
     selectedTargets: [],
+    unregisteredCount: 0,
     compUpgradeCount: 0,
     selectedCompUpgradeCount: 0,
     readyCount: 0,

@@ -774,6 +774,7 @@ describe('attachExpectedSessionIds & reconcileTrackedFireteamSessionEntries', ()
     expect(viewModel.memberViews[1].isSelectedForBulk).toBe(false);
     expect(viewModel.memberViews[1].hasAnyActive).toBe(false);
     expect(viewModel.memberViews[1].willEnableComp).toBe(false);
+    expect(viewModel.unregisteredCount).toBe(1);
     expect(viewModel.readyCount).toBe(1);
     expect(viewModel.activeHeaderCount).toBe(1);
     expect(viewModel.activeSelectedCount).toBe(1);
