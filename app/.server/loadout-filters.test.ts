@@ -5,12 +5,13 @@ import { isLoadoutFiltersEnabled } from './loadout-filters';
 afterEach(() => vi.unstubAllEnvs());
 
 it.each([
-  [undefined, false],
-  ['false', false],
-  ['1', false],
+  [undefined, true],
+  ['', true],
   ['true', true],
+  ['1', true],
+  ['false', false],
 ] as const)(
-  'enables Loadouts filtering with ENABLE_LOADOUT_FILTERS=%s only when explicitly true',
+  'enables Loadouts filtering by default and disables only when ENABLE_LOADOUT_FILTERS=%s is false',
   (value, enabled) => {
     vi.stubEnv('ENABLE_LOADOUT_FILTERS', value);
     expect(isLoadoutFiltersEnabled()).toBe(enabled);
