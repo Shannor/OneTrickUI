@@ -15,6 +15,7 @@ export type { DevFireteamMockScenario };
 
 const VALID_SCENARIOS = new Set<DevFireteamMockScenario>([
   'mixed',
+  'unregistered',
   'race',
   'all-active',
   'all-inactive',
@@ -210,6 +211,34 @@ export function getDevMockFireteamMembers(
         },
       ],
     }));
+  }
+
+  if (scenario === 'unregistered') {
+    return [
+      {
+        ...members[0],
+        registered: true,
+        activeSessions: [
+          {
+            sessionId: MOCK_SESSION_IDS_BY_USER[members[0].id],
+            characterId: members[0].characters[0].id,
+            startedAt: subMinutes(now, MIXED_ACTIVE_MINUTES_AGO),
+            trackComp: false,
+          },
+        ],
+      },
+      {
+        ...members[1],
+        registered: true,
+      },
+      {
+        id: '',
+        membershipId: '4611686018499999001',
+        displayName: 'NewFriend#4821',
+        characters: [],
+        registered: false,
+      },
+    ];
   }
 
   return members.map((member, index) =>

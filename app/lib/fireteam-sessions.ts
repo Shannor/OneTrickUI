@@ -9,6 +9,7 @@ import type {
 
 export type DevFireteamMockScenario =
   | 'mixed'
+  | 'unregistered'
   | 'race'
   | 'all-active'
   | 'all-inactive'
@@ -152,6 +153,21 @@ export interface TrackedFireteamSessionEntry {
   baseMembers: FireteamMember[];
 }
 
+export const UNREGISTERED_MEMBER_FALLBACK_NAME = 'Destiny Guardian';
+
+export function isUnregisteredMember(
+  member: Pick<FireteamMember, 'registered'>,
+): boolean {
+  return member.registered === false;
+}
+
+export function getFireteamMemberDisplayName(
+  member: Pick<FireteamMember, 'displayName'>,
+): string {
+  const trimmed = member.displayName?.trim();
+  return trimmed ? trimmed : UNREGISTERED_MEMBER_FALLBACK_NAME;
+}
+
 export function getMemberKey(
   member: Pick<FireteamMember, 'id' | 'membershipId'>,
 ): string {
@@ -205,6 +221,7 @@ export function buildFireteamDefaultStateMap(
   const defaults: Record<string, FireteamMemberDefaultState> = {};
 
   for (const member of members) {
+    if (isUnregisteredMember(member)) continue;
     const memberKey = getMemberKey(member);
     if (!memberKey) continue;
     const memberBulkResults = lookupMemberResults(member, bulkResultsByUserId);
@@ -512,6 +529,7 @@ function lookupMemberResults(
 export interface FireteamMemberView {
   member: FireteamMember;
   memberKey: string;
+  isRegistered: boolean;
   defaultCharId?: string;
   effectiveCharId?: string;
   isAutoTarget: boolean;
@@ -573,6 +591,23 @@ export function buildFireteamViewModel({
 
   for (const member of members) {
     const memberKey = getMemberKey(member);
+    if (isUnregisteredMember(member)) {
+      memberViews.push({
+        member,
+        memberKey,
+        isRegistered: false,
+        isAutoTarget: false,
+        isPinned: false,
+        activeSessions: [],
+        isSelectedCharActive: false,
+        hasAnyActive: false,
+        isReadyToStart: false,
+        isSelectedForBulk: false,
+        willEnableComp: false,
+      });
+      continue;
+    }
+
     if (member.id) {
       memberNames[member.id] = member.displayName;
     }
@@ -670,6 +705,7 @@ export function buildFireteamViewModel({
     memberViews.push({
       member,
       memberKey,
+      isRegistered: true,
       defaultCharId,
       effectiveCharId,
       isAutoTarget,

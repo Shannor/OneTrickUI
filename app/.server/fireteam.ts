@@ -17,6 +17,10 @@ interface SuccessResponse {
 
 type Response = SuccessResponse | FailureResponse;
 
+export function isFireteamInviteUnregisteredEnabled(): boolean {
+  return process.env.FIRETEAM_INVITE_UNREGISTERED === 'true';
+}
+
 export async function getFireteamData(request: Request): Promise<Response> {
   const log = getRequestLogger();
   log.set({ fn: 'getFireteamData' });
@@ -30,12 +34,14 @@ export async function getFireteamData(request: Request): Promise<Response> {
   }
   log.set({ user: { id: auth.id } });
   try {
+    const includeUnregistered = isFireteamInviteUnregisteredEnabled();
     const { data: fireteam, error } = await getFireteam({
       headers: {
         Authorization: `Bearer ${auth.accessToken}`,
         'X-Membership-ID': auth.primaryMembershipId || auth.membershipId,
         'X-User-ID': auth.id,
       },
+      ...(includeUnregistered ? { query: { includeUnregistered: true } } : {}),
     });
     if (error) {
       const errorMessage =

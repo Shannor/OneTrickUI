@@ -7,6 +7,7 @@ export * from './fireteam-member-grid';
 export * from './fireteam-meta';
 export * from './member-session-status';
 export * from './start-fireteam-bar';
+export * from './unregistered-member-card';
 export * from './use-fireteam-bulk-start';
 export * from './use-fireteam-cooldown';
 export * from './use-fireteam-selection';

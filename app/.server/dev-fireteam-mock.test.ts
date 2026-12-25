@@ -11,6 +11,7 @@ describe('dev-fireteam-mock', () => {
   it('parses valid scenario names and aliases', () => {
     expect(parseDevFireteamMockScenario('1')).toBe('mixed');
     expect(parseDevFireteamMockScenario('mixed')).toBe('mixed');
+    expect(parseDevFireteamMockScenario('unregistered')).toBe('unregistered');
     expect(parseDevFireteamMockScenario('race')).toBe('race');
     expect(parseDevFireteamMockScenario('all-active')).toBe('all-active');
     expect(parseDevFireteamMockScenario('all-inactive')).toBe('all-inactive');
@@ -26,6 +27,21 @@ describe('dev-fireteam-mock', () => {
     expect(members[0].activeSessions?.[0].startedAt).toBeInstanceOf(Date);
     expect(members[1].activeSessions).toBeUndefined();
     expect(members[2].activeSessions).toBeUndefined();
+  });
+
+  it('builds unregistered scenario with 1 active registered, 1 ready registered, and 1 unregistered member', () => {
+    const members = getDevMockFireteamMembers('unregistered');
+    expect(members).toHaveLength(3);
+    expect(members[0].registered).toBe(true);
+    expect(members[0].activeSessions).toHaveLength(1);
+    expect(members[1].registered).toBe(true);
+    expect(members[1].activeSessions).toBeUndefined();
+    expect(members[2]).toMatchObject({
+      id: '',
+      displayName: 'NewFriend#4821',
+      characters: [],
+      registered: false,
+    });
   });
 
   it('upgrades an existing mock session and starts a new session in the same request', () => {

@@ -6,11 +6,14 @@ import {
   type TrackedFireteamSessionResult,
   attachExpectedSessionIds,
   buildFireteamDefaultCharacterMap,
+  buildFireteamDefaultStateMap,
   buildFireteamViewModel,
   findMemberBulkOutcome,
   formatBulkStartSummary,
+  getFireteamMemberDisplayName,
   getMemberActiveSessions,
   isFailedFireteamActionResult,
+  isUnregisteredMember,
   mergeTrackedFireteamSessionEntries,
   parseRetryAfterHeader,
   parseRetryAfterSeconds,
@@ -715,5 +718,76 @@ describe('attachExpectedSessionIds & reconcileTrackedFireteamSessionEntries', ()
     expect(
       reconcileTrackedFireteamSessionEntries(staleEntries, replacedMembers),
     ).toBeUndefined();
+  });
+
+  it('excludes unregistered members from targets, counts, and default state maps while preserving order', () => {
+    const registeredActive: FireteamMember = {
+      ...baseMember,
+      id: 'user-active',
+      membershipId: 'mem-active',
+      displayName: 'ActiveHunter',
+      registered: true,
+      activeSessions: [
+        {
+          sessionId: 'sess-active-1',
+          characterId: 'char-hunter',
+          startedAt: new Date('2026-12-14T00:00:00Z'),
+          trackComp: false,
+        },
+      ],
+    };
+    const registeredReady: FireteamMember = {
+      ...baseMember,
+      id: 'user-ready',
+      membershipId: 'mem-ready',
+      displayName: 'ReadyTitan',
+      registered: true,
+      currentCharacterId: 'char-hunter',
+    };
+    const unregistered: FireteamMember = {
+      id: '',
+      membershipId: 'mem-unreg',
+      displayName: 'NewFriend#4821',
+      characters: [],
+      registered: false,
+    };
+
+    const members = [registeredActive, unregistered, registeredReady];
+    const defaultStates = buildFireteamDefaultStateMap(members);
+    expect(Object.keys(defaultStates)).toEqual(['user-active', 'user-ready']);
+
+    const viewModel = buildFireteamViewModel({
+      members,
+      draftCharacters: { 'mem-unreg': 'char-fake' },
+      excludedMemberIds: {},
+      trackComp: true,
+    });
+
+    expect(viewModel.memberViews.map((v) => v.memberKey)).toEqual([
+      'user-active',
+      'mem-unreg',
+      'user-ready',
+    ]);
+    expect(viewModel.memberViews[0].isRegistered).toBe(true);
+    expect(viewModel.memberViews[1].isRegistered).toBe(false);
+    expect(viewModel.memberViews[1].isReadyToStart).toBe(false);
+    expect(viewModel.memberViews[1].isSelectedForBulk).toBe(false);
+    expect(viewModel.memberViews[1].hasAnyActive).toBe(false);
+    expect(viewModel.memberViews[1].willEnableComp).toBe(false);
+    expect(viewModel.readyCount).toBe(1);
+    expect(viewModel.activeHeaderCount).toBe(1);
+    expect(viewModel.activeSelectedCount).toBe(1);
+    expect(viewModel.compUpgradeCount).toBe(1);
+    expect(viewModel.selectedTargets.map((t) => t.userId)).toEqual([
+      'user-active',
+      'user-ready',
+    ]);
+    expect(viewModel.memberNames).not.toHaveProperty('mem-unreg');
+    expect(isUnregisteredMember(unregistered)).toBe(true);
+    expect(isUnregisteredMember(registeredReady)).toBe(false);
+    expect(getFireteamMemberDisplayName(unregistered)).toBe('NewFriend#4821');
+    expect(
+      getFireteamMemberDisplayName({ ...unregistered, displayName: '   ' }),
+    ).toBe('Destiny Guardian');
   });
 });

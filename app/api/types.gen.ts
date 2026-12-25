@@ -108,6 +108,10 @@ export type FireteamMember = {
    * Live Current Character ID (max dateLastPlayed) for the caller when resolvable from Bungie.
    */
   currentCharacterId?: string;
+  /**
+   * True for registered 1 Trick users, false for unmatched Bungie party members.
+   */
+  registered?: boolean;
   activeSessions?: Array<FireteamActiveSession>;
 };
 
@@ -834,7 +838,7 @@ export type SnapshotFacetOption = {
 export type SnapshotFacetOptions = Array<SnapshotFacetOption>;
 
 /**
- * Gear choices across all pages. Each option counts the loadouts that would match if it replaced the current selection for that facet, with the other filters applied.
+ * Gear choices across all pages. Each option counts the loadouts that would match if it replaced the current selection for that facet, with the other filters applied. The legacy intrinsicFrame facet is empty when an explicit slot frame filter is selected.
  */
 export type SnapshotLibraryFacets = {
   kinetic: SnapshotFacetOptions;
@@ -1573,11 +1577,20 @@ export type GetFireteamData = {
     'X-Membership-ID': string;
   };
   path?: never;
-  query?: never;
+  query?: {
+    /**
+     * When true, include unmatched Bungie party members in party order with registered set to false, empty id, empty characters, and no active sessions.
+     */
+    includeUnregistered?: boolean;
+  };
   url: '/fireteam';
 };
 
 export type GetFireteamErrors = {
+  /**
+   * Invalid query parameters or request headers
+   */
+  400: OneTrickError;
   /**
    * Missing, invalid, or expired Bungie credentials
    */
