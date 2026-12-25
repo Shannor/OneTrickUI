@@ -1501,4 +1501,120 @@ describe('Fireteam Route Component', () => {
     });
     expect(screen.getByText('Inactive')).toBeInTheDocument();
   });
+
+  it('renders unregistered teammate invite cards with Share 1 Trick and excludes them from bulk start', async () => {
+    const user = userEvent.setup();
+    const writeTextMock = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: undefined,
+    });
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: writeTextMock },
+    });
+
+    vi.mocked(getAuth).mockResolvedValueOnce(
+      makeAuthResponse({
+        id: 'user-1',
+        membershipId: 'mem-1',
+        primaryMembershipId: 'mem-1',
+        accessToken: 'token-123',
+      }),
+    );
+    vi.mocked(startFireteamSessions).mockResolvedValueOnce(
+      apiOk({
+        results: [
+          {
+            userId: 'user-2',
+            characterId: 'char-2-titan',
+            outcome: 'started',
+            session: makeSession({
+              id: 'sess-user-2',
+              userId: 'user-2',
+              characterId: 'char-2-titan',
+              startedAt: new Date('2026-12-14T00:05:00Z'),
+              status: 'pending',
+              aggregateIds: [],
+            }),
+          },
+        ],
+      }),
+    );
+
+    const membersWithUnregistered: FireteamMember[] = [
+      { ...mixedMembers[0], registered: true },
+      { ...mixedMembers[1], registered: true },
+      makeFireteamMember({
+        id: '',
+        membershipId: 'mem-unreg-1',
+        displayName: 'NewFriend#4821',
+        characters: [],
+        registered: false,
+      }),
+      makeFireteamMember({
+        id: '',
+        membershipId: 'mem-unreg-2',
+        displayName: '',
+        characters: [],
+        registered: false,
+      }),
+    ];
+
+    renderFireteamRoute(
+      { members: membersWithUnregistered },
+      { useRealAction: true },
+    );
+
+    expect(screen.getByText('4 Teammates')).toBeInTheDocument();
+    expect(screen.getByText('1 Active')).toBeInTheDocument();
+    expect(
+      screen.getByText('1 selected to start · 1 already tracking (skipped)'),
+    ).toBeInTheDocument();
+    expect(screen.getAllByTestId('unregistered-member-card')).toHaveLength(2);
+    expect(screen.getByText('NewFriend#4821')).toBeInTheDocument();
+    expect(screen.getByText('Destiny Guardian')).toBeInTheDocument();
+    expect(screen.getAllByText('Not on 1 Trick')).toHaveLength(2);
+    expect(
+      screen.queryByRole('checkbox', { name: /NewFriend#4821/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('checkbox', { name: /Destiny Guardian/i }),
+    ).not.toBeInTheDocument();
+
+    const shareButtons = screen.getAllByRole('button', {
+      name: /share 1 trick/i,
+    });
+    expect(shareButtons).toHaveLength(2);
+
+    await user.click(shareButtons[0]);
+    await waitFor(() => {
+      expect(writeTextMock).toHaveBeenCalledTimes(1);
+    });
+    expect(
+      await screen.findByRole('button', { name: /copied!/i }),
+    ).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole('button', { name: /start fireteam \(1\)/i }),
+    );
+    await waitFor(() => {
+      expect(startFireteamSessions).toHaveBeenCalledTimes(1);
+    });
+    expect(startFireteamSessions).toHaveBeenCalledWith(
+      expect.objectContaining({
+        body: {
+          members: [{ userId: 'user-2' }],
+          trackComp: false,
+        },
+      }),
+    );
+    expect(
+      await screen.findByText('Started 1 fireteam session.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('2 Active')).toBeInTheDocument();
+    expect(
+      screen.getByText('No teammates are ready to start a session.'),
+    ).toBeInTheDocument();
+  });
 });

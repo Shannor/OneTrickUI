@@ -36,6 +36,7 @@ function renderWithContext(viewOverrides: Partial<FireteamMemberView> = {}) {
   const view: FireteamMemberView = {
     member: mockMember,
     memberKey: 'user-1',
+    isRegistered: true,
     defaultCharId: 'char-100',
     effectiveCharId: 'char-100',
     isAutoTarget: false,
@@ -52,6 +53,7 @@ function renderWithContext(viewOverrides: Partial<FireteamMemberView> = {}) {
     memberViews: [view],
     memberNames: { 'user-1': 'GuardianOne' },
     selectedTargets: [],
+    unregisteredCount: 0,
     compUpgradeCount: 0,
     selectedCompUpgradeCount: 0,
     readyCount: 1,
