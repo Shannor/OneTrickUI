@@ -501,7 +501,6 @@ describe('Loadouts Route Component', () => {
         includeStats: true,
         sortBy: 'created_at',
       },
-      signal: expect.any(AbortSignal),
     });
   });
 
@@ -617,7 +616,6 @@ describe('Loadouts Route Component', () => {
         includeStats: true,
         sortBy: 'created_at',
       },
-      signal: expect.any(AbortSignal),
     });
   });
   describe('Loadouts library filters', () => {

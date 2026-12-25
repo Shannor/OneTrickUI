@@ -15,31 +15,6 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
-    id: '2026-12-24',
-    date: 'December 24, 2026',
-    title: 'Unified Loadouts Search, Gear Filters & Metrics Handoff',
-    summary:
-      'Search and filter your full Loadouts library with the same gear filters as Character Metrics, share filtered views, and jump seamlessly between both pages with your active filters intact.',
-    changes: [
-      {
-        type: 'feature',
-        text: 'Search your Loadouts library by build name, description, or equipped gear, filter by weapons, weapon types, weapon frames, Exotic armor, and trait perks, and switch sort direction between descending and ascending.',
-      },
-      {
-        type: 'feature',
-        text: 'Jump directly between Loadouts and Character Metrics using View matching Loadouts and Analyze in Metrics while keeping your active mode and gear filters in sync.',
-      },
-      {
-        type: 'improvement',
-        text: 'See clear matching loadout counts above the grid and quick recovery actions when filters or minimum-match settings hide your builds.',
-      },
-      {
-        type: 'improvement',
-        text: 'Copy clean shareable links from Loadouts with your active search, mode, sort, and gear filters preserved.',
-      },
-    ],
-  },
-  {
     id: '2026-12-20',
     date: 'December 20, 2026',
     title: 'Weapon Archetypes in Metrics',
