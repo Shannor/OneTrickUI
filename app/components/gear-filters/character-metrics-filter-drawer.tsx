@@ -745,29 +745,39 @@ export function CharacterMetricsFilterDrawer({
   });
 
   function updateWeapons(changes: WeaponFilterChanges) {
-    setDraft(
-      (previous) =>
-        previous && {
-          ...previous,
-          filters: applyWeaponFilterChanges(previous.filters, changes),
-          breakdown: isSlotBreakdownMode
+    setDraft((previous) => {
+      if (!previous) return previous;
+      const filters = applyWeaponFilterChanges(previous.filters, changes);
+      const changed =
+        serializeGearFilters(filters) !==
+        serializeGearFilters(previous.filters);
+      return {
+        ...previous,
+        filters,
+        breakdown:
+          isSlotBreakdownMode && changed
             ? EMPTY_METRICS_WEAPON_FRAME_SELECTION
             : previous.breakdown,
-        },
-    );
+      };
+    });
   }
 
   function updateOtherGear(changes: Partial<GearFilterSelection>) {
-    setDraft(
-      (previous) =>
-        previous && {
-          ...previous,
-          filters: { ...previous.filters, ...changes },
-          breakdown: isSlotBreakdownMode
+    setDraft((previous) => {
+      if (!previous) return previous;
+      const filters = { ...previous.filters, ...changes };
+      const changed =
+        serializeGearFilters(filters) !==
+        serializeGearFilters(previous.filters);
+      return {
+        ...previous,
+        filters,
+        breakdown:
+          isSlotBreakdownMode && changed
             ? EMPTY_METRICS_WEAPON_FRAME_SELECTION
             : previous.breakdown,
-        },
-    );
+      };
+    });
   }
 
   function applyDraft() {

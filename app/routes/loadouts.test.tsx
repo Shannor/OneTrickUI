@@ -1596,7 +1596,7 @@ describe('Loadouts Route Component', () => {
           unfilteredTotalCount: 10,
         }),
       );
-      renderLibraryRoute(
+      const { router } = renderLibraryRoute(
         '?minimum=0&weaponType=Hand+Cannon&weaponFrame=Aggressive+Frame',
       );
 
@@ -1613,6 +1613,42 @@ describe('Loadouts Route Component', () => {
       expect(
         within(drawer).getByRole('button', { name: 'Apply filters' }),
       ).toBeDisabled();
+
+      await user.click(
+        within(drawer).getByRole('button', { name: 'Filter by Kinetic' }),
+      );
+      await user.click(screen.getByRole('option', { name: 'Any weapon' }));
+      expect(
+        within(drawer).getByRole('button', { name: 'Apply filters' }),
+      ).toBeDisabled();
+
+      await user.click(
+        within(drawer).getByRole('button', { name: 'Filter by Kinetic' }),
+      );
+      await user.click(
+        screen.getByRole('option', { name: /Hand Cannon\s*12 loadouts/ }),
+      );
+      const applyButton = within(drawer).getByRole('button', {
+        name: 'Apply filters',
+      });
+      expect(applyButton).toBeEnabled();
+      await user.click(applyButton);
+
+      await waitFor(() => {
+        const params = new URLSearchParams(router.state.location.search);
+        expect(params.get('kineticType')).toBe('Hand Cannon');
+        expect(params.has('weaponType')).toBe(false);
+        expect(params.has('weaponFrame')).toBe(false);
+      });
+      expect(vi.mocked(getSnapshots).mock.calls.at(-1)?.[0].query).toMatchObject(
+        { kineticType: 'Hand Cannon' },
+      );
+      expect(
+        vi.mocked(getSnapshots).mock.calls.at(-1)?.[0].query,
+      ).not.toHaveProperty('weaponType');
+      expect(
+        vi.mocked(getSnapshots).mock.calls.at(-1)?.[0].query,
+      ).not.toHaveProperty('weaponFrame');
     });
 
     it('hides Analyze in Metrics when ENABLE_LOADOUT_FILTERS is off', async () => {
