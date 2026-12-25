@@ -27,6 +27,7 @@ export interface FireteamContextValue {
   devMockScenario?: DevFireteamMockScenario;
   memberNames: Record<string, string>;
   selectedTargets: FireteamSessionMemberTarget[];
+  unregisteredCount: number;
   readyCount: number;
   compUpgradeCount: number;
   selectedCompUpgradeCount: number;

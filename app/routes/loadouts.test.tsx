@@ -1193,10 +1193,10 @@ describe('Loadouts Route Component', () => {
         expect(
           new URLSearchParams(router.state.location.search).get('minimum'),
         ).toBe('0');
+        expect(
+          screen.queryByText(/Showing \d+ of \d+ loadouts/),
+        ).not.toBeInTheDocument();
       });
-      expect(
-        screen.queryByText(/Showing \d+ of \d+ loadouts/),
-      ).not.toBeInTheDocument();
     });
 
     it('renders a contextual zero-match empty state with Clear filters and Minimum Matches Off actions', async () => {

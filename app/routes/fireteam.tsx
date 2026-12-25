@@ -35,6 +35,7 @@ const DEV_MOCK_SCENARIOS: Array<{
   label: string;
 }> = [
   { id: 'mixed', label: 'Mixed (1 Active, 2 Ready)' },
+  { id: 'unregistered', label: 'Mixed + Unregistered' },
   { id: 'race', label: 'Race (Started + Skipped)' },
   { id: 'all-inactive', label: 'All Ready' },
   { id: 'all-active', label: 'All Active' },
