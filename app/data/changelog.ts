@@ -15,6 +15,23 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
+    id: '2026-12-25',
+    date: 'December 25, 2026',
+    title: 'Invite Fireteam Members to 1 Trick',
+    summary:
+      'See teammates in your Destiny 2 fireteam who have not joined 1 Trick yet and invite them with a single click.',
+    changes: [
+      {
+        type: 'feature',
+        text: 'Fireteam Overview now shows party members who have not signed in to 1 Trick yet with a "Not on 1 Trick" badge and a one-click Share 1 Trick button to invite them.',
+      },
+      {
+        type: 'improvement',
+        text: 'Start Fireteam Sessions automatically skips teammates who have not joined yet so you can start tracking sessions for everyone else without interruption.',
+      },
+    ],
+  },
+  {
     id: '2026-12-20',
     date: 'December 20, 2026',
     title: 'Weapon Archetypes in Metrics',
