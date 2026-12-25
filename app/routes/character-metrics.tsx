@@ -511,21 +511,23 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
             Crucible map.
           </p>
         </div>
-        {!error && matches.length > 0 && (
+        {!error && (loadoutFiltersEnabled || matches.length > 0) && (
           <div className="flex flex-wrap items-center gap-2 self-start sm:shrink-0">
             {loadoutFiltersEnabled && (
               <Button asChild variant="outline" className="min-h-11">
                 <Link to={matchingLoadoutsHref}>View matching Loadouts</Link>
               </Button>
             )}
-            <ShareLinkButton
-              shareUrl={shareUrl}
-              tooltip={
-                hasAnyShareableFilter
-                  ? 'Copy shareable link with active filters'
-                  : 'Copy shareable metrics link'
-              }
-            />
+            {matches.length > 0 && (
+              <ShareLinkButton
+                shareUrl={shareUrl}
+                tooltip={
+                  hasAnyShareableFilter
+                    ? 'Copy shareable link with active filters'
+                    : 'Copy shareable metrics link'
+                }
+              />
+            )}
           </div>
         )}
       </div>
