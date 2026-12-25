@@ -675,9 +675,10 @@ export function CharacterMetricsFilterDrawer({
   );
   const draftOptions = result?.options ?? options;
   const activeFilters = gearDraft ?? emptyGearFilters;
-  const activeBreakdown = editingMetricsBreakdown
-    ? draft.breakdown
-    : EMPTY_METRICS_WEAPON_FRAME_SELECTION;
+  const activeBreakdown =
+    draft && (editingMetricsBreakdown || hasSlotTypeFrames)
+      ? draft.breakdown
+      : EMPTY_METRICS_WEAPON_FRAME_SELECTION;
   const breakdownType = weaponTypes.find(
     ({ name }) => name === activeBreakdown.weaponType,
   );
@@ -691,9 +692,20 @@ export function CharacterMetricsFilterDrawer({
   const hasSlotFrameSelection = GEAR_WEAPON_SLOTS.some((slot) =>
     Boolean(filters[`${slot}Frame`]),
   );
-  const draftHasSlotFrameSelection = GEAR_WEAPON_SLOTS.some((slot) =>
-    Boolean(activeFilters[`${slot}Frame`]),
-  );
+  const draftHasSlotBreakdown =
+    GEAR_WEAPON_SLOTS.some((slot) =>
+      Boolean(activeFilters[`${slot}Type`] || activeFilters[`${slot}Frame`]),
+    ) || Boolean(activeBreakdown.weaponType);
+  const editingSlotBreakdown = editingBreakdown && hasSlotTypeFrames;
+  const resetDisabled = (() => {
+    if (editingMetricsBreakdown) return !activeBreakdown.weaponType;
+    if (editingSlotBreakdown) return !draftHasSlotBreakdown;
+    return !pending;
+  })();
+  const resetLabel =
+    editingMetricsBreakdown || editingSlotBreakdown
+      ? 'Reset breakdown'
+      : 'Reset gear';
   const dirty =
     draft !== null &&
     (!editingMetricsBreakdown ||
@@ -934,38 +946,32 @@ export function CharacterMetricsFilterDrawer({
                       variant="ghost"
                       size="sm"
                       className="-ml-2 px-2 text-xs text-muted-foreground"
-                      disabled={
-                        editingMetricsBreakdown
-                          ? !activeBreakdown.weaponType
-                          : !pending
-                      }
+                      disabled={resetDisabled}
                       onClick={() => {
                         if (editingMetricsBreakdown) {
                           setDraft({
                             ...draft,
                             breakdown: EMPTY_METRICS_WEAPON_FRAME_SELECTION,
                           });
-                        } else if (editingBreakdown && hasSlotTypeFrames) {
-                          updateWeapons({
-                            kinetic: '',
-                            kineticType: '',
-                            kineticFrame: '',
-                            energy: '',
-                            energyType: '',
-                            energyFrame: '',
-                            power: '',
-                            powerType: '',
-                            powerFrame: '',
+                        } else if (editingSlotBreakdown) {
+                          setDraft({
+                            ...draft,
+                            filters: applyWeaponFilterChanges(draft.filters, {
+                              kineticType: '',
+                              kineticFrame: '',
+                              energyType: '',
+                              energyFrame: '',
+                              powerType: '',
+                              powerFrame: '',
+                            }),
+                            breakdown: EMPTY_METRICS_WEAPON_FRAME_SELECTION,
                           });
                         } else {
                           setDraft({ ...draft, filters: emptyGearFilters });
                         }
                       }}
                     >
-                      {editingMetricsBreakdown ||
-                      (editingBreakdown && draftHasSlotFrameSelection)
-                        ? 'Reset breakdown'
-                        : 'Reset gear'}
+                      {resetLabel}
                     </Button>
                   </div>
                   <Button type="button" disabled={!dirty} onClick={applyDraft}>

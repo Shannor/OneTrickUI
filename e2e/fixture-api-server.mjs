@@ -672,10 +672,10 @@ function getFixtureSnapshotLibrary(params) {
         .includes(term) &&
       matchesBreakdown(item),
   );
-  const matchesFilters = (item, excludedSlot) =>
+  const matchesFilters = (item, ...excludedSlots) =>
     libraryFilterSlots.every(
       (slot) =>
-        slot === excludedSlot ||
+        excludedSlots.includes(slot) ||
         !params.get(slot) ||
         item[slot] === params.get(slot),
     );
@@ -722,7 +722,7 @@ function getFixtureSnapshotLibrary(params) {
       const frameSlot = libraryFrameSlots[index];
       const byType = new Map();
       for (const item of searchable) {
-        if (!matchesFilters(item, typeSlot) && !matchesFilters(item, frameSlot)) {
+        if (!matchesFilters(item, typeSlot, frameSlot)) {
           continue;
         }
         const type = item[typeSlot];

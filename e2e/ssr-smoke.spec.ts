@@ -819,6 +819,23 @@ test.describe('SSR smoke journeys', () => {
     await expect(
       page.getByText('Trials Precision Scout', { exact: true }),
     ).toHaveCount(0);
+
+    await page
+      .getByRole('button', { name: 'Gear filters, 1 active' })
+      .click();
+    await drawer
+      .getByRole('button', { name: 'Filter by Kinetic weapon type' })
+      .click();
+    await page.getByRole('option', { name: /Scout Rifle.*1 loadout/ }).click();
+    await drawer.getByRole('button', { name: 'Apply filters' }).click();
+    await expect(page).toHaveURL(
+      (url) =>
+        url.searchParams.get('kineticType') === 'Scout Rifle' &&
+        !url.searchParams.has('kineticFrame'),
+    );
+    await expect(
+      page.getByText('Trials Precision Scout', { exact: true }),
+    ).toBeVisible();
     await guards.assertClean();
   });
 

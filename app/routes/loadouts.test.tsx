@@ -1415,7 +1415,7 @@ describe('Loadouts Route Component', () => {
       });
       expect(link).toHaveAttribute(
         'href',
-        '/profile/user-1/c/char-1/metrics?mode=trials&kinetic=1001&exotic=4001&intrinsicFrame=303032099',
+        '/profile/user-1/c/char-1/metrics?mode=trials&kinetic=1001&exotic=4001',
       );
     });
 
@@ -1459,6 +1459,93 @@ describe('Loadouts Route Component', () => {
         expect(params.has('weaponType')).toBe(false);
         expect(params.has('weaponFrame')).toBe(false);
       });
+    });
+
+    it('keeps Apply filters disabled when reopening the Loadouts drawer with a Metrics breakdown handoff', async () => {
+      const user = userEvent.setup();
+      vi.mocked(getSnapshots).mockResolvedValue(
+        apiOk({
+          items: [olderSnapshot],
+          facets,
+          totalCount: 33,
+          unfilteredTotalCount: 236,
+        }),
+      );
+      renderLibraryRoute(
+        '?minimum=0&weaponType=Hand+Cannon&weaponFrame=Aggressive+Frame',
+      );
+
+      await user.click(
+        await screen.findByRole('button', { name: 'Gear filters, 1 active' }),
+      );
+      const drawer = screen.getByRole('dialog', { name: 'Gear filters' });
+      expect(
+        within(drawer).getByRole('button', { name: 'Apply filters' }),
+      ).toBeDisabled();
+      expect(
+        within(drawer).getByRole('button', { name: 'Reset breakdown' }),
+      ).toBeEnabled();
+    });
+
+    it('preserves specific Gear weapon filters when resetting breakdown', async () => {
+      const user = userEvent.setup();
+      vi.mocked(getSnapshots).mockResolvedValue(
+        apiOk({
+          items: [olderSnapshot],
+          facets: {
+            ...facets,
+            kinetic: [{ value: '1001', label: 'Rose', count: 5 }],
+          },
+          totalCount: 5,
+          unfilteredTotalCount: 20,
+        }),
+      );
+      const { router } = renderLibraryRoute(
+        '?minimum=0&kinetic=1001&energyType=Shotgun&energyFrame=402',
+      );
+
+      await user.click(
+        await screen.findByRole('button', { name: 'Gear filters, 2 active' }),
+      );
+      const drawer = screen.getByRole('dialog', { name: 'Gear filters' });
+      await user.click(
+        within(drawer).getByRole('button', { name: 'Reset breakdown' }),
+      );
+      await user.click(
+        within(drawer).getByRole('button', { name: 'Apply filters' }),
+      );
+      await waitFor(() => {
+        const params = new URLSearchParams(router.state.location.search);
+        expect(params.get('kinetic')).toBe('1001');
+        expect(params.has('energyType')).toBe(false);
+        expect(params.has('energyFrame')).toBe(false);
+      });
+    });
+
+    it('disables Reset breakdown on Loadouts when only non-slot filters are active', async () => {
+      const user = userEvent.setup();
+      vi.mocked(getSnapshots).mockResolvedValue(
+        apiOk({
+          items: [olderSnapshot],
+          facets: {
+            ...facets,
+            exotic: [{ value: '4001', label: 'St0mp-EE5', count: 5 }],
+          },
+          totalCount: 5,
+          unfilteredTotalCount: 20,
+        }),
+      );
+      renderLibraryRoute('?minimum=0&exotic=4001');
+      await user.click(
+        await screen.findByRole('button', { name: 'Gear filters, 1 active' }),
+      );
+      const exoticDrawer = screen.getByRole('dialog', { name: 'Gear filters' });
+      await user.click(
+        within(exoticDrawer).getByRole('tab', { name: 'Weapon breakdown' }),
+      );
+      expect(
+        within(exoticDrawer).getByRole('button', { name: 'Reset breakdown' }),
+      ).toBeDisabled();
     });
 
     it('disables Analyze in Metrics when no transferable mode or gear filter is active', async () => {

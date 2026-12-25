@@ -194,7 +194,7 @@ it('builds cross-surface handoff queries preserving mode and shared gear while d
       },
     }),
   ).toBe(
-    '?mode=trials&kinetic=1001&energyType=Shotgun&power=3001&exotic=4001&intrinsicFrame=303032099&perk=Kill+Clip',
+    '?mode=trials&kinetic=1001&energyType=Shotgun&power=3001&exotic=4001&perk=Kill+Clip',
   );
 
   expect(

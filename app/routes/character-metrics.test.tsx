@@ -2128,7 +2128,7 @@ describe('character-metrics route loader and component', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('links to matching Loadouts preserving mode, weapon, exotic, and intrinsicFrame while dropping Metrics-only params', () => {
+  it('links to matching Loadouts preserving mode, weapon, and exotic while dropping Metrics-only params and deprecated intrinsicFrame', () => {
     const rose = makeTelemetryWeaponSummary({
       name: 'Rose',
       itemHash: 1002n,
@@ -2179,7 +2179,7 @@ describe('character-metrics route loader and component', () => {
     const link = screen.getByRole('link', { name: 'View matching Loadouts' });
     expect(link).toHaveAttribute(
       'href',
-      '/profile/user-1/c/char-1/loadouts?mode=trials&minimum=0&kinetic=1002&exotic=4001&intrinsicFrame=303032099',
+      '/profile/user-1/c/char-1/loadouts?mode=trials&minimum=0&kinetic=1002&exotic=4001',
     );
   });
 

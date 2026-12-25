@@ -314,7 +314,11 @@ export function buildGearHandoffSearch(options: {
       params.set('weaponFrame', options.breakdown.frame);
     }
   } else {
-    writeGearFilters(params, { ...options.gear, weaponRoll: '' });
+    writeGearFilters(params, {
+      ...options.gear,
+      intrinsicFrame: '',
+      weaponRoll: '',
+    });
   }
   const serialized = params.toString();
   return serialized ? `?${serialized}` : '';
