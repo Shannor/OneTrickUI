@@ -622,15 +622,38 @@ describe('Loadouts Route Component', () => {
     const path = '/profile/user-1/c/char-1/loadouts';
     const facets: SnapshotLibraryFacets = {
       kinetic: [],
-      kineticType: [],
+      kineticType: [{ value: 'Hand Cannon', label: 'Hand Cannon', count: 12 }],
       energy: [],
-      energyType: [],
+      energyType: [{ value: 'Shotgun', label: 'Shotgun', count: 11 }],
       power: [],
       powerType: [],
       intrinsicFrame: [{ value: '401', label: 'Adaptive Frame', count: 12 }],
       kineticFrame: [{ value: '401', label: 'Adaptive Frame', count: 12 }],
       energyFrame: [{ value: '402', label: 'Aggressive Frame', count: 11 }],
       powerFrame: [],
+      kineticTypeFrames: [
+        {
+          value: 'Hand Cannon',
+          label: 'Hand Cannon',
+          count: 12,
+          frames: [{ value: '401', label: 'Adaptive Frame', count: 12 }],
+        },
+        {
+          value: 'Scout Rifle',
+          label: 'Scout Rifle',
+          count: 5,
+          frames: [{ value: '403', label: 'Precision Frame', count: 5 }],
+        },
+      ],
+      energyTypeFrames: [
+        {
+          value: 'Shotgun',
+          label: 'Shotgun',
+          count: 11,
+          frames: [{ value: '402', label: 'Aggressive Frame', count: 11 }],
+        },
+      ],
+      powerTypeFrames: [],
       exotic: [],
       perk: [],
     };
@@ -814,17 +837,29 @@ describe('Loadouts Route Component', () => {
         await screen.findByRole('button', { name: 'Gear filters' }),
       );
       const drawer = screen.getByRole('dialog', { name: 'Gear filters' });
+      expect(
+        within(drawer).queryByRole('button', {
+          name: 'Filter by Kinetic frame',
+        }),
+      ).not.toBeInTheDocument();
+      expect(
+        within(drawer).getByRole('tab', { name: 'Weapon breakdown' }),
+      ).toBeEnabled();
       await user.click(
-        within(drawer).getByRole('button', { name: 'Filter by Kinetic frame' }),
+        within(drawer).getByRole('button', {
+          name: 'Filter by Kinetic',
+        }),
       );
       await user.click(
-        screen.getByRole('option', { name: /Adaptive Frame\s*12 loadouts/ }),
+        screen.getByRole('option', { name: /Hand Cannon\s*12 loadouts/ }),
       );
       await user.click(
-        within(drawer).getByRole('button', { name: 'Filter by Energy frame' }),
+        within(drawer).getByRole('button', {
+          name: 'Filter by Energy',
+        }),
       );
       await user.click(
-        screen.getByRole('option', { name: /Aggressive Frame\s*11 loadouts/ }),
+        screen.getByRole('option', { name: /Shotgun\s*11 loadouts/ }),
       );
       expect(vi.mocked(getSnapshots)).toHaveBeenCalledTimes(1);
       await user.click(
@@ -832,8 +867,8 @@ describe('Loadouts Route Component', () => {
       );
       await waitFor(() => {
         const params = new URLSearchParams(router.state.location.search);
-        expect(params.get('kineticFrame')).toBe('401');
-        expect(params.get('energyFrame')).toBe('402');
+        expect(params.get('kineticType')).toBe('Hand Cannon');
+        expect(params.get('energyType')).toBe('Shotgun');
         expect(params.get('compare')).toBe('snap-1');
         expect(params.has('page')).toBe(false);
       });
@@ -856,8 +891,8 @@ describe('Loadouts Route Component', () => {
           compare: 'snap-1',
           sortDir: 'asc',
           search: 'Solar',
-          kineticFrame: '401',
-          energyFrame: '402',
+          kineticType: 'Hand Cannon',
+          energyType: 'Shotgun',
         });
       });
       await user.click(screen.getByRole('button', { name: 'Share' }));
@@ -866,8 +901,8 @@ describe('Loadouts Route Component', () => {
         minimum: '0',
         sortDir: 'asc',
         search: 'Solar',
-        kineticFrame: '401',
-        energyFrame: '402',
+        kineticType: 'Hand Cannon',
+        energyType: 'Shotgun',
       });
 
       await user.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -875,7 +910,114 @@ describe('Loadouts Route Component', () => {
         const params = new URLSearchParams(router.state.location.search);
         expect(params.has('compare')).toBe(false);
         expect(params.get('search')).toBe('Solar');
-        expect(params.get('kineticFrame')).toBe('401');
+        expect(params.get('kineticType')).toBe('Hand Cannon');
+      });
+    });
+
+    it('filters by Weapon type then Frame in the Weapon breakdown tab and resets frame when type changes', async () => {
+      const user = userEvent.setup();
+      vi.mocked(getSnapshots).mockResolvedValue(
+        apiOk({
+          items: [olderSnapshot],
+          facets,
+          totalCount: 12,
+        }),
+      );
+      const { router } = renderLibraryRoute('?minimum=0');
+
+      await user.click(
+        await screen.findByRole('button', { name: 'Gear filters' }),
+      );
+      const drawer = screen.getByRole('dialog', { name: 'Gear filters' });
+      await user.click(
+        within(drawer).getByRole('tab', { name: 'Weapon breakdown' }),
+      );
+      expect(
+        within(drawer).queryByRole('button', {
+          name: 'Filter by Kinetic frame',
+        }),
+      ).not.toBeInTheDocument();
+
+      await user.click(
+        within(drawer).getByRole('button', {
+          name: 'Filter by Kinetic weapon type',
+        }),
+      );
+      await user.click(
+        screen.getByRole('option', { name: /Hand Cannon\s*12 loadouts/ }),
+      );
+      await user.click(
+        within(drawer).getByRole('button', {
+          name: 'Filter by Kinetic frame',
+        }),
+      );
+      await user.click(
+        screen.getByRole('option', { name: /Adaptive Frame\s*12 loadouts/ }),
+      );
+
+      await user.click(
+        within(drawer).getByRole('button', {
+          name: 'Filter by Kinetic weapon type',
+        }),
+      );
+      await user.click(
+        screen.getByRole('option', { name: /Scout Rifle\s*5 loadouts/ }),
+      );
+      await user.click(
+        within(drawer).getByRole('button', {
+          name: 'Filter by Kinetic frame',
+        }),
+      );
+      await user.click(
+        screen.getByRole('option', { name: /Precision Frame\s*5 loadouts/ }),
+      );
+      await user.click(
+        within(drawer).getByRole('button', { name: 'Apply filters' }),
+      );
+
+      await waitFor(() => {
+        const params = new URLSearchParams(router.state.location.search);
+        expect(params.get('kineticType')).toBe('Scout Rifle');
+        expect(params.get('kineticFrame')).toBe('403');
+      });
+
+      const combinedChip = await screen.findByRole('button', {
+        name: 'Remove Kinetic Scout Rifle · Precision Frame',
+      });
+      expect(
+        screen.queryByRole('button', { name: 'Remove Kinetic Scout Rifle' }),
+      ).not.toBeInTheDocument();
+      await user.click(combinedChip);
+      await waitFor(() => {
+        const params = new URLSearchParams(router.state.location.search);
+        expect(params.has('kineticType')).toBe(false);
+        expect(params.has('kineticFrame')).toBe(false);
+      });
+    });
+
+    it('renders removable chips for bookmarked slot frame URL params', async () => {
+      const user = userEvent.setup();
+      vi.mocked(getSnapshots).mockResolvedValue(
+        apiOk({
+          items: [olderSnapshot],
+          facets,
+          totalCount: 1,
+        }),
+      );
+      const { router } = renderLibraryRoute(
+        '?minimum=0&kineticFrame=401&energyFrame=402',
+      );
+      const kineticChip = await screen.findByRole('button', {
+        name: 'Remove Kinetic Adaptive Frame',
+      });
+      expect(
+        screen.getByRole('button', { name: 'Remove Energy Aggressive Frame' }),
+      ).toBeVisible();
+      await user.click(kineticChip);
+      await waitFor(() => {
+        const params = new URLSearchParams(router.state.location.search);
+        expect(params.has('kineticFrame')).toBe(false);
+        expect(params.get('energyFrame')).toBe('402');
       });
     });
     it('disables paging until a pending search and its page reset commit', async () => {
@@ -1275,6 +1417,65 @@ describe('Loadouts Route Component', () => {
         'href',
         '/profile/user-1/c/char-1/metrics?mode=trials&kinetic=1001&exotic=4001&intrinsicFrame=303032099',
       );
+    });
+
+    it('forwards cross-slot weaponType and weaponFrame to getSnapshots, shows the Breakdown chip, and hands back to Metrics', async () => {
+      const user = userEvent.setup();
+      vi.mocked(getSnapshots).mockResolvedValue(
+        apiOk({
+          items: [olderSnapshot],
+          facets,
+          totalCount: 33,
+          unfilteredTotalCount: 236,
+        }),
+      );
+      const { router } = renderLibraryRoute(
+        '?minimum=0&weaponType=Hand+Cannon&weaponFrame=Aggressive+Frame',
+      );
+
+      const chip = await screen.findByRole('button', {
+        name: 'Remove weapon breakdown',
+      });
+      expect(chip).toHaveTextContent('Breakdown');
+      expect(chip).toHaveTextContent('Hand Cannon · Aggressive Frame');
+      expect(vi.mocked(getSnapshots)).toHaveBeenCalledWith(
+        expect.objectContaining({
+          query: expect.objectContaining({
+            weaponType: 'Hand Cannon',
+            weaponFrame: 'Aggressive Frame',
+          }),
+        }),
+      );
+      expect(
+        screen.getByRole('link', { name: 'Analyze in Metrics' }),
+      ).toHaveAttribute(
+        'href',
+        '/profile/user-1/c/char-1/metrics?weaponType=Hand+Cannon&weaponFrame=Aggressive+Frame',
+      );
+
+      await user.click(chip);
+      await waitFor(() => {
+        const params = new URLSearchParams(router.state.location.search);
+        expect(params.has('weaponType')).toBe(false);
+        expect(params.has('weaponFrame')).toBe(false);
+      });
+    });
+
+    it('disables Analyze in Metrics when no transferable mode or gear filter is active', async () => {
+      vi.mocked(getSnapshots).mockResolvedValueOnce(
+        apiOk({
+          items: [olderSnapshot],
+          facets,
+          totalCount: 1,
+          unfilteredTotalCount: 1,
+        }),
+      );
+      renderLibraryRoute('?search=Solar&minimum=0');
+
+      const button = await screen.findByRole('button', {
+        name: 'Analyze in Metrics',
+      });
+      expect(button).toBeDisabled();
     });
 
     it('hides Analyze in Metrics when ENABLE_LOADOUT_FILTERS is off', async () => {

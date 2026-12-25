@@ -486,9 +486,19 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
     () =>
       `${loadoutBasePath}${buildGearHandoffSearch({
         mode: gameMode,
+        minimum: 0,
         gear: gearFilters.filters,
+        breakdown: gearFilters.hasActiveFilter
+          ? undefined
+          : weaponFrameSelection,
       })}`,
-    [gameMode, gearFilters.filters, loadoutBasePath],
+    [
+      gameMode,
+      gearFilters.filters,
+      gearFilters.hasActiveFilter,
+      loadoutBasePath,
+      weaponFrameSelection,
+    ],
   );
   const hasMatchFilters =
     gearFilters.hasActiveFilter || canExpandTimeWindow || canExpandGameMode;
@@ -514,7 +524,7 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
         {!error && (loadoutFiltersEnabled || matches.length > 0) && (
           <div className="flex flex-wrap items-center gap-2 self-start sm:shrink-0">
             {loadoutFiltersEnabled && (
-              <Button asChild variant="outline" className="min-h-11">
+              <Button asChild variant="outline" size="sm" className="min-h-11 sm:min-h-9">
                 <Link to={matchingLoadoutsHref}>View matching Loadouts</Link>
               </Button>
             )}

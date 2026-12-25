@@ -108,6 +108,10 @@ export type FireteamMember = {
    * Live Current Character ID (max dateLastPlayed) for the caller when resolvable from Bungie.
    */
   currentCharacterId?: string;
+  /**
+   * True for registered 1 Trick users, false for unmatched Bungie party members.
+   */
+  registered?: boolean;
   activeSessions?: Array<FireteamActiveSession>;
 };
 
@@ -834,7 +838,23 @@ export type SnapshotFacetOption = {
 export type SnapshotFacetOptions = Array<SnapshotFacetOption>;
 
 /**
- * Gear choices across all pages. Each option counts the loadouts that would match if it replaced the current selection for that facet, with the other filters applied.
+ * Verified intrinsic frames grouped under a weapon type for a single slot.
+ */
+export type SnapshotTypeFrameFacet = {
+  /**
+   * Weapon type value to send as the corresponding slot type query parameter.
+   */
+  value: string;
+  label: string;
+  /**
+   * Number of matching loadouts with a weapon of this type and a verified intrinsic frame in this slot.
+   */
+  count: number;
+  frames: SnapshotFacetOptions;
+};
+
+/**
+ * Gear choices across all pages. Each option counts the loadouts that would match if it replaced the current selection for that facet, with the other filters applied. The legacy intrinsicFrame facet is empty when an explicit slot frame filter is selected.
  */
 export type SnapshotLibraryFacets = {
   kinetic: SnapshotFacetOptions;
@@ -848,6 +868,18 @@ export type SnapshotLibraryFacets = {
   kineticFrame?: SnapshotFacetOptions;
   energyFrame?: SnapshotFacetOptions;
   powerFrame?: SnapshotFacetOptions;
+  /**
+   * Verified Kinetic-slot intrinsic frames grouped by weapon type across all pages.
+   */
+  kineticTypeFrames?: Array<SnapshotTypeFrameFacet>;
+  /**
+   * Verified Energy-slot intrinsic frames grouped by weapon type across all pages.
+   */
+  energyTypeFrames?: Array<SnapshotTypeFrameFacet>;
+  /**
+   * Verified Power-slot intrinsic frames grouped by weapon type across all pages.
+   */
+  powerTypeFrames?: Array<SnapshotTypeFrameFacet>;
   intrinsicFrame: SnapshotFacetOptions;
 };
 
@@ -1573,11 +1605,20 @@ export type GetFireteamData = {
     'X-Membership-ID': string;
   };
   path?: never;
-  query?: never;
+  query?: {
+    /**
+     * When true, include unmatched Bungie party members in party order with registered set to false, empty id, empty characters, and no active sessions.
+     */
+    includeUnregistered?: boolean;
+  };
   url: '/fireteam';
 };
 
 export type GetFireteamErrors = {
+  /**
+   * Invalid query parameters or request headers
+   */
+  400: OneTrickError;
   /**
    * Missing, invalid, or expired Bungie credentials
    */
@@ -2337,6 +2378,14 @@ export type GetSnapshotsData = {
      * Active weapon trait perk name. Weapon filters restrict which equipped weapons can match.
      */
     perk?: string;
+    /**
+     * Slot-agnostic weapon type display name (e.g. Hand Cannon). Matches if any weapon slot (kinetic, energy, or power) equips this weapon type. Case-insensitive.
+     */
+    weaponType?: string;
+    /**
+     * Verified intrinsic frame display name (e.g. Aggressive Frame) that must appear on the same equipped weapon matching weaponType. Case-insensitive. Ignored when weaponType is omitted.
+     */
+    weaponFrame?: string;
     /**
      * Decimal manifest hash of the equipped non-Exotic Kinetic weapon's intrinsic frame. Combines with the other slot frame filters and with any Kinetic weapon or type filter.
      */
