@@ -20,9 +20,11 @@ export interface WeaponFramePerformance {
 }
 
 export interface WeaponFrameGun extends WeaponFramePerformance {
+  itemHash: string;
   name: string;
   slot: GearWeaponSlot;
   icon?: string;
+  tierType?: number;
 }
 
 export interface WeaponFrameBreakdown extends WeaponFramePerformance {
@@ -44,6 +46,7 @@ type EquippedWeapon = ResolvedWeaponSlot & { slot: GearWeaponSlot };
 interface GunSample {
   weapon: EquippedWeapon;
   matches: MatchSamples;
+  variantCounts: Map<string, number>;
 }
 
 interface FrameSample {
@@ -69,10 +72,21 @@ function recordGun(
   const key = `${weapon.slot}:${weapon.name.toLowerCase()}`;
   let sample = guns.get(key);
   if (!sample) {
-    sample = { weapon, matches: new Map() };
+    sample = { weapon, matches: new Map(), variantCounts: new Map() };
     guns.set(key, sample);
   }
   sample.matches.set(match.activityId, match);
+  if (weapon.itemHash) {
+    const nextCount = (sample.variantCounts.get(weapon.itemHash) ?? 0) + 1;
+    sample.variantCounts.set(weapon.itemHash, nextCount);
+    const currentHash = sample.weapon.itemHash;
+    const currentCount = currentHash
+      ? (sample.variantCounts.get(currentHash) ?? 0)
+      : 0;
+    if (nextCount > currentCount) {
+      sample.weapon = weapon;
+    }
+  }
 }
 
 function summarize(samples: MatchSamples): WeaponFramePerformance {
@@ -83,10 +97,12 @@ function summarize(samples: MatchSamples): WeaponFramePerformance {
 function summarizeWeapons(guns: Map<string, GunSample>, minMatches = 1) {
   return [...guns.values()]
     .filter(({ matches }) => matches.size >= minMatches)
-    .map(({ weapon: { name, slot, icon }, matches }) => ({
+    .map(({ weapon: { itemHash, name, slot, icon, tierType }, matches }) => ({
+      itemHash,
       name,
       slot,
       icon,
+      tierType,
       ...summarize(matches),
     }));
 }

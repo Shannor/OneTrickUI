@@ -1,5 +1,5 @@
 import { ArrowUpRight } from 'lucide-react';
-import { Link } from 'react-router';
+import type { LoadoutPreviewTarget } from '~/components/metrics-anchor-insights/loadout-preview-sheet';
 import { WinLossRecord } from '~/components/win-loss-record';
 import {
   EVEN_KD_TARGET,
@@ -14,6 +14,7 @@ export interface MapMobileRowProps {
   map: MapTelemetryResult;
   showBestLoadout: boolean;
   loadoutBasePath?: string;
+  onPreviewLoadout?: (target: LoadoutPreviewTarget) => void;
 }
 
 export function MapMobileRow({
@@ -101,6 +102,7 @@ function MapMobileRowFooter({
   map,
   showBestLoadout,
   loadoutBasePath,
+  onPreviewLoadout,
 }: MapMobileRowProps) {
   if (!showBestLoadout) {
     return (
@@ -135,14 +137,27 @@ function MapMobileRowFooter({
   return (
     <div className="flex items-center justify-between gap-2 text-xs">
       <span className="shrink-0 text-muted-foreground">Top Loadout</span>
-      {loadoutBasePath ? (
-        <Link
-          to={`${loadoutBasePath}/${map.bestLoadout.snapshotId}`}
-          className="inline-flex min-w-0 items-center gap-1 font-medium text-foreground hover:text-primary hover:underline"
+      {onPreviewLoadout || loadoutBasePath ? (
+        <button
+          type="button"
+          onClick={() =>
+            onPreviewLoadout?.({
+              location: map.location,
+              pivot: {
+                kind: 'loadout',
+                id: map.bestLoadout!.snapshotId,
+                name: map.bestLoadout!.name,
+                kd: map.bestLoadout!.kd,
+                winPct: map.bestLoadout!.winPct,
+                games: map.bestLoadout!.count,
+              },
+            })
+          }
+          className="inline-flex min-w-0 items-center gap-1 font-medium text-foreground hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {loadoutLabel}
           <ArrowUpRight className="h-3 w-3 shrink-0 text-muted-foreground" />
-        </Link>
+        </button>
       ) : (
         <span className="inline-flex min-w-0 items-center gap-1 font-medium text-foreground">
           {loadoutLabel}
@@ -156,12 +171,14 @@ export interface MapMobileListProps {
   rows: MapTelemetryResult[];
   showBestLoadout: boolean;
   loadoutBasePath?: string;
+  onPreviewLoadout?: (target: LoadoutPreviewTarget) => void;
 }
 
 export function MapMobileList({
   rows,
   showBestLoadout,
   loadoutBasePath,
+  onPreviewLoadout,
 }: MapMobileListProps) {
   return (
     <div className="flex flex-col divide-y divide-border/60 px-4 xl:hidden">
@@ -171,6 +188,7 @@ export function MapMobileList({
           map={map}
           showBestLoadout={showBestLoadout}
           loadoutBasePath={loadoutBasePath}
+          onPreviewLoadout={onPreviewLoadout}
         />
       ))}
     </div>

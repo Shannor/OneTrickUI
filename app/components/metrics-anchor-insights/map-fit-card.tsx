@@ -1,5 +1,5 @@
 import { ArrowRight, MapPin } from 'lucide-react';
-import { Link } from 'react-router';
+import { useState } from 'react';
 import { WinLossRecord } from '~/components/win-loss-record';
 import {
   DEFAULT_THRESHOLDS,
@@ -16,6 +16,10 @@ import {
   formatSignedPctDelta,
   getSemanticDeltaClassName,
 } from './insight-formatters';
+import {
+  LoadoutPreviewSheet,
+  type LoadoutPreviewTarget,
+} from './loadout-preview-sheet';
 
 const MIN_FRAME_MAP_MATCHES = DEFAULT_THRESHOLDS.minMapFitGearGames;
 const MIN_MAP_FIT_GEAR_GAMES = DEFAULT_THRESHOLDS.minMapFitGearGames;
@@ -41,28 +45,31 @@ function getPivotRarityClassName(
 
 function MapPivotRecommendation({
   pivot,
-  loadoutBasePath,
+  location,
   onApplyPivot,
+  onPreviewLoadout,
 }: {
   pivot: MapFitPivotSuggestion;
-  loadoutBasePath?: string;
+  location: string;
   onApplyPivot?: (pivot: MapFitPivotSuggestion) => void;
+  onPreviewLoadout?: (target: LoadoutPreviewTarget) => void;
 }) {
   const iconUrl = setBungieUrl(pivot.icon);
   const rarityClass = getPivotRarityClassName(pivot);
   const statsLabel = `${pivot.kd.toFixed(2)} K/D · ${pivot.winPct}% W (${pivot.games}m)`;
 
-  if (pivot.kind === 'loadout' && loadoutBasePath) {
+  if (pivot.kind === 'loadout' && onPreviewLoadout) {
     return (
       <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
         <span className="text-muted-foreground">Try</span>
-        <Link
-          to={`${loadoutBasePath}/${pivot.id}`}
-          className="inline-flex items-center gap-1 font-sans font-medium text-primary hover:underline"
+        <button
+          type="button"
+          onClick={() => onPreviewLoadout({ pivot, location })}
+          className="inline-flex items-center gap-1 font-sans font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span>{pivot.name}</span>
           <ArrowRight className="h-3 w-3 shrink-0" aria-hidden="true" />
-        </Link>
+        </button>
         <span className="tabular-nums text-emerald-600 dark:text-emerald-400">
           {statsLabel}
         </span>
@@ -116,12 +123,12 @@ function MapPivotRecommendation({
 
 function MapFitRow({
   issue,
-  loadoutBasePath,
   onApplyPivot,
+  onPreviewLoadout,
 }: {
   issue: MapFitIssue;
-  loadoutBasePath?: string;
   onApplyPivot?: (pivot: MapFitPivotSuggestion) => void;
+  onPreviewLoadout?: (target: LoadoutPreviewTarget) => void;
 }) {
   return (
     <div className="px-4 py-3">
@@ -168,8 +175,9 @@ function MapFitRow({
       {issue.pivot ? (
         <MapPivotRecommendation
           pivot={issue.pivot}
-          loadoutBasePath={loadoutBasePath}
+          location={issue.location}
           onApplyPivot={onApplyPivot}
+          onPreviewLoadout={onPreviewLoadout}
         />
       ) : (
         <p className="mt-1 text-xs text-muted-foreground">
@@ -187,30 +195,41 @@ export function MapFitCard({
   loadoutBasePath,
   onApplyPivot,
 }: MapFitCardProps) {
+  const [previewTarget, setPreviewTarget] =
+    useState<LoadoutPreviewTarget | null>(null);
+
   return (
-    <AnchorInsightCardFrame
-      title="Map Fit & Pivot Suggestions"
-      subtitle={
-        compareFrames
-          ? `Maps where ${insight.anchorLabel} trails other archetypes`
-          : `Maps where ${insight.anchorLabel} trails your character baseline`
-      }
-      tooltip={
-        compareFrames
-          ? `Compares maps with ${MIN_FRAME_MAP_MATCHES}+ matches on the selected frame against matches with other recorded frames under the same gear filters.`
-          : `Highlights maps with ${MIN_MAP_FIT_GEAR_GAMES}+ matches where your active gear significantly trails your overall K/D or win rate on that map, paired with your strongest alternative.`
-      }
-      icon={MapPin}
-      tone="warning"
-    >
-      {insight.maps.map((issue) => (
-        <MapFitRow
-          key={issue.location}
-          issue={issue}
-          loadoutBasePath={loadoutBasePath}
-          onApplyPivot={onApplyPivot}
-        />
-      ))}
-    </AnchorInsightCardFrame>
+    <>
+      <AnchorInsightCardFrame
+        title="Map Fit & Pivot Suggestions"
+        subtitle={
+          compareFrames
+            ? `Maps where ${insight.anchorLabel} trails other archetypes`
+            : `Maps where ${insight.anchorLabel} trails your character baseline`
+        }
+        tooltip={
+          compareFrames
+            ? `Compares maps with ${MIN_FRAME_MAP_MATCHES}+ matches on the selected frame against matches with other recorded frames under the same gear filters.`
+            : `Highlights maps with ${MIN_MAP_FIT_GEAR_GAMES}+ matches where your active gear significantly trails your overall K/D or win rate on that map, paired with your strongest alternative.`
+        }
+        icon={MapPin}
+        tone="warning"
+      >
+        {insight.maps.map((issue) => (
+          <MapFitRow
+            key={issue.location}
+            issue={issue}
+            onApplyPivot={onApplyPivot}
+            onPreviewLoadout={setPreviewTarget}
+          />
+        ))}
+      </AnchorInsightCardFrame>
+
+      <LoadoutPreviewSheet
+        target={previewTarget}
+        loadoutBasePath={loadoutBasePath}
+        onClose={() => setPreviewTarget(null)}
+      />
+    </>
   );
 }

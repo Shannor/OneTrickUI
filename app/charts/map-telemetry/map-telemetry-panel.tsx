@@ -1,6 +1,10 @@
 import { useMemo, useState } from 'react';
 import { Empty } from '~/components/empty';
 import {
+  LoadoutPreviewSheet,
+  type LoadoutPreviewTarget,
+} from '~/components/metrics-anchor-insights/loadout-preview-sheet';
+import {
   MIN_MAP_SAMPLE_FOR_SIGNAL,
   type MapTelemetryResult,
 } from '~/lib/metrics';
@@ -50,6 +54,9 @@ export function MapTelemetryPanel({
   const [internalFilters, setInternalFilters] =
     useState<MapTelemetryFilterState>(DEFAULT_MAP_TELEMETRY_FILTERS);
   const [page, setPage] = useState(1);
+  const [previewTarget, setPreviewTarget] =
+    useState<LoadoutPreviewTarget | null>(null);
+  const onPreviewLoadout = loadoutBasePath ? setPreviewTarget : undefined;
 
   const activeFilters = filterState ?? internalFilters;
   const { filter, sortBy, sortDir, searchQuery } = activeFilters;
@@ -174,6 +181,7 @@ export function MapTelemetryPanel({
         strongMaps={strongMaps}
         swapMaps={swapMaps}
         loadoutBasePath={loadoutBasePath}
+        onPreviewLoadout={onPreviewLoadout}
       />
 
       <MapMobileFilterTabs
@@ -191,11 +199,13 @@ export function MapTelemetryPanel({
             onSortChange={handleSortHeaderClick}
             showBestLoadout={showBestLoadout}
             loadoutBasePath={loadoutBasePath}
+            onPreviewLoadout={onPreviewLoadout}
           />
           <MapMobileList
             rows={pagedRows}
             showBestLoadout={showBestLoadout}
             loadoutBasePath={loadoutBasePath}
+            onPreviewLoadout={onPreviewLoadout}
           />
         </>
       ) : (
@@ -212,6 +222,12 @@ export function MapTelemetryPanel({
         pageSize={MAP_PAGE_SIZE}
         totalItems={filteredAndSorted.length}
         onPageChange={setPage}
+      />
+
+      <LoadoutPreviewSheet
+        target={previewTarget}
+        loadoutBasePath={loadoutBasePath}
+        onClose={() => setPreviewTarget(null)}
       />
     </section>
   );

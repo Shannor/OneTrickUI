@@ -221,10 +221,13 @@ describe('MetricsAnchorInsights', () => {
       FULL_INSIGHTS.mapFit?.maps[0]?.pivot,
     );
 
-    const loadoutLink = mapScope.getByRole('link', {
-      name: /cqc sidearm build/i,
+    await user.click(
+      mapScope.getByRole('button', { name: /cqc sidearm build/i }),
+    );
+    const viewLoadoutLink = await screen.findByRole('link', {
+      name: /view loadout/i,
     });
-    expect(loadoutLink).toHaveAttribute(
+    expect(viewLoadoutLink).toHaveAttribute(
       'href',
       '/profile/u1/c/c1/loadouts/snap-cqc',
     );

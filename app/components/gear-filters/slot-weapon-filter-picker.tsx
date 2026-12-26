@@ -25,6 +25,7 @@ export interface SlotWeaponFilterPickerProps {
   slotOptions: GearSlotOptions;
   countUnit: GearCountUnit;
   asField?: boolean;
+  allowWeaponTypes?: boolean;
   onWeaponChange: (itemHash: string) => void;
   onWeaponTypeChange: (typeName: string) => void;
   onClearSlot: () => void;
@@ -199,11 +200,16 @@ export function SlotWeaponFilterPicker({
   slotOptions,
   countUnit,
   asField,
+  allowWeaponTypes = true,
   onWeaponChange,
   onWeaponTypeChange,
   onClearSlot,
 }: SlotWeaponFilterPickerProps) {
-  const { weapons: weaponItems, weaponTypes: weaponTypeItems } = slotOptions;
+  const { weapons: weaponItems, weaponTypes: rawWeaponTypeItems } = slotOptions;
+  const weaponTypeItems = useMemo(
+    () => (allowWeaponTypes ? rawWeaponTypeItems : []),
+    [allowWeaponTypes, rawWeaponTypeItems],
+  );
 
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -220,8 +226,8 @@ export function SlotWeaponFilterPicker({
     [weaponItems, weaponValue],
   );
   const selectedWeaponType = useMemo(
-    () => weaponTypeItems.find((item) => item.value === weaponTypeValue),
-    [weaponTypeItems, weaponTypeValue],
+    () => rawWeaponTypeItems.find((item) => item.value === weaponTypeValue),
+    [rawWeaponTypeItems, weaponTypeValue],
   );
 
   const normalizedQuery = query.trim().toLowerCase();

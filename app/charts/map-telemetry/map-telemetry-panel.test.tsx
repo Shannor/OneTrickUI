@@ -88,9 +88,11 @@ describe('MapTelemetryPanel', () => {
       screen.getByRole('button', { name: 'About Swap Candidates' }),
     ).toBeInTheDocument();
     expect(screen.getByText('Try SMG Swap Build')).toBeInTheDocument();
+    await user.click(screen.getAllByRole('button', { name: /Pulse Build/i })[0]);
     expect(
-      screen.getAllByRole('link', { name: /Pulse Build/i })[0],
+      await screen.findByRole('link', { name: /View Loadout/i }),
     ).toHaveAttribute('href', '/profile/u1/c/c1/loadouts/snap-1');
+    await user.keyboard('{Escape}');
 
     const table = screen.getByRole('table');
     expect(within(table).getByText('Cirrus Plaza')).toBeInTheDocument();
