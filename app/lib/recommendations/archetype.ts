@@ -3,7 +3,12 @@ import {
   getWeaponsInFrameScope,
 } from './attribution';
 import { selectScopedMatches } from './context';
-import type { MapFitIssue, MapFitPivotSuggestion } from './map-fit';
+import {
+  type MapFitIssue,
+  type MapFitPivotSuggestion,
+  isMapUnderperforming,
+  qualifiesAsMapPivot,
+} from './map-fit';
 import {
   addMatchToAccumulator,
   compareByKdThenWinPct,
@@ -102,6 +107,7 @@ function evaluateFrameMaps(
     mapUnderperformKdDelta,
     mapUnderperformWinPctDelta,
     pivotKdTolerance,
+    pivotWinPctTolerance,
   } = ctx.thresholds;
 
   const maps: MapFitIssue[] = [];
@@ -121,8 +127,10 @@ function evaluateFrameMaps(
     const kdDelta = roundTwoDecimals(gear.kd - baseline.kd);
     const winPctDelta = gear.winPct - baseline.winPct;
     if (
-      kdDelta > -mapUnderperformKdDelta &&
-      winPctDelta > -mapUnderperformWinPctDelta
+      !isMapUnderperforming(kdDelta, winPctDelta, {
+        mapUnderperformKdDelta,
+        mapUnderperformWinPctDelta,
+      })
     ) {
       continue;
     }
@@ -134,9 +142,10 @@ function evaluateFrameMaps(
       }
       const summary = summarizeAccumulator(acc);
       if (
-        summary.kd > gear.kd ||
-        (summary.winPct > gear.winPct &&
-          summary.kd >= gear.kd - pivotKdTolerance)
+        qualifiesAsMapPivot(summary, gear, {
+          pivotKdTolerance,
+          pivotWinPctTolerance,
+        })
       ) {
         pivots.push({
           kind: 'intrinsicFrame',
