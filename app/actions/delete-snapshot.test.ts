@@ -187,6 +187,40 @@ describe('deleteSnapshot action', () => {
     },
   );
 
+  it('drops query params when redirectTo matches the expected path on a different origin', async () => {
+    vi.mocked(getAuth).mockResolvedValueOnce(
+      makeAuthResponse({
+        id: 'user-auth-1',
+        accessToken: 'token-123',
+        primaryMembershipId: 'mem-123',
+      }),
+    );
+    vi.mocked(deleteSnapshot).mockResolvedValueOnce(apiOk(undefined, 204));
+
+    const request = makeFormRequest(
+      'https://d2onetrick.com/action/delete-snapshot',
+      {
+        snapshotId: 'snap-123',
+        userId: 'user-auth-1',
+        characterId: 'char-456',
+        redirectTo:
+          'https://evil.example/profile/user-auth-1/c/char-456/loadouts?kinetic=1001',
+      },
+    );
+
+    const response = (await action(
+      makeActionArgs({
+        request,
+        params: { id: 'user-auth-1', characterId: 'char-456' },
+      }),
+    )) as Response;
+
+    expect(response.status).toBe(302);
+    expect(response.headers.get('Location')).toBe(
+      '/profile/user-auth-1/c/char-456/loadouts?toast=snapshot_deleted',
+    );
+  });
+
   it('falls back to the authenticated profile URL when characterId is not a valid route segment', async () => {
     vi.mocked(getAuth).mockResolvedValueOnce(
       makeAuthResponse({
