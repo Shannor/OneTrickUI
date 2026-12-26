@@ -1,4 +1,4 @@
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, X } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { Link, type ShouldRevalidateFunctionArgs } from 'react-router';
 import {
@@ -17,6 +17,7 @@ import { MapTelemetryPanel } from '~/charts/map-telemetry';
 import { ProfileMetricsTrendPanel } from '~/charts/metrics-trend';
 import { Empty } from '~/components/empty';
 import { GearFilterBar } from '~/components/gear-filters';
+import { getGearChips } from '~/components/gear-filters/gear-filter-chips';
 import { MetricsAnchorInsights } from '~/components/metrics-anchor-insights';
 import { MetricsFilterBar } from '~/components/metrics-filter-bar';
 import { MetricsGearLaunchpad } from '~/components/metrics-gear-launchpad';
@@ -530,6 +531,7 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
   const hasAnyShareableFilter =
     hasActiveUrlFilter ||
     gearFilters.hasActiveFilter ||
+    showBaseline ||
     Boolean(weaponFrameSelection.weaponType);
   const shareUrl = useMemo(() => {
     const shareSearch = buildCharacterMetricsShareSearch({
@@ -538,6 +540,7 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
       gearFilters: gearFilters.filters,
       mapFilters,
       weaponFrameSelection,
+      showBaseline,
     });
     return userId && characterId
       ? `${origin}/profile/${userId}/c/${characterId}/metrics${shareSearch}`
@@ -548,6 +551,7 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
     gearFilters.filters,
     mapFilters,
     origin,
+    showBaseline,
     time,
     userId,
     weaponFrameSelection,
@@ -687,22 +691,55 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
                   matchedCount={matchSeries.points.length}
                   totalCount={scopedBaselineMatches.length}
                 />
-                {gearFilters.filters.exoticArmor &&
-                  !gearFilters.options.exoticArmor.some(
-                    (item) => item.value === gearFilters.filters.exoticArmor,
-                  ) && (
-                    <div className="flex flex-wrap gap-2">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        className="min-h-8 rounded-full border-primary/40 bg-primary/10 px-2.5 text-xs"
-                        onClick={() => gearFilters.setExoticArmor('')}
-                      >
-                        Armor {gearFilters.filters.exoticArmor}
-                      </Button>
+                {(() => {
+                  const extraChips = getGearChips(
+                    gearFilters.filters,
+                    gearFilters.options,
+                  ).filter((chip) => {
+                    if (chip.key === 'exoticArmor') {
+                      return !gearFilters.options.exoticArmor.some(
+                        (item) => item.value === gearFilters.filters.exoticArmor,
+                      );
+                    }
+                    return (
+                      chip.key === 'intrinsicFrame' ||
+                      chip.key === 'traitPerk' ||
+                      chip.key.endsWith('Frame')
+                    );
+                  });
+                  if (extraChips.length === 0) return null;
+                  return (
+                    <div className="flex min-w-0 flex-wrap gap-2">
+                      {extraChips.map(
+                        ({ key, group, label, removeLabel, clear }) => (
+                          <Button
+                            key={key}
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="min-h-8 max-w-full gap-1.5 rounded-full border-primary/40 bg-primary/10 px-2.5 text-xs"
+                            aria-label={removeLabel ?? `Remove ${group} ${label}`}
+                            onClick={() =>
+                              gearFilters.replaceGearFilters({
+                                ...gearFilters.filters,
+                                ...clear,
+                              })
+                            }
+                          >
+                            <span className="font-semibold text-primary">
+                              {group}
+                            </span>
+                            <span className="truncate">{label}</span>
+                            <X
+                              className="size-3 shrink-0 text-muted-foreground"
+                              aria-hidden="true"
+                            />
+                          </Button>
+                        ),
+                      )}
                     </div>
-                  )}
+                  );
+                })()}
               </div>
             )}
           </div>
@@ -741,6 +778,7 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
           {!isStepTwo && scopedBaselineMatches.length > 0 && (
             <div className="flex flex-col gap-6">
               <MetricsGearLaunchpad
+                key={characterId}
                 options={gearFilters.options}
                 totalScopedMatches={scopedBaselineMatches.length}
                 preview={gearFilters.previewFilters}
@@ -845,6 +883,7 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
                 title="All-Loadout Map Telemetry"
                 description={mapDescription}
                 showBestLoadout
+                enableLoadoutPreview
                 loadoutBasePath={loadoutBasePath}
                 filterState={mapFilters}
                 onFilterStateChange={setMapFilters}

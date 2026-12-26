@@ -1,5 +1,6 @@
 import { ArrowRight, HelpCircle } from 'lucide-react';
 import React from 'react';
+import { Link } from 'react-router';
 import type { LoadoutPreviewTarget } from '~/components/metrics-anchor-insights/loadout-preview-sheet';
 import {
   Tooltip,
@@ -141,6 +142,18 @@ export function MapInsightItem({
           <span>Try {map.bestLoadout.name}</span>
         </button>
       )}
+      {showSwapLink &&
+        map.bestLoadout &&
+        !onPreviewLoadout &&
+        loadoutBasePath && (
+          <Link
+            to={`${loadoutBasePath}/${map.bestLoadout.snapshotId}`}
+            className="inline-flex items-center gap-0.5 text-primary hover:underline"
+          >
+            <ArrowRight className="h-3 w-3 shrink-0" />
+            <span>Try {map.bestLoadout.name}</span>
+          </Link>
+        )}
     </span>
   );
 }

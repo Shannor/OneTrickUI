@@ -1,7 +1,7 @@
 import { Loader2, SquareLibrary } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router';
-import { type CharacterSnapshot, getSnapshot } from '~/api';
+import { Link, useFetcher } from 'react-router';
+import type { CharacterSnapshot } from '~/api';
 import { ClassStats } from '~/charts/ClassStats';
 import {
   Abilities,
@@ -32,6 +32,11 @@ export interface LoadoutPreviewSheetProps {
   target: LoadoutPreviewTarget | null;
   loadoutBasePath?: string;
   onClose: () => void;
+}
+
+interface SnapshotPreviewResponse {
+  snapshot: CharacterSnapshot | null;
+  error: string | null;
 }
 
 function LoadoutSnapshotPreviewBody({
@@ -95,14 +100,9 @@ export function LoadoutPreviewSheet({
   onClose,
 }: LoadoutPreviewSheetProps) {
   const isMobile = useIsMobile();
+  const fetcher = useFetcher<SnapshotPreviewResponse>();
   const [cachedTarget, setCachedTarget] =
     useState<LoadoutPreviewTarget | null>(target);
-  const [cache, setCache] = useState<
-    Record<
-      string,
-      { snapshot: CharacterSnapshot | null; error: string | null }
-    >
-  >({});
 
   if (target && target !== cachedTarget) {
     setCachedTarget(target);
@@ -110,49 +110,14 @@ export function LoadoutPreviewSheet({
 
   const activeTarget = target ?? cachedTarget;
   const snapshotId = target?.pivot.id;
-  const hasEntry = Boolean(snapshotId && snapshotId in cache);
+  const loadSnapshot = fetcher.load;
 
   useEffect(() => {
-    if (!snapshotId || hasEntry) {
+    if (!snapshotId) {
       return;
     }
-
-    let cancelled = false;
-
-    getSnapshot({ path: { snapshotId } })
-      .then(({ data, error: apiError }) => {
-        if (cancelled) return;
-        setCache((prev) => ({
-          ...prev,
-          [snapshotId]:
-            apiError || !data
-              ? {
-                  snapshot: null,
-                  error: 'Unable to load full details for this loadout.',
-                }
-              : { snapshot: data, error: null },
-        }));
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setCache((prev) => ({
-          ...prev,
-          [snapshotId]: {
-            snapshot: null,
-            error: 'Unable to load full details for this loadout.',
-          },
-        }));
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [snapshotId, hasEntry]);
-
-  const entry = snapshotId ? cache[snapshotId] : undefined;
-  const snapshot = entry?.snapshot ?? null;
-  const error = entry?.error ?? null;
-  const loading = Boolean(snapshotId && !entry);
+    loadSnapshot(`/resources/snapshots/${snapshotId}`);
+  }, [loadSnapshot, snapshotId]);
 
   if (!activeTarget) {
     return null;
@@ -166,7 +131,22 @@ export function LoadoutPreviewSheet({
 
   const { pivot, location } = activeTarget;
   const statsSummary = `${pivot.kd.toFixed(2)} K/D · ${pivot.winPct}% W (${pivot.games}m) on ${location}`;
-  const loadoutHref = loadoutBasePath ? `${loadoutBasePath}/${pivot.id}` : undefined;
+  const loadoutHref = loadoutBasePath
+    ? `${loadoutBasePath}/${pivot.id}`
+    : undefined;
+
+  const isCurrentData =
+    fetcher.data?.snapshot?.id === snapshotId ||
+    Boolean(fetcher.data?.error);
+  const snapshot =
+    fetcher.data?.snapshot?.id === snapshotId
+      ? (fetcher.data?.snapshot ?? null)
+      : null;
+  const error =
+    !snapshot && fetcher.state === 'idle' && isCurrentData
+      ? fetcher.data?.error
+      : null;
+  const loading = Boolean(snapshotId && !snapshot && !error);
 
   return (
     <Sheet open={isOpen} onOpenChange={(open) => !open && onClose()}>
@@ -191,14 +171,29 @@ export function LoadoutPreviewSheet({
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
           {loading && (
             <div className="flex items-center justify-center gap-2 py-12 text-xs text-muted-foreground">
-              <Loader2 className="size-4 animate-spin text-primary" aria-hidden="true" />
+              <Loader2
+                className="size-4 animate-spin text-primary"
+                aria-hidden="true"
+              />
               Loading loadout details…
             </div>
           )}
           {!loading && error && (
-            <p className="py-6 text-center text-xs text-muted-foreground">
-              {error}
-            </p>
+            <div className="flex flex-col items-center gap-3 py-6 text-center">
+              <p className="text-xs text-muted-foreground">{error}</p>
+              {snapshotId && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    fetcher.load(`/resources/snapshots/${snapshotId}`)
+                  }
+                >
+                  Retry
+                </Button>
+              )}
+            </div>
           )}
           {!loading && !error && snapshot && (
             <LoadoutSnapshotPreviewBody key={snapshot.id} snapshot={snapshot} />

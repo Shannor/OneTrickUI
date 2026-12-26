@@ -1,4 +1,5 @@
 import { ArrowUpRight } from 'lucide-react';
+import { Link } from 'react-router';
 import type { LoadoutPreviewTarget } from '~/components/metrics-anchor-insights/loadout-preview-sheet';
 import { WinLossRecord } from '~/components/win-loss-record';
 import {
@@ -21,6 +22,7 @@ export function MapMobileRow({
   map,
   showBestLoadout,
   loadoutBasePath,
+  onPreviewLoadout,
 }: MapMobileRowProps) {
   return (
     <div className="flex flex-col gap-2.5 py-3.5">
@@ -93,6 +95,7 @@ export function MapMobileRow({
         map={map}
         showBestLoadout={showBestLoadout}
         loadoutBasePath={loadoutBasePath}
+        onPreviewLoadout={onPreviewLoadout}
       />
     </div>
   );
@@ -137,11 +140,11 @@ function MapMobileRowFooter({
   return (
     <div className="flex items-center justify-between gap-2 text-xs">
       <span className="shrink-0 text-muted-foreground">Top Loadout</span>
-      {onPreviewLoadout || loadoutBasePath ? (
+      {onPreviewLoadout && (
         <button
           type="button"
           onClick={() =>
-            onPreviewLoadout?.({
+            onPreviewLoadout({
               location: map.location,
               pivot: {
                 kind: 'loadout',
@@ -158,7 +161,17 @@ function MapMobileRowFooter({
           {loadoutLabel}
           <ArrowUpRight className="h-3 w-3 shrink-0 text-muted-foreground" />
         </button>
-      ) : (
+      )}
+      {!onPreviewLoadout && loadoutBasePath && (
+        <Link
+          to={`${loadoutBasePath}/${map.bestLoadout.snapshotId}`}
+          className="inline-flex min-w-0 items-center gap-1 font-medium text-foreground hover:text-primary hover:underline"
+        >
+          {loadoutLabel}
+          <ArrowUpRight className="h-3 w-3 shrink-0 text-muted-foreground" />
+        </Link>
+      )}
+      {!onPreviewLoadout && !loadoutBasePath && (
         <span className="inline-flex min-w-0 items-center gap-1 font-medium text-foreground">
           {loadoutLabel}
         </span>

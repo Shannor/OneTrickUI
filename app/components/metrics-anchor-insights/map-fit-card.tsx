@@ -225,11 +225,13 @@ export function MapFitCard({
         ))}
       </AnchorInsightCardFrame>
 
-      <LoadoutPreviewSheet
-        target={previewTarget}
-        loadoutBasePath={loadoutBasePath}
-        onClose={() => setPreviewTarget(null)}
-      />
+      {previewTarget && (
+        <LoadoutPreviewSheet
+          target={previewTarget}
+          loadoutBasePath={loadoutBasePath}
+          onClose={() => setPreviewTarget(null)}
+        />
+      )}
     </>
   );
 }

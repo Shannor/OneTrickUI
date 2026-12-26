@@ -46,7 +46,6 @@ type EquippedWeapon = ResolvedWeaponSlot & { slot: GearWeaponSlot };
 interface GunSample {
   weapon: EquippedWeapon;
   matches: MatchSamples;
-  variantCounts: Map<string, number>;
 }
 
 interface FrameSample {
@@ -68,25 +67,14 @@ function recordGun(
   weapon: EquippedWeapon,
   match: TelemetryMatch,
 ) {
-  // Group variants of the same named weapon in the same slot.
-  const key = `${weapon.slot}:${weapon.name.toLowerCase()}`;
+  const identity = weapon.itemHash || weapon.name.toLowerCase();
+  const key = `${weapon.slot}:${identity}`;
   let sample = guns.get(key);
   if (!sample) {
-    sample = { weapon, matches: new Map(), variantCounts: new Map() };
+    sample = { weapon, matches: new Map() };
     guns.set(key, sample);
   }
   sample.matches.set(match.activityId, match);
-  if (weapon.itemHash) {
-    const nextCount = (sample.variantCounts.get(weapon.itemHash) ?? 0) + 1;
-    sample.variantCounts.set(weapon.itemHash, nextCount);
-    const currentHash = sample.weapon.itemHash;
-    const currentCount = currentHash
-      ? (sample.variantCounts.get(currentHash) ?? 0)
-      : 0;
-    if (nextCount > currentCount) {
-      sample.weapon = weapon;
-    }
-  }
 }
 
 function summarize(samples: MatchSamples): WeaponFramePerformance {

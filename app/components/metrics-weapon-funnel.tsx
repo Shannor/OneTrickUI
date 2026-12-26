@@ -336,7 +336,7 @@ function FrameGunList({
           const slotLabel = GEAR_WEAPON_SLOT_LABELS[gun.slot];
           const canOpen = Boolean(gun.itemHash);
           return (
-            <li key={`${gun.slot}:${gun.name}`}>
+            <li key={`${gun.slot}:${gun.itemHash || gun.name}`}>
               <button
                 type="button"
                 disabled={!canOpen}
@@ -460,7 +460,15 @@ export function MetricsWeaponFunnel({
         title={headerCopy.title}
         subtitle={headerCopy.subtitle}
         icon={Swords}
-        action={<FunnelSteps selection={selection} onChange={onChange} />}
+        action={
+          <FunnelSteps
+            selection={{
+              weaponType: activeType?.name ?? '',
+              frame: activeFrame?.name ?? '',
+            }}
+            onChange={onChange}
+          />
+        }
       >
         {!activeType && (
           <GunTypeList

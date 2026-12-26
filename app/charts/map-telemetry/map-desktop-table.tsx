@@ -1,4 +1,5 @@
 import { ChevronDown, ChevronUp, ChevronsUpDown } from 'lucide-react';
+import { Link } from 'react-router';
 import type { LoadoutPreviewTarget } from '~/components/metrics-anchor-insights/loadout-preview-sheet';
 import { WinLossRecord } from '~/components/win-loss-record';
 import {
@@ -117,23 +118,44 @@ export function MapTrailingCell({
 
   const best = map.bestLoadout;
 
+  if (onPreviewLoadout) {
+    return (
+      <button
+        type="button"
+        onClick={() =>
+          onPreviewLoadout({
+            location: map.location,
+            pivot: {
+              kind: 'loadout',
+              id: best.snapshotId,
+              name: best.name,
+              kd: best.kd,
+              winPct: best.winPct,
+              games: best.count,
+            },
+          })
+        }
+        className="inline-flex items-center gap-1.5 font-medium text-foreground hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <span className="max-w-44 truncate">{best.name}</span>
+        <span
+          className={cn(
+            'font-semibold',
+            best.kd >= EVEN_KD_TARGET
+              ? 'text-emerald-600 dark:text-emerald-400'
+              : 'text-red-600 dark:text-red-400',
+          )}
+        >
+          ({best.kd.toFixed(2)})
+        </span>
+      </button>
+    );
+  }
+
   return (
-    <button
-      type="button"
-      onClick={() =>
-        onPreviewLoadout?.({
-          location: map.location,
-          pivot: {
-            kind: 'loadout',
-            id: best.snapshotId,
-            name: best.name,
-            kd: best.kd,
-            winPct: best.winPct,
-            games: best.count,
-          },
-        })
-      }
-      className="inline-flex items-center gap-1.5 font-medium text-foreground hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    <Link
+      to={`${loadoutBasePath}/${best.snapshotId}`}
+      className="inline-flex items-center gap-1.5 font-medium text-foreground hover:text-primary hover:underline"
     >
       <span className="max-w-44 truncate">{best.name}</span>
       <span
@@ -146,7 +168,7 @@ export function MapTrailingCell({
       >
         ({best.kd.toFixed(2)})
       </span>
-    </button>
+    </Link>
   );
 }
 

@@ -91,6 +91,33 @@ export interface MetricsGearLaunchpadProps {
   onViewAllMatches: () => void;
 }
 
+function pruneDraftToOptions(
+  draft: GearFilterSelection,
+  options: GearFilterOptions,
+): GearFilterSelection {
+  const next = { ...draft };
+  for (const slot of GEAR_WEAPON_SLOTS) {
+    const weapon = next[slot];
+    if (weapon && !options[slot].weapons.some((item) => item.value === weapon)) {
+      next[slot] = '';
+    }
+    const weaponType = next[`${slot}Type`];
+    if (
+      weaponType &&
+      !options[slot].weaponTypes.some((item) => item.value === weaponType)
+    ) {
+      next[`${slot}Type`] = '';
+    }
+  }
+  if (
+    next.exoticArmor &&
+    !options.exoticArmor.some((item) => item.value === next.exoticArmor)
+  ) {
+    next.exoticArmor = '';
+  }
+  return next;
+}
+
 export function MetricsGearLaunchpad({
   options,
   totalScopedMatches,
@@ -98,7 +125,11 @@ export function MetricsGearLaunchpad({
   onApplyFilters,
   onViewAllMatches,
 }: MetricsGearLaunchpadProps) {
-  const [draft, setDraft] = useState<GearFilterSelection>(emptyGearFilters);
+  const [rawDraft, setDraft] = useState<GearFilterSelection>(emptyGearFilters);
+  const draft = useMemo(
+    () => pruneDraftToOptions(rawDraft, options),
+    [options, rawDraft],
+  );
 
   const hasDraft = hasActiveGearFilter(draft);
   const previewResult = useMemo(

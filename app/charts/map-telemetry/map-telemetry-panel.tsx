@@ -36,6 +36,7 @@ export interface MapTelemetryPanelProps {
   description?: string;
   showBestLoadout?: boolean;
   loadoutBasePath?: string;
+  enableLoadoutPreview?: boolean;
   className?: string;
   filterState?: MapTelemetryFilterState;
   onFilterStateChange?: (next: MapTelemetryFilterUpdater) => void;
@@ -47,6 +48,7 @@ export function MapTelemetryPanel({
   description = 'Pinpoints strong maps to keep equipped vs. problem maps where swapping is recommended.',
   showBestLoadout = false,
   loadoutBasePath,
+  enableLoadoutPreview = false,
   className,
   filterState,
   onFilterStateChange,
@@ -56,7 +58,8 @@ export function MapTelemetryPanel({
   const [page, setPage] = useState(1);
   const [previewTarget, setPreviewTarget] =
     useState<LoadoutPreviewTarget | null>(null);
-  const onPreviewLoadout = loadoutBasePath ? setPreviewTarget : undefined;
+  const onPreviewLoadout =
+    enableLoadoutPreview && loadoutBasePath ? setPreviewTarget : undefined;
 
   const activeFilters = filterState ?? internalFilters;
   const { filter, sortBy, sortDir, searchQuery } = activeFilters;
@@ -224,11 +227,13 @@ export function MapTelemetryPanel({
         onPageChange={setPage}
       />
 
-      <LoadoutPreviewSheet
-        target={previewTarget}
-        loadoutBasePath={loadoutBasePath}
-        onClose={() => setPreviewTarget(null)}
-      />
+      {enableLoadoutPreview && previewTarget && (
+        <LoadoutPreviewSheet
+          target={previewTarget}
+          loadoutBasePath={loadoutBasePath}
+          onClose={() => setPreviewTarget(null)}
+        />
+      )}
     </section>
   );
 }
