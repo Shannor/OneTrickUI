@@ -147,9 +147,9 @@ function GunTypeList({
   types: readonly WeaponTypeBreakdown[];
   onSelectType: (weaponType: string) => void;
 }) {
-  const sorted = [...types].sort(
-    (a, b) => b.games - a.games || a.name.localeCompare(b.name),
-  );
+  const sorted = [...types]
+    .filter((type) => type.frames.length > 0)
+    .sort((a, b) => b.games - a.games || a.name.localeCompare(b.name));
 
   return (
     <ul className="divide-y divide-border/60">
@@ -419,7 +419,8 @@ export function MetricsWeaponFunnel({
   onChange,
   onSelectGun,
 }: MetricsWeaponFunnelProps) {
-  if (types.length === 0) {
+  const typesWithFrames = types.filter((type) => type.frames.length > 0);
+  if (typesWithFrames.length === 0 && !selection.weaponType) {
     return null;
   }
 
