@@ -61,12 +61,50 @@ export async function action({ request, context }: Route.ActionArgs) {
     return { error };
   }
 
-  const target =
-    redirectTo?.toString() ||
-    (characterId
-      ? `/profile/${auth.id}/c/${characterId}/loadouts`
-      : `/profile/${auth.id}`);
+  return redirect(
+    resolveDeleteRedirect(
+      redirectTo,
+      auth.id,
+      characterId,
+      new URL(request.url).origin,
+    ),
+  );
+}
 
-  const separator = target.includes('?') ? '&' : '?';
-  return redirect(`${target}${separator}toast=snapshot_deleted`);
+const SAFE_SEGMENT_RE = /^[A-Za-z0-9_-]+$/;
+
+function resolveDeleteRedirect(
+  redirectTo: FormDataEntryValue | null,
+  authId: string,
+  characterId: FormDataEntryValue | null,
+  origin: string,
+): string {
+  const rawCharacterId = characterId?.toString();
+  const safeCharacterId =
+    rawCharacterId && SAFE_SEGMENT_RE.test(rawCharacterId)
+      ? rawCharacterId
+      : undefined;
+  const profilePath = `/profile/${authId}`;
+  const fallback = safeCharacterId
+    ? `${profilePath}/c/${safeCharacterId}/loadouts`
+    : profilePath;
+  const target = new URL(fallback, origin);
+  const raw = redirectTo?.toString();
+  if (raw && URL.canParse(raw, origin)) {
+    const parsed = new URL(raw, origin);
+    if (
+      parsed.origin === origin &&
+      /^\/(?![/\\])/.test(parsed.pathname) &&
+      parsed.pathname === fallback
+    ) {
+      parsed.searchParams.forEach((value, key) => {
+        target.searchParams.append(key, value);
+      });
+    }
+  }
+  target.searchParams.set('toast', 'snapshot_deleted');
+  if (target.origin !== origin || !/^\/(?![/\\])/.test(target.pathname)) {
+    return `${profilePath}?toast=snapshot_deleted`;
+  }
+  return `${target.pathname}${target.search}`;
 }

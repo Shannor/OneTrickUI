@@ -118,6 +118,38 @@ describe('DeleteSnapshotDialog', () => {
     });
   });
 
+  it('submits redirectTo through the real delete-snapshot action to preserve loadouts filters', async () => {
+    vi.mocked(deleteSnapshot).mockResolvedValueOnce({
+      data: undefined,
+      error: undefined,
+    } as unknown as Awaited<ReturnType<typeof deleteSnapshot>>);
+
+    const user = userEvent.setup();
+    const { router } = renderDialog({
+      snapshotId: 'snap-123',
+      snapshotName: 'Meta Loadout',
+      characterId: 'char-456',
+      userId: 'user-789',
+      redirectTo:
+        '/profile/user-789/c/char-456/loadouts?kinetic=1001&mode=trials',
+    });
+
+    await user.click(screen.getByRole('button', { name: /delete loadout/i }));
+    const dialog = screen.getByRole('dialog');
+    await user.click(
+      within(dialog).getByRole('button', { name: /delete loadout/i }),
+    );
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(
+        '/profile/user-789/c/char-456/loadouts',
+      );
+      expect(router.state.location.search).toBe(
+        '?kinetic=1001&mode=trials&toast=snapshot_deleted',
+      );
+    });
+  });
+
   it('stays on the current route when the deleteSnapshot API returns an error', async () => {
     vi.mocked(deleteSnapshot).mockResolvedValueOnce({
       data: undefined,
