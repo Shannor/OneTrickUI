@@ -71,15 +71,23 @@ export async function action({ request, context }: Route.ActionArgs) {
   );
 }
 
+const SAFE_SEGMENT_RE = /^[A-Za-z0-9_-]+$/;
+
 function resolveDeleteRedirect(
   redirectTo: FormDataEntryValue | null,
   authId: string,
   characterId: FormDataEntryValue | null,
   origin: string,
 ): string {
-  const fallback = characterId
-    ? `/profile/${authId}/c/${characterId}/loadouts`
-    : `/profile/${authId}`;
+  const rawCharacterId = characterId?.toString();
+  const safeCharacterId =
+    rawCharacterId && SAFE_SEGMENT_RE.test(rawCharacterId)
+      ? rawCharacterId
+      : undefined;
+  const profilePath = `/profile/${authId}`;
+  const fallback = safeCharacterId
+    ? `${profilePath}/c/${safeCharacterId}/loadouts`
+    : profilePath;
   const target = new URL(fallback, origin);
   const raw = redirectTo?.toString();
   if (raw && URL.canParse(raw, origin)) {
@@ -95,5 +103,8 @@ function resolveDeleteRedirect(
     }
   }
   target.searchParams.set('toast', 'snapshot_deleted');
+  if (target.origin !== origin || !/^\/(?![/\\])/.test(target.pathname)) {
+    return `${profilePath}?toast=snapshot_deleted`;
+  }
   return `${target.pathname}${target.search}`;
 }
