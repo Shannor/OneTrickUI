@@ -687,6 +687,22 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
                   matchedCount={matchSeries.points.length}
                   totalCount={scopedBaselineMatches.length}
                 />
+                {gearFilters.filters.exoticArmor &&
+                  !gearFilters.options.exoticArmor.some(
+                    (item) => item.value === gearFilters.filters.exoticArmor,
+                  ) && (
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="min-h-8 rounded-full border-primary/40 bg-primary/10 px-2.5 text-xs"
+                        onClick={() => gearFilters.setExoticArmor('')}
+                      >
+                        Armor {gearFilters.filters.exoticArmor}
+                      </Button>
+                    </div>
+                  )}
               </div>
             )}
           </div>
