@@ -17,6 +17,7 @@ import {
   getSnapshotSessions,
 } from '~/api';
 import { TooltipProvider } from '~/components/ui/tooltip';
+import { useSearchParamUpdater } from '~/hooks/use-search-param-updater';
 import {
   apiError,
   apiOk,
@@ -1223,6 +1224,12 @@ describe('loadout route loader and component', () => {
               <Loadout {...props} />
             </TooltipProvider>
           ),
+          children: [
+            {
+              path: 'metrics',
+              element: <MetricsFilterTrigger />,
+            },
+          ],
         },
         {
           path: '/action/delete-snapshot',
@@ -1249,6 +1256,22 @@ describe('loadout route loader and component', () => {
       },
     );
 
+    function MetricsFilterTrigger() {
+      const { updateSearchParams } = useSearchParamUpdater();
+      return (
+        <button
+          type="button"
+          onClick={() =>
+            updateSearchParams((params) => {
+              params.set('time', 'one-month');
+            })
+          }
+        >
+          Change Metrics Filter
+        </button>
+      );
+    }
+
     render(<RouterProvider router={router} />);
 
     await user.click(screen.getByRole('tab', { name: 'Metrics' }));
@@ -1256,6 +1279,13 @@ describe('loadout route loader and component', () => {
       expect(router.state.location.pathname).toBe(
         '/profile/user-1/c/char-1/loadouts/snap-1/metrics',
       );
+    });
+
+    await user.click(
+      screen.getByRole('button', { name: 'Change Metrics Filter' }),
+    );
+    await waitFor(() => {
+      expect(router.state.location.search).toBe('?time=one-month');
     });
 
     await user.click(screen.getByRole('button', { name: /delete loadout/i }));

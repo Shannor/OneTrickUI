@@ -72,12 +72,20 @@ function resolveDeleteRedirect(
   const fallback = characterId
     ? `/profile/${authId}/c/${characterId}/loadouts`
     : `/profile/${authId}`;
+  const target = new URL(fallback, 'http://localhost');
   const raw = redirectTo?.toString();
-  const candidate =
-    raw && /^\/(?![/\\])/.test(raw) && URL.canParse(raw, 'http://localhost')
-      ? raw
-      : fallback;
-  const parsed = new URL(candidate, 'http://localhost');
-  parsed.searchParams.set('toast', 'snapshot_deleted');
-  return `${parsed.pathname}${parsed.search}`;
+  if (raw && URL.canParse(raw, 'http://localhost')) {
+    const parsed = new URL(raw, 'http://localhost');
+    if (
+      parsed.origin === 'http://localhost' &&
+      /^\/(?![/\\])/.test(parsed.pathname) &&
+      parsed.pathname === fallback
+    ) {
+      parsed.searchParams.forEach((value, key) => {
+        target.searchParams.append(key, value);
+      });
+    }
+  }
+  target.searchParams.set('toast', 'snapshot_deleted');
+  return `${target.pathname}${target.search}`;
 }

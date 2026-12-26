@@ -146,35 +146,46 @@ describe('deleteSnapshot action', () => {
     );
   });
 
-  it('falls back to character loadouts URL when redirectTo is unsafe', async () => {
-    vi.mocked(getAuth).mockResolvedValueOnce(
-      makeAuthResponse({
-        id: 'user-auth-1',
-        accessToken: 'token-123',
-        primaryMembershipId: 'mem-123',
-      }),
-    );
-    vi.mocked(deleteSnapshot).mockResolvedValueOnce(apiOk(undefined, 204));
+  it.each([
+    'https://evil.example/steal',
+    '/\t/a//evil.com',
+    '//evil.example/steal',
+    '/profile/other-user/c/char-456/loadouts?kinetic=1001',
+  ])(
+    'falls back to character loadouts URL when redirectTo is unsafe (%j)',
+    async (redirectTo) => {
+      vi.mocked(getAuth).mockResolvedValueOnce(
+        makeAuthResponse({
+          id: 'user-auth-1',
+          accessToken: 'token-123',
+          primaryMembershipId: 'mem-123',
+        }),
+      );
+      vi.mocked(deleteSnapshot).mockResolvedValueOnce(apiOk(undefined, 204));
 
-    const request = makeFormRequest('http://localhost/action/delete-snapshot', {
-      snapshotId: 'snap-123',
-      userId: 'user-auth-1',
-      characterId: 'char-456',
-      redirectTo: 'https://evil.example/steal',
-    });
+      const request = makeFormRequest(
+        'http://localhost/action/delete-snapshot',
+        {
+          snapshotId: 'snap-123',
+          userId: 'user-auth-1',
+          characterId: 'char-456',
+          redirectTo,
+        },
+      );
 
-    const response = (await action(
-      makeActionArgs({
-        request,
-        params: { id: 'user-auth-1', characterId: 'char-456' },
-      }),
-    )) as Response;
+      const response = (await action(
+        makeActionArgs({
+          request,
+          params: { id: 'user-auth-1', characterId: 'char-456' },
+        }),
+      )) as Response;
 
-    expect(response.status).toBe(302);
-    expect(response.headers.get('Location')).toBe(
-      '/profile/user-auth-1/c/char-456/loadouts?toast=snapshot_deleted',
-    );
-  });
+      expect(response.status).toBe(302);
+      expect(response.headers.get('Location')).toBe(
+        '/profile/user-auth-1/c/char-456/loadouts?toast=snapshot_deleted',
+      );
+    },
+  );
 
   it('returns error when deleteSnapshot API fails', async () => {
     vi.mocked(getAuth).mockResolvedValueOnce(
