@@ -473,6 +473,107 @@ describe('Loadouts Route Component', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('carries active loadouts filters into loadout detail navigation state without stale toast params', async () => {
+    const user = userEvent.setup();
+    const props = makeLoadoutsProps({
+      loadouts: {
+        items: [olderSnapshot],
+        count: { 'snap-1': 5 },
+        stats: {},
+        similarCounts: { 'snap-1': 3 },
+      },
+    });
+
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/profile/:id/c/:characterId/loadouts',
+          element: <Loadouts {...props} />,
+        },
+        {
+          path: '/profile/:id/c/:characterId/loadouts/:snapshotId',
+          element: <div>Loadout Detail</div>,
+        },
+        {
+          path: '/profile/:id/c/:characterId/loadouts/:snapshotId/similar',
+          element: <div>Similar Loadouts</div>,
+        },
+      ],
+      {
+        initialEntries: [
+          '/profile/user-1/c/char-1/loadouts?kinetic=1001&mode=trials&toast=snapshot_deleted',
+        ],
+      },
+    );
+
+    render(<RouterProvider router={router} />);
+
+    await user.click(screen.getByText('Older Loadout'));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(
+        '/profile/user-1/c/char-1/loadouts/snap-1',
+      );
+    });
+    expect(router.state.location.state).toEqual({
+      loadoutsReturnTo:
+        '/profile/user-1/c/char-1/loadouts?kinetic=1001&mode=trials',
+    });
+
+    await act(async () => {
+      await router.navigate(
+        '/profile/user-1/c/char-1/loadouts?kinetic=1001&mode=trials',
+      );
+    });
+    await user.click(screen.getByRole('button', { name: /3 similar/i }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(
+        '/profile/user-1/c/char-1/loadouts/snap-1/similar',
+      );
+    });
+    expect(router.state.location.state).toEqual({
+      loadoutsReturnTo:
+        '/profile/user-1/c/char-1/loadouts?kinetic=1001&mode=trials',
+    });
+  });
+
+  it('omits loadoutsReturnTo state when navigating from an unfiltered loadouts list', async () => {
+    const user = userEvent.setup();
+    const props = makeLoadoutsProps({
+      loadouts: {
+        items: [olderSnapshot],
+        count: { 'snap-1': 5 },
+        stats: {},
+        similarCounts: {},
+      },
+    });
+
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/profile/:id/c/:characterId/loadouts',
+          element: <Loadouts {...props} />,
+        },
+        {
+          path: '/profile/:id/c/:characterId/loadouts/:snapshotId',
+          element: <div>Loadout Detail</div>,
+        },
+      ],
+      {
+        initialEntries: ['/profile/user-1/c/char-1/loadouts'],
+      },
+    );
+
+    render(<RouterProvider router={router} />);
+
+    await user.click(screen.getByText('Older Loadout'));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(
+        '/profile/user-1/c/char-1/loadouts/snap-1',
+      );
+    });
+    expect(router.state.location.state).toBeNull();
+  });
+
   it('omits hasSimilar from getSnapshots query even if present in URL search params', async () => {
     vi.mocked(getSnapshots).mockResolvedValueOnce(
       apiOk({

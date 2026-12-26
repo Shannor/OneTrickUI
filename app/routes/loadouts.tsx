@@ -249,6 +249,14 @@ export function Loadouts({ loaderData, params }: Route.ComponentProps) {
     selected.includes(id),
   );
   const savedCompareMode = searchParams.get(LOADOUT_COMPARE_MODE_PARAM);
+  const returnSearchParams = new URLSearchParams(searchParams);
+  returnSearchParams.delete('toast');
+  const returnSearch = returnSearchParams.toString();
+  const loadoutNavigationState = returnSearch
+    ? {
+        loadoutsReturnTo: `/profile/${userId}/c/${characterId}/loadouts?${returnSearch}`,
+      }
+    : undefined;
 
   function updateComparisonSearch(mutate: (params: URLSearchParams) => void) {
     if (libraryEnabled) {
@@ -709,8 +717,14 @@ export function Loadouts({ loaderData, params }: Route.ComponentProps) {
               similarCount={
                 isOwner ? (loadouts?.similarCounts?.[snapshot.id] ?? 0) : 0
               }
-              onSimilarClick={(snap) => navigate(`${snap.id}/similar`)}
-              onClick={() => navigate(`${snapshot.id}`)}
+              onSimilarClick={(snap) =>
+                navigate(`${snap.id}/similar`, {
+                  state: loadoutNavigationState,
+                })
+              }
+              onClick={() =>
+                navigate(`${snapshot.id}`, { state: loadoutNavigationState })
+              }
             />
           );
         })}

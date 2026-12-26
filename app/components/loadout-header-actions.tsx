@@ -17,6 +17,7 @@ export interface LoadoutHeaderActionsProps {
   snapshotName?: string;
   characterId?: string;
   userId?: string;
+  redirectTo?: string;
   shareUrl?: string;
   loadout?: Loadout;
   dimLoadoutUrl?: string | null;
@@ -27,6 +28,7 @@ export function LoadoutHeaderActions({
   snapshotName,
   characterId,
   userId,
+  redirectTo,
   shareUrl,
   loadout,
   dimLoadoutUrl,
@@ -142,6 +144,7 @@ export function LoadoutHeaderActions({
                 snapshotName={snapshotName}
                 characterId={characterId}
                 userId={userId}
+                redirectTo={redirectTo}
                 trigger={
                   <Button
                     variant="ghost"
