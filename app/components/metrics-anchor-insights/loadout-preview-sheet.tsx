@@ -73,12 +73,10 @@ function LoadoutSnapshotPreviewBody({
       )}
 
       {weapons.length > 0 && (
-        <div className="flex flex-col gap-5 border-t border-border/60 pt-4">
+        <div className="flex flex-col gap-5 border-t border-border/60 pt-4 [&_h5]:font-sans [&_h5]:text-base [&_h5]:tracking-tight sm:[&_h5]:text-lg">
           {weapons.map((item, index) => (
             <Weapon
-              key={
-                item.itemHash ? String(item.itemHash) : `weapon-${index}`
-              }
+              key={item.itemHash ? String(item.itemHash) : `weapon-${index}`}
               referenceId={item.itemHash}
               properties={item.details}
               stats={item.stats}
@@ -163,8 +161,8 @@ export function LoadoutPreviewSheet({
   const isOpen = target !== null;
   const sheetSide = isMobile ? 'bottom' : 'right';
   const sheetContentClass = isMobile
-    ? 'flex max-h-[88dvh] w-full flex-col gap-0 rounded-t-2xl p-0'
-    : 'flex h-full w-full flex-col gap-0 p-0 sm:max-w-lg lg:max-w-xl';
+    ? 'flex max-h-[88dvh] w-full flex-col gap-0 overflow-x-hidden rounded-t-2xl p-0 font-sans'
+    : 'flex h-full w-full flex-col gap-0 overflow-x-hidden p-0 font-sans sm:max-w-lg lg:max-w-xl';
 
   const { pivot, location } = activeTarget;
   const statsSummary = `${pivot.kd.toFixed(2)} K/D · ${pivot.winPct}% W (${pivot.games}m) on ${location}`;
@@ -181,7 +179,7 @@ export function LoadoutPreviewSheet({
             />
           )}
           <div className="min-w-0 pr-8">
-            <SheetTitle className="truncate text-base font-bold leading-tight sm:text-lg">
+            <SheetTitle className="truncate font-sans text-xl font-bold leading-tight tracking-tight sm:text-2xl">
               {pivot.name}
             </SheetTitle>
             <SheetDescription className="mt-0.5 truncate text-xs tabular-nums text-muted-foreground">
