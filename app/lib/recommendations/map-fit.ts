@@ -132,9 +132,13 @@ export function isMapUnderperforming(
     RecommendationThresholds,
     'mapUnderperformKdDelta' | 'mapUnderperformWinPctDelta'
   >,
+  isUndefeated = false,
 ): boolean {
   if (winPctDelta <= -thresholds.mapUnderperformWinPctDelta) {
     return true;
+  }
+  if (isUndefeated) {
+    return false;
   }
   return (
     kdDelta <= -thresholds.mapUnderperformKdDelta &&
@@ -589,10 +593,15 @@ export function evaluateMapFit(
     const winPctDelta = gearStats.winPct - baselineStats.winPct;
 
     if (
-      !isMapUnderperforming(kdDelta, winPctDelta, {
-        mapUnderperformKdDelta,
-        mapUnderperformWinPctDelta,
-      })
+      !isMapUnderperforming(
+        kdDelta,
+        winPctDelta,
+        {
+          mapUnderperformKdDelta,
+          mapUnderperformWinPctDelta,
+        },
+        gearStats.losses === 0,
+      )
     ) {
       continue;
     }

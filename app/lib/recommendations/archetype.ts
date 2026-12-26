@@ -127,10 +127,15 @@ function evaluateFrameMaps(
     const kdDelta = roundTwoDecimals(gear.kd - baseline.kd);
     const winPctDelta = gear.winPct - baseline.winPct;
     if (
-      !isMapUnderperforming(kdDelta, winPctDelta, {
-        mapUnderperformKdDelta,
-        mapUnderperformWinPctDelta,
-      })
+      !isMapUnderperforming(
+        kdDelta,
+        winPctDelta,
+        {
+          mapUnderperformKdDelta,
+          mapUnderperformWinPctDelta,
+        },
+        gear.losses === 0,
+      )
     ) {
       continue;
     }
