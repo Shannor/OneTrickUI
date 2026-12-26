@@ -1,3 +1,4 @@
+import { ArrowLeft, X } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { Link, type ShouldRevalidateFunctionArgs } from 'react-router';
 import {
@@ -15,10 +16,12 @@ import {
 import { MapTelemetryPanel } from '~/charts/map-telemetry';
 import { ProfileMetricsTrendPanel } from '~/charts/metrics-trend';
 import { Empty } from '~/components/empty';
-import { CharacterMetricsFilterDrawer } from '~/components/gear-filters';
+import { GearFilterBar } from '~/components/gear-filters';
+import { getGearChips } from '~/components/gear-filters/gear-filter-chips';
 import { MetricsAnchorInsights } from '~/components/metrics-anchor-insights';
 import { MetricsFilterBar } from '~/components/metrics-filter-bar';
-import { MetricsWeaponFrames } from '~/components/metrics-weapon-frames';
+import { MetricsGearLaunchpad } from '~/components/metrics-gear-launchpad';
+import { MetricsWeaponFunnel } from '~/components/metrics-weapon-funnel';
 import { ShareLinkButton } from '~/components/share-link-button';
 import { TelemetryTruncationNotice } from '~/components/telemetry-truncation-notice';
 import { Button } from '~/components/ui/button';
@@ -53,7 +56,10 @@ import {
   writeMetricsTimeFilter,
   writeMetricsWeaponFrameSelection,
 } from '~/lib/metrics-url-filters';
-import { deriveWeaponTypeFrames } from '~/lib/metrics-weapon-frames';
+import {
+  type WeaponFrameGun,
+  deriveWeaponTypeFrames,
+} from '~/lib/metrics-weapon-frames';
 import type {
   AnchorWeaponSlot,
   MapFitPivotSuggestion,
@@ -259,6 +265,11 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
     preserveUnmatchedFilters: loadoutFiltersEnabled,
   });
 
+  const VIEW_ALL_PARAM = 'view';
+  const showBaseline = searchParams.get(VIEW_ALL_PARAM) === 'all';
+  const [lastFunnelOrigin, setLastFunnelOrigin] =
+    useState<MetricsWeaponFrameSelection | null>(null);
+
   const weaponFrameSelection = useMemo(
     () =>
       gearFilters.hasActiveFilter
@@ -267,25 +278,87 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
     [gearFilters.hasActiveFilter, searchParams],
   );
 
-  const applyGearDrawer = useCallback(
-    (
-      filters: Partial<GearFilterSelection>,
-      breakdown: MetricsWeaponFrameSelection,
-    ) => {
+  const isStepTwo = gearFilters.hasActiveFilter || showBaseline;
+
+  const applyGearFilters = useCallback(
+    (filters: GearFilterSelection) => {
       updateSearchParams((next) => {
-        writeGearFilters(next, breakdown.weaponType ? {} : filters);
-        writeMetricsWeaponFrameSelection(next, breakdown);
+        next.delete(VIEW_ALL_PARAM);
+        writeGearFilters(next, filters);
+        writeMetricsWeaponFrameSelection(
+          next,
+          EMPTY_METRICS_WEAPON_FRAME_SELECTION,
+        );
       });
     },
     [updateSearchParams],
   );
+
+  const applyLaunchpadGear = useCallback(
+    (filters: GearFilterSelection) => {
+      setLastFunnelOrigin(null);
+      applyGearFilters(filters);
+    },
+    [applyGearFilters],
+  );
+
+  const openBaselineMetrics = useCallback(() => {
+    setLastFunnelOrigin(null);
+    updateSearchParams((next) => {
+      next.set(VIEW_ALL_PARAM, 'all');
+      writeGearFilters(next, {});
+      writeMetricsWeaponFrameSelection(
+        next,
+        EMPTY_METRICS_WEAPON_FRAME_SELECTION,
+      );
+    });
+  }, [updateSearchParams]);
+
+  const returnToLaunchpad = useCallback(
+    (origin?: MetricsWeaponFrameSelection | null) => {
+      updateSearchParams((next) => {
+        next.delete(VIEW_ALL_PARAM);
+        writeGearFilters(next, {});
+        writeMetricsWeaponFrameSelection(
+          next,
+          origin ?? EMPTY_METRICS_WEAPON_FRAME_SELECTION,
+        );
+      });
+    },
+    [updateSearchParams],
+  );
+
   const selectWeaponFrame = useCallback(
-    (selection: MetricsWeaponFrameSelection) => applyGearDrawer({}, selection),
-    [applyGearDrawer],
+    (selection: MetricsWeaponFrameSelection) => {
+      updateSearchParams((next) => {
+        next.delete(VIEW_ALL_PARAM);
+        writeGearFilters(next, {});
+        writeMetricsWeaponFrameSelection(next, selection);
+      });
+    },
+    [updateSearchParams],
+  );
+
+  const handleSelectFunnelGun = useCallback(
+    (gun: WeaponFrameGun, origin: MetricsWeaponFrameSelection) => {
+      if (!gun.itemHash) return;
+      setLastFunnelOrigin(origin);
+      updateSearchParams((next) => {
+        next.delete(VIEW_ALL_PARAM);
+        writeGearFilters(next, { [gun.slot]: gun.itemHash });
+        writeMetricsWeaponFrameSelection(
+          next,
+          EMPTY_METRICS_WEAPON_FRAME_SELECTION,
+        );
+      });
+    },
+    [updateSearchParams],
   );
 
   const resetMatchFilters = useCallback(() => {
+    setLastFunnelOrigin(null);
     updateSearchParams((next) => {
+      next.delete(VIEW_ALL_PARAM);
       writeMetricsTimeFilter(next, DEFAULT_METRICS_TIME);
       writeMetricsGameModeFilter(next, DEFAULT_METRICS_MODE);
       writeGearFilters(next, {});
@@ -458,6 +531,7 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
   const hasAnyShareableFilter =
     hasActiveUrlFilter ||
     gearFilters.hasActiveFilter ||
+    showBaseline ||
     Boolean(weaponFrameSelection.weaponType);
   const shareUrl = useMemo(() => {
     const shareSearch = buildCharacterMetricsShareSearch({
@@ -466,6 +540,7 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
       gearFilters: gearFilters.filters,
       mapFilters,
       weaponFrameSelection,
+      showBaseline,
     });
     return userId && characterId
       ? `${origin}/profile/${userId}/c/${characterId}/metrics${shareSearch}`
@@ -476,6 +551,7 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
     gearFilters.filters,
     mapFilters,
     origin,
+    showBaseline,
     time,
     userId,
     weaponFrameSelection,
@@ -568,19 +644,156 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
               onGameModeChange={setGameMode}
               className="min-[360px]:grid min-[360px]:grid-cols-2 sm:flex"
             />
-            <CharacterMetricsFilterDrawer
-              filters={gearFilters.filters}
-              options={gearFilters.options}
-              totalMatches={matches.length}
-              matchedCount={matchSeries.points.length}
-              preview={gearFilters.previewFilters}
-              weaponTypes={weaponTypes}
-              breakdown={weaponFrameSelection}
-              apply={applyGearDrawer}
-            />
+            {isStepTwo && (
+              <div className="flex flex-col gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {lastFunnelOrigin?.frame && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="min-h-9 gap-1.5"
+                      onClick={() => returnToLaunchpad(lastFunnelOrigin)}
+                    >
+                      <ArrowLeft className="size-3.5" aria-hidden="true" />
+                      {lastFunnelOrigin.frame} guns
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="min-h-9 gap-1.5"
+                    onClick={() => returnToLaunchpad()}
+                  >
+                    <ArrowLeft className="size-3.5" aria-hidden="true" />
+                    Back to Launchpad
+                  </Button>
+                </div>
+                <GearFilterBar
+                  options={gearFilters.options}
+                  filters={gearFilters.filters}
+                  onKineticChange={gearFilters.setKinetic}
+                  onKineticTypeChange={gearFilters.setKineticType}
+                  onClearKinetic={gearFilters.clearKinetic}
+                  onEnergyChange={gearFilters.setEnergy}
+                  onEnergyTypeChange={gearFilters.setEnergyType}
+                  onClearEnergy={gearFilters.clearEnergy}
+                  onPowerChange={gearFilters.setPower}
+                  onPowerTypeChange={gearFilters.setPowerType}
+                  onClearPower={gearFilters.clearPower}
+                  onExoticArmorChange={gearFilters.setExoticArmor}
+                  onTraitPerkChange={gearFilters.setTraitPerk}
+                  showTraitPerk={false}
+                  allowWeaponTypes={false}
+                  onClearWeaponRoll={() => gearFilters.setWeaponRoll('')}
+                  onClearFilters={gearFilters.clearGearFilters}
+                  matchedCount={matchSeries.points.length}
+                  totalCount={scopedBaselineMatches.length}
+                />
+                {(() => {
+                  const extraChips = getGearChips(
+                    gearFilters.filters,
+                    gearFilters.options,
+                  ).filter((chip) => {
+                    if (chip.key === 'exoticArmor') {
+                      return !gearFilters.options.exoticArmor.some(
+                        (item) => item.value === gearFilters.filters.exoticArmor,
+                      );
+                    }
+                    return (
+                      chip.key === 'intrinsicFrame' ||
+                      chip.key === 'traitPerk' ||
+                      chip.key.endsWith('Frame')
+                    );
+                  });
+                  if (extraChips.length === 0) return null;
+                  return (
+                    <div className="flex min-w-0 flex-wrap gap-2">
+                      {extraChips.map(
+                        ({ key, group, label, removeLabel, clear }) => (
+                          <Button
+                            key={key}
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="min-h-8 max-w-full gap-1.5 rounded-full border-primary/40 bg-primary/10 px-2.5 text-xs"
+                            aria-label={removeLabel ?? `Remove ${group} ${label}`}
+                            onClick={() =>
+                              gearFilters.replaceGearFilters({
+                                ...gearFilters.filters,
+                                ...clear,
+                              })
+                            }
+                          >
+                            <span className="font-semibold text-primary">
+                              {group}
+                            </span>
+                            <span className="truncate">{label}</span>
+                            <X
+                              className="size-3 shrink-0 text-muted-foreground"
+                              aria-hidden="true"
+                            />
+                          </Button>
+                        ),
+                      )}
+                    </div>
+                  );
+                })()}
+              </div>
+            )}
           </div>
 
-          {matchSeries.points.length === 0 ? (
+          {!isStepTwo && scopedBaselineMatches.length === 0 && (
+            <Empty
+              title="No Matches in Selected Window"
+              description="Try expanding your date range or switching game modes to browse gear and weapon metrics."
+            >
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {canExpandTimeWindow && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="min-h-10 sm:min-h-9"
+                    onClick={handleExpandTimeWindow}
+                  >
+                    Expand to All Time
+                  </Button>
+                )}
+                {canExpandGameMode && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="min-h-10 sm:min-h-9"
+                    onClick={handleExpandGameMode}
+                  >
+                    Switch to All Modes
+                  </Button>
+                )}
+              </div>
+            </Empty>
+          )}
+          {!isStepTwo && scopedBaselineMatches.length > 0 && (
+            <div className="flex flex-col gap-6">
+              <MetricsGearLaunchpad
+                key={characterId}
+                options={gearFilters.options}
+                totalScopedMatches={scopedBaselineMatches.length}
+                preview={gearFilters.previewFilters}
+                onApplyFilters={applyLaunchpadGear}
+                onViewAllMatches={openBaselineMetrics}
+              />
+              <MetricsWeaponFunnel
+                types={weaponTypes}
+                selection={weaponFrameSelection}
+                onChange={selectWeaponFrame}
+                onSelectGun={handleSelectFunnelGun}
+              />
+            </div>
+          )}
+          {isStepTwo && matchSeries.points.length === 0 && (
             <div className="flex flex-col gap-6">
               {rollComparison.status === 'ready' && (
                 <MetricsAnchorInsights
@@ -590,11 +803,6 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
                   onSelectRoll={gearFilters.setWeaponRoll}
                 />
               )}
-              <MetricsWeaponFrames
-                types={weaponTypes}
-                selection={weaponFrameSelection}
-                onChange={selectWeaponFrame}
-              />
               <Empty
                 title="No Matches in Selected Filter"
                 description="Adjust your filters or reset them to see all recorded matches."
@@ -612,7 +820,8 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
                 )}
               </Empty>
             </div>
-          ) : (
+          )}
+          {isStepTwo && matchSeries.points.length > 0 && (
             <div className="flex flex-col gap-6">
               <MetricsAnchorInsights
                 insights={anchorInsights}
@@ -663,11 +872,6 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
                   canExpandGameMode ? handleExpandGameMode : undefined
                 }
               />
-              <MetricsWeaponFrames
-                types={weaponTypes}
-                selection={weaponFrameSelection}
-                onChange={selectWeaponFrame}
-              />
               <ProfileMetricsTrendPanel
                 points={matchSeries.points}
                 summary={matchSeries.summary}
@@ -679,6 +883,7 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
                 title="All-Loadout Map Telemetry"
                 description={mapDescription}
                 showBestLoadout
+                enableLoadoutPreview
                 loadoutBasePath={loadoutBasePath}
                 filterState={mapFilters}
                 onFilterStateChange={setMapFilters}

@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, RouterProvider, createMemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import type { WeaponRollComparisonEvaluation } from '~/lib/recommendations';
 
@@ -154,17 +154,28 @@ describe('MetricsAnchorInsights', () => {
     const onSelectExoticArmor = vi.fn();
     const onApplyMapPivot = vi.fn();
 
-    render(
-      <MemoryRouter>
-        <MetricsAnchorInsights
-          insights={FULL_INSIGHTS}
-          loadoutBasePath="/profile/u1/c/c1/loadouts"
-          onSelectPartner={onSelectPartner}
-          onSelectExoticArmor={onSelectExoticArmor}
-          onApplyMapPivot={onApplyMapPivot}
-        />
-      </MemoryRouter>,
+    const router = createMemoryRouter(
+      [
+        {
+          path: '*',
+          element: (
+            <MetricsAnchorInsights
+              insights={FULL_INSIGHTS}
+              loadoutBasePath="/profile/u1/c/c1/loadouts"
+              onSelectPartner={onSelectPartner}
+              onSelectExoticArmor={onSelectExoticArmor}
+              onApplyMapPivot={onApplyMapPivot}
+            />
+          ),
+        },
+        {
+          path: '/resources/snapshots/:snapshotId',
+          loader: () => ({ snapshot: null, error: 'Not found' }),
+        },
+      ],
+      { initialEntries: ['/'] },
     );
+    render(<RouterProvider router={router} />);
 
     const region = screen.getByRole('region', {
       name: /anchor gear insights/i,
@@ -221,10 +232,13 @@ describe('MetricsAnchorInsights', () => {
       FULL_INSIGHTS.mapFit?.maps[0]?.pivot,
     );
 
-    const loadoutLink = mapScope.getByRole('link', {
-      name: /cqc sidearm build/i,
+    await user.click(
+      mapScope.getByRole('button', { name: /cqc sidearm build/i }),
+    );
+    const viewLoadoutLink = await screen.findByRole('link', {
+      name: /view loadout/i,
     });
-    expect(loadoutLink).toHaveAttribute(
+    expect(viewLoadoutLink).toHaveAttribute(
       'href',
       '/profile/u1/c/c1/loadouts/snap-cqc',
     );

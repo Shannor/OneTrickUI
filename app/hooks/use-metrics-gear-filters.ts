@@ -214,9 +214,11 @@ export function useMetricsGearFilters({
   );
 
   const setExclusiveParam = useCallback(
-    (setKey: string, clearKey: string, value: string) => {
+    (setKey: string, clearKeys: string[], value: string) => {
       applySearchMutation((next) => {
-        next.delete(clearKey);
+        for (const key of clearKeys) {
+          next.delete(key);
+        }
         next.delete(GEAR_FILTER_PARAMS.weaponRoll);
         if (value) {
           next.set(setKey, value);
@@ -232,7 +234,7 @@ export function useMetricsGearFilters({
     (itemHash: string) =>
       setExclusiveParam(
         GEAR_FILTER_PARAMS.kinetic,
-        GEAR_FILTER_PARAMS.kineticType,
+        [GEAR_FILTER_PARAMS.kineticType, GEAR_FILTER_PARAMS.kineticFrame],
         itemHash,
       ),
     [setExclusiveParam],
@@ -242,7 +244,7 @@ export function useMetricsGearFilters({
     (typeName: string) =>
       setExclusiveParam(
         GEAR_FILTER_PARAMS.kineticType,
-        GEAR_FILTER_PARAMS.kinetic,
+        [GEAR_FILTER_PARAMS.kinetic],
         typeName,
       ),
     [setExclusiveParam],
@@ -252,6 +254,7 @@ export function useMetricsGearFilters({
     applySearchMutation((next) => {
       next.delete(GEAR_FILTER_PARAMS.kinetic);
       next.delete(GEAR_FILTER_PARAMS.kineticType);
+      next.delete(GEAR_FILTER_PARAMS.kineticFrame);
       next.delete(GEAR_FILTER_PARAMS.weaponRoll);
     });
   }, [applySearchMutation]);
@@ -260,7 +263,7 @@ export function useMetricsGearFilters({
     (itemHash: string) =>
       setExclusiveParam(
         GEAR_FILTER_PARAMS.energy,
-        GEAR_FILTER_PARAMS.energyType,
+        [GEAR_FILTER_PARAMS.energyType, GEAR_FILTER_PARAMS.energyFrame],
         itemHash,
       ),
     [setExclusiveParam],
@@ -270,7 +273,7 @@ export function useMetricsGearFilters({
     (typeName: string) =>
       setExclusiveParam(
         GEAR_FILTER_PARAMS.energyType,
-        GEAR_FILTER_PARAMS.energy,
+        [GEAR_FILTER_PARAMS.energy],
         typeName,
       ),
     [setExclusiveParam],
@@ -280,6 +283,7 @@ export function useMetricsGearFilters({
     applySearchMutation((next) => {
       next.delete(GEAR_FILTER_PARAMS.energy);
       next.delete(GEAR_FILTER_PARAMS.energyType);
+      next.delete(GEAR_FILTER_PARAMS.energyFrame);
       next.delete(GEAR_FILTER_PARAMS.weaponRoll);
     });
   }, [applySearchMutation]);
@@ -288,7 +292,7 @@ export function useMetricsGearFilters({
     (itemHash: string) =>
       setExclusiveParam(
         GEAR_FILTER_PARAMS.power,
-        GEAR_FILTER_PARAMS.powerType,
+        [GEAR_FILTER_PARAMS.powerType, GEAR_FILTER_PARAMS.powerFrame],
         itemHash,
       ),
     [setExclusiveParam],
@@ -298,7 +302,7 @@ export function useMetricsGearFilters({
     (typeName: string) =>
       setExclusiveParam(
         GEAR_FILTER_PARAMS.powerType,
-        GEAR_FILTER_PARAMS.power,
+        [GEAR_FILTER_PARAMS.power],
         typeName,
       ),
     [setExclusiveParam],
@@ -308,6 +312,7 @@ export function useMetricsGearFilters({
     applySearchMutation((next) => {
       next.delete(GEAR_FILTER_PARAMS.power);
       next.delete(GEAR_FILTER_PARAMS.powerType);
+      next.delete(GEAR_FILTER_PARAMS.powerFrame);
       next.delete(GEAR_FILTER_PARAMS.weaponRoll);
     });
   }, [applySearchMutation]);

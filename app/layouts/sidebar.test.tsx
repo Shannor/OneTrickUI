@@ -124,8 +124,8 @@ describe('Sidebar layout', () => {
       screen.queryByRole('navigation', { name: 'breadcrumb' }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole('link', { name: 'My Sessions' }),
-    ).not.toBeInTheDocument();
+      screen.getByRole('link', { name: 'Sessions' }),
+    ).toHaveAttribute('href', '/sessions');
     expect(
       screen.queryByRole('button', { name: 'Go back' }),
     ).not.toBeInTheDocument();
@@ -174,7 +174,7 @@ describe('Sidebar layout', () => {
       within(sidebar).getByRole('link', { name: 'Overview' }),
     ).toHaveAttribute('href', '/profile/owner-1/c/char-hunter');
     expect(
-      within(sidebar).getByRole('link', { name: 'My Sessions' }),
+      within(sidebar).getAllByRole('link', { name: 'Sessions' }).at(-1),
     ).toHaveAttribute('href', '/profile/owner-1/c/char-hunter/sessions');
     expect(
       within(sidebar).getByRole('link', { name: 'Loadouts' }),
@@ -192,7 +192,7 @@ describe('Sidebar layout', () => {
     });
 
     expect(
-      within(sidebar).getByRole('link', { name: 'My Sessions' }),
+      within(sidebar).getAllByRole('link', { name: 'Sessions' }).at(-1),
     ).toHaveAttribute('href', '/profile/owner-1/c/char-hunter/sessions');
   });
 
@@ -211,10 +211,9 @@ describe('Sidebar layout', () => {
       'href',
       '/profile/owner-empty',
     );
-    expect(screen.getByRole('link', { name: 'My Sessions' })).toHaveAttribute(
-      'href',
-      '/profile/owner-empty',
-    );
+    expect(
+      screen.getAllByRole('link', { name: 'Sessions' })[1],
+    ).toHaveAttribute('href', '/profile/owner-empty');
     expect(screen.getByRole('link', { name: 'Fireteam' })).toHaveAttribute(
       'href',
       '/profile/owner-empty',

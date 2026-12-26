@@ -1,5 +1,5 @@
 import { SlidersHorizontal, X } from 'lucide-react';
-import { type ReactNode, useId, useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { Button } from '~/components/ui/button';
 import {
   Sheet,
@@ -15,7 +15,6 @@ import {
   GEAR_WEAPON_SLOTS,
   GEAR_WEAPON_SLOT_LABELS,
   type GearCountUnit,
-  type GearFacetItem,
   type GearFilterOptions,
   type GearFilterSelection,
   type GearSlotOptions,
@@ -24,7 +23,6 @@ import {
   applyWeaponFilterChanges,
   formatGearCount,
   parseGearFilters,
-  writeGearFilters,
 } from '~/lib/gear-filters';
 import {
   EMPTY_METRICS_WEAPON_FRAME_SELECTION,
@@ -33,18 +31,21 @@ import {
 import type { WeaponTypeBreakdown } from '~/lib/metrics-weapon-frames';
 
 import { GearFacetPicker } from './gear-facet-picker';
+import {
+  type SlotWeaponTypeFrames,
+  type WeaponTypeFrameOption,
+  getGearChips,
+  rollLabel,
+  serializeGearFilters,
+} from './gear-filter-chips';
 import { SlotWeaponFilterPicker } from './slot-weapon-filter-picker';
+import {
+  FilterField,
+  SlotTypeFrameFields,
+  WeaponBreakdownFields,
+} from './weapon-breakdown-fields';
 
-export interface WeaponTypeFrameOption {
-  value: string;
-  label: string;
-  count: number;
-  frames: readonly GearFacetItem[];
-}
-
-export type SlotWeaponTypeFrames = Partial<
-  Record<GearWeaponSlot, readonly WeaponTypeFrameOption[]>
->;
+export type { SlotWeaponTypeFrames, WeaponTypeFrameOption };
 
 export interface CharacterMetricsFilterDrawerProps {
   filters: GearFilterSelection;
@@ -122,12 +123,6 @@ function WeaponSlotFields({
       </FilterField>
     </section>
   );
-}
-
-function rollLabel(
-  roll: NonNullable<GearFilterOptions['weaponRolls']>[number],
-) {
-  return roll.traitPerks.map(({ name }) => name).join(' + ');
 }
 
 function OtherGearFields({
@@ -268,10 +263,7 @@ function GearFilterFields({
           </p>
         )}
       </section>
-      <section
-        aria-labelledby={otherGearHeadingId}
-        className="space-y-3 py-4"
-      >
+      <section aria-labelledby={otherGearHeadingId} className="space-y-3 py-4">
         <h2 id={otherGearHeadingId} className="text-sm font-semibold">
           Other gear
         </h2>
@@ -284,359 +276,6 @@ function GearFilterFields({
       </section>
     </>
   );
-}
-
-function SlotTypeFrameFields({
-  slotTypeFrames,
-  filters,
-  countUnit,
-  onChange,
-}: {
-  slotTypeFrames: SlotWeaponTypeFrames;
-  filters: GearFilterSelection;
-  countUnit: GearCountUnit;
-  onChange: (changes: WeaponFilterChanges) => void;
-}) {
-  const slots = GEAR_WEAPON_SLOTS.filter(
-    (slot) => (slotTypeFrames[slot]?.length ?? 0) > 0,
-  );
-
-  if (slots.length === 0) {
-    return (
-      <p className="py-4 text-xs text-muted-foreground">
-        No weapon type and frame choices for the current filters.
-      </p>
-    );
-  }
-
-  return (
-    <section aria-label="Weapon breakdown options" className="py-2">
-      <p className="pb-2 text-xs text-muted-foreground">
-        Choose a weapon type first, then narrow by frame within that slot.
-      </p>
-      {slots.map((slot) => {
-        const label = GEAR_WEAPON_SLOT_LABELS[slot];
-        const typeKey = `${slot}Type` as const;
-        const frameKey = `${slot}Frame` as const;
-        const types = slotTypeFrames[slot] ?? [];
-        const selectedType = filters[typeKey];
-        const selectedFrame = filters[frameKey] ?? '';
-        const typeGroup = types.find(({ value }) => value === selectedType);
-        const typeItems: GearFacetItem[] = types.map(
-          ({ value, label: typeLabel, count }) => ({
-            value,
-            label: typeLabel,
-            count,
-          }),
-        );
-        if (selectedType && !typeGroup) {
-          typeItems.push({ value: selectedType, label: selectedType, count: 0 });
-        }
-        const frameItems: GearFacetItem[] = [...(typeGroup?.frames ?? [])];
-        if (
-          selectedFrame &&
-          !frameItems.some(({ value }) => value === selectedFrame)
-        ) {
-          frameItems.push({
-            value: selectedFrame,
-            label: `Frame ${selectedFrame}`,
-            count: 0,
-          });
-        }
-
-        return (
-          <section
-            key={slot}
-            aria-label={`${label} type and frame filters`}
-            className="min-w-0 space-y-2.5 border-b border-border/70 py-3 last:border-0"
-          >
-            <h3 className="text-sm font-semibold">{label}</h3>
-            <div className="grid grid-cols-2 gap-3">
-              <FilterField label="Weapon type">
-                <GearFacetPicker
-                  label={`${label} weapon type`}
-                  allLabel="Choose a type"
-                  searchPlaceholder={`Search ${slot} weapon types...`}
-                  value={selectedType}
-                  items={typeItems}
-                  countUnit={countUnit}
-                  asField
-                  onValueChange={(nextType) => {
-                    if (nextType !== selectedType) {
-                      onChange({
-                        [slot]: '',
-                        [typeKey]: nextType,
-                        [frameKey]: '',
-                      });
-                    }
-                  }}
-                />
-              </FilterField>
-              {selectedType && frameItems.length > 0 && (
-                <FilterField label="Frame">
-                  <GearFacetPicker
-                    label={`${label} frame`}
-                    allLabel="All frames"
-                    searchPlaceholder={`Search ${slot} frames...`}
-                    value={selectedFrame}
-                    items={frameItems}
-                    countUnit={countUnit}
-                    asField
-                    onValueChange={(nextFrame) =>
-                      onChange({ [slot]: '', [frameKey]: nextFrame })
-                    }
-                  />
-                </FilterField>
-              )}
-            </div>
-          </section>
-        );
-      })}
-    </section>
-  );
-}
-
-function WeaponBreakdownFields({
-  types,
-  selection,
-  countUnit,
-  onChange,
-}: {
-  types: WeaponTypeBreakdown[];
-  selection: MetricsWeaponFrameSelection;
-  countUnit: GearCountUnit;
-  onChange: (selection: MetricsWeaponFrameSelection) => void;
-}) {
-  const type = types.find(({ name }) => name === selection.weaponType);
-  const typeItems: GearFacetItem[] = types.map(({ name, games }) => ({
-    value: name,
-    label: name,
-    count: games,
-  }));
-  if (selection.weaponType && !type) {
-    typeItems.push({
-      value: selection.weaponType,
-      label: selection.weaponType,
-      count: 0,
-    });
-  }
-  const frameItems: GearFacetItem[] = (type?.frames ?? []).map(
-    ({ name, icon, games }) => ({
-      value: name,
-      label: name,
-      icon,
-      count: games,
-      darkIconBackdrop: true,
-    }),
-  );
-  if (
-    selection.frame &&
-    !frameItems.some(({ value }) => value === selection.frame)
-  ) {
-    frameItems.push({
-      value: selection.frame,
-      label: selection.frame,
-      count: 0,
-    });
-  }
-
-  return (
-    <section aria-label="Weapon breakdown options" className="space-y-3 py-4">
-      <p className="text-xs text-muted-foreground">
-        Compare weapons and frames for the selected date range and game mode.
-      </p>
-      <div className="grid grid-cols-2 gap-3">
-        {typeItems.length > 0 && (
-          <FilterField label="Weapon type">
-            <GearFacetPicker
-              label="Weapon type"
-              allLabel="Choose a type"
-              searchPlaceholder="Search weapon types..."
-              value={selection.weaponType}
-              items={typeItems}
-              countUnit={countUnit}
-              asField
-              onValueChange={(weaponType) => {
-                if (weaponType !== selection.weaponType) {
-                  onChange({ weaponType, frame: '' });
-                }
-              }}
-            />
-          </FilterField>
-        )}
-        {frameItems.length > 0 && (
-          <FilterField label="Frame">
-            <GearFacetPicker
-              label="Breakdown frame"
-              allLabel="All frames"
-              searchPlaceholder="Search frames..."
-              value={selection.frame}
-              items={frameItems}
-              countUnit={countUnit}
-              asField
-              onValueChange={(frame) => onChange({ ...selection, frame })}
-            />
-          </FilterField>
-        )}
-      </div>
-    </section>
-  );
-}
-
-function FilterField({
-  label,
-  children,
-  className = '',
-}: {
-  label: string;
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <div className={`min-w-0 space-y-1 ${className}`}>
-      <p className="text-xs text-muted-foreground">{label}</p>
-      {children}
-    </div>
-  );
-}
-
-function resolveFrameLabel(
-  slot: GearWeaponSlot,
-  typeName: string,
-  frameValue: string,
-  options: GearFilterOptions,
-  slotTypeFrames?: SlotWeaponTypeFrames,
-): string {
-  const fromOptions = options[slot].frames?.find(
-    ({ value }) => value === frameValue,
-  )?.label;
-  if (fromOptions) return fromOptions;
-  const fromTypeGroup = slotTypeFrames?.[slot]
-    ?.find(({ value }) => value === typeName)
-    ?.frames.find(({ value }) => value === frameValue)?.label;
-  if (fromTypeGroup) return fromTypeGroup;
-  const fromAnyGroup = slotTypeFrames?.[slot]
-    ?.flatMap(({ frames }) => frames)
-    .find(({ value }) => value === frameValue)?.label;
-  return fromAnyGroup ?? `Frame ${frameValue}`;
-}
-
-function getGearChips(
-  filters: GearFilterSelection,
-  options: GearFilterOptions,
-  slotTypeFrames?: SlotWeaponTypeFrames,
-) {
-  const chips: {
-    key: string;
-    group: string;
-    label: string;
-    removeLabel?: string;
-    clear: Partial<GearFilterSelection>;
-  }[] = [];
-
-  for (const slot of GEAR_WEAPON_SLOTS) {
-    const group = GEAR_WEAPON_SLOT_LABELS[slot];
-    const typeKey = `${slot}Type` as const;
-    const frameKey = `${slot}Frame` as const;
-    const { weapons } = options[slot];
-    const weapon = weapons.find(({ value }) => value === filters[slot]);
-    const hasWeapon = Boolean(weapon || filters[slot]);
-    const typeValue = filters[typeKey];
-    const frameValue = filters[frameKey] ?? '';
-
-    if (!hasWeapon && typeValue && frameValue) {
-      const frameLabel = resolveFrameLabel(
-        slot,
-        typeValue,
-        frameValue,
-        options,
-        slotTypeFrames,
-      );
-      chips.push({
-        key: `${slot}TypeFrame`,
-        group,
-        label: `${typeValue} · ${frameLabel}`,
-        clear: applyWeaponFilterChanges(filters, {
-          [slot]: '',
-          [typeKey]: '',
-          [frameKey]: '',
-        }),
-      });
-      continue;
-    }
-
-    if (hasWeapon || typeValue) {
-      chips.push({
-        key: slot,
-        group,
-        label: weapon?.label ?? (filters[slot] ? `Weapon ${filters[slot]}` : typeValue),
-        clear: applyWeaponFilterChanges(filters, { [slot]: '', [typeKey]: '' }),
-      });
-    }
-    if (frameValue) {
-      const frameLabel = resolveFrameLabel(
-        slot,
-        typeValue,
-        frameValue,
-        options,
-        slotTypeFrames,
-      );
-      chips.push({
-        key: frameKey,
-        group,
-        label: frameLabel,
-        clear: { [frameKey]: '' },
-      });
-    }
-  }
-
-  const legacy = options.intrinsicFrames?.find(
-    ({ value }) => value === filters.intrinsicFrame,
-  );
-  const exotic = options.exoticArmor.find(
-    ({ value }) => value === filters.exoticArmor,
-  );
-  const roll = options.weaponRolls?.find(
-    ({ rollKey }) => rollKey === filters.weaponRoll,
-  );
-
-  if (legacy || filters.intrinsicFrame)
-    chips.push({
-      key: 'intrinsicFrame',
-      group: 'Frame',
-      label: legacy?.label ?? `Frame ${filters.intrinsicFrame}`,
-      clear: { intrinsicFrame: '' },
-    });
-  if (exotic || filters.exoticArmor)
-    chips.push({
-      key: 'exoticArmor',
-      group: 'Armor',
-      label: exotic?.label ?? `Armor ${filters.exoticArmor}`,
-      clear: { exoticArmor: '' },
-    });
-  if (filters.traitPerk)
-    chips.push({
-      key: 'traitPerk',
-      group: 'Perk',
-      label: filters.traitPerk,
-      clear: { traitPerk: '' },
-    });
-  if (roll)
-    chips.push({
-      key: 'weaponRoll',
-      group: 'Roll',
-      label: rollLabel(roll),
-      removeLabel: 'Clear selected roll',
-      clear: { weaponRoll: '' },
-    });
-
-  return chips;
-}
-
-function serializeGearFilters(filters: GearFilterSelection) {
-  const params = new URLSearchParams();
-  writeGearFilters(params, filters);
-  return params.toString();
 }
 
 export function CharacterMetricsFilterDrawer({
@@ -747,13 +386,13 @@ export function CharacterMetricsFilterDrawer({
   function updateWeapons(changes: WeaponFilterChanges) {
     setDraft((previous) => {
       if (!previous) return previous;
-      const filters = applyWeaponFilterChanges(previous.filters, changes);
+      const nextFilters = applyWeaponFilterChanges(previous.filters, changes);
       const changed =
-        serializeGearFilters(filters) !==
+        serializeGearFilters(nextFilters) !==
         serializeGearFilters(previous.filters);
       return {
         ...previous,
-        filters,
+        filters: nextFilters,
         breakdown:
           isSlotBreakdownMode && changed
             ? EMPTY_METRICS_WEAPON_FRAME_SELECTION
@@ -765,13 +404,13 @@ export function CharacterMetricsFilterDrawer({
   function updateOtherGear(changes: Partial<GearFilterSelection>) {
     setDraft((previous) => {
       if (!previous) return previous;
-      const filters = { ...previous.filters, ...changes };
+      const nextFilters = { ...previous.filters, ...changes };
       const changed =
-        serializeGearFilters(filters) !==
+        serializeGearFilters(nextFilters) !==
         serializeGearFilters(previous.filters);
       return {
         ...previous,
-        filters,
+        filters: nextFilters,
         breakdown:
           isSlotBreakdownMode && changed
             ? EMPTY_METRICS_WEAPON_FRAME_SELECTION

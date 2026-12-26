@@ -242,7 +242,7 @@ export function Sidebar() {
     projectsNav = buildProfileLinks(
       signedInUserId,
       activeUserCharacterId,
-      'My Sessions',
+      'Sessions',
     );
 
     friendsNav = [

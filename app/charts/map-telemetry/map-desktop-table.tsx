@@ -1,5 +1,6 @@
 import { ChevronDown, ChevronUp, ChevronsUpDown } from 'lucide-react';
 import { Link } from 'react-router';
+import type { LoadoutPreviewTarget } from '~/components/metrics-anchor-insights/loadout-preview-sheet';
 import { WinLossRecord } from '~/components/win-loss-record';
 import {
   EVEN_KD_TARGET,
@@ -85,12 +86,14 @@ export interface MapTrailingCellProps {
   map: MapTelemetryResult;
   showBestLoadout: boolean;
   loadoutBasePath?: string;
+  onPreviewLoadout?: (target: LoadoutPreviewTarget) => void;
 }
 
 export function MapTrailingCell({
   map,
   showBestLoadout,
   loadoutBasePath,
+  onPreviewLoadout,
 }: MapTrailingCellProps) {
   if (!showBestLoadout) {
     return (
@@ -105,7 +108,7 @@ export function MapTrailingCell({
     return <span className="text-muted-foreground">Unlinked match</span>;
   }
 
-  if (!loadoutBasePath) {
+  if (!onPreviewLoadout && !loadoutBasePath) {
     return (
       <span>
         {map.bestLoadout.name} ({map.bestLoadout.kd.toFixed(2)})
@@ -113,21 +116,57 @@ export function MapTrailingCell({
     );
   }
 
+  const best = map.bestLoadout;
+
+  if (onPreviewLoadout) {
+    return (
+      <button
+        type="button"
+        onClick={() =>
+          onPreviewLoadout({
+            location: map.location,
+            pivot: {
+              kind: 'loadout',
+              id: best.snapshotId,
+              name: best.name,
+              kd: best.kd,
+              winPct: best.winPct,
+              games: best.count,
+            },
+          })
+        }
+        className="inline-flex items-center gap-1.5 font-medium text-foreground hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <span className="max-w-44 truncate">{best.name}</span>
+        <span
+          className={cn(
+            'font-semibold',
+            best.kd >= EVEN_KD_TARGET
+              ? 'text-emerald-600 dark:text-emerald-400'
+              : 'text-red-600 dark:text-red-400',
+          )}
+        >
+          ({best.kd.toFixed(2)})
+        </span>
+      </button>
+    );
+  }
+
   return (
     <Link
-      to={`${loadoutBasePath}/${map.bestLoadout.snapshotId}`}
+      to={`${loadoutBasePath}/${best.snapshotId}`}
       className="inline-flex items-center gap-1.5 font-medium text-foreground hover:text-primary hover:underline"
     >
-      <span className="max-w-44 truncate">{map.bestLoadout.name}</span>
+      <span className="max-w-44 truncate">{best.name}</span>
       <span
         className={cn(
           'font-semibold',
-          map.bestLoadout.kd >= EVEN_KD_TARGET
+          best.kd >= EVEN_KD_TARGET
             ? 'text-emerald-600 dark:text-emerald-400'
             : 'text-red-600 dark:text-red-400',
         )}
       >
-        ({map.bestLoadout.kd.toFixed(2)})
+        ({best.kd.toFixed(2)})
       </span>
     </Link>
   );
@@ -140,6 +179,7 @@ export interface MapDesktopTableProps {
   onSortChange: (key: MapSortKey) => void;
   showBestLoadout: boolean;
   loadoutBasePath?: string;
+  onPreviewLoadout?: (target: LoadoutPreviewTarget) => void;
 }
 
 export function MapDesktopTable({
@@ -149,6 +189,7 @@ export function MapDesktopTable({
   onSortChange,
   showBestLoadout,
   loadoutBasePath,
+  onPreviewLoadout,
 }: MapDesktopTableProps) {
   return (
     <div className="hidden overflow-x-auto xl:block">
@@ -273,6 +314,7 @@ export function MapDesktopTable({
                   map={map}
                   showBestLoadout={showBestLoadout}
                   loadoutBasePath={loadoutBasePath}
+                  onPreviewLoadout={onPreviewLoadout}
                 />
               </td>
             </tr>

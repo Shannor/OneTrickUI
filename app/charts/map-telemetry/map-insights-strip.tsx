@@ -1,6 +1,7 @@
 import { ArrowRight, HelpCircle } from 'lucide-react';
 import React from 'react';
 import { Link } from 'react-router';
+import type { LoadoutPreviewTarget } from '~/components/metrics-anchor-insights/loadout-preview-sheet';
 import {
   Tooltip,
   TooltipContent,
@@ -88,12 +89,14 @@ export interface MapInsightItemProps {
   map: MapTelemetryResult;
   tone: MapCalloutTone;
   loadoutBasePath?: string;
+  onPreviewLoadout?: (target: LoadoutPreviewTarget) => void;
 }
 
 export function MapInsightItem({
   map,
   tone,
   loadoutBasePath,
+  onPreviewLoadout,
 }: MapInsightItemProps) {
   let kdClassName = 'text-foreground';
   if (tone === 'strong') {
@@ -105,7 +108,7 @@ export function MapInsightItem({
   const showSwapLink =
     tone === 'swap' &&
     Boolean(
-      loadoutBasePath &&
+      (onPreviewLoadout || loadoutBasePath) &&
       map.bestLoadout &&
       map.bestLoadout.kd >= RECOMMENDED_SWAP_LOADOUT_MIN_KD,
     );
@@ -117,15 +120,40 @@ export function MapInsightItem({
         {map.kd.toFixed(2)}
       </span>
       <WinLossRecord wins={map.wins} losses={map.loses} />
-      {showSwapLink && map.bestLoadout && loadoutBasePath && (
-        <Link
-          to={`${loadoutBasePath}/${map.bestLoadout.snapshotId}`}
-          className="inline-flex items-center gap-0.5 text-primary hover:underline"
+      {showSwapLink && map.bestLoadout && onPreviewLoadout && (
+        <button
+          type="button"
+          onClick={() =>
+            onPreviewLoadout({
+              location: map.location,
+              pivot: {
+                kind: 'loadout',
+                id: map.bestLoadout!.snapshotId,
+                name: map.bestLoadout!.name,
+                kd: map.bestLoadout!.kd,
+                winPct: map.bestLoadout!.winPct,
+                games: map.bestLoadout!.count,
+              },
+            })
+          }
+          className="inline-flex items-center gap-0.5 text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <ArrowRight className="h-3 w-3 shrink-0" />
           <span>Try {map.bestLoadout.name}</span>
-        </Link>
+        </button>
       )}
+      {showSwapLink &&
+        map.bestLoadout &&
+        !onPreviewLoadout &&
+        loadoutBasePath && (
+          <Link
+            to={`${loadoutBasePath}/${map.bestLoadout.snapshotId}`}
+            className="inline-flex items-center gap-0.5 text-primary hover:underline"
+          >
+            <ArrowRight className="h-3 w-3 shrink-0" />
+            <span>Try {map.bestLoadout.name}</span>
+          </Link>
+        )}
     </span>
   );
 }
@@ -134,12 +162,14 @@ export interface MapInsightsStripProps {
   strongMaps: MapTelemetryResult[];
   swapMaps: MapTelemetryResult[];
   loadoutBasePath?: string;
+  onPreviewLoadout?: (target: LoadoutPreviewTarget) => void;
 }
 
 export function MapInsightsStrip({
   strongMaps,
   swapMaps,
   loadoutBasePath,
+  onPreviewLoadout,
 }: MapInsightsStripProps) {
   if (strongMaps.length === 0 && swapMaps.length === 0) {
     return null;
@@ -174,6 +204,7 @@ export function MapInsightsStrip({
               map={map}
               tone="swap"
               loadoutBasePath={loadoutBasePath}
+              onPreviewLoadout={onPreviewLoadout}
             />
           ))}
         </MapInsightsCallout>

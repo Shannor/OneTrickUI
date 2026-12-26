@@ -12,16 +12,15 @@ import {
 import { CharacterLayout, buildCharacterSwitchHref } from './character-layout';
 
 describe('buildCharacterSwitchHref', () => {
-  it('preserves top-level loadouts, sessions, metrics, and fireteam sub-routes with search params', () => {
+  it('preserves top-level loadouts, sessions, metrics, and fireteam sub-routes while clearing search params', () => {
     expect(
       buildCharacterSwitchHref(
         'user-123',
         'char-1',
         'char-2',
         '/profile/user-123/c/char-1/loadouts',
-        '?mode=trials&compare=first,second&compareMode=competitive',
       ),
-    ).toBe('/profile/user-123/c/char-2/loadouts?mode=trials');
+    ).toBe('/profile/user-123/c/char-2/loadouts');
 
     expect(
       buildCharacterSwitchHref(
@@ -29,7 +28,6 @@ describe('buildCharacterSwitchHref', () => {
         'char-1',
         'char-2',
         '/profile/user-123/c/char-1/sessions',
-        '',
       ),
     ).toBe('/profile/user-123/c/char-2/sessions');
 
@@ -39,7 +37,6 @@ describe('buildCharacterSwitchHref', () => {
         'char-1',
         'char-2',
         '/profile/user-123/c/char-1/metrics',
-        '',
       ),
     ).toBe('/profile/user-123/c/char-2/metrics');
   });
@@ -51,21 +48,8 @@ describe('buildCharacterSwitchHref', () => {
         'char-1',
         'char-2',
         '/profile/user-123/c/char-1/loadouts/loadout-99',
-        '',
       ),
     ).toBe('/profile/user-123/c/char-2');
-  });
-
-  it('sanitizes malformed amp; query parameters when building character switch hrefs', () => {
-    expect(
-      buildCharacterSwitchHref(
-        'user-123',
-        'char-1',
-        'char-2',
-        '/profile/user-123/c/char-1/loadouts',
-        '?minimum=1&amp;amp%3Bpage=2&amp;page=2',
-      ),
-    ).toBe('/profile/user-123/c/char-2/loadouts?minimum=1&page=2');
   });
 });
 
