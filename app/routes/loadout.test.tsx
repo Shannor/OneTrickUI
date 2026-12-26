@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createLogger, withAuditMethods } from 'evlog';
 import { type ComponentProps, startTransition, useState } from 'react';
@@ -8,13 +8,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getAuth } from '~/.server/auth';
 import { cacheControlContext } from '~/.server/cache-control';
 import { loggerContext } from '~/.server/logger';
+import { action as deleteSnapshotAction } from '~/actions/delete-snapshot';
 import {
   type CharacterSnapshot,
+  deleteSnapshot,
   getSimilarSnapshots,
   getSnapshot,
   getSnapshotSessions,
 } from '~/api';
 import { TooltipProvider } from '~/components/ui/tooltip';
+import { useSearchParamUpdater } from '~/hooks/use-search-param-updater';
 import {
   apiError,
   apiOk,
@@ -31,7 +34,11 @@ import {
   makeSnapshot,
   makeSocket,
 } from '~/test/loadout-fixtures';
-import { makeLoaderArgs, makeRouterContext } from '~/test/router-helpers';
+import {
+  makeActionArgs,
+  makeLoaderArgs,
+  makeRouterContext,
+} from '~/test/router-helpers';
 import { makeSession } from '~/test/session-fixtures';
 
 import { Loadout, loader } from './loadout';
@@ -88,6 +95,7 @@ vi.mock('~/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('~/api')>();
   return {
     ...actual,
+    deleteSnapshot: vi.fn(),
     getSnapshot: vi.fn(),
     getSimilarSnapshots: vi.fn(),
     getSnapshotSessions: vi.fn(),
@@ -1174,5 +1182,199 @@ describe('loadout route loader and component', () => {
     expect(writeText).toHaveBeenCalledWith(
       'https://d2onetrick.com/profile/user-1/c/char-1/loadouts/snap-1/metrics?time=one-month&mode=trials&mapSort=kd&mapDir=asc',
     );
+  });
+
+  it('preserves active loadouts filters when deleting a loadout after switching tabs', async () => {
+    vi.mocked(getAuth).mockResolvedValueOnce(
+      makeAuthResponse({
+        id: 'user-1',
+        accessToken: 'token-123',
+        primaryMembershipId: 'mem-123',
+      }),
+    );
+    vi.mocked(deleteSnapshot).mockResolvedValueOnce(apiOk(undefined, 204));
+
+    const user = userEvent.setup();
+    const snapshot = makeSnapshot({ id: 'snap-1', name: 'Trials Build' });
+    mockUseProfileData.mockReturnValue({
+      type: 'owner',
+      isOwner: true,
+      profile: makeProfile({ id: 'user-1', displayName: 'Guardian' }),
+      character: makeCharacter({ id: 'char-1', class: 'Hunter' }),
+    });
+
+    const props = makeLoadoutProps({
+      snapshot,
+      error: undefined,
+      path: 'https://d2onetrick.com/profile/user-1/c/char-1/loadouts/snap-1',
+      similarCount: 0,
+      sessionCount: 0,
+    });
+
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/profile/:id/c/:characterId/loadouts',
+          element: <div>Loadouts List</div>,
+        },
+        {
+          path: '/profile/:id/c/:characterId/loadouts/:snapshotId/*',
+          element: (
+            <TooltipProvider>
+              <Loadout {...props} />
+            </TooltipProvider>
+          ),
+          children: [
+            {
+              path: 'metrics',
+              element: <MetricsFilterTrigger />,
+            },
+          ],
+        },
+        {
+          path: '/action/delete-snapshot',
+          action: ({ request }) =>
+            deleteSnapshotAction(
+              makeActionArgs({
+                request,
+                params: { id: 'user-1', characterId: 'char-1' },
+                context: makeRouterContext(),
+              }),
+            ),
+        },
+      ],
+      {
+        initialEntries: [
+          {
+            pathname: '/profile/user-1/c/char-1/loadouts/snap-1',
+            state: {
+              loadoutsReturnTo:
+                '/profile/user-1/c/char-1/loadouts?kinetic=1001&mode=trials',
+            },
+          },
+        ],
+      },
+    );
+
+    function MetricsFilterTrigger() {
+      const { updateSearchParams } = useSearchParamUpdater();
+      return (
+        <button
+          type="button"
+          onClick={() =>
+            updateSearchParams((params) => {
+              params.set('time', 'one-month');
+            })
+          }
+        >
+          Change Metrics Filter
+        </button>
+      );
+    }
+
+    render(<RouterProvider router={router} />);
+
+    await user.click(screen.getByRole('tab', { name: 'Metrics' }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(
+        '/profile/user-1/c/char-1/loadouts/snap-1/metrics',
+      );
+    });
+
+    await user.click(
+      screen.getByRole('button', { name: 'Change Metrics Filter' }),
+    );
+    await waitFor(() => {
+      expect(router.state.location.search).toBe('?time=one-month');
+    });
+
+    await user.click(screen.getByRole('button', { name: /delete loadout/i }));
+    const dialog = screen.getByRole('dialog');
+    await user.click(
+      within(dialog).getByRole('button', { name: /delete loadout/i }),
+    );
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(
+        '/profile/user-1/c/char-1/loadouts',
+      );
+      expect(router.state.location.search).toBe(
+        '?kinetic=1001&mode=trials&toast=snapshot_deleted',
+      );
+    });
+  });
+
+  it('redirects direct loadout visits without filter state to bare loadouts URL after deletion', async () => {
+    vi.mocked(getAuth).mockResolvedValueOnce(
+      makeAuthResponse({
+        id: 'user-1',
+        accessToken: 'token-123',
+        primaryMembershipId: 'mem-123',
+      }),
+    );
+    vi.mocked(deleteSnapshot).mockResolvedValueOnce(apiOk(undefined, 204));
+
+    const user = userEvent.setup();
+    const snapshot = makeSnapshot({ id: 'snap-1', name: 'Trials Build' });
+    mockUseProfileData.mockReturnValue({
+      type: 'owner',
+      isOwner: true,
+      profile: makeProfile({ id: 'user-1', displayName: 'Guardian' }),
+      character: makeCharacter({ id: 'char-1', class: 'Hunter' }),
+    });
+
+    const props = makeLoadoutProps({
+      snapshot,
+      error: undefined,
+      path: 'https://d2onetrick.com/profile/user-1/c/char-1/loadouts/snap-1',
+      similarCount: 0,
+      sessionCount: 0,
+    });
+
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/profile/:id/c/:characterId/loadouts',
+          element: <div>Loadouts List</div>,
+        },
+        {
+          path: '/profile/:id/c/:characterId/loadouts/:snapshotId/*',
+          element: (
+            <TooltipProvider>
+              <Loadout {...props} />
+            </TooltipProvider>
+          ),
+        },
+        {
+          path: '/action/delete-snapshot',
+          action: ({ request }) =>
+            deleteSnapshotAction(
+              makeActionArgs({
+                request,
+                params: { id: 'user-1', characterId: 'char-1' },
+                context: makeRouterContext(),
+              }),
+            ),
+        },
+      ],
+      {
+        initialEntries: ['/profile/user-1/c/char-1/loadouts/snap-1'],
+      },
+    );
+
+    render(<RouterProvider router={router} />);
+
+    await user.click(screen.getByRole('button', { name: /delete loadout/i }));
+    const dialog = screen.getByRole('dialog');
+    await user.click(
+      within(dialog).getByRole('button', { name: /delete loadout/i }),
+    );
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(
+        '/profile/user-1/c/char-1/loadouts',
+      );
+      expect(router.state.location.search).toBe('?toast=snapshot_deleted');
+    });
   });
 });

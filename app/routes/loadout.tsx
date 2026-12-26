@@ -276,6 +276,25 @@ function resolveLoadoutTab(pathname: string): string {
   );
 }
 
+function getLoadoutsReturnTo(
+  state: unknown,
+  expectedPath: string | undefined,
+): string | undefined {
+  if (
+    !state ||
+    typeof state !== 'object' ||
+    !('loadoutsReturnTo' in state) ||
+    !expectedPath
+  ) {
+    return undefined;
+  }
+  const value = state.loadoutsReturnTo;
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+  return value.startsWith(`${expectedPath}?`) ? value : undefined;
+}
+
 export function Loadout({ loaderData }: Route.ComponentProps) {
   const {
     snapshot,
@@ -321,6 +340,12 @@ export function Loadout({ loaderData }: Route.ComponentProps) {
     );
     return `${path}/metrics${metricsSearch}`;
   }, [currentTab, location.search, path]);
+  const loadoutsPath =
+    id && characterId ? `/profile/${id}/c/${characterId}/loadouts` : undefined;
+  const loadoutsReturnTo = getLoadoutsReturnTo(location.state, loadoutsPath);
+  const tabNavigationState = loadoutsReturnTo
+    ? { loadoutsReturnTo }
+    : undefined;
 
   if (!snapshot || error) {
     return (
@@ -356,6 +381,7 @@ export function Loadout({ loaderData }: Route.ComponentProps) {
             snapshotName={snapshot.name}
             characterId={characterId}
             userId={profile?.id}
+            redirectTo={loadoutsReturnTo}
             shareUrl={shareUrl}
             loadout={snapshot.loadout}
             dimLoadoutUrl={dimLoadoutUrl}
@@ -388,6 +414,7 @@ export function Loadout({ loaderData }: Route.ComponentProps) {
             <NavLink
               to="."
               end
+              state={tabNavigationState}
               prefetch="intent"
               className="flex items-center gap-1.5 px-2.5 sm:px-3"
             >
@@ -400,6 +427,7 @@ export function Loadout({ loaderData }: Route.ComponentProps) {
           <TabsTrigger value="metrics" asChild>
             <NavLink
               to="metrics"
+              state={tabNavigationState}
               prefetch="intent"
               className="flex items-center gap-1.5 px-2.5 sm:px-3"
             >
@@ -412,6 +440,7 @@ export function Loadout({ loaderData }: Route.ComponentProps) {
           <TabsTrigger value="sessions" asChild>
             <NavLink
               to="sessions"
+              state={tabNavigationState}
               prefetch="intent"
               className="flex items-center gap-1.5 px-2.5 sm:px-3"
             >
@@ -431,6 +460,7 @@ export function Loadout({ loaderData }: Route.ComponentProps) {
             <TabsTrigger value="similar" asChild>
               <NavLink
                 to="similar"
+                state={tabNavigationState}
                 prefetch="intent"
                 className="flex items-center gap-1.5 px-2.5 sm:px-3"
               >
