@@ -58,6 +58,14 @@ export const CHANGELOG: ReleaseNote[] = [
         type: 'improvement',
         text: 'Start Fireteam Sessions automatically skips teammates who have not joined yet so you can start tracking sessions for everyone else without interruption.',
       },
+      {
+        type: 'fix',
+        text: 'Deleting a loadout opened from a filtered Loadouts list now returns you to that same filtered view instead of clearing your active filters.',
+      },
+      {
+        type: 'fix',
+        text: 'Map Fit no longer flags maps where you are winning well above your baseline solely due to a slight K/D dip, and swap suggestions skip alternatives with much lower win rates.',
+      },
     ],
   },
   {

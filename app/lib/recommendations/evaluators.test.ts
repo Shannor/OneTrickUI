@@ -1074,4 +1074,142 @@ describe('evaluateMapFit', () => {
       expect(pairing.insight.top.itemHash).toBe('2777');
     }
   });
+
+  it('does not flag high-win-rate maps as weak solely on a borderline K/D dip', () => {
+    const ctx = createEvaluationContext({
+      matches: [
+        ...makeBatch(3, () => ({
+          location: 'Eventide Labs',
+          snapshotId: 'snap-ace-matador-stomp',
+          kills: 103,
+          deaths: 100,
+          won: true,
+        })),
+        ...makeBatch(2, (idx) => ({
+          location: 'Eventide Labs',
+          snapshotId: 'snap-multimach-sidearm-stomp',
+          kills: 247,
+          deaths: 100,
+          won: idx === 0,
+        })),
+        ...makeBatch(10, (idx) => ({
+          location: 'Eventide Labs',
+          snapshotId: 'snap-rose-sidearm-worm',
+          kills: idx < 2 ? 105 : 104,
+          deaths: 100,
+          won: idx < 4,
+        })),
+      ],
+      snapshots: SNAPSHOTS,
+      weapons: WEAPONS,
+    });
+
+    const outcome = evaluateMapFit(ctx, { kinetic: '1001' });
+    expect(outcome).toEqual({ status: 'no_finding', evaluatedGames: 1 });
+  });
+
+  it('does not flag an undefeated build on a borderline K/D dip even against a high-win-rate baseline', () => {
+    const ctx = createEvaluationContext({
+      matches: [
+        ...makeBatch(3, () => ({
+          location: 'Eventide Labs',
+          snapshotId: 'snap-ace-matador-stomp',
+          kills: 103,
+          deaths: 100,
+          won: true,
+        })),
+        ...makeBatch(10, (idx) => ({
+          location: 'Eventide Labs',
+          snapshotId: 'snap-rose-sidearm-worm',
+          kills: 129,
+          deaths: 100,
+          won: idx < 9,
+        })),
+      ],
+      snapshots: SNAPSHOTS,
+      weapons: WEAPONS,
+    });
+
+    const outcome = evaluateMapFit(ctx, { kinetic: '1001' });
+    expect(outcome).toEqual({ status: 'no_finding', evaluatedGames: 1 });
+  });
+
+  it('rejects high-K/D pivot candidates whose win rate is significantly worse than the active build', () => {
+    const ctx = createEvaluationContext({
+      matches: [
+        ...makeBatch(5, (idx) => ({
+          location: 'Eventide Labs',
+          snapshotId: 'snap-ace-matador-stomp',
+          kills: 10,
+          deaths: 10,
+          won: idx < 4,
+        })),
+        ...makeBatch(2, (idx) => ({
+          location: 'Eventide Labs',
+          snapshotId: 'snap-multimach-sidearm-stomp',
+          kills: 25,
+          deaths: 10,
+          won: idx === 0,
+        })),
+        ...makeBatch(10, (idx) => ({
+          location: 'Eventide Labs',
+          snapshotId: 'snap-rose-sidearm-worm',
+          kills: 14,
+          deaths: 10,
+          won: idx < 8,
+        })),
+      ],
+      snapshots: SNAPSHOTS,
+      weapons: WEAPONS,
+    });
+
+    const outcome = evaluateMapFit(ctx, { kinetic: '1001' });
+    expect(outcome.status).toBe('ready');
+    if (outcome.status !== 'ready') return;
+
+    expect(outcome.insight.maps[0]?.pivot).toMatchObject({
+      kind: 'weapon',
+      id: '1003',
+      name: 'Rose',
+      winPct: 80,
+    });
+  });
+
+  it('still flags maps with a steep win-rate drop even when K/D holds steady', () => {
+    const ctx = createEvaluationContext({
+      matches: [
+        ...makeBatch(3, () => ({
+          location: 'Altar of Flame',
+          snapshotId: 'snap-ace-matador-stomp',
+          kills: 15,
+          deaths: 10,
+          won: false,
+        })),
+        ...makeBatch(3, () => ({
+          location: 'Altar of Flame',
+          snapshotId: 'snap-rose-sidearm-worm',
+          kills: 15,
+          deaths: 10,
+          won: true,
+        })),
+      ],
+      snapshots: SNAPSHOTS,
+      weapons: WEAPONS,
+    });
+
+    const outcome = evaluateMapFit(ctx, { kinetic: '1001' });
+    expect(outcome.status).toBe('ready');
+    if (outcome.status !== 'ready') return;
+
+    expect(outcome.insight.maps[0]).toMatchObject({
+      location: 'Altar of Flame',
+      kdDelta: 0,
+      winPctDelta: -50,
+      pivot: expect.objectContaining({
+        kind: 'weapon',
+        id: '1003',
+        winPct: 100,
+      }),
+    });
+  });
 });

@@ -6,6 +6,7 @@ interface DeleteSnapshotDialogProps {
   snapshotName?: string;
   characterId?: string;
   userId?: string;
+  redirectTo?: string;
   trigger?: React.ReactNode;
   isOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -16,6 +17,7 @@ export function DeleteSnapshotDialog({
   snapshotName,
   characterId,
   userId,
+  redirectTo,
   trigger,
   isOpen,
   onOpenChange,
@@ -25,7 +27,7 @@ export function DeleteSnapshotDialog({
       title={`Delete ${snapshotName ? `"${snapshotName}"` : 'Loadout'}`}
       description="Are you sure you want to delete this loadout? This action cannot be undone and will permanently remove this loadout snapshot."
       action="/action/delete-snapshot"
-      hiddenFields={{ snapshotId, characterId, userId }}
+      hiddenFields={{ snapshotId, characterId, userId, redirectTo }}
       confirmText="Delete Loadout"
       triggerText="Delete Loadout"
       trigger={trigger}

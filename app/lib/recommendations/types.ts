@@ -37,6 +37,7 @@ export interface RecommendationThresholds {
   readonly mapUnderperformKdDelta: number;
   readonly mapUnderperformWinPctDelta: number;
   readonly pivotKdTolerance: number;
+  readonly pivotWinPctTolerance: number;
   readonly focusCalibrationGames: number;
 }
 
@@ -58,6 +59,7 @@ export const DEFAULT_THRESHOLDS: RecommendationThresholds = {
   mapUnderperformKdDelta: 0.2,
   mapUnderperformWinPctDelta: 15,
   pivotKdTolerance: 0.1,
+  pivotWinPctTolerance: 10,
   focusCalibrationGames: 15,
 };
 
