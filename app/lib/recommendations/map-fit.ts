@@ -132,7 +132,7 @@ export function isMapUnderperforming(
     RecommendationThresholds,
     'mapUnderperformKdDelta' | 'mapUnderperformWinPctDelta'
   >,
-  isUndefeated = false,
+  isUndefeated: boolean,
 ): boolean {
   if (winPctDelta <= -thresholds.mapUnderperformWinPctDelta) {
     return true;
