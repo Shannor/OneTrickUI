@@ -61,23 +61,31 @@ export async function action({ request, context }: Route.ActionArgs) {
     return { error };
   }
 
-  return redirect(resolveDeleteRedirect(redirectTo, auth.id, characterId));
+  return redirect(
+    resolveDeleteRedirect(
+      redirectTo,
+      auth.id,
+      characterId,
+      new URL(request.url).origin,
+    ),
+  );
 }
 
 function resolveDeleteRedirect(
   redirectTo: FormDataEntryValue | null,
   authId: string,
   characterId: FormDataEntryValue | null,
+  origin: string,
 ): string {
   const fallback = characterId
     ? `/profile/${authId}/c/${characterId}/loadouts`
     : `/profile/${authId}`;
-  const target = new URL(fallback, 'http://localhost');
+  const target = new URL(fallback, origin);
   const raw = redirectTo?.toString();
-  if (raw && URL.canParse(raw, 'http://localhost')) {
-    const parsed = new URL(raw, 'http://localhost');
+  if (raw && URL.canParse(raw, origin)) {
+    const parsed = new URL(raw, origin);
     if (
-      parsed.origin === 'http://localhost' &&
+      parsed.origin === origin &&
       /^\/(?![/\\])/.test(parsed.pathname) &&
       parsed.pathname === fallback
     ) {
