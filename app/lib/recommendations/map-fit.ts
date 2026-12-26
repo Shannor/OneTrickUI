@@ -23,6 +23,7 @@ import type {
   IndexedMatch,
   PerformanceAccumulator,
   PerformanceSummary,
+  RecommendationThresholds,
   RecommendationWeaponSlot,
 } from './types';
 
@@ -124,12 +125,53 @@ function resolvePrimarySnapshotId(
   return snapshots[match.snapshotId] ? match.snapshotId : undefined;
 }
 
+export function isMapUnderperforming(
+  kdDelta: number,
+  winPctDelta: number,
+  thresholds: Pick<
+    RecommendationThresholds,
+    'mapUnderperformKdDelta' | 'mapUnderperformWinPctDelta'
+  >,
+  isUndefeated: boolean,
+): boolean {
+  if (winPctDelta <= -thresholds.mapUnderperformWinPctDelta) {
+    return true;
+  }
+  if (isUndefeated) {
+    return false;
+  }
+  return (
+    kdDelta <= -thresholds.mapUnderperformKdDelta &&
+    winPctDelta < thresholds.mapUnderperformWinPctDelta
+  );
+}
+
+export function qualifiesAsMapPivot(
+  candidate: Pick<PerformanceSummary, 'kd' | 'winPct'>,
+  gearStats: Pick<PerformanceSummary, 'kd' | 'winPct'>,
+  thresholds: Pick<
+    RecommendationThresholds,
+    'pivotKdTolerance' | 'pivotWinPctTolerance'
+  >,
+): boolean {
+  const beatsKd =
+    candidate.kd > gearStats.kd &&
+    candidate.winPct >= gearStats.winPct - thresholds.pivotWinPctTolerance;
+  const beatsWinPct =
+    candidate.winPct > gearStats.winPct &&
+    candidate.kd >= gearStats.kd - thresholds.pivotKdTolerance;
+  return beatsKd || beatsWinPct;
+}
+
 function pickBestPivotCandidate(
   ctx: EvaluationContext,
   accumulators: Iterable<PivotAccumulator>,
   gearStats: PerformanceSummary,
   minMapPivotGames: number,
-  pivotKdTolerance: number,
+  thresholds: Pick<
+    RecommendationThresholds,
+    'pivotKdTolerance' | 'pivotWinPctTolerance'
+  >,
 ): MapFitPivotSuggestion | undefined {
   let best: MapFitPivotSuggestion | undefined;
   let bestSortName = '';
@@ -139,11 +181,7 @@ function pickBestPivotCandidate(
       continue;
     }
     const summary = summarizeAccumulator(acc);
-    const beatsKd = summary.kd > gearStats.kd;
-    const beatsWinPct =
-      summary.winPct > gearStats.winPct &&
-      summary.kd >= gearStats.kd - pivotKdTolerance;
-    if (!beatsKd && !beatsWinPct) {
+    if (!qualifiesAsMapPivot(summary, gearStats, thresholds)) {
       continue;
     }
     const candidate: MapFitPivotSuggestion = {
@@ -415,7 +453,8 @@ function findBestMapPivot(
   gearStats: PerformanceSummary,
   scope: GearScope,
 ): MapFitPivotSuggestion | undefined {
-  const { minMapPivotGames, pivotKdTolerance } = ctx.thresholds;
+  const { minMapPivotGames, pivotKdTolerance, pivotWinPctTolerance } =
+    ctx.thresholds;
   const hasKinetic = Boolean(
     scope.kinetic?.trim() || scope.kineticType?.trim(),
   );
@@ -425,13 +464,10 @@ function findBestMapPivot(
   const hasExotic = Boolean(exoticArmor);
 
   const pick = (acc: Iterable<PivotAccumulator>) =>
-    pickBestPivotCandidate(
-      ctx,
-      acc,
-      gearStats,
-      minMapPivotGames,
+    pickBestPivotCandidate(ctx, acc, gearStats, minMapPivotGames, {
       pivotKdTolerance,
-    );
+      pivotWinPctTolerance,
+    });
 
   const singleWeaponSlot = (): RecommendationWeaponSlot | undefined => {
     if (hasKinetic && !hasEnergy && !hasPower && !hasExotic) return 'kinetic';
@@ -557,8 +593,15 @@ export function evaluateMapFit(
     const winPctDelta = gearStats.winPct - baselineStats.winPct;
 
     if (
-      kdDelta > -mapUnderperformKdDelta &&
-      winPctDelta > -mapUnderperformWinPctDelta
+      !isMapUnderperforming(
+        kdDelta,
+        winPctDelta,
+        {
+          mapUnderperformKdDelta,
+          mapUnderperformWinPctDelta,
+        },
+        gearStats.losses === 0,
+      )
     ) {
       continue;
     }
