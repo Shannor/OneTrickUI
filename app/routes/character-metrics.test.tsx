@@ -2274,4 +2274,146 @@ describe('character-metrics route loader and component', () => {
       'kineticType=',
     );
   });
+
+  it('recovers from an empty Step 1 time and game-mode window via Expand to All Time and Switch to All Modes', async () => {
+    const user = userEvent.setup();
+    const olderQuickplayMatch = makeTelemetryMatch({
+      activityId: 'older-qp-1',
+      period: subDays(new Date(), 45),
+      estimatedGameMode: 'quickplay',
+      snapshotId: 'snap-1',
+      snapshotConfidence: 'high',
+    });
+
+    render(
+      <MemoryRouter
+        initialEntries={[
+          '/profile/user-1/c/char-1/metrics?time=one-week&mode=trials',
+        ]}
+      >
+        <LocationSearchProbe />
+        <CharacterMetrics
+          {...makeCharacterMetricsProps({
+            matches: [olderQuickplayMatch],
+            snapshots: {},
+            weapons: {},
+            hasWeaponTelemetry: true,
+            totalCount: 1,
+            truncated: false,
+            error: undefined,
+          })}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.getByRole('heading', { name: 'No Matches in Selected Window' }),
+    ).toBeVisible();
+
+    await user.click(
+      screen.getByRole('button', { name: 'Expand to All Time' }),
+    );
+    expect(screen.getByTestId('location-search')).toHaveTextContent(
+      '?mode=trials',
+    );
+    expect(
+      screen.getByRole('heading', { name: 'No Matches in Selected Window' }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole('button', { name: 'Expand to All Time' }),
+    ).not.toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole('button', { name: 'Switch to All Modes' }),
+    );
+    expect(screen.getByTestId('location-search')).toHaveTextContent('');
+    expect(
+      screen.queryByRole('heading', { name: 'No Matches in Selected Window' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('region', { name: 'Filter by known gear' }),
+    ).toBeVisible();
+  });
+
+  it('navigates from a Step 1 weapon funnel gun into Step 2 and returns via the frame guns and Back to Launchpad actions', async () => {
+    const user = userEvent.setup();
+    const crimils = makeTelemetryWeaponSummary({
+      name: "Crimil's Dagger",
+      itemHash: 1001n,
+      bucketHash: 1498876634n,
+      itemTypeDisplayName: 'Hand Cannon',
+      intrinsicFrame: { hash: 601n, name: 'Aggressive Frame' },
+      tierType: 5,
+    });
+    const snapshots = {
+      'snap-1': makeTelemetrySnapshotSummary({
+        id: 'snap-1',
+        name: "Crimil's Build",
+        kinetic: crimils,
+      }),
+    };
+    const matches = [
+      makeCharacterMatch('1', 'Javelin-4', 18, 9, true, {
+        snapshotId: 'snap-1',
+        weaponKills: { '1001': 12 },
+      }),
+    ];
+
+    render(
+      <MemoryRouter
+        initialEntries={[
+          '/profile/user-1/c/char-1/metrics?weaponType=Hand+Cannon&weaponFrame=Aggressive+Frame',
+        ]}
+      >
+        <LocationSearchProbe />
+        <CharacterMetrics
+          {...makeCharacterMetricsProps({
+            matches,
+            snapshots,
+            weapons: { '1001': crimils },
+            hasWeaponTelemetry: true,
+            totalCount: 1,
+            truncated: false,
+            error: undefined,
+          })}
+        />
+      </MemoryRouter>,
+    );
+
+    const funnel = screen.getByRole('region', {
+      name: 'Weapon discovery funnel',
+    });
+    await user.click(
+      within(funnel).getByRole('button', { name: /Crimil's Dagger/i }),
+    );
+
+    expect(screen.getByTestId('location-search')).toHaveTextContent(
+      '?kinetic=1001',
+    );
+    expect(
+      screen.getByRole('button', { name: 'Aggressive Frame guns' }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole('button', { name: 'Back to Launchpad' }),
+    ).toBeVisible();
+
+    await user.click(
+      screen.getByRole('button', { name: 'Aggressive Frame guns' }),
+    );
+    expect(screen.getByTestId('location-search')).toHaveTextContent(
+      '?weaponType=Hand+Cannon&weaponFrame=Aggressive+Frame',
+    );
+
+    const restoredFunnel = screen.getByRole('region', {
+      name: 'Weapon discovery funnel',
+    });
+    await user.click(
+      within(restoredFunnel).getByRole('button', { name: /Crimil's Dagger/i }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Back to Launchpad' }));
+    expect(screen.getByTestId('location-search')).toHaveTextContent('');
+    expect(
+      screen.getByRole('region', { name: 'Filter by known gear' }),
+    ).toBeVisible();
+  });
 });
