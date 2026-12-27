@@ -1,5 +1,5 @@
 import { SlidersHorizontal, X } from 'lucide-react';
-import { useId, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Button } from '~/components/ui/button';
 import {
   Sheet,
@@ -13,12 +13,9 @@ import type { GearFilterPreview } from '~/hooks/use-metrics-gear-filters';
 import { useIsMobile } from '~/hooks/use-mobile';
 import {
   GEAR_WEAPON_SLOTS,
-  GEAR_WEAPON_SLOT_LABELS,
   type GearCountUnit,
   type GearFilterOptions,
   type GearFilterSelection,
-  type GearSlotOptions,
-  type GearWeaponSlot,
   type WeaponFilterChanges,
   applyWeaponFilterChanges,
   formatGearCount,
@@ -30,17 +27,14 @@ import {
 } from '~/lib/metrics-url-filters';
 import type { WeaponTypeBreakdown } from '~/lib/metrics-weapon-frames';
 
-import { GearFacetPicker } from './gear-facet-picker';
 import {
   type SlotWeaponTypeFrames,
   type WeaponTypeFrameOption,
   getGearChips,
-  rollLabel,
   serializeGearFilters,
 } from './gear-filter-chips';
-import { SlotWeaponFilterPicker } from './slot-weapon-filter-picker';
+import { GearFilterFields } from './gear-filter-fields';
 import {
-  FilterField,
   SlotTypeFrameFields,
   WeaponBreakdownFields,
 } from './weapon-breakdown-fields';
@@ -73,209 +67,22 @@ interface FilterDraft {
 
 const emptyGearFilters = parseGearFilters(new URLSearchParams());
 
-function WeaponSlotFields({
-  slot,
-  filters,
-  options,
-  countUnit,
-  onChange,
+function isDraftResetDisabled({
+  editingMetricsBreakdown,
+  editingSlotBreakdown,
+  hasActiveBreakdownWeaponType,
+  draftHasSlotBreakdown,
+  hasPendingGear,
 }: {
-  slot: GearWeaponSlot;
-  filters: GearFilterSelection;
-  options: GearSlotOptions;
-  countUnit: GearCountUnit;
-  onChange: (changes: WeaponFilterChanges) => void;
-}) {
-  const label = GEAR_WEAPON_SLOT_LABELS[slot];
-  const typeKey = `${slot}Type` as const;
-  const frameKey = `${slot}Frame` as const;
-
-  return (
-    <section
-      aria-label={`${label} weapon filters`}
-      className="min-w-0 space-y-2.5 border-b border-border/70 py-3 last:border-0"
-    >
-      <h3 className="text-sm font-semibold">{label}</h3>
-      <FilterField label="Weapon or type">
-        <SlotWeaponFilterPicker
-          slotLabel={label}
-          allLabel="Any weapon"
-          searchPlaceholder={`Search ${slot} weapons or types...`}
-          weaponValue={filters[slot]}
-          weaponTypeValue={filters[typeKey]}
-          slotOptions={options}
-          countUnit={countUnit}
-          asField
-          onWeaponChange={(hash) =>
-            onChange({ [slot]: hash, [typeKey]: '', [frameKey]: '' })
-          }
-          onWeaponTypeChange={(type) =>
-            onChange({
-              [slot]: '',
-              [typeKey]: type,
-              ...(type !== filters[typeKey] ? { [frameKey]: '' } : {}),
-            })
-          }
-          onClearSlot={() =>
-            onChange({ [slot]: '', [typeKey]: '', [frameKey]: '' })
-          }
-        />
-      </FilterField>
-    </section>
-  );
-}
-
-function OtherGearFields({
-  filters,
-  options,
-  countUnit,
-  onChange,
-}: {
-  filters: GearFilterSelection;
-  options: GearFilterOptions;
-  countUnit: GearCountUnit;
-  onChange: (changes: Partial<GearFilterSelection>) => void;
-}) {
-  const rolls =
-    options.weaponRolls?.map((roll) => ({
-      value: roll.rollKey,
-      label: rollLabel(roll),
-      subtitle: roll.weaponName,
-      count: roll.matchCount ?? 0,
-    })) ?? [];
-
-  if (
-    !options.exoticArmor.length &&
-    !options.traitPerks.length &&
-    !rolls.length
-  ) {
-    return (
-      <p className="text-xs text-muted-foreground">
-        No other gear choices for the current filters.
-      </p>
-    );
-  }
-
-  return (
-    <div className="grid grid-cols-2 gap-3">
-      {options.exoticArmor.length > 0 && (
-        <FilterField label="Exotic armor">
-          <GearFacetPicker
-            label="Exotic Armor"
-            allLabel="Any exotic"
-            searchPlaceholder="Search exotic armor..."
-            value={filters.exoticArmor}
-            items={options.exoticArmor}
-            countUnit={countUnit}
-            asField
-            onValueChange={(exoticArmor) => onChange({ exoticArmor })}
-          />
-        </FilterField>
-      )}
-      {options.traitPerks.length > 0 && (
-        <FilterField label="Trait perk">
-          <GearFacetPicker
-            label="Trait Perk"
-            allLabel="Any perk"
-            searchPlaceholder="Search weapon trait perks..."
-            value={filters.traitPerk}
-            items={options.traitPerks}
-            countUnit={countUnit}
-            asField
-            onValueChange={(traitPerk) =>
-              onChange({ traitPerk, weaponRoll: '' })
-            }
-          />
-        </FilterField>
-      )}
-      {rolls.length > 0 && (
-        <FilterField label="Weapon roll" className="col-span-2">
-          <GearFacetPicker
-            label="Weapon Roll"
-            allLabel="Any roll"
-            searchPlaceholder="Search weapons or roll perks..."
-            value={filters.weaponRoll}
-            items={rolls}
-            countUnit={countUnit}
-            asField
-            onValueChange={(weaponRoll) =>
-              onChange({ weaponRoll, traitPerk: '' })
-            }
-          />
-        </FilterField>
-      )}
-    </div>
-  );
-}
-
-function GearFilterFields({
-  filters,
-  options,
-  availableSlots,
-  countUnit,
-  legacyLabel,
-  onWeaponsChange,
-  onOtherGearChange,
-}: {
-  filters: GearFilterSelection;
-  options: GearFilterOptions;
-  availableSlots: readonly GearWeaponSlot[];
-  countUnit: GearCountUnit;
-  legacyLabel?: string;
-  onWeaponsChange: (changes: WeaponFilterChanges) => void;
-  onOtherGearChange: (changes: Partial<GearFilterSelection>) => void;
-}) {
-  const weaponsHeadingId = useId();
-  const otherGearHeadingId = useId();
-
-  return (
-    <>
-      <section aria-labelledby={weaponsHeadingId} className="pt-4">
-        <h2 id={weaponsHeadingId} className="text-sm font-semibold">
-          Weapons
-        </h2>
-        {legacyLabel && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="mt-3 gap-2"
-            onClick={() => onWeaponsChange({ intrinsicFrame: '' })}
-          >
-            Frame · {legacyLabel}
-            <X className="size-3.5" aria-hidden="true" />
-          </Button>
-        )}
-        {availableSlots.length ? (
-          availableSlots.map((slot) => (
-            <WeaponSlotFields
-              key={slot}
-              slot={slot}
-              filters={filters}
-              options={options[slot]}
-              countUnit={countUnit}
-              onChange={onWeaponsChange}
-            />
-          ))
-        ) : (
-          <p className="py-3 text-xs text-muted-foreground">
-            No weapon choices for the current filters.
-          </p>
-        )}
-      </section>
-      <section aria-labelledby={otherGearHeadingId} className="space-y-3 py-4">
-        <h2 id={otherGearHeadingId} className="text-sm font-semibold">
-          Other gear
-        </h2>
-        <OtherGearFields
-          filters={filters}
-          options={options}
-          countUnit={countUnit}
-          onChange={onOtherGearChange}
-        />
-      </section>
-    </>
-  );
+  editingMetricsBreakdown: boolean;
+  editingSlotBreakdown: boolean;
+  hasActiveBreakdownWeaponType: boolean;
+  draftHasSlotBreakdown: boolean;
+  hasPendingGear: boolean;
+}): boolean {
+  if (editingMetricsBreakdown) return !hasActiveBreakdownWeaponType;
+  if (editingSlotBreakdown) return !draftHasSlotBreakdown;
+  return !hasPendingGear;
 }
 
 export function CharacterMetricsFilterDrawer({
@@ -337,11 +144,13 @@ export function CharacterMetricsFilterDrawer({
       Boolean(activeFilters[`${slot}Type`] || activeFilters[`${slot}Frame`]),
     ) || Boolean(activeBreakdown.weaponType);
   const editingSlotBreakdown = editingBreakdown && isSlotBreakdownMode;
-  const resetDisabled = (() => {
-    if (editingMetricsBreakdown) return !activeBreakdown.weaponType;
-    if (editingSlotBreakdown) return !draftHasSlotBreakdown;
-    return !pending;
-  })();
+  const resetDisabled = isDraftResetDisabled({
+    editingMetricsBreakdown,
+    editingSlotBreakdown,
+    hasActiveBreakdownWeaponType: Boolean(activeBreakdown.weaponType),
+    draftHasSlotBreakdown,
+    hasPendingGear: Boolean(pending),
+  });
   const resetLabel =
     editingMetricsBreakdown || editingSlotBreakdown
       ? 'Reset breakdown'
@@ -379,8 +188,8 @@ export function CharacterMetricsFilterDrawer({
     );
 
   const availableSlots = GEAR_WEAPON_SLOTS.filter((slot) => {
-    const { weapons, weaponTypes } = draftOptions[slot];
-    return weapons.length || weaponTypes.length;
+    const { weapons, weaponTypes: slotWeaponTypes } = draftOptions[slot];
+    return weapons.length || slotWeaponTypes.length;
   });
 
   function updateWeapons(changes: WeaponFilterChanges) {
@@ -417,6 +226,33 @@ export function CharacterMetricsFilterDrawer({
             : previous.breakdown,
       };
     });
+  }
+
+  function resetDraft() {
+    if (!draft) return;
+    if (editingMetricsBreakdown) {
+      setDraft({
+        ...draft,
+        breakdown: EMPTY_METRICS_WEAPON_FRAME_SELECTION,
+      });
+      return;
+    }
+    if (editingSlotBreakdown) {
+      setDraft({
+        ...draft,
+        filters: applyWeaponFilterChanges(draft.filters, {
+          kineticType: '',
+          kineticFrame: '',
+          energyType: '',
+          energyFrame: '',
+          powerType: '',
+          powerFrame: '',
+        }),
+        breakdown: EMPTY_METRICS_WEAPON_FRAME_SELECTION,
+      });
+      return;
+    }
+    setDraft({ ...draft, filters: emptyGearFilters });
   }
 
   function applyDraft() {
@@ -597,29 +433,7 @@ export function CharacterMetricsFilterDrawer({
                       size="sm"
                       className="-ml-2 px-2 text-xs text-muted-foreground"
                       disabled={resetDisabled}
-                      onClick={() => {
-                        if (editingMetricsBreakdown) {
-                          setDraft({
-                            ...draft,
-                            breakdown: EMPTY_METRICS_WEAPON_FRAME_SELECTION,
-                          });
-                        } else if (editingSlotBreakdown) {
-                          setDraft({
-                            ...draft,
-                            filters: applyWeaponFilterChanges(draft.filters, {
-                              kineticType: '',
-                              kineticFrame: '',
-                              energyType: '',
-                              energyFrame: '',
-                              powerType: '',
-                              powerFrame: '',
-                            }),
-                            breakdown: EMPTY_METRICS_WEAPON_FRAME_SELECTION,
-                          });
-                        } else {
-                          setDraft({ ...draft, filters: emptyGearFilters });
-                        }
-                      }}
+                      onClick={resetDraft}
                     >
                       {resetLabel}
                     </Button>
