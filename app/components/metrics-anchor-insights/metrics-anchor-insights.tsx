@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { TooltipProvider } from '~/components/ui/tooltip';
+import type { LoadoutPreviewTarget } from '~/lib/loadout-preview';
 import {
   type AnchorWeaponSlot,
   DEFAULT_THRESHOLDS,
@@ -39,6 +40,7 @@ export interface MetricsAnchorInsightsProps {
   onSelectPartner?: (slot: AnchorWeaponSlot, itemHash: string) => void;
   onSelectExoticArmor?: (itemHash: string) => void;
   onApplyMapPivot?: (pivot: MapFitPivotSuggestion) => void;
+  onPreviewLoadout?: (target: LoadoutPreviewTarget) => void;
   onSelectRoll?: (rollKey: string) => void;
   onExpandTimeWindow?: () => void;
   onExpandGameMode?: () => void;
@@ -54,6 +56,7 @@ export function MetricsAnchorInsights({
   onSelectPartner,
   onSelectExoticArmor,
   onApplyMapPivot,
+  onPreviewLoadout,
   onSelectRoll,
   onExpandTimeWindow,
   onExpandGameMode,
@@ -153,6 +156,7 @@ export function MetricsAnchorInsights({
               compareFrames={Boolean(archetype)}
               loadoutBasePath={loadoutBasePath}
               onApplyPivot={onApplyMapPivot}
+              onPreviewLoadout={onPreviewLoadout}
             />
           )}
           {frameGaps.length > 0 && (

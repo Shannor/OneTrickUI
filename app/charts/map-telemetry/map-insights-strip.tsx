@@ -1,7 +1,7 @@
 import { ArrowRight, HelpCircle } from 'lucide-react';
 import React from 'react';
 import { Link } from 'react-router';
-import type { LoadoutPreviewTarget } from '~/components/metrics-anchor-insights/loadout-preview-sheet';
+import type { LoadoutPreviewTarget } from '~/lib/loadout-preview';
 import {
   Tooltip,
   TooltipContent,
@@ -125,15 +125,12 @@ export function MapInsightItem({
           type="button"
           onClick={() =>
             onPreviewLoadout({
+              snapshotId: map.bestLoadout!.snapshotId,
+              name: map.bestLoadout!.name,
+              kd: map.bestLoadout!.kd,
+              winPct: map.bestLoadout!.winPct,
+              games: map.bestLoadout!.count,
               location: map.location,
-              pivot: {
-                kind: 'loadout',
-                id: map.bestLoadout!.snapshotId,
-                name: map.bestLoadout!.name,
-                kd: map.bestLoadout!.kd,
-                winPct: map.bestLoadout!.winPct,
-                games: map.bestLoadout!.count,
-              },
             })
           }
           className="inline-flex items-center gap-0.5 text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"

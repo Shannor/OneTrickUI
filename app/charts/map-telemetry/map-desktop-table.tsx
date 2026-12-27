@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronUp, ChevronsUpDown } from 'lucide-react';
 import { Link } from 'react-router';
-import type { LoadoutPreviewTarget } from '~/components/metrics-anchor-insights/loadout-preview-sheet';
+import type { LoadoutPreviewTarget } from '~/lib/loadout-preview';
 import { WinLossRecord } from '~/components/win-loss-record';
 import {
   EVEN_KD_TARGET,
@@ -124,15 +124,12 @@ export function MapTrailingCell({
         type="button"
         onClick={() =>
           onPreviewLoadout({
+            snapshotId: best.snapshotId,
+            name: best.name,
+            kd: best.kd,
+            winPct: best.winPct,
+            games: best.count,
             location: map.location,
-            pivot: {
-              kind: 'loadout',
-              id: best.snapshotId,
-              name: best.name,
-              kd: best.kd,
-              winPct: best.winPct,
-              games: best.count,
-            },
           })
         }
         className="inline-flex items-center gap-1.5 font-medium text-foreground hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"

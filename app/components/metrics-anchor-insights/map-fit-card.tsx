@@ -1,6 +1,7 @@
 import { ArrowRight, MapPin } from 'lucide-react';
-import { useState } from 'react';
+import { Link } from 'react-router';
 import { WinLossRecord } from '~/components/win-loss-record';
+import type { LoadoutPreviewTarget } from '~/lib/loadout-preview';
 import {
   DEFAULT_THRESHOLDS,
   type MapFitIssue,
@@ -16,10 +17,6 @@ import {
   formatSignedPctDelta,
   getSemanticDeltaClassName,
 } from './insight-formatters';
-import {
-  LoadoutPreviewSheet,
-  type LoadoutPreviewTarget,
-} from './loadout-preview-sheet';
 
 const MIN_FRAME_MAP_MATCHES = DEFAULT_THRESHOLDS.minMapFitGearGames;
 const MIN_MAP_FIT_GEAR_GAMES = DEFAULT_THRESHOLDS.minMapFitGearGames;
@@ -29,6 +26,7 @@ export interface MapFitCardProps {
   compareFrames?: boolean;
   loadoutBasePath?: string;
   onApplyPivot?: (pivot: MapFitPivotSuggestion) => void;
+  onPreviewLoadout?: (target: LoadoutPreviewTarget) => void;
 }
 
 function getPivotRarityClassName(
@@ -46,11 +44,13 @@ function getPivotRarityClassName(
 function MapPivotRecommendation({
   pivot,
   location,
+  loadoutBasePath,
   onApplyPivot,
   onPreviewLoadout,
 }: {
   pivot: MapFitPivotSuggestion;
   location: string;
+  loadoutBasePath?: string;
   onApplyPivot?: (pivot: MapFitPivotSuggestion) => void;
   onPreviewLoadout?: (target: LoadoutPreviewTarget) => void;
 }) {
@@ -64,12 +64,39 @@ function MapPivotRecommendation({
         <span className="text-muted-foreground">Try</span>
         <button
           type="button"
-          onClick={() => onPreviewLoadout({ pivot, location })}
+          onClick={() =>
+            onPreviewLoadout({
+              snapshotId: pivot.id,
+              name: pivot.name,
+              kd: pivot.kd,
+              winPct: pivot.winPct,
+              games: pivot.games,
+              location,
+            })
+          }
           className="inline-flex items-center gap-1 font-sans font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span>{pivot.name}</span>
           <ArrowRight className="h-3 w-3 shrink-0" aria-hidden="true" />
         </button>
+        <span className="tabular-nums text-emerald-600 dark:text-emerald-400">
+          {statsLabel}
+        </span>
+      </div>
+    );
+  }
+
+  if (pivot.kind === 'loadout' && loadoutBasePath) {
+    return (
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+        <span className="text-muted-foreground">Try</span>
+        <Link
+          to={`${loadoutBasePath}/${pivot.id}`}
+          className="inline-flex items-center gap-1 font-sans font-medium text-primary hover:underline"
+        >
+          <span>{pivot.name}</span>
+          <ArrowRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+        </Link>
         <span className="tabular-nums text-emerald-600 dark:text-emerald-400">
           {statsLabel}
         </span>
@@ -123,10 +150,12 @@ function MapPivotRecommendation({
 
 function MapFitRow({
   issue,
+  loadoutBasePath,
   onApplyPivot,
   onPreviewLoadout,
 }: {
   issue: MapFitIssue;
+  loadoutBasePath?: string;
   onApplyPivot?: (pivot: MapFitPivotSuggestion) => void;
   onPreviewLoadout?: (target: LoadoutPreviewTarget) => void;
 }) {
@@ -176,6 +205,7 @@ function MapFitRow({
         <MapPivotRecommendation
           pivot={issue.pivot}
           location={issue.location}
+          loadoutBasePath={loadoutBasePath}
           onApplyPivot={onApplyPivot}
           onPreviewLoadout={onPreviewLoadout}
         />
@@ -194,44 +224,33 @@ export function MapFitCard({
   compareFrames,
   loadoutBasePath,
   onApplyPivot,
+  onPreviewLoadout,
 }: MapFitCardProps) {
-  const [previewTarget, setPreviewTarget] =
-    useState<LoadoutPreviewTarget | null>(null);
-
   return (
-    <>
-      <AnchorInsightCardFrame
-        title="Map Fit & Pivot Suggestions"
-        subtitle={
-          compareFrames
-            ? `Maps where ${insight.anchorLabel} trails other archetypes`
-            : `Maps where ${insight.anchorLabel} trails your character baseline`
-        }
-        tooltip={
-          compareFrames
-            ? `Compares maps with ${MIN_FRAME_MAP_MATCHES}+ matches on the selected frame against matches with other recorded frames under the same gear filters.`
-            : `Highlights maps with ${MIN_MAP_FIT_GEAR_GAMES}+ matches where your active gear significantly trails your overall K/D or win rate on that map, paired with your strongest alternative.`
-        }
-        icon={MapPin}
-        tone="warning"
-      >
-        {insight.maps.map((issue) => (
-          <MapFitRow
-            key={issue.location}
-            issue={issue}
-            onApplyPivot={onApplyPivot}
-            onPreviewLoadout={setPreviewTarget}
-          />
-        ))}
-      </AnchorInsightCardFrame>
-
-      {previewTarget && (
-        <LoadoutPreviewSheet
-          target={previewTarget}
+    <AnchorInsightCardFrame
+      title="Map Fit & Pivot Suggestions"
+      subtitle={
+        compareFrames
+          ? `Maps where ${insight.anchorLabel} trails other archetypes`
+          : `Maps where ${insight.anchorLabel} trails your character baseline`
+      }
+      tooltip={
+        compareFrames
+          ? `Compares maps with ${MIN_FRAME_MAP_MATCHES}+ matches on the selected frame against matches with other recorded frames under the same gear filters.`
+          : `Highlights maps with ${MIN_MAP_FIT_GEAR_GAMES}+ matches where your active gear significantly trails your overall K/D or win rate on that map, paired with your strongest alternative.`
+      }
+      icon={MapPin}
+      tone="warning"
+    >
+      {insight.maps.map((issue) => (
+        <MapFitRow
+          key={issue.location}
+          issue={issue}
           loadoutBasePath={loadoutBasePath}
-          onClose={() => setPreviewTarget(null)}
+          onApplyPivot={onApplyPivot}
+          onPreviewLoadout={onPreviewLoadout}
         />
-      )}
-    </>
+      ))}
+    </AnchorInsightCardFrame>
   );
 }

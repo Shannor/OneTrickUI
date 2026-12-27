@@ -153,6 +153,7 @@ describe('MetricsAnchorInsights', () => {
     const onSelectPartner = vi.fn();
     const onSelectExoticArmor = vi.fn();
     const onApplyMapPivot = vi.fn();
+    const onPreviewLoadout = vi.fn();
 
     const router = createMemoryRouter(
       [
@@ -165,12 +166,9 @@ describe('MetricsAnchorInsights', () => {
               onSelectPartner={onSelectPartner}
               onSelectExoticArmor={onSelectExoticArmor}
               onApplyMapPivot={onApplyMapPivot}
+              onPreviewLoadout={onPreviewLoadout}
             />
           ),
-        },
-        {
-          path: '/resources/snapshots/:snapshotId',
-          loader: () => ({ snapshot: null, error: 'Not found' }),
         },
       ],
       { initialEntries: ['/'] },
@@ -235,13 +233,14 @@ describe('MetricsAnchorInsights', () => {
     await user.click(
       mapScope.getByRole('button', { name: /cqc sidearm build/i }),
     );
-    const viewLoadoutLink = await screen.findByRole('link', {
-      name: /view loadout/i,
+    expect(onPreviewLoadout).toHaveBeenCalledWith({
+      snapshotId: 'snap-cqc',
+      name: 'CQC Sidearm Build',
+      kd: 1.55,
+      winPct: 75,
+      games: 4,
+      location: 'Cauldron',
     });
-    expect(viewLoadoutLink).toHaveAttribute(
-      'href',
-      '/profile/u1/c/c1/loadouts/snap-cqc',
-    );
   });
 
   it('renders a clear notice with unmet reasons and expand buttons when no recommendations unlock', async () => {

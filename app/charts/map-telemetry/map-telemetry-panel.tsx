@@ -1,9 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Empty } from '~/components/empty';
-import {
-  LoadoutPreviewSheet,
-  type LoadoutPreviewTarget,
-} from '~/components/metrics-anchor-insights/loadout-preview-sheet';
+import type { LoadoutPreviewTarget } from '~/lib/loadout-preview';
 import {
   MIN_MAP_SAMPLE_FOR_SIGNAL,
   type MapTelemetryResult,
@@ -36,7 +33,7 @@ export interface MapTelemetryPanelProps {
   description?: string;
   showBestLoadout?: boolean;
   loadoutBasePath?: string;
-  enableLoadoutPreview?: boolean;
+  onPreviewLoadout?: (target: LoadoutPreviewTarget) => void;
   className?: string;
   filterState?: MapTelemetryFilterState;
   onFilterStateChange?: (next: MapTelemetryFilterUpdater) => void;
@@ -48,7 +45,7 @@ export function MapTelemetryPanel({
   description = 'Pinpoints strong maps to keep equipped vs. problem maps where swapping is recommended.',
   showBestLoadout = false,
   loadoutBasePath,
-  enableLoadoutPreview = false,
+  onPreviewLoadout,
   className,
   filterState,
   onFilterStateChange,
@@ -56,10 +53,6 @@ export function MapTelemetryPanel({
   const [internalFilters, setInternalFilters] =
     useState<MapTelemetryFilterState>(DEFAULT_MAP_TELEMETRY_FILTERS);
   const [page, setPage] = useState(1);
-  const [previewTarget, setPreviewTarget] =
-    useState<LoadoutPreviewTarget | null>(null);
-  const onPreviewLoadout =
-    enableLoadoutPreview && loadoutBasePath ? setPreviewTarget : undefined;
 
   const activeFilters = filterState ?? internalFilters;
   const { filter, sortBy, sortDir, searchQuery } = activeFilters;
@@ -226,14 +219,6 @@ export function MapTelemetryPanel({
         totalItems={filteredAndSorted.length}
         onPageChange={setPage}
       />
-
-      {enableLoadoutPreview && previewTarget && (
-        <LoadoutPreviewSheet
-          target={previewTarget}
-          loadoutBasePath={loadoutBasePath}
-          onClose={() => setPreviewTarget(null)}
-        />
-      )}
     </section>
   );
 }

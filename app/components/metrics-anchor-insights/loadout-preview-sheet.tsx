@@ -20,23 +20,16 @@ import {
 import { Weapon } from '~/components/weapon';
 import { getDetailWeapons } from '~/hooks/use-loadout';
 import { useIsMobile } from '~/hooks/use-mobile';
-import type { MapFitPivotSuggestion } from '~/lib/recommendations';
+import type { LoadoutPreviewTarget } from '~/lib/loadout-preview';
 import { SubClassProvider } from '~/providers/sub-class-provider';
+import type { loader as snapshotPreviewLoader } from '~/routes/snapshot-preview';
 
-export interface LoadoutPreviewTarget {
-  pivot: MapFitPivotSuggestion;
-  location: string;
-}
+export type { LoadoutPreviewTarget };
 
 export interface LoadoutPreviewSheetProps {
   target: LoadoutPreviewTarget | null;
   loadoutBasePath?: string;
   onClose: () => void;
-}
-
-interface SnapshotPreviewResponse {
-  snapshot: CharacterSnapshot | null;
-  error: string | null;
 }
 
 function LoadoutSnapshotPreviewBody({
@@ -100,7 +93,7 @@ export function LoadoutPreviewSheet({
   onClose,
 }: LoadoutPreviewSheetProps) {
   const isMobile = useIsMobile();
-  const fetcher = useFetcher<SnapshotPreviewResponse>();
+  const fetcher = useFetcher<typeof snapshotPreviewLoader>();
   const [cachedTarget, setCachedTarget] =
     useState<LoadoutPreviewTarget | null>(target);
 
@@ -109,15 +102,16 @@ export function LoadoutPreviewSheet({
   }
 
   const activeTarget = target ?? cachedTarget;
-  const snapshotId = target?.pivot.id;
+  const snapshotId = target?.snapshotId;
+  const loadedSnapshotId = fetcher.data?.snapshot?.id;
   const loadSnapshot = fetcher.load;
 
   useEffect(() => {
-    if (!snapshotId) {
+    if (!snapshotId || loadedSnapshotId === snapshotId) {
       return;
     }
     loadSnapshot(`/resources/snapshots/${snapshotId}`);
-  }, [loadSnapshot, snapshotId]);
+  }, [loadSnapshot, loadedSnapshotId, snapshotId]);
 
   if (!activeTarget) {
     return null;
@@ -129,19 +123,15 @@ export function LoadoutPreviewSheet({
     ? 'flex max-h-[88dvh] w-full flex-col gap-0 overflow-x-hidden rounded-t-2xl p-0 font-sans'
     : 'flex h-full w-full flex-col gap-0 overflow-x-hidden p-0 font-sans sm:max-w-lg lg:max-w-xl';
 
-  const { pivot, location } = activeTarget;
-  const statsSummary = `${pivot.kd.toFixed(2)} K/D · ${pivot.winPct}% W (${pivot.games}m) on ${location}`;
+  const statsSummary = `${activeTarget.kd.toFixed(2)} K/D · ${activeTarget.winPct}% W (${activeTarget.games}m) on ${activeTarget.location}`;
   const loadoutHref = loadoutBasePath
-    ? `${loadoutBasePath}/${pivot.id}`
+    ? `${loadoutBasePath}/${activeTarget.snapshotId}`
     : undefined;
 
   const isCurrentData =
-    fetcher.data?.snapshot?.id === snapshotId ||
-    Boolean(fetcher.data?.error);
+    loadedSnapshotId === snapshotId || Boolean(fetcher.data?.error);
   const snapshot =
-    fetcher.data?.snapshot?.id === snapshotId
-      ? (fetcher.data?.snapshot ?? null)
-      : null;
+    loadedSnapshotId === snapshotId ? (fetcher.data?.snapshot ?? null) : null;
   const error =
     !snapshot && fetcher.state === 'idle' && isCurrentData
       ? fetcher.data?.error
@@ -160,7 +150,7 @@ export function LoadoutPreviewSheet({
           )}
           <div className="min-w-0 pr-8">
             <SheetTitle className="truncate font-sans text-xl font-bold leading-tight tracking-tight sm:text-2xl">
-              {pivot.name}
+              {activeTarget.name}
             </SheetTitle>
             <SheetDescription className="mt-0.5 truncate text-xs tabular-nums text-muted-foreground">
               {statsSummary}

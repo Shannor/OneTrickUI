@@ -1,3 +1,4 @@
+import { data } from 'react-router';
 import { PRIVATE_NO_STORE_CACHE_CONTROL } from '~/.server/cache-control';
 import { getRequestLogger } from '~/.server/logger';
 import { getCachedSnapshot } from '~/.server/snapshots';
@@ -15,31 +16,39 @@ export async function loader({ params, request, context }: Route.LoaderArgs) {
   });
 
   if (!snapshotId) {
-    return Response.json(
+    return data(
       { snapshot: null, error: 'Snapshot ID is required.' },
       { headers, status: 400 },
     );
   }
 
   try {
-    const { data, error } = await getCachedSnapshot(request, snapshotId);
-    if (error || !data) {
+    const result = await getCachedSnapshot(request, snapshotId);
+    if (result.error || !result.data) {
+      const upstreamStatus = result.response?.status;
+      const status = upstreamStatus === 404 ? 404 : 502;
       log.error('Failed to fetch snapshot preview', {
-        snapshot: { id: snapshotId, error },
+        snapshot: { id: snapshotId, status: upstreamStatus, error: result.error },
       });
-      return Response.json(
-        { snapshot: null, error: 'Unable to load full details for this loadout.' },
-        { headers, status: 404 },
+      return data(
+        {
+          snapshot: null,
+          error:
+            status === 404
+              ? 'This loadout could not be found.'
+              : 'Unable to load full details for this loadout.',
+        },
+        { headers, status },
       );
     }
 
-    return Response.json({ snapshot: data, error: null }, { headers });
+    return data({ snapshot: result.data, error: null }, { headers });
   } catch (err) {
     log.error(
       err instanceof Error ? err : 'Failed to fetch snapshot preview',
       { snapshot: { id: snapshotId } },
     );
-    return Response.json(
+    return data(
       { snapshot: null, error: 'Unable to load full details for this loadout.' },
       { headers, status: 500 },
     );

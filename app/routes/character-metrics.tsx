@@ -19,6 +19,7 @@ import { Empty } from '~/components/empty';
 import { GearFilterBar } from '~/components/gear-filters';
 import { getGearChips } from '~/components/gear-filters/gear-filter-chips';
 import { MetricsAnchorInsights } from '~/components/metrics-anchor-insights';
+import { LoadoutPreviewSheet } from '~/components/metrics-anchor-insights/loadout-preview-sheet';
 import { MetricsFilterBar } from '~/components/metrics-filter-bar';
 import { MetricsGearLaunchpad } from '~/components/metrics-gear-launchpad';
 import { MetricsWeaponFunnel } from '~/components/metrics-weapon-funnel';
@@ -32,12 +33,14 @@ import { useOptionalProfileData } from '~/hooks/use-route-loaders';
 import {
   GEAR_WEAPON_SLOTS,
   GEAR_WEAPON_SLOT_LABELS,
+  type GearFilterOptions,
   type GearFilterSelection,
   type GearFrameFilter,
   buildGearHandoffSearch,
   getGearFrameFilters,
   writeGearFilters,
 } from '~/lib/gear-filters';
+import type { LoadoutPreviewTarget } from '~/lib/loadout-preview';
 import {
   type MatchPoint,
   filterTelemetryMatches,
@@ -176,6 +179,62 @@ export function shouldRevalidate({
   return false;
 }
 
+const VIEW_ALL_PARAM = 'view';
+
+function ExtraGearFilterChips({
+  filters,
+  options,
+  onRemove,
+}: {
+  filters: GearFilterSelection;
+  options: GearFilterOptions;
+  onRemove: (next: Partial<GearFilterSelection>) => void;
+}) {
+  const extraChips = useMemo(
+    () =>
+      getGearChips(filters, options).filter((chip) => {
+        if (chip.key === 'exoticArmor') {
+          return !options.exoticArmor.some(
+            (item) => item.value === filters.exoticArmor,
+          );
+        }
+        return (
+          chip.key === 'intrinsicFrame' ||
+          chip.key === 'traitPerk' ||
+          chip.key.endsWith('Frame')
+        );
+      }),
+    [filters, options],
+  );
+
+  if (extraChips.length === 0) {
+    return null;
+  }
+
+  return (
+    <div className="flex min-w-0 flex-wrap gap-2">
+      {extraChips.map(({ key, group, label, removeLabel, clear }) => (
+        <Button
+          key={key}
+          type="button"
+          size="sm"
+          variant="outline"
+          className="min-h-8 max-w-full gap-1.5 rounded-full border-primary/40 bg-primary/10 px-2.5 text-xs"
+          aria-label={removeLabel ?? `Remove ${group} ${label}`}
+          onClick={() => onRemove({ ...filters, ...clear })}
+        >
+          <span className="font-semibold text-primary">{group}</span>
+          <span className="truncate">{label}</span>
+          <X
+            className="size-3 shrink-0 text-muted-foreground"
+            aria-hidden="true"
+          />
+        </Button>
+      ))}
+    </div>
+  );
+}
+
 export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
   const {
     matches,
@@ -251,10 +310,6 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
     return filterTelemetryMatches(customTime, matches, gameMode);
   }, [customTime, matches, gameMode]);
 
-  const weaponTypes = useMemo(
-    () => deriveWeaponTypeFrames(scopedBaselineMatches, snapshots, weapons),
-    [scopedBaselineMatches, snapshots, weapons],
-  );
   const gearFilters = useMetricsGearFilters({
     matches,
     scopedMatches: scopedBaselineMatches,
@@ -265,10 +320,11 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
     preserveUnmatchedFilters: loadoutFiltersEnabled,
   });
 
-  const VIEW_ALL_PARAM = 'view';
   const showBaseline = searchParams.get(VIEW_ALL_PARAM) === 'all';
   const [lastFunnelOrigin, setLastFunnelOrigin] =
     useState<MetricsWeaponFrameSelection | null>(null);
+  const [previewTarget, setPreviewTarget] =
+    useState<LoadoutPreviewTarget | null>(null);
 
   const weaponFrameSelection = useMemo(
     () =>
@@ -279,6 +335,14 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
   );
 
   const isStepTwo = gearFilters.hasActiveFilter || showBaseline;
+
+  const weaponTypes = useMemo(
+    () =>
+      isStepTwo
+        ? []
+        : deriveWeaponTypeFrames(scopedBaselineMatches, snapshots, weapons),
+    [isStepTwo, scopedBaselineMatches, snapshots, weapons],
+  );
 
   const applyGearFilters = useCallback(
     (filters: GearFilterSelection) => {
@@ -370,21 +434,30 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
   }, [updateSearchParams]);
 
   const matchSeries = useMemo(() => {
+    if (!isStepTwo) {
+      return {
+        points: [] as MatchPoint[],
+        summary: undefined,
+      };
+    }
     return generateMatchSeries(
       gearFilters.filteredMatches,
       customTime,
       gameMode,
     );
-  }, [gearFilters.filteredMatches, customTime, gameMode]);
+  }, [isStepTwo, gearFilters.filteredMatches, customTime, gameMode]);
 
   const mapData = useMemo(() => {
+    if (!isStepTwo) {
+      return [];
+    }
     return generateMapTelemetry(
       gearFilters.filteredMatches,
       customTime,
       gameMode,
       snapshots,
     );
-  }, [gearFilters.filteredMatches, customTime, gameMode, snapshots]);
+  }, [isStepTwo, gearFilters.filteredMatches, customTime, gameMode, snapshots]);
 
   const [frameComparisonKey, setFrameComparisonKey] =
     useState<GearFrameFilter['key']>();
@@ -691,55 +764,11 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
                   matchedCount={matchSeries.points.length}
                   totalCount={scopedBaselineMatches.length}
                 />
-                {(() => {
-                  const extraChips = getGearChips(
-                    gearFilters.filters,
-                    gearFilters.options,
-                  ).filter((chip) => {
-                    if (chip.key === 'exoticArmor') {
-                      return !gearFilters.options.exoticArmor.some(
-                        (item) => item.value === gearFilters.filters.exoticArmor,
-                      );
-                    }
-                    return (
-                      chip.key === 'intrinsicFrame' ||
-                      chip.key === 'traitPerk' ||
-                      chip.key.endsWith('Frame')
-                    );
-                  });
-                  if (extraChips.length === 0) return null;
-                  return (
-                    <div className="flex min-w-0 flex-wrap gap-2">
-                      {extraChips.map(
-                        ({ key, group, label, removeLabel, clear }) => (
-                          <Button
-                            key={key}
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            className="min-h-8 max-w-full gap-1.5 rounded-full border-primary/40 bg-primary/10 px-2.5 text-xs"
-                            aria-label={removeLabel ?? `Remove ${group} ${label}`}
-                            onClick={() =>
-                              gearFilters.replaceGearFilters({
-                                ...gearFilters.filters,
-                                ...clear,
-                              })
-                            }
-                          >
-                            <span className="font-semibold text-primary">
-                              {group}
-                            </span>
-                            <span className="truncate">{label}</span>
-                            <X
-                              className="size-3 shrink-0 text-muted-foreground"
-                              aria-hidden="true"
-                            />
-                          </Button>
-                        ),
-                      )}
-                    </div>
-                  );
-                })()}
+                <ExtraGearFilterChips
+                  filters={gearFilters.filters}
+                  options={gearFilters.options}
+                  onRemove={gearFilters.replaceGearFilters}
+                />
               </div>
             )}
           </div>
@@ -864,6 +893,7 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
                 onSelectPartner={handleSelectPartner}
                 onSelectExoticArmor={gearFilters.setExoticArmor}
                 onApplyMapPivot={handleApplyMapPivot}
+                onPreviewLoadout={setPreviewTarget}
                 onSelectRoll={gearFilters.setWeaponRoll}
                 onExpandTimeWindow={
                   canExpandTimeWindow ? handleExpandTimeWindow : undefined
@@ -872,23 +902,32 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
                   canExpandGameMode ? handleExpandGameMode : undefined
                 }
               />
-              <ProfileMetricsTrendPanel
-                points={matchSeries.points}
-                summary={matchSeries.summary}
-                resolveKillBreakdown={resolveKillBreakdown}
-                syncId="character-performance"
-              />
+              {matchSeries.summary && (
+                <ProfileMetricsTrendPanel
+                  points={matchSeries.points}
+                  summary={matchSeries.summary}
+                  resolveKillBreakdown={resolveKillBreakdown}
+                  syncId="character-performance"
+                />
+              )}
               <MapTelemetryPanel
                 data={mapData}
                 title="All-Loadout Map Telemetry"
                 description={mapDescription}
                 showBestLoadout
-                enableLoadoutPreview
+                onPreviewLoadout={setPreviewTarget}
                 loadoutBasePath={loadoutBasePath}
                 filterState={mapFilters}
                 onFilterStateChange={setMapFilters}
               />
             </div>
+          )}
+          {previewTarget && (
+            <LoadoutPreviewSheet
+              target={previewTarget}
+              loadoutBasePath={loadoutBasePath}
+              onClose={() => setPreviewTarget(null)}
+            />
           )}
         </div>
       )}
