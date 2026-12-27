@@ -1,6 +1,6 @@
 import { Loader2, SquareLibrary } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { Link, useFetcher } from 'react-router';
+import { useState } from 'react';
+import { Link } from 'react-router';
 import type { CharacterSnapshot } from '~/api';
 import { ClassStats } from '~/charts/ClassStats';
 import {
@@ -22,13 +22,16 @@ import { getDetailWeapons } from '~/hooks/use-loadout';
 import { useIsMobile } from '~/hooks/use-mobile';
 import type { LoadoutPreviewTarget } from '~/lib/loadout-preview';
 import { SubClassProvider } from '~/providers/sub-class-provider';
-import type { loader as snapshotPreviewLoader } from '~/routes/snapshot-preview';
 
 export type { LoadoutPreviewTarget };
 
 export interface LoadoutPreviewSheetProps {
   target: LoadoutPreviewTarget | null;
+  snapshot: CharacterSnapshot | null;
+  loading: boolean;
+  error: string | null;
   loadoutBasePath?: string;
+  onRetry: () => void;
   onClose: () => void;
 }
 
@@ -89,11 +92,14 @@ function LoadoutSnapshotPreviewBody({
 
 export function LoadoutPreviewSheet({
   target,
+  snapshot,
+  loading,
+  error,
   loadoutBasePath,
+  onRetry,
   onClose,
 }: LoadoutPreviewSheetProps) {
   const isMobile = useIsMobile();
-  const fetcher = useFetcher<typeof snapshotPreviewLoader>();
   const [cachedTarget, setCachedTarget] =
     useState<LoadoutPreviewTarget | null>(target);
 
@@ -102,17 +108,6 @@ export function LoadoutPreviewSheet({
   }
 
   const activeTarget = target ?? cachedTarget;
-  const snapshotId = target?.snapshotId;
-  const loadedSnapshotId = fetcher.data?.snapshot?.id;
-  const loadSnapshot = fetcher.load;
-
-  useEffect(() => {
-    if (!snapshotId || loadedSnapshotId === snapshotId) {
-      return;
-    }
-    loadSnapshot(`/resources/snapshots/${snapshotId}`);
-  }, [loadSnapshot, loadedSnapshotId, snapshotId]);
-
   if (!activeTarget) {
     return null;
   }
@@ -127,16 +122,6 @@ export function LoadoutPreviewSheet({
   const loadoutHref = loadoutBasePath
     ? `${loadoutBasePath}/${activeTarget.snapshotId}`
     : undefined;
-
-  const isCurrentData =
-    loadedSnapshotId === snapshotId || Boolean(fetcher.data?.error);
-  const snapshot =
-    loadedSnapshotId === snapshotId ? (fetcher.data?.snapshot ?? null) : null;
-  const error =
-    !snapshot && fetcher.state === 'idle' && isCurrentData
-      ? fetcher.data?.error
-      : null;
-  const loading = Boolean(snapshotId && !snapshot && !error);
 
   return (
     <Sheet open={isOpen} onOpenChange={(open) => !open && onClose()}>
@@ -171,18 +156,9 @@ export function LoadoutPreviewSheet({
           {!loading && error && (
             <div className="flex flex-col items-center gap-3 py-6 text-center">
               <p className="text-xs text-muted-foreground">{error}</p>
-              {snapshotId && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() =>
-                    fetcher.load(`/resources/snapshots/${snapshotId}`)
-                  }
-                >
-                  Retry
-                </Button>
-              )}
+              <Button type="button" variant="outline" size="sm" onClick={onRetry}>
+                Retry
+              </Button>
             </div>
           )}
           {!loading && !error && snapshot && (

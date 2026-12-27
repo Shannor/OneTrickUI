@@ -1,6 +1,10 @@
 import { ArrowLeft, X } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
-import { Link, type ShouldRevalidateFunctionArgs } from 'react-router';
+import {
+  Link,
+  type ShouldRevalidateFunctionArgs,
+  useFetcher,
+} from 'react-router';
 import {
   markPublicCacheable,
   optOutPublicCache,
@@ -68,6 +72,7 @@ import type {
   MapFitPivotSuggestion,
 } from '~/lib/recommendations';
 import { getSiteOrigin } from '~/lib/utils';
+import type { loader as snapshotPreviewLoader } from '~/routes/snapshot-preview';
 
 import type { Route } from './+types/character-metrics';
 
@@ -257,6 +262,50 @@ function ExtraGearFilterChips({
         </Button>
       ))}
     </div>
+  );
+}
+
+function LoadoutPreviewContainer({
+  target,
+  loadoutBasePath,
+  onClose,
+}: {
+  target: LoadoutPreviewTarget;
+  loadoutBasePath: string;
+  onClose: () => void;
+}) {
+  const fetcher = useFetcher<typeof snapshotPreviewLoader>();
+  const [startedSnapshotId, setStartedSnapshotId] = useState<string | null>(
+    null,
+  );
+
+  if (startedSnapshotId !== target.snapshotId) {
+    setStartedSnapshotId(target.snapshotId);
+    queueMicrotask(() => {
+      fetcher.load(`/resources/snapshots/${target.snapshotId}`);
+    });
+  }
+
+  const loadedSnapshot =
+    fetcher.data?.snapshot?.id === target.snapshotId
+      ? (fetcher.data?.snapshot ?? null)
+      : null;
+  const error =
+    !loadedSnapshot && fetcher.state === 'idle' && fetcher.data?.error
+      ? fetcher.data.error
+      : null;
+  const loading = !loadedSnapshot && !error;
+
+  return (
+    <LoadoutPreviewSheet
+      target={target}
+      snapshot={loadedSnapshot}
+      loading={loading}
+      error={error}
+      loadoutBasePath={loadoutBasePath}
+      onRetry={() => fetcher.load(`/resources/snapshots/${target.snapshotId}`)}
+      onClose={onClose}
+    />
   );
 }
 
@@ -948,7 +997,7 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
             </div>
           )}
           {previewTarget && (
-            <LoadoutPreviewSheet
+            <LoadoutPreviewContainer
               target={previewTarget}
               loadoutBasePath={loadoutBasePath}
               onClose={() => setPreviewTarget(null)}
