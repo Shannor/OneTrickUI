@@ -29,6 +29,7 @@ import { useMetricsUrlFilters } from '~/hooks/use-metrics-url-filters';
 import { useOptionalProfileData } from '~/hooks/use-route-loaders';
 import {
   type GearFilterSelection,
+  type GearFrameFilter,
   buildGearHandoffSearch,
   writeGearFilters,
 } from '~/lib/gear-filters';
@@ -235,6 +236,8 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
   const showBaseline = searchParams.get(VIEW_ALL_PARAM) === 'all';
   const [lastFunnelOrigin, setLastFunnelOrigin] =
     useState<MetricsWeaponFrameSelection | null>(null);
+  const [frameComparisonKey, setFrameComparisonKey] =
+    useState<GearFrameFilter['key']>();
 
   const weaponFrameSelection = useMemo(
     () =>
@@ -542,6 +545,8 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
               gameMode={gameMode}
               gearFilters={gearFilters}
               matchSeries={matchSeries}
+              frameComparisonKey={frameComparisonKey}
+              onFrameComparisonKeyChange={setFrameComparisonKey}
               mapFilters={mapFilters}
               onMapFiltersChange={setMapFilters}
               loadoutBasePath={loadoutBasePath}

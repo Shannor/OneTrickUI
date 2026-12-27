@@ -164,6 +164,8 @@ export interface CharacterMetricsStepTwoBodyProps {
     points: MatchPoint[];
     summary: TelemetrySummary | undefined;
   };
+  frameComparisonKey: GearFrameFilter['key'] | undefined;
+  onFrameComparisonKeyChange: (key: GearFrameFilter['key']) => void;
   mapFilters: MapTelemetryFilterState;
   onMapFiltersChange: (nextMapFilters: MapTelemetryFilterUpdater) => void;
   loadoutBasePath: string;
@@ -181,6 +183,8 @@ export function CharacterMetricsStepTwoBody({
   gameMode,
   gearFilters,
   matchSeries,
+  frameComparisonKey,
+  onFrameComparisonKeyChange,
   mapFilters,
   onMapFiltersChange,
   loadoutBasePath,
@@ -190,8 +194,6 @@ export function CharacterMetricsStepTwoBody({
 }: CharacterMetricsStepTwoBodyProps) {
   const [previewTarget, setPreviewTarget] =
     useState<LoadoutPreviewTarget | null>(null);
-  const [frameComparisonKey, setFrameComparisonKey] =
-    useState<GearFrameFilter['key']>();
 
   const frameComparisons = useMemo(
     () => deriveFrameComparisons(gearFilters.filters, gearFilters.options),
@@ -340,7 +342,7 @@ export function CharacterMetricsStepTwoBody({
                 <FrameComparisonSlotControl
                   comparisons={frameComparisons}
                   activeKey={frameComparison?.key}
-                  onSelect={setFrameComparisonKey}
+                  onSelect={onFrameComparisonKeyChange}
                 />
               ) : undefined
             }

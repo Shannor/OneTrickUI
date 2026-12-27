@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { useFetcher } from 'react-router';
 import type { LoadoutPreviewTarget } from '~/lib/loadout-preview';
 import type { loader as snapshotPreviewLoader } from '~/routes/snapshot-preview';
@@ -11,22 +11,21 @@ export interface LoadoutPreviewContainerProps {
   onClose: () => void;
 }
 
-export function LoadoutPreviewContainer({
+function LoadoutPreviewFetcher({
   target,
   loadoutBasePath,
   onClose,
 }: LoadoutPreviewContainerProps) {
   const fetcher = useFetcher<typeof snapshotPreviewLoader>();
-  const [startedSnapshotId, setStartedSnapshotId] = useState<string | null>(
-    null,
-  );
+  const startedRef = useRef(false);
 
-  if (startedSnapshotId !== target.snapshotId) {
-    setStartedSnapshotId(target.snapshotId);
-    queueMicrotask(() => {
-      fetcher.load(`/resources/snapshots/${target.snapshotId}`);
-    });
-  }
+  useEffect(() => {
+    if (startedRef.current) {
+      return;
+    }
+    startedRef.current = true;
+    fetcher.load(`/resources/snapshots/${target.snapshotId}`);
+  }, [fetcher, target.snapshotId]);
 
   const loadedSnapshot =
     fetcher.data?.snapshot?.id === target.snapshotId
@@ -49,4 +48,8 @@ export function LoadoutPreviewContainer({
       onClose={onClose}
     />
   );
+}
+
+export function LoadoutPreviewContainer(props: LoadoutPreviewContainerProps) {
+  return <LoadoutPreviewFetcher key={props.target.snapshotId} {...props} />;
 }

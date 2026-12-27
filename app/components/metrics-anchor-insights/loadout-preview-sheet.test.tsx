@@ -10,7 +10,7 @@ import {
 } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import type { LoadoutPreviewTarget } from '~/lib/loadout-preview';
-import { makeSnapshot } from '~/test/loadout-fixtures';
+import { makeItemSnapshot, makeSnapshot } from '~/test/loadout-fixtures';
 
 import { LoadoutPreviewContainer } from './loadout-preview-container';
 import { LoadoutPreviewSheet } from './loadout-preview-sheet';
@@ -169,6 +169,7 @@ describe('LoadoutPreviewContainer', () => {
   it('reloads when target.snapshotId changes without displaying stale snapshot data', async () => {
     const requestedIds: string[] = [];
     let switchToSecondary: (() => void) | undefined;
+    let resolveSecondaryLoad: (() => void) | undefined;
 
     function Harness() {
       const [activeTarget, setActiveTarget] =
@@ -191,16 +192,123 @@ describe('LoadoutPreviewContainer', () => {
       },
       {
         path: '/resources/snapshots/:snapshotId',
-        loader: ({ params }) => {
+        loader: async ({ params }) => {
           const snapshotId = params.snapshotId ?? '';
           requestedIds.push(snapshotId);
+          if (snapshotId === 'snap-void') {
+            await new Promise<void>((resolve) => {
+              resolveSecondaryLoad = resolve;
+            });
+            return data({
+              snapshot: makeSnapshot({
+                id: 'snap-void',
+                name: 'Void Anchor Titan',
+                loadout: {
+                  '1498876634': makeItemSnapshot({
+                    name: 'Bygones',
+                    itemHash: 2002n,
+                    bucketHash: 1498876634n,
+                  }),
+                },
+              }),
+              error: null,
+            });
+          }
           return data({
             snapshot: makeSnapshot({
               id: snapshotId,
-              name:
-                snapshotId === 'snap-void'
-                  ? 'Void Anchor Titan'
-                  : 'Trials Solar Hunter',
+              name: 'Trials Solar Hunter',
+              loadout: {
+                '1498876634': makeItemSnapshot({
+                  name: 'Ace of Spades',
+                  itemHash: 1001n,
+                  bucketHash: 1498876634n,
+                }),
+              },
+            }),
+            error: null,
+          });
+        },
+      },
+    ]);
+
+    render(<RouterProvider router={router} />);
+
+    expect(await screen.findByText('Ace of Spades')).toBeInTheDocument();
+
+    act(() => {
+      switchToSecondary?.();
+    });
+
+    expect(screen.queryByText('Ace of Spades')).not.toBeInTheDocument();
+    expect(
+      await screen.findByText('Loading loadout details…'),
+    ).toBeInTheDocument();
+
+    await act(async () => {
+      resolveSecondaryLoad?.();
+    });
+
+    expect(await screen.findByText('Bygones')).toBeInTheDocument();
+    expect(
+      screen.queryByText('Loading loadout details…'),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: /view loadout/i }),
+    ).toHaveAttribute('href', '/profile/u1/c/c1/loadouts/snap-void');
+    expect(requestedIds).toEqual(['snap-retry', 'snap-void']);
+  });
+
+  it('clears a previous snapshot error immediately when switching to a new target.snapshotId', async () => {
+    let switchToSecondary: (() => void) | undefined;
+    let resolveSecondaryLoad: (() => void) | undefined;
+
+    function Harness() {
+      const [activeTarget, setActiveTarget] =
+        useState<LoadoutPreviewTarget>(target);
+      switchToSecondary = () => setActiveTarget(secondaryTarget);
+      return (
+        <LoadoutPreviewContainer
+          target={activeTarget}
+          loadoutBasePath="/profile/u1/c/c1/loadouts"
+          onClose={vi.fn()}
+        />
+      );
+    }
+
+    const router = createMemoryRouter([
+      {
+        path: '/',
+        Component: Harness,
+        HydrateFallback: () => null,
+      },
+      {
+        path: '/resources/snapshots/:snapshotId',
+        loader: async ({ params }) => {
+          const snapshotId = params.snapshotId ?? '';
+          if (snapshotId === 'snap-retry') {
+            return data(
+              {
+                snapshot: null,
+                error: 'Unable to load full details for this loadout.',
+              },
+              { status: 502 },
+            );
+          }
+          await new Promise<void>((resolve) => {
+            resolveSecondaryLoad = resolve;
+          });
+          return data({
+            snapshot: makeSnapshot({
+              id: 'snap-void',
+              name: 'Void Anchor Titan',
+              loadout: {
+                '1498876634': makeItemSnapshot({
+                  name: 'Bygones',
+                  itemHash: 2002n,
+                  bucketHash: 1498876634n,
+                }),
+              },
             }),
             error: null,
           });
@@ -211,7 +319,7 @@ describe('LoadoutPreviewContainer', () => {
     render(<RouterProvider router={router} />);
 
     expect(
-      await screen.findByRole('heading', { name: 'Trials Solar Hunter' }),
+      await screen.findByText('Unable to load full details for this loadout.'),
     ).toBeInTheDocument();
 
     act(() => {
@@ -219,11 +327,14 @@ describe('LoadoutPreviewContainer', () => {
     });
 
     expect(
-      await screen.findByRole('heading', { name: 'Void Anchor Titan' }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('link', { name: /view loadout/i }),
-    ).toHaveAttribute('href', '/profile/u1/c/c1/loadouts/snap-void');
-    expect(requestedIds).toEqual(['snap-retry', 'snap-void']);
+      screen.queryByText('Unable to load full details for this loadout.'),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText('Loading loadout details…')).toBeInTheDocument();
+
+    await act(async () => {
+      resolveSecondaryLoad?.();
+    });
+
+    expect(await screen.findByText('Bygones')).toBeInTheDocument();
   });
 });
