@@ -13,13 +13,12 @@
 
 To set up and build the project, run the following commands in the terminal:
 
-- **Install dependencies**: `npm run install`
+- **Install dependencies**: `npm install`
 - **Run tests**: `npm run test`
 - **Format code**: Prettier
 - **Lint code**: `npm run lint`
-- **Generate Theme**: `npm run theme`
-- **Generate API**: `npm run generate`
-- **Run Dev**: `npm run start`
+- **Generate API**: `npm run gen-api`
+- **Run Dev**: `npm run dev`
 
 ## General Instructions
 
