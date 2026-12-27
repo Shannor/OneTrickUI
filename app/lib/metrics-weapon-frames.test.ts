@@ -87,8 +87,9 @@ it('groups frames within their weapon type, counts each match once, and retains 
         wins: 7,
         kd: 1.5,
         guns: [
-          { name: "Crimil's Dagger", slot: 'kinetic', games: 7 },
-          { name: 'Mos Athanor IV', slot: 'energy', games: 5 },
+          { name: "Crimil's Dagger", itemHash: '1001', slot: 'kinetic', games: 5 },
+          { name: 'Mos Athanor IV', itemHash: '1002', slot: 'energy', games: 5 },
+          { name: "Crimil's Dagger", itemHash: '1003', slot: 'kinetic', games: 2 },
         ],
         pairings: [{ name: 'Folded Root', slot: 'power', games: 5 }],
       },

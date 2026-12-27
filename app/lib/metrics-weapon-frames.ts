@@ -20,9 +20,11 @@ export interface WeaponFramePerformance {
 }
 
 export interface WeaponFrameGun extends WeaponFramePerformance {
+  itemHash: string;
   name: string;
   slot: GearWeaponSlot;
   icon?: string;
+  tierType?: number;
 }
 
 export interface WeaponFrameBreakdown extends WeaponFramePerformance {
@@ -65,8 +67,8 @@ function recordGun(
   weapon: EquippedWeapon,
   match: TelemetryMatch,
 ) {
-  // Group variants of the same named weapon in the same slot.
-  const key = `${weapon.slot}:${weapon.name.toLowerCase()}`;
+  const identity = weapon.itemHash || weapon.name.toLowerCase();
+  const key = `${weapon.slot}:${identity}`;
   let sample = guns.get(key);
   if (!sample) {
     sample = { weapon, matches: new Map() };
@@ -83,10 +85,12 @@ function summarize(samples: MatchSamples): WeaponFramePerformance {
 function summarizeWeapons(guns: Map<string, GunSample>, minMatches = 1) {
   return [...guns.values()]
     .filter(({ matches }) => matches.size >= minMatches)
-    .map(({ weapon: { name, slot, icon }, matches }) => ({
+    .map(({ weapon: { itemHash, name, slot, icon, tierType }, matches }) => ({
+      itemHash,
       name,
       slot,
       icon,
+      tierType,
       ...summarize(matches),
     }));
 }

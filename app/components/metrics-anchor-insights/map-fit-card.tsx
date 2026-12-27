@@ -1,6 +1,7 @@
 import { ArrowRight, MapPin } from 'lucide-react';
 import { Link } from 'react-router';
 import { WinLossRecord } from '~/components/win-loss-record';
+import type { LoadoutPreviewTarget } from '~/lib/loadout-preview';
 import {
   DEFAULT_THRESHOLDS,
   type MapFitIssue,
@@ -25,6 +26,7 @@ export interface MapFitCardProps {
   compareFrames?: boolean;
   loadoutBasePath?: string;
   onApplyPivot?: (pivot: MapFitPivotSuggestion) => void;
+  onPreviewLoadout?: (target: LoadoutPreviewTarget) => void;
 }
 
 function getPivotRarityClassName(
@@ -41,16 +43,48 @@ function getPivotRarityClassName(
 
 function MapPivotRecommendation({
   pivot,
+  location,
   loadoutBasePath,
   onApplyPivot,
+  onPreviewLoadout,
 }: {
   pivot: MapFitPivotSuggestion;
+  location: string;
   loadoutBasePath?: string;
   onApplyPivot?: (pivot: MapFitPivotSuggestion) => void;
+  onPreviewLoadout?: (target: LoadoutPreviewTarget) => void;
 }) {
   const iconUrl = setBungieUrl(pivot.icon);
   const rarityClass = getPivotRarityClassName(pivot);
   const statsLabel = `${pivot.kd.toFixed(2)} K/D · ${pivot.winPct}% W (${pivot.games}m)`;
+
+  if (pivot.kind === 'loadout' && onPreviewLoadout) {
+    return (
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+        <span className="text-muted-foreground">Try</span>
+        <button
+          type="button"
+          onClick={() =>
+            onPreviewLoadout({
+              snapshotId: pivot.id,
+              name: pivot.name,
+              kd: pivot.kd,
+              winPct: pivot.winPct,
+              games: pivot.games,
+              location,
+            })
+          }
+          className="inline-flex items-center gap-1 font-sans font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <span>{pivot.name}</span>
+          <ArrowRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+        </button>
+        <span className="tabular-nums text-emerald-600 dark:text-emerald-400">
+          {statsLabel}
+        </span>
+      </div>
+    );
+  }
 
   if (pivot.kind === 'loadout' && loadoutBasePath) {
     return (
@@ -118,10 +152,12 @@ function MapFitRow({
   issue,
   loadoutBasePath,
   onApplyPivot,
+  onPreviewLoadout,
 }: {
   issue: MapFitIssue;
   loadoutBasePath?: string;
   onApplyPivot?: (pivot: MapFitPivotSuggestion) => void;
+  onPreviewLoadout?: (target: LoadoutPreviewTarget) => void;
 }) {
   return (
     <div className="px-4 py-3">
@@ -168,8 +204,10 @@ function MapFitRow({
       {issue.pivot ? (
         <MapPivotRecommendation
           pivot={issue.pivot}
+          location={issue.location}
           loadoutBasePath={loadoutBasePath}
           onApplyPivot={onApplyPivot}
+          onPreviewLoadout={onPreviewLoadout}
         />
       ) : (
         <p className="mt-1 text-xs text-muted-foreground">
@@ -186,6 +224,7 @@ export function MapFitCard({
   compareFrames,
   loadoutBasePath,
   onApplyPivot,
+  onPreviewLoadout,
 }: MapFitCardProps) {
   return (
     <AnchorInsightCardFrame
@@ -209,6 +248,7 @@ export function MapFitCard({
           issue={issue}
           loadoutBasePath={loadoutBasePath}
           onApplyPivot={onApplyPivot}
+          onPreviewLoadout={onPreviewLoadout}
         />
       ))}
     </AnchorInsightCardFrame>

@@ -56,6 +56,7 @@ export default [
     'resources/home/:userId/:characterId/:section',
     'routes/home-context.ts',
   ),
+  route('resources/snapshots/:snapshotId', 'routes/snapshot-preview.ts'),
   route('login', 'routes/login.tsx'),
   route('oauth', 'routes/oauth.tsx'),
   // SEO / Crawlers

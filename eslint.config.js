@@ -29,7 +29,20 @@ export default defineConfig([
     },
   },
   reactHooks.configs.flat.recommended,
-  reactYouMightNotNeedAnEffect.configs.recommended,
+  {
+    ...reactYouMightNotNeedAnEffect.configs.recommended,
+    rules: Object.fromEntries(
+      Object.entries(
+        reactYouMightNotNeedAnEffect.configs.recommended.rules ?? {},
+      ).map(([name, value]) => {
+        if (value === 'warn') return [name, 'error'];
+        if (Array.isArray(value) && value[0] === 'warn') {
+          return [name, ['error', ...value.slice(1)]];
+        }
+        return [name, value];
+      }),
+    ),
+  },
   {
     files: ['app/.server/**', 'app/actions/**', '**/*.server.ts'],
     rules: {

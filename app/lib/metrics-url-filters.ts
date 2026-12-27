@@ -305,6 +305,7 @@ export function buildCharacterMetricsShareSearch(options: {
   gearFilters: GearFilterSelection;
   mapFilters: MapTelemetryFilterState;
   weaponFrameSelection?: MetricsWeaponFrameSelection;
+  showBaseline?: boolean;
 }): string {
   const clean = new URLSearchParams();
   writeMetricsTimeFilter(clean, options.time);
@@ -312,6 +313,9 @@ export function buildCharacterMetricsShareSearch(options: {
 
   writeGearFilters(clean, options.gearFilters);
   writeMapTelemetryFilters(clean, options.mapFilters);
+  if (options.showBaseline && !hasActiveGearFilter(options.gearFilters)) {
+    clean.set('view', 'all');
+  }
   if (
     options.weaponFrameSelection &&
     !hasActiveGearFilter(options.gearFilters)

@@ -101,7 +101,7 @@ export function Sessions({ params, loaderData }: Route.ComponentProps) {
 
   const origin = getSiteOrigin();
   const headingTitle = isOwner
-    ? 'My Sessions'
+    ? 'Sessions'
     : `${profile?.displayName ?? 'Guardian'}'s Sessions`;
   const pageTitle = `${headingTitle} | 1 Trick`;
   const pageDescription = `View and manage ${profile?.displayName ?? 'Guardian'}'s Destiny 2 PvP sessions on 1 Trick.`;

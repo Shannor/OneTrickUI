@@ -42,6 +42,7 @@ export interface AnchorInsightGapReason {
   readonly kind: 'pairing' | 'exotic' | 'mapFit';
   readonly label: string;
   readonly detail: string;
+  readonly tone?: 'neutral' | 'positive';
 }
 
 export interface MetricsAnchorGearInsights {
@@ -270,5 +271,6 @@ export function formatMapFitNoFinding(
     kind: 'mapFit',
     label: 'Map Fit & Pivots',
     detail: `${anchorLabel} met or beat your baseline across all ${eligibleMapsCount} eligible ${eligibleMapsCount === 1 ? 'map' : 'maps'} in this window.`,
+    tone: 'positive',
   };
 }

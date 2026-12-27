@@ -273,6 +273,57 @@ describe('metrics-url-filters', () => {
       expect(params.get('mapSearch')).toBe('Javelin');
       expect(params.get('weaponType')).toBeNull();
       expect(params.get('weaponFrame')).toBeNull();
+      expect(params.get('view')).toBeNull();
+
+      const baselineOnly = buildCharacterMetricsShareSearch({
+        time: 'all-time',
+        gameMode: 'allGameModes',
+        gearFilters: {
+          kinetic: '',
+          kineticType: '',
+          energy: '',
+          energyType: '',
+          power: '',
+          powerType: '',
+          intrinsicFrame: '',
+          exoticArmor: '',
+          traitPerk: '',
+          weaponRoll: '',
+        },
+        mapFilters: {
+          filter: 'all',
+          sortBy: 'count',
+          sortDir: 'desc',
+          searchQuery: '',
+        },
+        showBaseline: true,
+      });
+      expect(baselineOnly).toBe('?view=all');
+
+      const withGearAndBaseline = buildCharacterMetricsShareSearch({
+        time: 'all-time',
+        gameMode: 'allGameModes',
+        gearFilters: {
+          kinetic: '1001',
+          kineticType: '',
+          energy: '',
+          energyType: '',
+          power: '',
+          powerType: '',
+          intrinsicFrame: '',
+          exoticArmor: '',
+          traitPerk: '',
+          weaponRoll: '',
+        },
+        mapFilters: {
+          filter: 'all',
+          sortBy: 'count',
+          sortDir: 'desc',
+          searchQuery: '',
+        },
+        showBaseline: true,
+      });
+      expect(withGearAndBaseline).toBe('?kinetic=1001');
 
       const withRoll = buildCharacterMetricsShareSearch({
         time: 'all-time',

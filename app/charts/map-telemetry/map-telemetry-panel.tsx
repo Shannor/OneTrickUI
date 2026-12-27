@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Empty } from '~/components/empty';
+import type { LoadoutPreviewTarget } from '~/lib/loadout-preview';
 import {
   MIN_MAP_SAMPLE_FOR_SIGNAL,
   type MapTelemetryResult,
@@ -32,6 +33,7 @@ export interface MapTelemetryPanelProps {
   description?: string;
   showBestLoadout?: boolean;
   loadoutBasePath?: string;
+  onPreviewLoadout?: (target: LoadoutPreviewTarget) => void;
   className?: string;
   filterState?: MapTelemetryFilterState;
   onFilterStateChange?: (next: MapTelemetryFilterUpdater) => void;
@@ -43,6 +45,7 @@ export function MapTelemetryPanel({
   description = 'Pinpoints strong maps to keep equipped vs. problem maps where swapping is recommended.',
   showBestLoadout = false,
   loadoutBasePath,
+  onPreviewLoadout,
   className,
   filterState,
   onFilterStateChange,
@@ -174,6 +177,7 @@ export function MapTelemetryPanel({
         strongMaps={strongMaps}
         swapMaps={swapMaps}
         loadoutBasePath={loadoutBasePath}
+        onPreviewLoadout={onPreviewLoadout}
       />
 
       <MapMobileFilterTabs
@@ -191,11 +195,13 @@ export function MapTelemetryPanel({
             onSortChange={handleSortHeaderClick}
             showBestLoadout={showBestLoadout}
             loadoutBasePath={loadoutBasePath}
+            onPreviewLoadout={onPreviewLoadout}
           />
           <MapMobileList
             rows={pagedRows}
             showBestLoadout={showBestLoadout}
             loadoutBasePath={loadoutBasePath}
+            onPreviewLoadout={onPreviewLoadout}
           />
         </>
       ) : (

@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, RouterProvider, createMemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import type { WeaponRollComparisonEvaluation } from '~/lib/recommendations';
 
@@ -153,18 +153,27 @@ describe('MetricsAnchorInsights', () => {
     const onSelectPartner = vi.fn();
     const onSelectExoticArmor = vi.fn();
     const onApplyMapPivot = vi.fn();
+    const onPreviewLoadout = vi.fn();
 
-    render(
-      <MemoryRouter>
-        <MetricsAnchorInsights
-          insights={FULL_INSIGHTS}
-          loadoutBasePath="/profile/u1/c/c1/loadouts"
-          onSelectPartner={onSelectPartner}
-          onSelectExoticArmor={onSelectExoticArmor}
-          onApplyMapPivot={onApplyMapPivot}
-        />
-      </MemoryRouter>,
+    const router = createMemoryRouter(
+      [
+        {
+          path: '*',
+          element: (
+            <MetricsAnchorInsights
+              insights={FULL_INSIGHTS}
+              loadoutBasePath="/profile/u1/c/c1/loadouts"
+              onSelectPartner={onSelectPartner}
+              onSelectExoticArmor={onSelectExoticArmor}
+              onApplyMapPivot={onApplyMapPivot}
+              onPreviewLoadout={onPreviewLoadout}
+            />
+          ),
+        },
+      ],
+      { initialEntries: ['/'] },
     );
+    render(<RouterProvider router={router} />);
 
     const region = screen.getByRole('region', {
       name: /anchor gear insights/i,
@@ -221,13 +230,17 @@ describe('MetricsAnchorInsights', () => {
       FULL_INSIGHTS.mapFit?.maps[0]?.pivot,
     );
 
-    const loadoutLink = mapScope.getByRole('link', {
-      name: /cqc sidearm build/i,
-    });
-    expect(loadoutLink).toHaveAttribute(
-      'href',
-      '/profile/u1/c/c1/loadouts/snap-cqc',
+    await user.click(
+      mapScope.getByRole('button', { name: /cqc sidearm build/i }),
     );
+    expect(onPreviewLoadout).toHaveBeenCalledWith({
+      snapshotId: 'snap-cqc',
+      name: 'CQC Sidearm Build',
+      kd: 1.55,
+      winPct: 75,
+      games: 4,
+      location: 'Cauldron',
+    });
   });
 
   it('renders a clear notice with unmet reasons and expand buttons when no recommendations unlock', async () => {

@@ -28,6 +28,8 @@ export interface GearFilterBarProps {
   onClearPower: () => void;
   onExoticArmorChange: (itemHash: string) => void;
   onTraitPerkChange: (perkName: string) => void;
+  showTraitPerk?: boolean;
+  allowWeaponTypes?: boolean;
   onClearWeaponRoll?: () => void;
   onClearFilters: () => void;
   countUnit?: GearCountUnit;
@@ -50,6 +52,8 @@ export function GearFilterBar({
   onClearPower,
   onExoticArmorChange,
   onTraitPerkChange,
+  showTraitPerk = true,
+  allowWeaponTypes = true,
   onClearWeaponRoll,
   onClearFilters,
   countUnit = 'match',
@@ -63,7 +67,7 @@ export function GearFilterBar({
 
   const activeSlots = GEAR_WEAPON_SLOTS.filter((slot) => {
     const { weapons, weaponTypes } = options[slot];
-    return weapons.length > 0 || weaponTypes.length > 0;
+    return weapons.length > 0 || (allowWeaponTypes && weaponTypes.length > 0);
   });
   const weaponHandlers = {
     kinetic: {
@@ -88,7 +92,7 @@ export function GearFilterBar({
     !hasActiveFilter &&
     activeSlots.length === 0 &&
     options.exoticArmor.length === 0 &&
-    options.traitPerks.length === 0
+    (!showTraitPerk || options.traitPerks.length === 0)
   ) {
     return null;
   }
@@ -109,11 +113,16 @@ export function GearFilterBar({
             key={slot}
             slotLabel={slotLabel}
             allLabel={`All ${slotLabel}`}
-            searchPlaceholder={`Search ${slot} weapons or types...`}
+            searchPlaceholder={
+              allowWeaponTypes
+                ? `Search ${slot} weapons or types...`
+                : `Search ${slot} weapons...`
+            }
             weaponValue={filters[slot]}
             weaponTypeValue={filters[`${slot}Type`]}
             slotOptions={options[slot]}
             countUnit={countUnit}
+            allowWeaponTypes={allowWeaponTypes}
             {...weaponHandlers[slot]}
           />
         );
@@ -129,15 +138,17 @@ export function GearFilterBar({
         onValueChange={onExoticArmorChange}
       />
 
-      <GearFacetPicker
-        label="Trait Perk"
-        allLabel="All Perks"
-        searchPlaceholder="Search weapon trait perks..."
-        value={filters.traitPerk}
-        items={options.traitPerks}
-        countUnit={countUnit}
-        onValueChange={onTraitPerkChange}
-      />
+      {showTraitPerk && (
+        <GearFacetPicker
+          label="Trait Perk"
+          allLabel="All Perks"
+          searchPlaceholder="Search weapon trait perks..."
+          value={filters.traitPerk}
+          items={options.traitPerks}
+          countUnit={countUnit}
+          onValueChange={onTraitPerkChange}
+        />
+      )}
 
       {selectedRollOption && onClearWeaponRoll && (
         <Button

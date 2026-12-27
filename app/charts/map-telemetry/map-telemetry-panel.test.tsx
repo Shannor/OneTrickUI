@@ -252,4 +252,44 @@ describe('MapTelemetryPanel', () => {
       searchQuery: '',
     });
   });
+
+  it('calls onPreviewLoadout from Swap callout, desktop table row, and mobile row when provided', async () => {
+    const user = userEvent.setup();
+    const onPreviewLoadout = vi.fn();
+
+    render(
+      <MemoryRouter>
+        <MapTelemetryPanel
+          data={sampleMaps}
+          showBestLoadout
+          loadoutBasePath="/profile/u1/c/c1/loadouts"
+          onPreviewLoadout={onPreviewLoadout}
+        />
+      </MemoryRouter>,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Try SMG Swap Build' }));
+    expect(onPreviewLoadout).toHaveBeenCalledWith({
+      snapshotId: 'snap-2',
+      name: 'SMG Swap Build',
+      kd: 1.45,
+      winPct: 100,
+      games: 2,
+      location: 'Cirrus Plaza',
+    });
+
+    const table = screen.getByRole('table');
+    await user.click(
+      within(table).getAllByRole('button', { name: /Pulse Build/i })[0],
+    );
+    expect(onPreviewLoadout).toHaveBeenCalledTimes(2);
+
+    const pulseButtons = screen.getAllByRole('button', {
+      name: /Pulse Build/i,
+    });
+    const mobilePulseButton = pulseButtons.find((btn) => !table.contains(btn));
+    expect(mobilePulseButton).toBeDefined();
+    await user.click(mobilePulseButton!);
+    expect(onPreviewLoadout).toHaveBeenCalledTimes(3);
+  });
 });

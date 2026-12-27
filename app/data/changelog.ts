@@ -15,6 +15,35 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
+    id: '2026-12-25-metrics-discovery',
+    date: 'December 25, 2026',
+    title: 'Redesigned Character Metrics Discovery Flow',
+    summary:
+      'Find your strongest builds faster with a focused gear launchpad, guided Gun Type to Weapon drill-down, and in-page loadout previews.',
+    changes: [
+      {
+        type: 'feature',
+        text: 'Metrics now opens with a clean discovery launchpad featuring one-tap Quick Filters (leading with your top Exotic armor and Kinetic/Energy weapons), searchable slot pickers, and a clear option to view all matches unfiltered.',
+      },
+      {
+        type: 'feature',
+        text: 'Browse Weapon Breakdown as a guided Gun Type -> Frame -> Weapon funnel and click any played weapon to jump straight into its Metrics view and layer companion filters.',
+      },
+      {
+        type: 'improvement',
+        text: 'Preview recommended and top-performing loadouts from Map Fit and Map Telemetry inside a slide-over drawer (bottom sheet on mobile) without leaving the Metrics page.',
+      },
+      {
+        type: 'improvement',
+        text: 'Metrics now focuses slot dropdowns on specific weapons (while Loadouts keeps weapon type and trait filtering) and shows a clear positive status when a build holds up across every eligible map.',
+      },
+      {
+        type: 'fix',
+        text: 'Show a helpful empty state with one-click recovery buttons when a selected time window or game mode has no recorded matches.',
+      },
+    ],
+  },
+  {
     id: '2026-12-25',
     date: 'December 25, 2026',
     title: 'Invite Fireteam Members to 1 Trick',
