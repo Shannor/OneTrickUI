@@ -1,4 +1,4 @@
-import { Filter, Zap } from 'lucide-react';
+import { Filter } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
   GearFacetPicker,
@@ -20,68 +20,11 @@ import {
   hasActiveGearFilter,
   parseGearFilters,
 } from '~/lib/gear-filters';
-import { setBungieUrl } from '~/lib/utils';
-import { getWeaponRarityClass } from '~/lib/weapon-rarity';
+
+import { deriveQuickFilters, pruneDraftToOptions } from './launchpad-helpers';
+import { QuickFilterStrip } from './quick-filter-strip';
 
 const emptyGearFilters = parseGearFilters(new URLSearchParams());
-const MAX_QUICK_WEAPONS = 3;
-
-interface QuickFilterShortcut {
-  key: string;
-  group: string;
-  label: string;
-  count: number;
-  icon?: string;
-  tierType?: number;
-  filters: Partial<GearFilterSelection>;
-}
-
-function deriveQuickFilters(
-  options: GearFilterOptions,
-): QuickFilterShortcut[] {
-  const shortcuts: QuickFilterShortcut[] = [];
-  const topExotic = options.exoticArmor[0];
-  if (topExotic) {
-    shortcuts.push({
-      key: `exotic:${topExotic.value}`,
-      group: 'Armor',
-      label: topExotic.label,
-      count: topExotic.count,
-      icon: topExotic.icon,
-      tierType: topExotic.tierType,
-      filters: { exoticArmor: topExotic.value },
-    });
-  }
-
-  const toShortcut = (slot: GearWeaponSlot) =>
-    options[slot].weapons.map((weapon) => ({
-      key: `${slot}:${weapon.value}`,
-      group: GEAR_WEAPON_SLOT_LABELS[slot],
-      label: weapon.label,
-      count: weapon.count,
-      icon: weapon.icon,
-      tierType: weapon.tierType,
-      filters: { [slot]: weapon.value },
-    }));
-
-  const byCountAndName = (a: QuickFilterShortcut, b: QuickFilterShortcut) =>
-    b.count - a.count || a.label.localeCompare(b.label);
-
-  const primaryWeapons = [
-    ...toShortcut('kinetic'),
-    ...toShortcut('energy'),
-  ].sort(byCountAndName);
-
-  const weaponShortcuts = primaryWeapons.slice(0, MAX_QUICK_WEAPONS);
-  if (weaponShortcuts.length < MAX_QUICK_WEAPONS) {
-    const powerWeapons = toShortcut('power').sort(byCountAndName);
-    weaponShortcuts.push(
-      ...powerWeapons.slice(0, MAX_QUICK_WEAPONS - weaponShortcuts.length),
-    );
-  }
-
-  return [...shortcuts, ...weaponShortcuts];
-}
 
 export interface MetricsGearLaunchpadProps {
   options: GearFilterOptions;
@@ -89,33 +32,6 @@ export interface MetricsGearLaunchpadProps {
   preview: (filters: GearFilterSelection) => GearFilterPreview;
   onApplyFilters: (filters: GearFilterSelection) => void;
   onViewAllMatches: () => void;
-}
-
-function pruneDraftToOptions(
-  draft: GearFilterSelection,
-  options: GearFilterOptions,
-): GearFilterSelection {
-  const next = { ...draft };
-  for (const slot of GEAR_WEAPON_SLOTS) {
-    const weapon = next[slot];
-    if (weapon && !options[slot].weapons.some((item) => item.value === weapon)) {
-      next[slot] = '';
-    }
-    const weaponType = next[`${slot}Type`];
-    if (
-      weaponType &&
-      !options[slot].weaponTypes.some((item) => item.value === weaponType)
-    ) {
-      next[`${slot}Type`] = '';
-    }
-  }
-  if (
-    next.exoticArmor &&
-    !options.exoticArmor.some((item) => item.value === next.exoticArmor)
-  ) {
-    next.exoticArmor = '';
-  }
-  return next;
 }
 
 export function MetricsGearLaunchpad({
@@ -169,7 +85,10 @@ export function MetricsGearLaunchpad({
     >
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-1.5">
-          <Filter className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+          <Filter
+            className="h-3.5 w-3.5 shrink-0 text-primary"
+            aria-hidden="true"
+          />
           <h2 className="font-sans text-xs font-bold uppercase tracking-wider text-primary">
             Filter by known gear
           </h2>
@@ -180,46 +99,12 @@ export function MetricsGearLaunchpad({
         </p>
       </div>
 
-      {quickFilters.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
-            <Zap className="size-3.5 text-primary" aria-hidden="true" />
-            Quick filters
-          </span>
-          {quickFilters.map((shortcut) => (
-            <Button
-              key={shortcut.key}
-              type="button"
-              variant="outline"
-              size="sm"
-              className="min-h-9 max-w-full gap-1.5 rounded-full px-3 text-xs"
-              onClick={() =>
-                onApplyFilters({ ...emptyGearFilters, ...shortcut.filters })
-              }
-            >
-              {shortcut.icon && (
-                <img
-                  src={setBungieUrl(shortcut.icon)}
-                  alt=""
-                  className="size-4 shrink-0 rounded-sm"
-                  loading="lazy"
-                />
-              )}
-              <span className="font-semibold uppercase tracking-wide text-muted-foreground">
-                {shortcut.group}
-              </span>
-              <span
-                className={`truncate font-medium ${getWeaponRarityClass({ tierType: shortcut.tierType }) ?? ''}`}
-              >
-                {shortcut.label}
-              </span>
-              <span className="tabular-nums text-muted-foreground">
-                {shortcut.count}
-              </span>
-            </Button>
-          ))}
-        </div>
-      )}
+      <QuickFilterStrip
+        shortcuts={quickFilters}
+        onSelect={(shortcut) =>
+          onApplyFilters({ ...emptyGearFilters, ...shortcut.filters })
+        }
+      />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {availableSlots.map((slot: GearWeaponSlot) => {
