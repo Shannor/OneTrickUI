@@ -198,6 +198,31 @@ function ExtraGearFilterChips({
             (item) => item.value === filters.exoticArmor,
           );
         }
+        if (
+          chip.key === 'kinetic' ||
+          chip.key === 'energy' ||
+          chip.key === 'power'
+        ) {
+          const slotOptions = options[chip.key];
+          if (slotOptions.weapons.length === 0) {
+            return true;
+          }
+          const weaponHash = filters[chip.key];
+          if (
+            weaponHash &&
+            !slotOptions.weapons.some((item) => item.value === weaponHash)
+          ) {
+            return true;
+          }
+          const typeValue = filters[`${chip.key}Type`];
+          if (
+            typeValue &&
+            !slotOptions.weaponTypes.some((item) => item.value === typeValue)
+          ) {
+            return true;
+          }
+          return false;
+        }
         return (
           chip.key === 'intrinsicFrame' ||
           chip.key === 'traitPerk' ||

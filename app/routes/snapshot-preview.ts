@@ -7,6 +7,10 @@ import type { Route } from './+types/snapshot-preview';
 
 const headers = { 'Cache-Control': PRIVATE_NO_STORE_CACHE_CONTROL };
 
+function jsonBigIntReplacer(_key: string, value: unknown): unknown {
+  return typeof value === 'bigint' ? value.toString() : value;
+}
+
 export async function loader({ params, request, context }: Route.LoaderArgs) {
   const { snapshotId } = params;
   const log = getRequestLogger(context);
@@ -42,7 +46,21 @@ export async function loader({ params, request, context }: Route.LoaderArgs) {
       );
     }
 
-    return data({ snapshot: result.data, error: null }, { headers });
+    const isTurboDataRequest = new URL(request.url).pathname.endsWith('.data');
+    if (isTurboDataRequest) {
+      return data({ snapshot: result.data, error: null }, { headers });
+    }
+
+    return new Response(
+      JSON.stringify({ snapshot: result.data, error: null }, jsonBigIntReplacer),
+      {
+        status: 200,
+        headers: {
+          ...headers,
+          'Content-Type': 'application/json; charset=utf-8',
+        },
+      },
+    );
   } catch (err) {
     log.error(
       err instanceof Error ? err : 'Failed to fetch snapshot preview',

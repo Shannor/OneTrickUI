@@ -2229,4 +2229,49 @@ describe('character-metrics route loader and component', () => {
       screen.queryByRole('button', { name: 'Share' }),
     ).not.toBeInTheDocument();
   });
+
+  it('keeps a removable chip for bookmarked kineticType when no weapon options exist for that slot', async () => {
+    const user = userEvent.setup();
+    const match = makeTelemetryMatch({
+      activityId: 'unmatched-slot-type-1',
+      snapshotId: 'snap-1',
+      snapshotConfidence: 'high',
+      estimatedGameMode: 'trials',
+    });
+
+    render(
+      <MemoryRouter
+        initialEntries={[
+          '/profile/user-1/c/char-1/metrics?mode=trials&kineticType=Sidearm',
+        ]}
+      >
+        <LocationSearchProbe />
+        <CharacterMetrics
+          {...makeCharacterMetricsProps({
+            matches: [match],
+            snapshots: {},
+            weapons: {},
+            hasWeaponTelemetry: true,
+            totalCount: 1,
+            truncated: false,
+            loadoutFiltersEnabled: true,
+            error: undefined,
+          })}
+        />
+      </MemoryRouter>,
+    );
+
+    const removeChip = screen.getByRole('button', {
+      name: 'Remove Kinetic Sidearm',
+    });
+    expect(removeChip).toBeVisible();
+
+    await user.click(removeChip);
+    expect(screen.getByTestId('location-search')).toHaveTextContent(
+      '?mode=trials',
+    );
+    expect(screen.getByTestId('location-search')).not.toHaveTextContent(
+      'kineticType=',
+    );
+  });
 });
