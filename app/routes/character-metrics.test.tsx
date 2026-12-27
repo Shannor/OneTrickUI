@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { subDays, subHours } from 'date-fns';
 import type { ComponentProps } from 'react';
@@ -2273,5 +2273,244 @@ describe('character-metrics route loader and component', () => {
     expect(screen.getByTestId('location-search')).not.toHaveTextContent(
       'kineticType=',
     );
+  });
+
+  it('recovers from an empty Step 1 time and game-mode window via Expand to All Time and Switch to All Modes', async () => {
+    const user = userEvent.setup();
+    const olderQuickplayMatch = makeTelemetryMatch({
+      activityId: 'older-qp-1',
+      period: subDays(new Date(), 45),
+      estimatedGameMode: 'quickplay',
+      snapshotId: 'snap-1',
+      snapshotConfidence: 'high',
+    });
+
+    render(
+      <MemoryRouter
+        initialEntries={[
+          '/profile/user-1/c/char-1/metrics?time=one-week&mode=trials',
+        ]}
+      >
+        <LocationSearchProbe />
+        <CharacterMetrics
+          {...makeCharacterMetricsProps({
+            matches: [olderQuickplayMatch],
+            snapshots: {},
+            weapons: {},
+            hasWeaponTelemetry: true,
+            totalCount: 1,
+            truncated: false,
+            error: undefined,
+          })}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.getByRole('heading', { name: 'No Matches in Selected Window' }),
+    ).toBeVisible();
+
+    await user.click(
+      screen.getByRole('button', { name: 'Expand to All Time' }),
+    );
+    expect(screen.getByTestId('location-search')).toHaveTextContent(
+      '?mode=trials',
+    );
+    expect(
+      screen.getByRole('heading', { name: 'No Matches in Selected Window' }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole('button', { name: 'Expand to All Time' }),
+    ).not.toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole('button', { name: 'Switch to All Modes' }),
+    );
+    expect(screen.getByTestId('location-search')).toHaveTextContent('');
+    expect(
+      screen.queryByRole('heading', { name: 'No Matches in Selected Window' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('region', { name: 'Filter by known gear' }),
+    ).toBeVisible();
+  });
+
+  it('navigates from a Step 1 weapon funnel gun into Step 2 and returns via the frame guns and Back to Launchpad actions', async () => {
+    const user = userEvent.setup();
+    const crimils = makeTelemetryWeaponSummary({
+      name: "Crimil's Dagger",
+      itemHash: 1001n,
+      bucketHash: 1498876634n,
+      itemTypeDisplayName: 'Hand Cannon',
+      intrinsicFrame: { hash: 601n, name: 'Aggressive Frame' },
+      tierType: 5,
+    });
+    const snapshots = {
+      'snap-1': makeTelemetrySnapshotSummary({
+        id: 'snap-1',
+        name: "Crimil's Build",
+        kinetic: crimils,
+      }),
+    };
+    const matches = [
+      makeCharacterMatch('1', 'Javelin-4', 18, 9, true, {
+        snapshotId: 'snap-1',
+        weaponKills: { '1001': 12 },
+      }),
+    ];
+
+    render(
+      <MemoryRouter
+        initialEntries={[
+          '/profile/user-1/c/char-1/metrics?weaponType=Hand+Cannon&weaponFrame=Aggressive+Frame',
+        ]}
+      >
+        <LocationSearchProbe />
+        <CharacterMetrics
+          {...makeCharacterMetricsProps({
+            matches,
+            snapshots,
+            weapons: { '1001': crimils },
+            hasWeaponTelemetry: true,
+            totalCount: 1,
+            truncated: false,
+            error: undefined,
+          })}
+        />
+      </MemoryRouter>,
+    );
+
+    const funnel = screen.getByRole('region', {
+      name: 'Weapon discovery funnel',
+    });
+    await user.click(
+      within(funnel).getByRole('button', { name: /Crimil's Dagger/i }),
+    );
+
+    expect(screen.getByTestId('location-search')).toHaveTextContent(
+      '?kinetic=1001',
+    );
+    expect(
+      screen.getByRole('button', { name: 'Aggressive Frame guns' }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole('button', { name: 'Back to Launchpad' }),
+    ).toBeVisible();
+
+    await user.click(
+      screen.getByRole('button', { name: 'Aggressive Frame guns' }),
+    );
+    expect(screen.getByTestId('location-search')).toHaveTextContent(
+      '?weaponType=Hand+Cannon&weaponFrame=Aggressive+Frame',
+    );
+
+    const restoredFunnel = screen.getByRole('region', {
+      name: 'Weapon discovery funnel',
+    });
+    await user.click(
+      within(restoredFunnel).getByRole('button', { name: /Crimil's Dagger/i }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Back to Launchpad' }));
+    expect(screen.getByTestId('location-search')).toHaveTextContent('');
+    expect(
+      screen.getByRole('region', { name: 'Filter by known gear' }),
+    ).toBeVisible();
+  });
+
+  it('preserves the selected frame comparison slot when returning to Launchpad and re-entering Step 2', async () => {
+    const user = userEvent.setup();
+    const crimils = makeTelemetryWeaponSummary({
+      name: "Crimil's Dagger",
+      itemHash: 1001n,
+      bucketHash: 1498876634n,
+      itemTypeDisplayName: 'Hand Cannon',
+      intrinsicFrame: { hash: 601n, name: 'Aggressive Frame' },
+      tierType: 5,
+    });
+    const inquisitor = makeTelemetryWeaponSummary({
+      name: 'The Inquisitor',
+      itemHash: 2001n,
+      bucketHash: 2465295065n,
+      itemTypeDisplayName: 'Shotgun',
+      intrinsicFrame: { hash: 701n, name: 'Pinpoint Slug Frame' },
+      tierType: 5,
+    });
+    const snapshots = {
+      'snap-1': makeTelemetrySnapshotSummary({
+        id: 'snap-1',
+        name: 'Dual Frame Build',
+        kinetic: crimils,
+        energy: inquisitor,
+      }),
+    };
+    const matches = Array.from({ length: 4 }, (_, index) =>
+      makeCharacterMatch(`${index + 1}`, 'Javelin-4', 18, 9, true, {
+        snapshotId: 'snap-1',
+      }),
+    );
+
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/profile/:id/c/:characterId/metrics',
+          Component: () => (
+            <>
+              <LocationSearchProbe />
+              <CharacterMetrics
+                {...makeCharacterMetricsProps({
+                  matches,
+                  snapshots,
+                  weapons: { '1001': crimils, '2001': inquisitor },
+                  hasWeaponTelemetry: true,
+                  totalCount: matches.length,
+                  truncated: false,
+                  error: undefined,
+                })}
+              />
+            </>
+          ),
+        },
+      ],
+      {
+        initialEntries: [
+          '/profile/user-1/c/char-1/metrics?kineticFrame=601&energyFrame=701',
+        ],
+      },
+    );
+
+    render(<RouterProvider router={router} />);
+
+    const slotGroup = screen.getByRole('group', {
+      name: 'Frame comparison slot',
+    });
+    expect(
+      within(slotGroup).getByRole('button', { name: 'Kinetic' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    expect(
+      within(slotGroup).getByRole('button', { name: 'Energy' }),
+    ).toHaveAttribute('aria-pressed', 'false');
+
+    await user.click(within(slotGroup).getByRole('button', { name: 'Energy' }));
+    expect(
+      within(slotGroup).getByRole('button', { name: 'Energy' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(screen.getByRole('button', { name: 'Back to Launchpad' }));
+    expect(
+      screen.getByRole('region', { name: 'Filter by known gear' }),
+    ).toBeVisible();
+
+    await act(async () => {
+      await router.navigate(
+        '/profile/user-1/c/char-1/metrics?kineticFrame=601&energyFrame=701',
+      );
+    });
+
+    const restoredSlotGroup = await screen.findByRole('group', {
+      name: 'Frame comparison slot',
+    });
+    expect(
+      within(restoredSlotGroup).getByRole('button', { name: 'Energy' }),
+    ).toHaveAttribute('aria-pressed', 'true');
   });
 });
