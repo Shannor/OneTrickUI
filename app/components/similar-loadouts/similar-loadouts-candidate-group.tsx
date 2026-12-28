@@ -1,6 +1,7 @@
 import type React from 'react';
 import type {
   ArmorSetBonus,
+  CharacterSnapshot,
   ItemSnapshot,
   PlayerStats,
   SimilarSnapshotItem,
@@ -12,6 +13,7 @@ export interface SimilarLoadoutCandidateGroupProps {
   testId: string;
   title: string;
   description: string;
+  target?: CharacterSnapshot;
   items: SimilarSnapshotItem[];
   selectedIds: string[];
   isMerging: boolean;
@@ -22,15 +24,18 @@ export interface SimilarLoadoutCandidateGroupProps {
   targetSubclass?: ItemSnapshot;
   targetClassStatMap: Record<string, number>;
   targetArmorSetBonuses?: ArmorSetBonus[];
+  similarityV2Enabled?: boolean;
   actionButton?: React.ReactNode;
   getLoadoutHref?: (snapshotId: string) => string | undefined;
   onToggleSelect: (id: string) => void;
+  onViewLoadout?: (snapshotId: string) => void;
 }
 
 export function SimilarLoadoutCandidateGroup({
   testId,
   title,
   description,
+  target,
   items,
   selectedIds,
   isMerging,
@@ -41,9 +46,11 @@ export function SimilarLoadoutCandidateGroup({
   targetSubclass,
   targetClassStatMap,
   targetArmorSetBonuses,
+  similarityV2Enabled = false,
   actionButton,
   getLoadoutHref,
   onToggleSelect,
+  onViewLoadout,
 }: SimilarLoadoutCandidateGroupProps) {
   if (items.length === 0) return null;
 
@@ -64,6 +71,7 @@ export function SimilarLoadoutCandidateGroup({
         {items.map((item) => (
           <SimilarLoadoutCandidateCard
             key={item.snapshot.id}
+            target={target}
             item={item}
             isSelected={selectedIds.includes(item.snapshot.id)}
             isMerging={isMerging}
@@ -74,8 +82,10 @@ export function SimilarLoadoutCandidateGroup({
             targetSubclass={targetSubclass}
             targetClassStatMap={targetClassStatMap}
             targetArmorSetBonuses={targetArmorSetBonuses}
+            similarityV2Enabled={similarityV2Enabled}
             loadoutHref={getLoadoutHref?.(item.snapshot.id)}
             onToggleSelect={onToggleSelect}
+            onViewLoadout={onViewLoadout}
           />
         ))}
       </div>

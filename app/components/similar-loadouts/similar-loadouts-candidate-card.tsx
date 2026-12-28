@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { Link } from 'react-router';
 import type {
   ArmorSetBonus,
+  CharacterSnapshot,
   ItemSnapshot,
   PlayerStats,
   SimilarSnapshotItem,
@@ -12,8 +13,10 @@ import { Button } from '~/components/ui/button';
 import { cn } from '~/lib/utils';
 
 import { SimilarLoadoutCandidateDiffBadges } from './similar-loadouts-candidate-diff-badges';
+import { SimilarLoadoutsComparePanel } from './similar-loadouts-compare-panel';
 
 export interface SimilarLoadoutCandidateCardProps {
+  target?: CharacterSnapshot;
   item: SimilarSnapshotItem;
   isSelected: boolean;
   isMerging: boolean;
@@ -24,11 +27,14 @@ export interface SimilarLoadoutCandidateCardProps {
   targetSubclass?: ItemSnapshot;
   targetClassStatMap: Record<string, number>;
   targetArmorSetBonuses?: ArmorSetBonus[];
+  similarityV2Enabled?: boolean;
   loadoutHref?: string;
   onToggleSelect: (id: string) => void;
+  onViewLoadout?: (snapshotId: string) => void;
 }
 
 export function SimilarLoadoutCandidateCard({
+  target,
   item,
   isSelected,
   isMerging,
@@ -39,8 +45,10 @@ export function SimilarLoadoutCandidateCard({
   targetSubclass,
   targetClassStatMap,
   targetArmorSetBonuses,
+  similarityV2Enabled = false,
   loadoutHref,
   onToggleSelect,
+  onViewLoadout,
 }: SimilarLoadoutCandidateCardProps) {
   const { snapshot } = item;
   const candidateStats = useMemo(
@@ -85,7 +93,21 @@ export function SimilarLoadoutCandidateCard({
           </div>
         </label>
 
-        {loadoutHref && (
+        {onViewLoadout && similarityV2Enabled && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={isMerging}
+            onClick={() => onViewLoadout(snapshot.id)}
+            className="min-h-10 touch-manipulation gap-1.5 px-3 text-xs font-semibold text-orange-700 hover:bg-primary/10 hover:text-orange-800 dark:text-orange-400 dark:hover:text-orange-300 sm:min-h-9 sm:text-sm"
+          >
+            <span>View Loadout</span>
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Button>
+        )}
+
+        {(!onViewLoadout || !similarityV2Enabled) && loadoutHref && (
           <Button
             asChild
             variant="ghost"
@@ -114,7 +136,12 @@ export function SimilarLoadoutCandidateCard({
         targetSubclass={targetSubclass}
         targetClassStatMap={targetClassStatMap}
         targetArmorSetBonuses={targetArmorSetBonuses}
+        similarityV2Enabled={similarityV2Enabled}
       />
+
+      {similarityV2Enabled && target && (
+        <SimilarLoadoutsComparePanel target={target} item={item} />
+      )}
     </div>
   );
 }

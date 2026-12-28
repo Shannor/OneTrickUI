@@ -355,8 +355,87 @@ export const getSnapshotSessionsResponseTransformer = async (
   return data;
 };
 
+const comparisonPerkSchemaResponseTransformer = (data: any) => {
+  data.hash = BigInt(data.hash.toString());
+  return data;
+};
+
+const slotComparisonSchemaResponseTransformer = (data: any) => {
+  if (data.target) {
+    data.target = data.target.map((item: any) =>
+      comparisonPerkSchemaResponseTransformer(item),
+    );
+  }
+  if (data.candidate) {
+    data.candidate = data.candidate.map((item: any) =>
+      comparisonPerkSchemaResponseTransformer(item),
+    );
+  }
+  if (data.added) {
+    data.added = data.added.map((item: any) =>
+      comparisonPerkSchemaResponseTransformer(item),
+    );
+  }
+  if (data.removed) {
+    data.removed = data.removed.map((item: any) =>
+      comparisonPerkSchemaResponseTransformer(item),
+    );
+  }
+  return data;
+};
+
+const weaponTraitComparisonSchemaResponseTransformer = (data: any) => {
+  data.kinetic = slotComparisonSchemaResponseTransformer(data.kinetic);
+  data.energy = slotComparisonSchemaResponseTransformer(data.energy);
+  return data;
+};
+
+const armorSetBonusSummarySchemaResponseTransformer = (data: any) => {
+  data.setHash = BigInt(data.setHash.toString());
+  if (data.activePerks) {
+    data.activePerks = data.activePerks.map((item: any) =>
+      armorSetBonusPerkSchemaResponseTransformer(item),
+    );
+  }
+  return data;
+};
+
+const armorSetComparisonSchemaResponseTransformer = (data: any) => {
+  if (data.targetSets) {
+    data.targetSets = data.targetSets.map((item: any) =>
+      armorSetBonusSummarySchemaResponseTransformer(item),
+    );
+  }
+  if (data.candidateSets) {
+    data.candidateSets = data.candidateSets.map((item: any) =>
+      armorSetBonusSummarySchemaResponseTransformer(item),
+    );
+  }
+  return data;
+};
+
+const subclassComparisonSchemaResponseTransformer = (data: any) => {
+  data.super = slotComparisonSchemaResponseTransformer(data.super);
+  data.aspects = slotComparisonSchemaResponseTransformer(data.aspects);
+  data.fragments = slotComparisonSchemaResponseTransformer(data.fragments);
+  return data;
+};
+
 const similarSnapshotItemSchemaResponseTransformer = (data: any) => {
   data.snapshot = characterSnapshotSchemaResponseTransformer(data.snapshot);
+  if (data.weaponTraits) {
+    data.weaponTraits = weaponTraitComparisonSchemaResponseTransformer(
+      data.weaponTraits,
+    );
+  }
+  if (data.armorSets) {
+    data.armorSets = armorSetComparisonSchemaResponseTransformer(
+      data.armorSets,
+    );
+  }
+  if (data.subclass) {
+    data.subclass = subclassComparisonSchemaResponseTransformer(data.subclass);
+  }
   return data;
 };
 

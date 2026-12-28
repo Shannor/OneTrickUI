@@ -591,7 +591,26 @@ export function useClassStats(snapshot?: CharacterSnapshot) {
 }
 
 type SlimSubclassKind = 'subclass' | 'subclass-comparison';
-type SlimItemKind = SlimSubclassKind | 'weapon' | 'armor';
+type SlimWeaponKind = 'weapon' | 'weapon-comparison';
+type SlimItemKind = SlimSubclassKind | SlimWeaponKind | 'armor';
+
+function isActiveWeaponTraitSocket(socket: Socket): boolean {
+  if (!socket.isVisible || !socket.isEnabled || !socket.plugHash) {
+    return false;
+  }
+  const name = socket.name?.trim().toLowerCase() ?? '';
+  if (!name || name.startsWith('empty ')) {
+    return false;
+  }
+  const type = (
+    socket.itemTypeDisplayName ||
+    socket.itemTypeTieredDisplayName ||
+    ''
+  )
+    .trim()
+    .toLowerCase();
+  return Boolean(type) && !type.includes('empty') && type.includes('trait');
+}
 
 function slimItemSockets(
   sockets: Socket[] | undefined,
@@ -628,19 +647,43 @@ function slimItemSockets(
       }));
   }
 
-  if (kind === 'weapon') {
+  if (kind === 'weapon' || kind === 'weapon-comparison') {
     const slimWeaponSockets: Socket[] = [];
+    const seenPlugHashes = new Set<number>();
     const enhancedSocket = findEnhancedSocket(sockets);
     if (enhancedSocket) {
       slimWeaponSockets.push(toSlimEnhancedSocket(enhancedSocket));
+      seenPlugHashes.add(enhancedSocket.plugHash);
     }
 
     const catalystSocket = findCatalystMarkerSocket(sockets, isExotic);
     if (
       catalystSocket &&
-      catalystSocket.plugHash !== enhancedSocket?.plugHash
+      !seenPlugHashes.has(catalystSocket.plugHash)
     ) {
       slimWeaponSockets.push(toSlimEnhancedSocket(catalystSocket));
+      seenPlugHashes.add(catalystSocket.plugHash);
+    }
+
+    if (kind === 'weapon-comparison') {
+      for (const socket of sockets) {
+        if (
+          isActiveWeaponTraitSocket(socket) &&
+          !seenPlugHashes.has(socket.plugHash)
+        ) {
+          seenPlugHashes.add(socket.plugHash);
+          slimWeaponSockets.push({
+            name: socket.name,
+            icon: socket.icon,
+            isVisible: socket.isVisible,
+            isEnabled: socket.isEnabled,
+            itemTypeDisplayName: socket.itemTypeDisplayName,
+            itemTypeTieredDisplayName: socket.itemTypeTieredDisplayName ?? '',
+            plugHash: socket.plugHash,
+            description: '',
+          });
+        }
+      }
     }
 
     return slimWeaponSockets;
@@ -721,18 +764,28 @@ function slimItemSnapshot(
 export function slimSnapshotForCard(
   snapshot: CharacterSnapshot,
 ): CharacterSnapshot {
-  return slimSnapshot(snapshot, 'subclass');
+  return slimSnapshot(snapshot, 'subclass', 'weapon');
+}
+
+export interface SlimComparisonOptions {
+  includeWeaponTraits?: boolean;
 }
 
 export function slimSnapshotForComparison(
   snapshot: CharacterSnapshot,
+  options?: SlimComparisonOptions,
 ): CharacterSnapshot {
-  return slimSnapshot(snapshot, 'subclass-comparison');
+  return slimSnapshot(
+    snapshot,
+    'subclass-comparison',
+    options?.includeWeaponTraits ? 'weapon-comparison' : 'weapon',
+  );
 }
 
 function slimSnapshot(
   snapshot: CharacterSnapshot,
   subclassKind: SlimSubclassKind,
+  weaponKind: SlimWeaponKind,
 ): CharacterSnapshot {
   const slimLoadout: Loadout = {};
 
@@ -745,10 +798,13 @@ function slimSnapshot(
     ]) {
       const item = snapshot.loadout[bucket];
       if (item) {
-        slimLoadout[bucket] = slimItemSnapshot(
-          item,
-          bucket === SUBCLASS_BUCKET ? subclassKind : 'weapon',
-        );
+        let itemKind: SlimItemKind = 'weapon';
+        if (bucket === SUBCLASS_BUCKET) {
+          itemKind = subclassKind;
+        } else if (bucket === KINETIC_BUCKET || bucket === ENERGY_BUCKET) {
+          itemKind = weaponKind;
+        }
+        slimLoadout[bucket] = slimItemSnapshot(item, itemKind);
       }
     }
 
@@ -782,13 +838,14 @@ function slimSnapshot(
 
 export function slimSimilarSnapshotPage(
   page: GetSimilarSnapshotsResponse,
+  options?: SlimComparisonOptions,
 ): GetSimilarSnapshotsResponse {
   return {
     ...page,
-    target: slimSnapshotForComparison(page.target),
+    target: slimSnapshotForComparison(page.target, options),
     items: page.items.map((item) => ({
       ...item,
-      snapshot: slimSnapshotForComparison(item.snapshot),
+      snapshot: slimSnapshotForComparison(item.snapshot, options),
     })),
   };
 }

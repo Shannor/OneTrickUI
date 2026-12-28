@@ -47,7 +47,11 @@ export function SimilarLoadoutsMergeBanner({
   );
 }
 
-export function SimilarLoadoutsLegend() {
+export function SimilarLoadoutsLegend({
+  similarityV2Enabled = false,
+}: {
+  similarityV2Enabled?: boolean;
+}) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-md border border-border/60 bg-muted/20 px-3.5 py-2.5 text-xs text-muted-foreground sm:text-sm">
       <div className="flex items-center gap-1.5 font-semibold text-foreground">
@@ -59,14 +63,28 @@ export function SimilarLoadoutsLegend() {
           <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-yellow-500 dark:bg-yellow-400" />
           Different Exotic / Roll
         </span>
+        {similarityV2Enabled && (
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-violet-500" />
+            Different Weapon Traits
+          </span>
+        )}
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-sky-500" />
-          Different Set Bonus
+          {similarityV2Enabled
+            ? 'Different Set Bonus / Pieces'
+            : 'Different Set Bonus'}
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-slate-500 dark:bg-slate-400" />
           Different Power Weapon
         </span>
+        {similarityV2Enabled && (
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-amber-500" />
+            Data Unavailable
+          </span>
+        )}
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-500" />
           +Stat vs Primary

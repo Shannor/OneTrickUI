@@ -900,6 +900,80 @@ export type LoadoutSessionStats = {
 export type SimilarityTier = 'high' | 'base';
 
 /**
+ * A weapon trait or subclass plug included in a similarity comparison
+ */
+export type ComparisonPerk = {
+  hash: bigint;
+  name: string;
+  icon?: string;
+};
+
+/**
+ * Comparison result for a single perk or subclass choice slot
+ */
+export type SlotComparison = {
+  /**
+   * True when both target and candidate snapshots had sufficient metadata to compare this slot
+   */
+  available: boolean;
+  /**
+   * True when available and both snapshots have identical active plugs in this slot
+   */
+  match: boolean;
+  target?: Array<ComparisonPerk>;
+  candidate?: Array<ComparisonPerk>;
+  added?: Array<ComparisonPerk>;
+  removed?: Array<ComparisonPerk>;
+};
+
+/**
+ * Comparison of active Kinetic and Energy weapon trait perks
+ */
+export type WeaponTraitComparison = {
+  kinetic: SlotComparison;
+  energy: SlotComparison;
+};
+
+/**
+ * Equipped piece count and active set bonuses for an armor set
+ */
+export type ArmorSetBonusSummary = {
+  setHash: bigint;
+  setName: string;
+  pieceCount: number;
+  activePerks?: Array<ArmorSetBonusPerk>;
+};
+
+/**
+ * Comparison of active armor set bonuses and equipped armor-set piece counts
+ */
+export type ArmorSetComparison = {
+  /**
+   * True when both target and candidate snapshots had sufficient armor set data
+   */
+  available: boolean;
+  /**
+   * True when available and both snapshots have identical unlocked armor set bonuses
+   */
+  bonusMatch: boolean;
+  /**
+   * True when available and both snapshots have identical equipped armor-set piece counts
+   */
+  pieceMatch: boolean;
+  targetSets?: Array<ArmorSetBonusSummary>;
+  candidateSets?: Array<ArmorSetBonusSummary>;
+};
+
+/**
+ * Comparison of Subclass Super, Aspects, and Fragments
+ */
+export type SubclassComparison = {
+  super: SlotComparison;
+  aspects: SlotComparison;
+  fragments: SlotComparison;
+};
+
+/**
  * A candidate similar snapshot with diff metadata relative to a target snapshot
  */
 export type SimilarSnapshotItem = {
@@ -923,6 +997,9 @@ export type SimilarSnapshotItem = {
   statDiffs?: {
     [key: string]: number;
   };
+  weaponTraits?: WeaponTraitComparison;
+  armorSets?: ArmorSetComparison;
+  subclass?: SubclassComparison;
 };
 
 export type ActivityMode =
