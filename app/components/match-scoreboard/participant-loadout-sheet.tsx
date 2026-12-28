@@ -154,12 +154,15 @@ function SheetActionsFooter({
   );
 }
 
-interface LoadoutSnapshotBodyProps {
+export interface LoadoutSnapshotBodyProps {
   snapshot: CharacterSnapshot;
-  weapons: WeaponInstanceMetrics[];
+  weapons?: WeaponInstanceMetrics[];
 }
 
-function LoadoutSnapshotBody({ snapshot, weapons }: LoadoutSnapshotBodyProps) {
+export function LoadoutSnapshotBody({
+  snapshot,
+  weapons = [],
+}: LoadoutSnapshotBodyProps) {
   const [showClassDetails, setShowClassDetails] = useState(false);
 
   const statValues = Object.values(snapshot.stats ?? {})

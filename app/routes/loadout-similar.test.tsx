@@ -214,7 +214,41 @@ describe('loadout-similar route loader and component', () => {
     );
 
     expect(getSimilarSnapshots).not.toHaveBeenCalled();
-    expect(result).toEqual({ similarData: null, error: null });
+    expect(result).toEqual({
+      similarData: null,
+      error: null,
+      similarityV2Enabled: false,
+    });
+  });
+
+  it('passes similarityV2Enabled from ENABLE_SIMILARITY_V2 env var in loader', async () => {
+    const previous = process.env.ENABLE_SIMILARITY_V2;
+    process.env.ENABLE_SIMILARITY_V2 = 'true';
+    try {
+      vi.mocked(getAuth).mockResolvedValueOnce(
+        makeAuthResponse({ id: 'user-1' }),
+      );
+      vi.mocked(getSimilarSnapshots).mockResolvedValueOnce(
+        apiOk({ target: targetSnapshot, items: [] }),
+      );
+
+      const result = await loader(
+        makeLoaderArgs({
+          request:
+            'http://localhost/profile/user-1/c/char-1/loadouts/snap-target/similar',
+          pattern: '/profile/:id/c/:characterId/loadouts/:snapshotId/similar',
+          params: DEFAULT_PARAMS,
+        }),
+      );
+
+      expect(result.similarityV2Enabled).toBe(true);
+    } finally {
+      if (previous === undefined) {
+        delete process.env.ENABLE_SIMILARITY_V2;
+      } else {
+        process.env.ENABLE_SIMILARITY_V2 = previous;
+      }
+    }
   });
 
   it('renders SimilarLoadoutsView when user is owner', () => {
@@ -235,6 +269,7 @@ describe('loadout-similar route loader and component', () => {
         count: { 'snap-target': 10, 'snap-sim-1': 4 },
       },
       error: null,
+      similarityV2Enabled: false,
     });
 
     const router = createMemoryRouter([
@@ -377,6 +412,7 @@ describe('loadout-similar route loader and component', () => {
     const props = makeLoadoutSimilarProps({
       similarData: null,
       error: null,
+      similarityV2Enabled: false,
     });
 
     const router = createMemoryRouter([

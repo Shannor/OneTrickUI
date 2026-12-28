@@ -2,6 +2,7 @@ import type { ShouldRevalidateFunctionArgs } from 'react-router';
 import { getAuth } from '~/.server/auth';
 import { optOutPublicCache } from '~/.server/cache-control';
 import { getRequestLogger } from '~/.server/logger';
+import { isSimilarityV2Enabled } from '~/.server/similarity-v2';
 import { getCachedSimilarSnapshots } from '~/.server/snapshots';
 import { Empty } from '~/components/empty';
 import { SimilarLoadoutsView } from '~/components/similar-loadouts';
@@ -17,7 +18,12 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   optOutPublicCache(context);
   const log = getRequestLogger(context);
   const { id, snapshotId } = params;
-  log.set({ route: 'routes/loadout-similar', snapshot: { id: snapshotId } });
+  const similarityV2Enabled = isSimilarityV2Enabled();
+  log.set({
+    route: 'routes/loadout-similar',
+    snapshot: { id: snapshotId },
+    similarityV2Enabled,
+  });
 
   if (request) {
     const auth = await getAuth(request);
@@ -26,6 +32,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
       return {
         similarData: null,
         error: null,
+        similarityV2Enabled,
       };
     }
   }
@@ -46,6 +53,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
         error:
           (error as { message?: string })?.message ||
           'Failed to load similar loadouts',
+        similarityV2Enabled,
       };
     }
 
@@ -56,6 +64,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     return {
       similarData: slimSimilarSnapshotPage(data),
       error: null,
+      similarityV2Enabled,
     };
   } catch (err) {
     log.error(
@@ -68,6 +77,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
       similarData: null,
       error:
         err instanceof Error ? err.message : 'Failed to load similar loadouts',
+      similarityV2Enabled,
     };
   }
 }
@@ -88,7 +98,7 @@ export function shouldRevalidate({
 }
 
 export function LoadoutSimilar({ loaderData, params }: Route.ComponentProps) {
-  const { similarData, error } = loaderData;
+  const { similarData, error, similarityV2Enabled } = loaderData;
   const { id, characterId } = params;
   const { profile, isOwner } = useOptionalProfileData() ?? {};
   const { snapshot, path } = useLoadoutData();
@@ -148,6 +158,7 @@ export function LoadoutSimilar({ loaderData, params }: Route.ComponentProps) {
         showPageHeader={true}
         userId={id}
         characterId={characterId}
+        similarityV2Enabled={similarityV2Enabled}
       />
     </div>
   );

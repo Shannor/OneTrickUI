@@ -980,4 +980,88 @@ describe('slimSnapshotForCard & slimSimilarSnapshotPage', () => {
       ),
     ).toBe('empty');
   });
+
+  it('preserves active weapon trait sockets for Kinetic and Energy in slimSimilarSnapshotPage only', () => {
+    const kinetic = makeItem(3001, '6917530200000000021');
+    kinetic.details.baseInfo.bucketHash = BigInt(KINETIC_BUCKET);
+    kinetic.details.sockets = [
+      {
+        plugHash: 201,
+        name: 'Lone Wolf',
+        description: 'Verbose trait description',
+        icon: '/lone-wolf.png',
+        isEnabled: true,
+        isVisible: true,
+        itemTypeDisplayName: 'Trait',
+        itemTypeTieredDisplayName: 'Common Trait',
+      },
+      {
+        plugHash: 202,
+        name: 'Nadir Focus',
+        description: 'Origin trait description',
+        icon: '/nadir.png',
+        isEnabled: true,
+        isVisible: true,
+        itemTypeDisplayName: 'Origin Trait',
+        itemTypeTieredDisplayName: 'Common Origin Trait',
+      },
+      {
+        plugHash: 203,
+        name: 'Empty Trait Socket',
+        description: 'Empty',
+        icon: '/empty.png',
+        isEnabled: true,
+        isVisible: true,
+        itemTypeDisplayName: 'Trait',
+      },
+      {
+        plugHash: 204,
+        name: 'Disabled Perk',
+        description: 'Inactive option',
+        icon: '/disabled.png',
+        isEnabled: false,
+        isVisible: true,
+        itemTypeDisplayName: 'Trait',
+      },
+    ];
+
+    const snapshot = makeSnapshot(
+      {
+        [KINETIC_BUCKET]: kinetic,
+      },
+      { id: 'snap-traits', name: 'Trait Loadout' },
+    );
+
+    const cardSlim = slimSnapshotForCard(snapshot);
+    expect(cardSlim.loadout?.[KINETIC_BUCKET]?.details?.sockets).toEqual([]);
+
+    const similarPage = slimSimilarSnapshotPage({
+      target: snapshot,
+      items: [makeSimilarSnapshot({ snapshot })],
+    });
+    expect(
+      similarPage.target.loadout?.[KINETIC_BUCKET]?.details?.sockets,
+    ).toEqual([
+      {
+        plugHash: 201,
+        name: 'Lone Wolf',
+        description: '',
+        icon: '/lone-wolf.png',
+        isEnabled: true,
+        isVisible: true,
+        itemTypeDisplayName: 'Trait',
+        itemTypeTieredDisplayName: 'Common Trait',
+      },
+      {
+        plugHash: 202,
+        name: 'Nadir Focus',
+        description: '',
+        icon: '/nadir.png',
+        isEnabled: true,
+        isVisible: true,
+        itemTypeDisplayName: 'Origin Trait',
+        itemTypeTieredDisplayName: 'Common Origin Trait',
+      },
+    ]);
+  });
 });

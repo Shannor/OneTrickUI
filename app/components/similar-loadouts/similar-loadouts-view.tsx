@@ -27,8 +27,13 @@ import {
   SimilarLoadoutsPageHeader,
 } from './similar-loadouts-banners';
 import { SimilarLoadoutCandidateGroup } from './similar-loadouts-candidate-group';
+import { SimilarLoadoutsConfirmDialog } from './similar-loadouts-confirm-dialog';
+import { SimilarLoadoutSheet } from './similar-loadouts-loadout-sheet';
 import { SimilarLoadoutsPrimaryHeader } from './similar-loadouts-primary-header';
-import { extractClassStatMap } from './similar-loadouts-utils';
+import {
+  extractClassStatMap,
+  isEligibleForSelectAllHigh,
+} from './similar-loadouts-utils';
 
 export interface SimilarLoadoutsViewProps {
   /**
@@ -45,6 +50,10 @@ export interface SimilarLoadoutsViewProps {
   showPageHeader?: boolean;
   userId?: string;
   characterId?: string;
+  /**
+   * Enables revised similarity diff badges and the Review & Confirm merge modal.
+   */
+  similarityV2Enabled?: boolean;
 }
 
 const EMPTY_ITEMS: SimilarSnapshotItem[] = [];
@@ -58,6 +67,7 @@ export function SimilarLoadoutsView({
   showPageHeader = true,
   userId,
   characterId,
+  similarityV2Enabled = false,
 }: SimilarLoadoutsViewProps) {
   const fetcher = useFetcher<{ ok: boolean; error?: string }>();
   const navigate = useNavigate();
@@ -79,6 +89,11 @@ export function SimilarLoadoutsView({
   const [submittedTargetId, setSubmittedTargetId] = useState<string | null>(
     null,
   );
+  const [confirmState, setConfirmState] = useState<{
+    open: boolean;
+    acknowledgedMergeData: { ok: boolean; error?: string } | undefined;
+  }>({ open: false, acknowledgedMergeData: undefined });
+  const [viewedSnapshotId, setViewedSnapshotId] = useState<string | null>(null);
   const previousState = useRef(fetcher.state);
   const mergeContextRef = useRef<{
     mergedAll: boolean;
@@ -94,6 +109,17 @@ export function SimilarLoadoutsView({
       selection.acknowledgedMergeData !== fetcher.data);
 
   const selectedIds = isStaleSelection ? EMPTY_SELECTED_IDS : selection.ids;
+  const confirmOpen =
+    confirmState.open &&
+    !(
+      fetcher.state === 'idle' &&
+      fetcher.data?.ok === true &&
+      confirmState.acknowledgedMergeData !== fetcher.data
+    );
+
+  const setConfirmOpen = (open: boolean) => {
+    setConfirmState({ open, acknowledgedMergeData: fetcher.data });
+  };
 
   useEffect(() => {
     if (
@@ -122,17 +148,38 @@ export function SimilarLoadoutsView({
     () => items.filter((item) => item.tier === 'high'),
     [items],
   );
+  const selectableHighItems = useMemo(
+    () =>
+      highSimilarityItems.filter((item) =>
+        isEligibleForSelectAllHigh(item, similarityV2Enabled),
+      ),
+    [highSimilarityItems, similarityV2Enabled],
+  );
   const baseSimilarityItems = useMemo(
     () => items.filter((item) => item.tier === 'base'),
     [items],
   );
 
+  const selectedItems = useMemo(() => {
+    const selectedSet = new Set(selectedIds);
+    return items.filter((item) => selectedSet.has(item.snapshot.id));
+  }, [items, selectedIds]);
+
+  const viewedSnapshot = useMemo(
+    () =>
+      viewedSnapshotId
+        ? (items.find((item) => item.snapshot.id === viewedSnapshotId)
+            ?.snapshot ?? null)
+        : null,
+    [items, viewedSnapshotId],
+  );
+
   const allHighSelected = useMemo(() => {
-    if (highSimilarityItems.length === 0) return false;
-    return highSimilarityItems.every((item) =>
+    if (selectableHighItems.length === 0) return false;
+    return selectableHighItems.every((item) =>
       selectedIds.includes(item.snapshot.id),
     );
-  }, [highSimilarityItems, selectedIds]);
+  }, [selectableHighItems, selectedIds]);
 
   const targetClassStats = useClassStats(target ?? undefined);
   const targetClassStatMap = useMemo(
@@ -179,7 +226,7 @@ export function SimilarLoadoutsView({
 
   const handleSelectAllHigh = () => {
     if (isMerging) return;
-    const highIds = highSimilarityItems.map((i) => i.snapshot.id);
+    const highIds = selectableHighItems.map((i) => i.snapshot.id);
 
     if (allHighSelected) {
       updateSelectedIds((prev) => prev.filter((id) => !highIds.includes(id)));
@@ -188,8 +235,7 @@ export function SimilarLoadoutsView({
     }
   };
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
+  const submitMerge = () => {
     if (isMerging || !target || selectedIds.length === 0) return;
 
     const formData = new FormData();
@@ -208,6 +254,18 @@ export function SimilarLoadoutsView({
       method: 'post',
       action: '/action/merge-loadout',
     });
+  };
+
+  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (isMerging || !target || selectedIds.length === 0) return;
+
+    if (similarityV2Enabled) {
+      setConfirmOpen(true);
+      return;
+    }
+
+    submitMerge();
   };
 
   const actionError =
@@ -251,7 +309,11 @@ export function SimilarLoadoutsView({
               classStats={targetClassStats}
             />
 
-            {items.length > 0 && <SimilarLoadoutsLegend />}
+            {items.length > 0 && (
+              <SimilarLoadoutsLegend
+                similarityV2Enabled={similarityV2Enabled}
+              />
+            )}
 
             <div
               className={cn(
@@ -262,7 +324,12 @@ export function SimilarLoadoutsView({
               <SimilarLoadoutCandidateGroup
                 testId="high-similarity-group"
                 title="High Similarity"
-                description="Same Kinetic, Energy, Subclass, and Exotic Armor"
+                description={
+                  similarityV2Enabled
+                    ? 'Same Kinetic, Energy, active weapon traits, Exotic Armor, armor set bonuses, and Subclass Super, Aspects & Fragments'
+                    : 'Same Kinetic, Energy, Subclass, and Exotic Armor'
+                }
+                target={target}
                 items={highSimilarityItems}
                 selectedIds={selectedIds}
                 isMerging={isMerging}
@@ -273,12 +340,13 @@ export function SimilarLoadoutsView({
                 targetSubclass={target.loadout?.[SUBCLASS_BUCKET]}
                 targetClassStatMap={targetClassStatMap}
                 targetArmorSetBonuses={target.armorSetBonuses}
+                similarityV2Enabled={similarityV2Enabled}
                 actionButton={
                   <Button
                     type="button"
                     variant="secondary"
                     size="sm"
-                    disabled={isMerging}
+                    disabled={isMerging || selectableHighItems.length === 0}
                     onClick={handleSelectAllHigh}
                     className="min-h-10 touch-manipulation px-3.5 text-xs sm:min-h-9 sm:text-sm"
                   >
@@ -289,12 +357,18 @@ export function SimilarLoadoutsView({
                 }
                 getLoadoutHref={getLoadoutHref}
                 onToggleSelect={handleToggleCandidate}
+                onViewLoadout={setViewedSnapshotId}
               />
 
               <SimilarLoadoutCandidateGroup
                 testId="base-similarity-group"
                 title="Base Similarity"
-                description="Same Kinetic, Energy, and Subclass with different Exotic Armor"
+                description={
+                  similarityV2Enabled
+                    ? 'Same Kinetic, Energy, and Subclass with differing Exotic Armor, weapon traits, armor set bonuses, Subclass choices, or unavailable gear data'
+                    : 'Same Kinetic, Energy, and Subclass with different Exotic Armor'
+                }
+                target={target}
                 items={baseSimilarityItems}
                 selectedIds={selectedIds}
                 isMerging={isMerging}
@@ -305,8 +379,10 @@ export function SimilarLoadoutsView({
                 targetSubclass={target.loadout?.[SUBCLASS_BUCKET]}
                 targetClassStatMap={targetClassStatMap}
                 targetArmorSetBonuses={target.armorSetBonuses}
+                similarityV2Enabled={similarityV2Enabled}
                 getLoadoutHref={getLoadoutHref}
                 onToggleSelect={handleToggleCandidate}
+                onViewLoadout={setViewedSnapshotId}
               />
 
               {items.length === 0 && (
@@ -318,7 +394,7 @@ export function SimilarLoadoutsView({
               )}
             </div>
 
-            {actionError && (
+            {actionError && !confirmOpen && (
               <div
                 role="alert"
                 className="flex items-center gap-2 rounded-md border border-destructive/50 bg-destructive/10 p-2.5 text-sm text-destructive"
@@ -343,6 +419,34 @@ export function SimilarLoadoutsView({
                 Merge Selected ({selectedIds.length})
               </LoadingButton>
             </div>
+
+            {similarityV2Enabled && (
+              <SimilarLoadoutsConfirmDialog
+                open={confirmOpen}
+                onOpenChange={setConfirmOpen}
+                target={target}
+                selectedItems={selectedItems}
+                targetStats={targetIndividualStats}
+                combinedStats={combinedStats}
+                statsMap={statsMap}
+                countMap={countMap}
+                isMerging={isMerging}
+                fetcherState={fetcher.state}
+                errorMessage={actionError}
+                onConfirm={submitMerge}
+              />
+            )}
+            {similarityV2Enabled && (
+              <SimilarLoadoutSheet
+                snapshot={viewedSnapshot}
+                statsMap={statsMap}
+                countMap={countMap}
+                loadoutHref={
+                  viewedSnapshot ? getLoadoutHref(viewedSnapshot.id) : undefined
+                }
+                onClose={() => setViewedSnapshotId(null)}
+              />
+            )}
           </form>
         )}
       </div>

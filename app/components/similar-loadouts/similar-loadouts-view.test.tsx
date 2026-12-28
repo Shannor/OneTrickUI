@@ -1186,3 +1186,346 @@ describe('SimilarLoadoutsView', () => {
     expect(powerDiffBtn).toHaveAttribute('data-rarity', 'exotic');
   });
 });
+
+describe('SimilarLoadoutsView with similarityV2Enabled', () => {
+  const targetSnapshot = makeSnapshot({
+    id: 'v2-target',
+    name: 'Primary Solar Hunter',
+    createdAt: new Date('2026-12-01T00:00:00Z'),
+    updatedAt: new Date('2026-12-01T00:00:00Z'),
+  });
+
+  const cleanHighItem = makeSimilarSnapshot({
+    snapshot: makeSnapshot({ id: 'v2-clean-high', name: 'Exact Match Roll' }),
+    tier: 'high',
+    exoticArmorMatch: true,
+    powerWeaponMatch: true,
+    armorSetBonusMatch: true,
+    weaponTraits: {
+      kinetic: {
+        available: true,
+        match: true,
+        target: [{ hash: 1n, name: 'Lone Wolf' }],
+        candidate: [{ hash: 1n, name: 'Lone Wolf' }],
+      },
+      energy: {
+        available: true,
+        match: true,
+        target: [{ hash: 2n, name: 'Closing Time' }],
+        candidate: [{ hash: 2n, name: 'Closing Time' }],
+      },
+    },
+    armorSets: {
+      available: true,
+      bonusMatch: true,
+      pieceMatch: true,
+      targetSets: [{ setHash: 10n, setName: 'Iron Banner', pieceCount: 4 }],
+      candidateSets: [{ setHash: 10n, setName: 'Iron Banner', pieceCount: 4 }],
+    },
+    subclass: {
+      super: { available: true, match: true },
+      aspects: { available: true, match: true },
+      fragments: { available: true, match: true },
+    },
+  });
+
+  const mismatchedHighGuardItem = makeSimilarSnapshot({
+    snapshot: makeSnapshot({
+      id: 'v2-perk-swap',
+      name: 'Perk Swapped Candidate',
+    }),
+    tier: 'base',
+    exoticArmorMatch: true,
+    powerWeaponMatch: true,
+    armorSetBonusMatch: true,
+    weaponTraits: {
+      kinetic: {
+        available: true,
+        match: false,
+        removed: [{ hash: 1n, name: 'Lone Wolf' }],
+        added: [{ hash: 3n, name: 'Keep Away' }],
+      },
+      energy: { available: false, match: false },
+    },
+    armorSets: {
+      available: true,
+      bonusMatch: true,
+      pieceMatch: false,
+      targetSets: [{ setHash: 10n, setName: 'Iron Banner', pieceCount: 4 }],
+      candidateSets: [{ setHash: 10n, setName: 'Iron Banner', pieceCount: 2 }],
+    },
+    subclass: {
+      super: {
+        available: true,
+        match: false,
+        removed: [{ hash: 11n, name: 'Golden Gun' }],
+        added: [{ hash: 12n, name: 'Blade Barrage' }],
+      },
+      aspects: { available: false, match: false },
+      fragments: { available: true, match: true },
+    },
+  });
+
+  const unavailableLegacyItem = makeSimilarSnapshot({
+    snapshot: makeSnapshot({
+      id: 'v2-legacy',
+      name: 'Legacy Missing Metadata',
+    }),
+    tier: 'high',
+    exoticArmorMatch: true,
+    powerWeaponMatch: true,
+    armorSetBonusMatch: true,
+    weaponTraits: {
+      kinetic: { available: false, match: false },
+      energy: { available: true, match: true },
+    },
+    armorSets: {
+      available: false,
+      bonusMatch: false,
+      pieceMatch: false,
+    },
+    subclass: {
+      super: { available: false, match: false },
+      aspects: { available: false, match: false },
+      fragments: { available: false, match: false },
+    },
+  });
+
+  const v2Data: GetSimilarSnapshotsResponse = {
+    target: targetSnapshot,
+    items: [cleanHighItem, mismatchedHighGuardItem, unavailableLegacyItem],
+    stats: {},
+    count: {
+      'v2-target': 10,
+      'v2-clean-high': 5,
+      'v2-perk-swap': 4,
+      'v2-legacy': 2,
+    },
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(getAuth).mockResolvedValue(mockAuth);
+  });
+
+  it('renders V2 group descriptions, gear/perk/set/subclass/unavailable badges, and guards Select All High Similarity', async () => {
+    const router = createMemoryRouter([
+      {
+        path: '/',
+        element: (
+          <SimilarLoadoutsView
+            initialData={v2Data}
+            similarityV2Enabled={true}
+            userId="user-1"
+            characterId="char-1"
+          />
+        ),
+      },
+      makeMergeActionRoute(),
+    ]);
+
+    const user = userEvent.setup();
+    render(<RouterProvider router={router} />);
+
+    expect(
+      screen.getByText(
+        /active weapon traits, Exotic Armor, armor set bonuses, and Subclass Super, Aspects & Fragments/i,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/unavailable gear data/i),
+    ).toBeInTheDocument();
+
+    const perkSwapCard = screen.getByTestId('similar-candidate-v2-perk-swap');
+    expect(
+      within(perkSwapCard).getByTestId('weapon-trait-diff-kinetic'),
+    ).toHaveTextContent('Kinetic Traits Differ');
+    expect(
+      within(perkSwapCard).getByTestId('weapon-trait-diff-energy'),
+    ).toHaveTextContent('Energy Traits Unavailable');
+    expect(
+      within(perkSwapCard).getByTestId('armor-set-bonus-diff-badge'),
+    ).toHaveTextContent('Set Pieces Differ');
+    expect(
+      within(perkSwapCard).getByTestId('subclass-unavailable-badge'),
+    ).toHaveTextContent('Aspects Unavailable');
+    expect(
+      within(perkSwapCard).getByTestId('subclass-diff-badge'),
+    ).toHaveTextContent('Super Differ');
+
+    const legacyCard = screen.getByTestId('similar-candidate-v2-legacy');
+    expect(
+      within(legacyCard).getByTestId('armor-set-bonus-diff-badge'),
+    ).toHaveTextContent('Set Bonuses Unavailable');
+
+    expect(
+      screen.getByTestId('compare-panel-v2-clean-high'),
+    ).not.toHaveAttribute('open');
+    expect(screen.getByTestId('compare-panel-v2-perk-swap')).toHaveAttribute(
+      'open',
+    );
+    expect(
+      within(screen.getByTestId('compare-panel-v2-perk-swap')).getByTestId(
+        'compare-row-kinetic',
+      ),
+    ).toHaveAttribute('data-diff-state', 'differ');
+    expect(
+      within(screen.getByTestId('compare-panel-v2-legacy')).getByTestId(
+        'compare-row-armor-sets',
+      ),
+    ).toHaveTextContent('Unavailable');
+
+    await user.click(
+      within(perkSwapCard).getByRole('button', { name: 'View Loadout' }),
+    );
+    const sheet = await screen.findByTestId('similar-loadout-sheet');
+    expect(sheet).toHaveTextContent('Perk Swapped Candidate');
+    expect(
+      within(sheet).getByRole('link', { name: 'Open Full Loadout Page' }),
+    ).toHaveAttribute(
+      'href',
+      '/profile/user-1/c/char-1/loadouts/v2-perk-swap',
+    );
+    await user.click(within(sheet).getByRole('button', { name: 'Close' }));
+
+    await user.click(
+      screen.getByRole('button', { name: 'Select All High Similarity' }),
+    );
+
+    expect(
+      screen.getByRole('checkbox', { name: 'Select Exact Match Roll' }),
+    ).toBeChecked();
+    expect(
+      screen.getByRole('checkbox', { name: 'Select Legacy Missing Metadata' }),
+    ).not.toBeChecked();
+    expect(
+      screen.getByRole('checkbox', { name: 'Select Perk Swapped Candidate' }),
+    ).not.toBeChecked();
+  });
+
+  it('opens Review & Confirm modal, preserves selection on cancel, shows inline error on failure, and confirms merge', async () => {
+    vi.mocked(mergeSnapshots)
+      .mockResolvedValueOnce(
+        apiError(
+          makeOneTrickError({ message: 'Server merge conflict' }) as OneTrickError,
+          500,
+        ),
+      )
+      .mockResolvedValueOnce(apiOk(true));
+
+    const singleCandidateData: GetSimilarSnapshotsResponse = {
+      ...v2Data,
+      items: [
+        makeSimilarSnapshot({
+          snapshot: makeSnapshot({
+            id: 'v2-perk-swap',
+            name: 'Perk Swapped Candidate',
+          }),
+          tier: 'base',
+          exoticArmorMatch: true,
+          powerWeaponMatch: true,
+          armorSetBonusMatch: true,
+          weaponTraits: {
+            kinetic: {
+              available: true,
+              match: false,
+              removed: [{ hash: 1n, name: 'Lone Wolf' }],
+              added: [{ hash: 3n, name: 'Keep Away' }],
+            },
+            energy: { available: false, match: false },
+          },
+          armorSets: {
+            available: false,
+            bonusMatch: false,
+            pieceMatch: false,
+          },
+          subclass: {
+            super: { available: true, match: true },
+            aspects: { available: true, match: true },
+            fragments: { available: true, match: true },
+          },
+        }),
+      ],
+    };
+
+    const router = createMemoryRouter([
+      {
+        path: '/profile/user-1/c/char-1/loadouts/v2-target/similar',
+        element: (
+          <SimilarLoadoutsView
+            initialData={singleCandidateData}
+            similarityV2Enabled={true}
+            userId="user-1"
+            characterId="char-1"
+          />
+        ),
+      },
+      {
+        path: '/profile/user-1/c/char-1/loadouts/v2-target',
+        element: <div>Primary Loadout Page</div>,
+      },
+      makeMergeActionRoute(),
+    ], {
+      initialEntries: ['/profile/user-1/c/char-1/loadouts/v2-target/similar'],
+    });
+
+    const user = userEvent.setup();
+    render(<RouterProvider router={router} />);
+
+    const checkbox = screen.getByRole('checkbox', {
+      name: 'Select Perk Swapped Candidate',
+    });
+    await user.click(checkbox);
+    await user.click(
+      screen.getByRole('button', { name: 'Merge Selected (1)' }),
+    );
+
+    expect(mergeSnapshots).not.toHaveBeenCalled();
+
+    const dialog = await screen.findByTestId('similar-loadouts-confirm-dialog');
+    expect(dialog).toHaveTextContent('Review & Confirm Merge');
+    expect(dialog).toHaveTextContent('Primary Solar Hunter');
+    expect(dialog).toHaveTextContent('Perk Swapped Candidate');
+    expect(dialog).toHaveTextContent('Kinetic Traits Differ');
+    expect(dialog).toHaveTextContent('Lone Wolf -> Keep Away');
+    expect(dialog).toHaveTextContent('Energy Traits Unavailable');
+    expect(dialog).toHaveTextContent('Armor Set Data Unavailable');
+    expect(
+      within(dialog).getByTestId('confirm-unavailable-warning'),
+    ).toBeInTheDocument();
+
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Back / Cancel' }),
+    );
+    expect(
+      screen.queryByTestId('similar-loadouts-confirm-dialog'),
+    ).not.toBeInTheDocument();
+    expect(checkbox).toBeChecked();
+
+    await user.click(
+      screen.getByRole('button', { name: 'Merge Selected (1)' }),
+    );
+    const retryDialog = await screen.findByTestId(
+      'similar-loadouts-confirm-dialog',
+    );
+    await user.click(
+      within(retryDialog).getByRole('button', { name: 'Confirm Merge' }),
+    );
+
+    await waitFor(() => {
+      expect(
+        within(retryDialog).getByTestId('confirm-merge-error'),
+      ).toHaveTextContent('Server merge conflict');
+    });
+    expect(retryDialog).toBeInTheDocument();
+
+    await user.click(
+      within(retryDialog).getByRole('button', { name: 'Confirm Merge' }),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Primary Loadout Page')).toBeInTheDocument();
+    });
+    expect(mergeSnapshots).toHaveBeenCalledTimes(2);
+  });
+});
