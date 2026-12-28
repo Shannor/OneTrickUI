@@ -42,7 +42,12 @@ function appJWT(appId, keyReference) {
   }
 }
 
-async function github(path, token, body, { allowMissing = false } = {}) {
+async function github(
+  path,
+  token,
+  body,
+  { allowMissing = false, timeoutMs = 60_000 } = {},
+) {
   const response = await fetch(`https://api.github.com${path}`, {
     method: body === undefined ? 'GET' : 'POST',
     headers: {
@@ -53,7 +58,7 @@ async function github(path, token, body, { allowMissing = false } = {}) {
     },
     body: body === undefined ? undefined : JSON.stringify(body),
     redirect: 'error',
-    signal: AbortSignal.timeout(60_000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   if (allowMissing && response.status === 404) return null;
   if (!response.ok) throw new Error(`${path} returned HTTP ${response.status}`);
@@ -133,11 +138,15 @@ export async function waitForPRHead({
   pr,
   expectedAuthor,
   expectedSha,
+  expectedBase = 'main',
   fetchPR,
   maxAttempts = 8,
   delayMs = 750,
+  timeoutMs = maxAttempts * delayMs,
+  now = () => Date.now(),
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 }) {
+  const deadline = now() + timeoutMs;
   let current = pr;
   for (let attempt = 0; attempt <= maxAttempts; attempt += 1) {
     if (current.user?.login !== expectedAuthor) {
@@ -145,16 +154,33 @@ export async function waitForPRHead({
         `PR #${current.number} has an unexpected author (${current.user?.login ?? 'unknown'}).`,
       );
     }
+    if (current.state !== 'open') {
+      throw new Error(
+        `PR #${current.number} is no longer open (state: ${current.state ?? 'unknown'}).`,
+      );
+    }
+    if (current.base?.ref !== expectedBase) {
+      throw new Error(
+        `PR #${current.number} targets unexpected base branch (${current.base?.ref ?? 'unknown'}), expected ${expectedBase}.`,
+      );
+    }
     if (current.head?.sha === expectedSha) {
       return current;
     }
-    if (attempt === maxAttempts) {
+    const remainingMs = deadline - now();
+    if (attempt === maxAttempts || remainingMs <= 0) {
       throw new Error(
         `PR #${current.number} head commit is ${current.head?.sha ?? 'unknown'}, expected ${expectedSha}.`,
       );
     }
-    await sleep(delayMs);
-    current = await fetchPR(current.number);
+    await sleep(Math.min(delayMs, remainingMs));
+    const requestTimeoutMs = deadline - now();
+    if (requestTimeoutMs <= 0) {
+      throw new Error(
+        `PR #${current.number} head commit is ${current.head?.sha ?? 'unknown'}, expected ${expectedSha}.`,
+      );
+    }
+    current = await fetchPR(current.number, requestTimeoutMs);
   }
 }
 
@@ -287,7 +313,11 @@ async function publish() {
       })),
     expectedAuthor: `${app.slug}[bot]`,
     expectedSha: commit.sha,
-    fetchPR: (number) => github(`${path}/pulls/${number}`, token),
+    expectedBase: 'main',
+    fetchPR: (number, requestTimeoutMs) =>
+      github(`${path}/pulls/${number}`, token, undefined, {
+        timeoutMs: requestTimeoutMs,
+      }),
   });
   console.log(`PR: ${pr.html_url}`);
 }

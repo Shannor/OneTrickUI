@@ -108,13 +108,20 @@ test('opens a draft only when requested', () => {
   );
 });
 
-test('returns immediately when PR author and head SHA already match', async () => {
-  let fetches = 0;
-  const pr = {
+function makePR(overrides = {}) {
+  return {
     number: 165,
+    state: 'open',
     user: { login: '1-trick-ticket-bot[bot]' },
-    head: { sha: 'new-sha' },
+    base: { ref: 'main' },
+    head: { sha: 'old-sha' },
+    ...overrides,
   };
+}
+
+test('returns immediately when PR author, state, base, and head SHA already match', async () => {
+  let fetches = 0;
+  const pr = makePR({ head: { sha: 'new-sha' } });
   const result = await waitForPRHead({
     pr,
     expectedAuthor: '1-trick-ticket-bot[bot]',
@@ -130,43 +137,36 @@ test('returns immediately when PR author and head SHA already match', async () =
 });
 
 test('polls until an existing PR head SHA catches up after commit creation', async () => {
-  const responses = [
-    {
-      number: 165,
-      user: { login: '1-trick-ticket-bot[bot]' },
-      head: { sha: 'old-sha' },
-    },
-    {
-      number: 165,
-      user: { login: '1-trick-ticket-bot[bot]' },
-      head: { sha: 'new-sha' },
-    },
-  ];
+  const responses = [makePR(), makePR({ head: { sha: 'new-sha' } })];
   let fetches = 0;
   const delays = [];
+  const timeouts = [];
+  let clock = 1000;
   const result = await waitForPRHead({
-    pr: {
-      number: 165,
-      user: { login: '1-trick-ticket-bot[bot]' },
-      head: { sha: 'old-sha' },
-    },
+    pr: makePR(),
     expectedAuthor: '1-trick-ticket-bot[bot]',
     expectedSha: 'new-sha',
     maxAttempts: 4,
     delayMs: 250,
-    fetchPR: async (number) => {
+    timeoutMs: 1000,
+    now: () => clock,
+    fetchPR: async (number, requestTimeoutMs) => {
       assert.equal(number, 165);
+      timeouts.push(requestTimeoutMs);
+      clock += 100;
       const next = responses[fetches];
       fetches += 1;
       return next;
     },
     sleep: async (ms) => {
       delays.push(ms);
+      clock += ms;
     },
   });
   assert.equal(result.head.sha, 'new-sha');
   assert.equal(fetches, 2);
   assert.deepEqual(delays, [250, 250]);
+  assert.deepEqual(timeouts, [750, 400]);
 });
 
 test('fails immediately without retrying on unexpected PR author', async () => {
@@ -174,11 +174,7 @@ test('fails immediately without retrying on unexpected PR author', async () => {
   await assert.rejects(
     () =>
       waitForPRHead({
-        pr: {
-          number: 165,
-          user: { login: 'someone-else' },
-          head: { sha: 'old-sha' },
-        },
+        pr: makePR({ user: { login: 'someone-else' } }),
         expectedAuthor: '1-trick-ticket-bot[bot]',
         expectedSha: 'new-sha',
         fetchPR: async () => {
@@ -192,13 +188,64 @@ test('fails immediately without retrying on unexpected PR author', async () => {
   assert.equal(fetches, 0);
 });
 
+test('fails if PR closes or retargets away from main during polling', async () => {
+  await assert.rejects(
+    () =>
+      waitForPRHead({
+        pr: makePR(),
+        expectedAuthor: '1-trick-ticket-bot[bot]',
+        expectedSha: 'new-sha',
+        fetchPR: async () =>
+          makePR({ state: 'closed', head: { sha: 'new-sha' } }),
+        sleep: async () => {},
+      }),
+    /no longer open \(state: closed\)/,
+  );
+
+  await assert.rejects(
+    () =>
+      waitForPRHead({
+        pr: makePR(),
+        expectedAuthor: '1-trick-ticket-bot[bot]',
+        expectedSha: 'new-sha',
+        fetchPR: async () =>
+          makePR({ base: { ref: 'develop' }, head: { sha: 'new-sha' } }),
+        sleep: async () => {},
+      }),
+    /unexpected base branch \(develop\), expected main/,
+  );
+});
+
+test('stops when the shared polling deadline expires', async () => {
+  let clock = 0;
+  let fetches = 0;
+  await assert.rejects(
+    () =>
+      waitForPRHead({
+        pr: makePR(),
+        expectedAuthor: '1-trick-ticket-bot[bot]',
+        expectedSha: 'new-sha',
+        maxAttempts: 5,
+        delayMs: 200,
+        timeoutMs: 300,
+        now: () => clock,
+        fetchPR: async () => {
+          fetches += 1;
+          clock += 200;
+          return makePR();
+        },
+        sleep: async (ms) => {
+          clock += ms;
+        },
+      }),
+    /PR #165 head commit is old-sha, expected new-sha/,
+  );
+  assert.equal(fetches, 1);
+});
+
 test('fails with observed and expected SHAs after exhausting retries', async () => {
   let fetches = 0;
-  const stale = {
-    number: 165,
-    user: { login: '1-trick-ticket-bot[bot]' },
-    head: { sha: 'old-sha' },
-  };
+  const stale = makePR();
   await assert.rejects(
     () =>
       waitForPRHead({
