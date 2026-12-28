@@ -142,7 +142,7 @@ export async function waitForPRHead({
   fetchPR,
   maxAttempts = 8,
   delayMs = 750,
-  timeoutMs = maxAttempts * delayMs,
+  timeoutMs = 15_000,
   now = () => Date.now(),
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 }) {
@@ -168,12 +168,12 @@ export async function waitForPRHead({
       return current;
     }
     const remainingMs = deadline - now();
-    if (attempt === maxAttempts || remainingMs <= 0) {
+    if (attempt === maxAttempts || remainingMs <= delayMs) {
       throw new Error(
         `PR #${current.number} head commit is ${current.head?.sha ?? 'unknown'}, expected ${expectedSha}.`,
       );
     }
-    await sleep(Math.min(delayMs, remainingMs));
+    await sleep(delayMs);
     const requestTimeoutMs = deadline - now();
     if (requestTimeoutMs <= 0) {
       throw new Error(

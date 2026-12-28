@@ -216,9 +216,10 @@ test('fails if PR closes or retargets away from main during polling', async () =
   );
 });
 
-test('stops when the shared polling deadline expires', async () => {
+test('stops early without sleeping up to the deadline when no request budget remains', async () => {
   let clock = 0;
   let fetches = 0;
+  const delays = [];
   await assert.rejects(
     () =>
       waitForPRHead({
@@ -227,20 +228,49 @@ test('stops when the shared polling deadline expires', async () => {
         expectedSha: 'new-sha',
         maxAttempts: 5,
         delayMs: 200,
-        timeoutMs: 300,
+        timeoutMs: 350,
         now: () => clock,
         fetchPR: async () => {
           fetches += 1;
-          clock += 200;
+          clock += 100;
           return makePR();
         },
         sleep: async (ms) => {
+          delays.push(ms);
           clock += ms;
         },
       }),
     /PR #165 head commit is old-sha, expected new-sha/,
   );
   assert.equal(fetches, 1);
+  assert.deepEqual(delays, [200]);
+});
+
+test('default schedule reserves request time so all eight polls can run', async () => {
+  let clock = 0;
+  let fetches = 0;
+  const delays = [];
+  const timeouts = [];
+  const result = await waitForPRHead({
+    pr: makePR(),
+    expectedAuthor: '1-trick-ticket-bot[bot]',
+    expectedSha: 'new-sha',
+    now: () => clock,
+    fetchPR: async (_number, requestTimeoutMs) => {
+      timeouts.push(requestTimeoutMs);
+      fetches += 1;
+      clock += 250;
+      return fetches === 8 ? makePR({ head: { sha: 'new-sha' } }) : makePR();
+    },
+    sleep: async (ms) => {
+      delays.push(ms);
+      clock += ms;
+    },
+  });
+  assert.equal(result.head.sha, 'new-sha');
+  assert.equal(fetches, 8);
+  assert.equal(delays.length, 8);
+  assert.ok(timeouts.every((ms) => ms > 0));
 });
 
 test('fails with observed and expected SHAs after exhausting retries', async () => {
