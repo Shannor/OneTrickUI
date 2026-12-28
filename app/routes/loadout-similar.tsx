@@ -62,7 +62,9 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     });
 
     return {
-      similarData: slimSimilarSnapshotPage(data),
+      similarData: slimSimilarSnapshotPage(data, {
+        includeWeaponTraits: similarityV2Enabled,
+      }),
       error: null,
       similarityV2Enabled,
     };

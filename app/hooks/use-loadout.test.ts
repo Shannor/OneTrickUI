@@ -1035,10 +1035,21 @@ describe('slimSnapshotForCard & slimSimilarSnapshotPage', () => {
     const cardSlim = slimSnapshotForCard(snapshot);
     expect(cardSlim.loadout?.[KINETIC_BUCKET]?.details?.sockets).toEqual([]);
 
-    const similarPage = slimSimilarSnapshotPage({
+    const defaultSimilarPage = slimSimilarSnapshotPage({
       target: snapshot,
       items: [makeSimilarSnapshot({ snapshot })],
     });
+    expect(
+      defaultSimilarPage.target.loadout?.[KINETIC_BUCKET]?.details?.sockets,
+    ).toEqual([]);
+
+    const similarPage = slimSimilarSnapshotPage(
+      {
+        target: snapshot,
+        items: [makeSimilarSnapshot({ snapshot })],
+      },
+      { includeWeaponTraits: true },
+    );
     expect(
       similarPage.target.loadout?.[KINETIC_BUCKET]?.details?.sockets,
     ).toEqual([

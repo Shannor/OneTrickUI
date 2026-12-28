@@ -110,6 +110,7 @@ export interface ArmorSetBonusDiffBadgeProps {
   candidateBonuses?: ArmorSetBonus[];
   targetBonuses?: ArmorSetBonus[];
   armorSets?: ArmorSetComparison;
+  unavailable?: boolean;
 }
 
 export function ArmorSetBonusDiffBadge({
@@ -117,8 +118,9 @@ export function ArmorSetBonusDiffBadge({
   candidateBonuses = [],
   targetBonuses = [],
   armorSets,
+  unavailable = false,
 }: ArmorSetBonusDiffBadgeProps) {
-  if (armorSets && !armorSets.available) {
+  if (unavailable || (armorSets && !armorSets.available)) {
     return (
       <Tooltip>
         <TooltipTrigger asChild>

@@ -188,6 +188,7 @@ export function SimilarLoadoutCandidateDiffBadges({
         candidateBonuses={snapshot.armorSetBonuses}
         targetBonuses={targetArmorSetBonuses}
         armorSets={similarityV2Enabled ? item.armorSets : undefined}
+        unavailable={similarityV2Enabled && !item.armorSets}
       />
 
       <Tooltip>

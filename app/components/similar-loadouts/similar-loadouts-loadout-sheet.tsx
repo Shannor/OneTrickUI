@@ -9,7 +9,7 @@ import type {
 import { calculateCombinedStats } from '~/calculations/precision';
 import { ArmorSetBonusPill } from '~/components/armor-set-bonuses';
 import { GearItemPill } from '~/components/gear-item-pill';
-import { LoadoutSnapshotBody } from '~/components/match-scoreboard/participant-loadout-sheet';
+import { LoadoutSnapshotBody } from '~/components/loadout-snapshot-body';
 import { Button } from '~/components/ui/button';
 import {
   Sheet,

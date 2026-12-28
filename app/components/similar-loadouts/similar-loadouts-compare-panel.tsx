@@ -101,7 +101,7 @@ function SlotCompareRow({
   comparison?: SlotComparison;
   emptyText?: string;
 }) {
-  const unavailable = comparison ? !comparison.available : false;
+  const unavailable = !comparison || !comparison.available;
   const differs = comparison ? comparison.available && !comparison.match : false;
 
   const removedHashes = new Set(
@@ -110,6 +110,15 @@ function SlotCompareRow({
   const addedHashes = new Set(
     (comparison?.added ?? []).map((perk) => String(perk.hash)),
   );
+
+  const isTargetDeltaOnly =
+    Boolean(comparison) &&
+    comparison?.target === undefined &&
+    comparison?.removed !== undefined;
+  const isCandidateDeltaOnly =
+    Boolean(comparison) &&
+    comparison?.candidate === undefined &&
+    comparison?.added !== undefined;
 
   let diffState: 'unavailable' | 'differ' | 'match' = 'match';
   if (unavailable) {
@@ -149,12 +158,19 @@ function SlotCompareRow({
         )}
         {unavailable && <UnavailableValue />}
         {!unavailable && comparison && (
-          <ComparePerkChips
-            perks={comparison.target ?? comparison.removed}
-            highlightedHashes={differs ? removedHashes : undefined}
-            highlightClassName="border-red-500/40 bg-red-500/10 font-medium text-red-900 dark:text-red-200"
-            emptyText={emptyText}
-          />
+          <>
+            {isTargetDeltaOnly && (
+              <span className="text-[11px] font-medium text-muted-foreground">
+                Removed
+              </span>
+            )}
+            <ComparePerkChips
+              perks={comparison.target ?? comparison.removed}
+              highlightedHashes={differs ? removedHashes : undefined}
+              highlightClassName="border-red-500/40 bg-red-500/10 font-medium text-red-900 dark:text-red-200"
+              emptyText={isTargetDeltaOnly ? 'No removed items' : emptyText}
+            />
+          </>
         )}
       </div>
 
@@ -169,12 +185,19 @@ function SlotCompareRow({
         )}
         {unavailable && <UnavailableValue />}
         {!unavailable && comparison && (
-          <ComparePerkChips
-            perks={comparison.candidate ?? comparison.added}
-            highlightedHashes={differs ? addedHashes : undefined}
-            highlightClassName="border-emerald-500/40 bg-emerald-500/10 font-medium text-emerald-900 dark:text-emerald-200"
-            emptyText={emptyText}
-          />
+          <>
+            {isCandidateDeltaOnly && (
+              <span className="text-[11px] font-medium text-muted-foreground">
+                Added
+              </span>
+            )}
+            <ComparePerkChips
+              perks={comparison.candidate ?? comparison.added}
+              highlightedHashes={differs ? addedHashes : undefined}
+              highlightClassName="border-emerald-500/40 bg-emerald-500/10 font-medium text-emerald-900 dark:text-emerald-200"
+              emptyText={isCandidateDeltaOnly ? 'No added items' : emptyText}
+            />
+          </>
         )}
       </div>
     </div>
@@ -296,60 +319,54 @@ export function SimilarLoadoutsComparePanel({
           emptyText="No active traits"
         />
 
-        {item.subclass && (
-          <>
-            <SlotCompareRow
-              label="Super"
-              comparison={item.subclass.super}
-            />
-            <SlotCompareRow
-              label="Aspects"
-              comparison={item.subclass.aspects}
-            />
-            <SlotCompareRow
-              label="Fragments"
-              comparison={item.subclass.fragments}
-            />
-          </>
-        )}
+        <SlotCompareRow
+          label="Super"
+          comparison={item.subclass?.super}
+        />
+        <SlotCompareRow
+          label="Aspects"
+          comparison={item.subclass?.aspects}
+        />
+        <SlotCompareRow
+          label="Fragments"
+          comparison={item.subclass?.fragments}
+        />
 
-        {item.armorSets && (
-          <div
-            data-testid="compare-row-armor-sets"
-            className={cn(
-              'grid grid-cols-1 gap-2 py-2.5 sm:grid-cols-[7.5rem_minmax(0,1fr)_minmax(0,1fr)] sm:items-start sm:gap-3',
-              !item.armorSets.available &&
-                '-mx-2 rounded-sm bg-amber-500/5 px-2',
-              item.armorSets.available &&
-                (!item.armorSets.bonusMatch || !item.armorSets.pieceMatch) &&
-                '-mx-2 rounded-sm bg-sky-500/5 px-2',
-            )}
-          >
-            <div className="text-xs font-semibold text-foreground">
-              Armor Sets
-            </div>
-            <div className="flex min-w-0 flex-col gap-1">
-              <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground sm:hidden">
-                Primary Target
-              </span>
-              {item.armorSets.available ? (
-                <ArmorSetList sets={item.armorSets.targetSets} />
-              ) : (
-                <UnavailableValue />
-              )}
-            </div>
-            <div className="flex min-w-0 flex-col gap-1">
-              <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground sm:hidden">
-                This Loadout
-              </span>
-              {item.armorSets.available ? (
-                <ArmorSetList sets={item.armorSets.candidateSets} />
-              ) : (
-                <UnavailableValue />
-              )}
-            </div>
+        <div
+          data-testid="compare-row-armor-sets"
+          className={cn(
+            'grid grid-cols-1 gap-2 py-2.5 sm:grid-cols-[7.5rem_minmax(0,1fr)_minmax(0,1fr)] sm:items-start sm:gap-3',
+            (!item.armorSets || !item.armorSets.available) &&
+              '-mx-2 rounded-sm bg-amber-500/5 px-2',
+            item.armorSets?.available &&
+              (!item.armorSets.bonusMatch || !item.armorSets.pieceMatch) &&
+              '-mx-2 rounded-sm bg-sky-500/5 px-2',
+          )}
+        >
+          <div className="text-xs font-semibold text-foreground">
+            Armor Sets
           </div>
-        )}
+          <div className="flex min-w-0 flex-col gap-1">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground sm:hidden">
+              Primary Target
+            </span>
+            {item.armorSets?.available ? (
+              <ArmorSetList sets={item.armorSets.targetSets} />
+            ) : (
+              <UnavailableValue />
+            )}
+          </div>
+          <div className="flex min-w-0 flex-col gap-1">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground sm:hidden">
+              This Loadout
+            </span>
+            {item.armorSets?.available ? (
+              <ArmorSetList sets={item.armorSets.candidateSets} />
+            ) : (
+              <UnavailableValue />
+            )}
+          </div>
+        </div>
 
         <div
           data-testid="compare-row-exotic-armor"

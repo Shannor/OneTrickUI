@@ -767,10 +767,19 @@ export function slimSnapshotForCard(
   return slimSnapshot(snapshot, 'subclass', 'weapon');
 }
 
+export interface SlimComparisonOptions {
+  includeWeaponTraits?: boolean;
+}
+
 export function slimSnapshotForComparison(
   snapshot: CharacterSnapshot,
+  options?: SlimComparisonOptions,
 ): CharacterSnapshot {
-  return slimSnapshot(snapshot, 'subclass-comparison', 'weapon-comparison');
+  return slimSnapshot(
+    snapshot,
+    'subclass-comparison',
+    options?.includeWeaponTraits ? 'weapon-comparison' : 'weapon',
+  );
 }
 
 function slimSnapshot(
@@ -829,13 +838,14 @@ function slimSnapshot(
 
 export function slimSimilarSnapshotPage(
   page: GetSimilarSnapshotsResponse,
+  options?: SlimComparisonOptions,
 ): GetSimilarSnapshotsResponse {
   return {
     ...page,
-    target: slimSnapshotForComparison(page.target),
+    target: slimSnapshotForComparison(page.target, options),
     items: page.items.map((item) => ({
       ...item,
-      snapshot: slimSnapshotForComparison(item.snapshot),
+      snapshot: slimSnapshotForComparison(item.snapshot, options),
     })),
   };
 }

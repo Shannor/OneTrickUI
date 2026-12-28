@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Loader2,
 } from 'lucide-react';
+import { useMemo } from 'react';
 import type {
   CharacterSnapshot,
   PlayerStats,
@@ -27,7 +28,10 @@ import {
 } from '~/components/ui/dialog';
 import { cn } from '~/lib/utils';
 
-import { getCandidateComparisonNotes } from './similar-loadouts-utils';
+import {
+  type ComparisonNote,
+  getCandidateComparisonNotes,
+} from './similar-loadouts-utils';
 
 export interface SimilarLoadoutsConfirmDialogProps {
   open: boolean;
@@ -45,19 +49,18 @@ export interface SimilarLoadoutsConfirmDialogProps {
 }
 
 function CandidateReviewRow({
-  target,
   item,
+  notes,
   statsMap,
   countMap,
 }: {
-  target: CharacterSnapshot;
   item: SimilarSnapshotItem;
+  notes: ComparisonNote[];
   statsMap: Record<string, PlayerStats>;
   countMap: Record<string, number>;
 }) {
   const { snapshot } = item;
   const stats = calculateCombinedStats(snapshot.id, [], statsMap, countMap);
-  const notes = getCandidateComparisonNotes(item, target, true);
 
   return (
     <div
@@ -135,10 +138,22 @@ export function SimilarLoadoutsConfirmDialog({
   errorMessage,
   onConfirm,
 }: SimilarLoadoutsConfirmDialogProps) {
-  const hasUnavailableWarnings = selectedItems.some((item) =>
-    getCandidateComparisonNotes(item, target, true).some(
-      (note) => note.kind === 'unavailable',
-    ),
+  const reviewRows = useMemo(
+    () =>
+      open
+        ? selectedItems.map((item) => ({
+            item,
+            notes: getCandidateComparisonNotes(item, target, true),
+          }))
+        : [],
+    [open, selectedItems, target],
+  );
+  const hasUnavailableWarnings = useMemo(
+    () =>
+      reviewRows.some(({ notes }) =>
+        notes.some((note) => note.kind === 'unavailable'),
+      ),
+    [reviewRows],
   );
 
   const count = selectedItems.length;
@@ -215,11 +230,11 @@ export function SimilarLoadoutsConfirmDialog({
               Loadouts to Merge ({count})
             </h4>
             <div className="divide-y divide-border rounded-lg border border-border bg-muted/20">
-              {selectedItems.map((item) => (
+              {reviewRows.map(({ item, notes }) => (
                 <CandidateReviewRow
                   key={item.snapshot.id}
-                  target={target}
                   item={item}
+                  notes={notes}
                   statsMap={statsMap}
                   countMap={countMap}
                 />
