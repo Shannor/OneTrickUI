@@ -1,5 +1,5 @@
 import { formatDistanceToNow } from 'date-fns';
-import { Activity, Clock, Gamepad2, SwordsIcon } from 'lucide-react';
+import { Activity, Clock, SwordsIcon } from 'lucide-react';
 import { Link } from 'react-router';
 import type { FireteamSessionOutcome } from '~/api';
 import { CompDivisionSnapshot } from '~/components/comp-tracking';
@@ -45,7 +45,6 @@ export function ActiveMemberSession({
 
   const compTracking = session.compTracking;
   const isCompTracking = Boolean(compTracking?.enabled || session.trackComp);
-  const hasGameCount = session.aggregateIds !== undefined;
   const startedRelative = formatStartedRelative(session.startedAt);
 
   return (
@@ -60,26 +59,18 @@ export function ActiveMemberSession({
             Active Session
           </span>
         </div>
-        {hasGameCount ? (
-          <Badge variant="outline" className="gap-1 text-xs font-normal">
-            <Gamepad2 className="h-3.5 w-3.5 text-muted-foreground" />
-            {session.aggregateIds?.length ?? 0}{' '}
-            {session.aggregateIds?.length === 1 ? 'game' : 'games'}
-          </Badge>
-        ) : (
-          startedRelative && (
-            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-              <Clock className="h-3 w-3 shrink-0" />
-              <span>Started {startedRelative}</span>
-            </span>
-          )
+        {startedRelative && (
+          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+            <Clock className="h-3 w-3 shrink-0" />
+            <span>Started {startedRelative}</span>
+          </span>
         )}
       </div>
 
-      {(session.name || hasGameCount) && (
+      {session.name && (
         <div className="flex items-center gap-2 text-sm font-medium">
           <Activity className="h-4 w-4 shrink-0 text-primary" />
-          <span className="truncate">{session.name || 'Current Session'}</span>
+          <span className="truncate">{session.name}</span>
         </div>
       )}
 

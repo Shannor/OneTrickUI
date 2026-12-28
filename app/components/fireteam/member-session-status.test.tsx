@@ -104,13 +104,16 @@ describe('ActiveMemberSession', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('renders active session badge, title, games count and link when status is pending', () => {
+  it('renders active session badge, title, started time and link without a match count badge', () => {
     const router = createMemoryRouter([
       {
         path: '/',
         element: (
           <ActiveMemberSession
-            session={mockPendingSession}
+            session={{
+              ...mockPendingSession,
+              startedAt: new Date(Date.now() - 5 * 60 * 1000),
+            }}
             userId="user-1"
             characterId="char-100"
           />
@@ -125,13 +128,47 @@ describe('ActiveMemberSession', () => {
       screen.getByText('Active Session').closest('[data-status="active"]'),
     ).toBeInTheDocument();
     expect(screen.getByText('PvP Trials Grind')).toBeInTheDocument();
-    expect(screen.getByText('3 games')).toBeInTheDocument();
+    expect(screen.getByText(/Started .* ago/i)).toBeInTheDocument();
+    expect(screen.queryByText(/games?/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/match(es)?/i)).not.toBeInTheDocument();
 
     const link = screen.getByRole('link', { name: /view live session/i });
     expect(link).toHaveAttribute(
       'href',
       '/profile/user-1/c/char-100/sessions/sess-123',
     );
+  });
+
+  it('does not render a count badge or Current Session fallback when started with empty aggregateIds and no name', () => {
+    const newlyStartedSession: MemberSessionData = {
+      id: 'sess-new-1',
+      userId: 'user-1',
+      characterId: 'char-100',
+      status: 'pending',
+      startedAt: new Date(Date.now() - 10 * 1000),
+      aggregateIds: [],
+    };
+
+    const router = createMemoryRouter([
+      {
+        path: '/',
+        element: (
+          <ActiveMemberSession
+            session={newlyStartedSession}
+            bulkOutcome="started"
+            userId="user-1"
+            characterId="char-100"
+          />
+        ),
+      },
+    ]);
+
+    render(<RouterProvider router={router} />);
+
+    expect(screen.getByText('Active Session')).toBeInTheDocument();
+    expect(screen.getByText(/Started .* ago/i)).toBeInTheDocument();
+    expect(screen.queryByText(/0 games/i)).not.toBeInTheDocument();
+    expect(screen.queryByText('Current Session')).not.toBeInTheDocument();
   });
 
   it('renders starting Competitive division on active fireteam member session when compTracking is enabled', () => {
