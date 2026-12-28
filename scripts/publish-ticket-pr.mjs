@@ -65,10 +65,10 @@ async function github(
   return response.json();
 }
 
-function stagedChanges() {
+function stagedChangesWith(runGit) {
   const additions = [];
   const deletions = [];
-  const raw = git([
+  const raw = runGit([
     'diff',
     '--cached',
     '--raw',
@@ -106,7 +106,7 @@ function stagedChanges() {
     } else {
       additions.push({
         path,
-        contents: git(['cat-file', 'blob', newBlob]).toString('base64'),
+        contents: runGit(['cat-file', 'blob', newBlob]).toString('base64'),
       });
     }
   }
@@ -184,25 +184,62 @@ export async function waitForPRHead({
   }
 }
 
-async function publish() {
-  const { repo, headline, title, bodyFile, draft } = parsePublishArguments(
-    process.argv.slice(2),
-  );
-  const appId = process.env.ONETRICK_APP_ID ?? '';
-  const installationId = process.env.ONETRICK_APP_INSTALLATION_ID ?? '';
-  const keyReference = process.env.ONETRICK_APP_KEY_DOCUMENT ?? '';
+export async function publish(
+  args = process.argv.slice(2),
+  {
+    env = process.env,
+    fetchImpl = fetch,
+    getAppJWT = appJWT,
+    runGit = git,
+    sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    now = () => Date.now(),
+    log = console.log,
+    timeoutMs = 15_000,
+    delayMs = 750,
+    readFile = (filePath) => readFileSync(filePath, 'utf8'),
+  } = {},
+) {
+  const githubRequest = async (
+    path,
+    token,
+    body,
+    { allowMissing = false, timeoutMs: reqTimeoutMs = 60_000 } = {},
+  ) => {
+    const response = await fetchImpl(`https://api.github.com${path}`, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: {
+        authorization: `Bearer ${token}`,
+        accept: 'application/vnd.github+json',
+        'content-type': 'application/json',
+        'x-github-api-version': '2022-11-28',
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      redirect: 'error',
+      signal: AbortSignal.timeout(reqTimeoutMs),
+    });
+    if (allowMissing && response.status === 404) return null;
+    if (!response.ok) {
+      throw new Error(`${path} returned HTTP ${response.status}`);
+    }
+    return response.json();
+  };
+  const { repo, headline, title, bodyFile, draft } =
+    parsePublishArguments(args);
+  const appId = env.ONETRICK_APP_ID ?? '';
+  const installationId = env.ONETRICK_APP_INSTALLATION_ID ?? '';
+  const keyReference = env.ONETRICK_APP_KEY_DOCUMENT ?? '';
   if (
     !/^\d+$/.test(appId) ||
     !/^\d+$/.test(installationId) ||
     !/^[^/]+\/[^/]+$/.test(keyReference) ||
-    !process.env.OP_SERVICE_ACCOUNT_TOKEN
+    !env.OP_SERVICE_ACCOUNT_TOKEN
   ) {
     throw new Error(
       'Configure ONETRICK_APP_ID, ONETRICK_APP_INSTALLATION_ID, ONETRICK_APP_KEY_DOCUMENT (vault/document), and OP_SERVICE_ACCOUNT_TOKEN.',
     );
   }
-  const body = readFileSync(bodyFile, 'utf8');
-  const branch = git(['branch', '--show-current']).toString().trim();
+  const body = readFile(bodyFile);
+  const branch = runGit(['branch', '--show-current']).toString().trim();
   const ticket =
     /^(?:feat|fix|refactor|perf|chore|docs)\/ot-(\d+)(?:-[a-z0-9-]+)?$/.exec(
       branch,
@@ -217,17 +254,17 @@ async function publish() {
     );
   }
 
-  const fileChanges = stagedChanges();
+  const fileChanges = stagedChangesWith(runGit);
   if (!fileChanges.additions.length && !fileChanges.deletions.length) {
     throw new Error('Stage the reviewed changes before publishing.');
   }
-  const head = git(['rev-parse', 'HEAD']).toString().trim();
-  const tree = git(['write-tree']).toString().trim();
-  const jwt = appJWT(appId, keyReference);
-  const app = await github('/app', jwt);
+  const head = runGit(['rev-parse', 'HEAD']).toString().trim();
+  const tree = runGit(['write-tree']).toString().trim();
+  const jwt = getAppJWT(appId, keyReference);
+  const app = await githubRequest('/app', jwt);
   if (String(app.id) !== appId || app.owner?.login !== owner)
     throw new Error('Unexpected GitHub App identity.');
-  const { token } = await github(
+  const { token } = await githubRequest(
     `/app/installations/${installationId}/access_tokens`,
     jwt,
     {
@@ -236,7 +273,7 @@ async function publish() {
     },
   );
   const path = `/repos/${owner}/${repo}`;
-  const remoteRef = await github(
+  const remoteRef = await githubRequest(
     `${path}/git/ref/heads/${branch}`,
     token,
     undefined,
@@ -244,7 +281,10 @@ async function publish() {
   );
   let commit;
   if (remoteRef && remoteRef.object.sha !== head) {
-    commit = await github(`${path}/git/commits/${remoteRef.object.sha}`, token);
+    commit = await githubRequest(
+      `${path}/git/commits/${remoteRef.object.sha}`,
+      token,
+    );
     if (
       commit.tree.sha !== tree ||
       commit.parents.length !== 1 ||
@@ -258,12 +298,12 @@ async function publish() {
     }
   } else {
     if (!remoteRef) {
-      await github(`${path}/git/refs`, token, {
+      await githubRequest(`${path}/git/refs`, token, {
         ref: `refs/heads/${branch}`,
         sha: head,
       });
     }
-    const result = await github('/graphql', token, {
+    const result = await githubRequest('/graphql', token, {
       query: `mutation Publish($input: CreateCommitOnBranchInput!) {
         createCommitOnBranch(input: $input) { commit { oid } }
       }`,
@@ -286,25 +326,25 @@ async function publish() {
           'GitHub did not return a commit.',
       );
     }
-    commit = await github(`${path}/git/commits/${oid}`, token);
+    commit = await githubRequest(`${path}/git/commits/${oid}`, token);
     if (commit.tree.sha !== tree || !commit.verification?.verified) {
       throw new Error(
         `GitHub commit ${oid} did not match the staged tree or failed signature verification. No PR opened.`,
       );
     }
   }
-  console.log(`Verified commit: ${commit.html_url}`);
+  log(`Verified commit: ${commit.html_url}`);
 
   const query = new URLSearchParams({
     state: 'open',
     head: `${owner}:${branch}`,
     base: 'main',
   });
-  const openPRs = await github(`${path}/pulls?${query}`, token);
+  const openPRs = await githubRequest(`${path}/pulls?${query}`, token);
   const pr = await waitForPRHead({
     pr:
       openPRs[0] ??
-      (await github(`${path}/pulls`, token, {
+      (await githubRequest(`${path}/pulls`, token, {
         title,
         body,
         head: branch,
@@ -314,12 +354,16 @@ async function publish() {
     expectedAuthor: `${app.slug}[bot]`,
     expectedSha: commit.sha,
     expectedBase: 'main',
+    timeoutMs,
+    delayMs,
+    now,
+    sleep,
     fetchPR: (number, requestTimeoutMs) =>
-      github(`${path}/pulls/${number}`, token, undefined, {
+      githubRequest(`${path}/pulls/${number}`, token, undefined, {
         timeoutMs: requestTimeoutMs,
       }),
   });
-  console.log(`PR: ${pr.html_url}`);
+  log(`PR: ${pr.html_url}`);
 }
 
 if (

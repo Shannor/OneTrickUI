@@ -5,7 +5,11 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'vitest';
 
-import { parsePublishArguments, waitForPRHead } from './publish-ticket-pr.mjs';
+import {
+  parsePublishArguments,
+  publish,
+  waitForPRHead,
+} from './publish-ticket-pr.mjs';
 
 const publisher = resolve('scripts/publish-ticket-pr.mjs');
 
@@ -271,6 +275,148 @@ test('default schedule reserves request time so all eight polls can run', async 
   assert.equal(fetches, 8);
   assert.equal(delays.length, 8);
   assert.ok(timeouts.every((ms) => ms > 0));
+});
+
+test('publish polls existing PR by number with remaining deadline and does not open a duplicate PR', async () => {
+  const requests = [];
+  const logs = [];
+  let clock = 0;
+  let createPRCalls = 0;
+  const oldSha = '1111111111111111111111111111111111111111';
+  const newSha = '2222222222222222222222222222222222222222';
+  const treeSha = '3333333333333333333333333333333333333333';
+  const prUrl = 'https://github.com/Shannor/OneTrick/pull/165';
+
+  const originalTimeout = AbortSignal.timeout;
+  const observedTimeouts = [];
+  AbortSignal.timeout = (ms) => {
+    observedTimeouts.push(ms);
+    return originalTimeout.call(AbortSignal, ms);
+  };
+
+  try {
+    await publish(
+      [
+        'OneTrick',
+        'fix(snapshot): test catch-up (OT-197)',
+        '[OT-197]: Test catch-up',
+        'pr-body.md',
+      ],
+      {
+        env: fakeConfig,
+        timeoutMs: 2000,
+        delayMs: 200,
+        now: () => clock,
+        sleep: async (ms) => {
+          clock += ms;
+        },
+        readFile: () => 'body',
+        getAppJWT: () => 'jwt',
+        log: (line) => logs.push(line),
+        runGit: (args) => {
+          const cmd = args.join(' ');
+          if (cmd === 'branch --show-current') {
+            return Buffer.from('fix/ot-197-test\n');
+          }
+          if (cmd.startsWith('diff --cached')) {
+            return Buffer.from(
+              ':000000 100644 0000000000000000000000000000000000000000 4444444444444444444444444444444444444444 A\0a.txt\0',
+            );
+          }
+          if (cmd.startsWith('cat-file blob')) {
+            return Buffer.from('hello');
+          }
+          if (cmd === 'rev-parse HEAD') {
+            return Buffer.from(`${oldSha}\n`);
+          }
+          if (cmd === 'write-tree') {
+            return Buffer.from(`${treeSha}\n`);
+          }
+          throw new Error(`Unexpected git args: ${cmd}`);
+        },
+        fetchImpl: async (url, init) => {
+          const { pathname } = new URL(url);
+          const method = init.method;
+          requests.push({ method, pathname });
+          const json = (data) =>
+            new Response(JSON.stringify(data), {
+              status: 200,
+              headers: { 'content-type': 'application/json' },
+            });
+          if (pathname === '/app') {
+            return json({
+              id: 1,
+              slug: '1-trick-ticket-bot',
+              owner: { login: 'Shannor' },
+            });
+          }
+          if (pathname === '/app/installations/2/access_tokens') {
+            return json({ token: 'inst-token' });
+          }
+          if (
+            pathname === '/repos/Shannor/OneTrick/git/ref/heads/fix/ot-197-test'
+          ) {
+            return json({ object: { sha: oldSha } });
+          }
+          if (pathname === '/graphql') {
+            return json({
+              data: { createCommitOnBranch: { commit: { oid: newSha } } },
+            });
+          }
+          if (pathname === `/repos/Shannor/OneTrick/git/commits/${newSha}`) {
+            return json({
+              sha: newSha,
+              html_url: `https://github.com/Shannor/OneTrick/commit/${newSha}`,
+              tree: { sha: treeSha },
+              verification: { verified: true },
+            });
+          }
+          if (
+            pathname === '/repos/Shannor/OneTrick/pulls' &&
+            method === 'GET'
+          ) {
+            return json([
+              makePR({
+                number: 165,
+                html_url: prUrl,
+                head: { sha: oldSha },
+              }),
+            ]);
+          }
+          if (
+            pathname === '/repos/Shannor/OneTrick/pulls' &&
+            method === 'POST'
+          ) {
+            createPRCalls += 1;
+            return json({});
+          }
+          if (pathname === '/repos/Shannor/OneTrick/pulls/165') {
+            return json(
+              makePR({
+                number: 165,
+                html_url: prUrl,
+                head: { sha: newSha },
+              }),
+            );
+          }
+          throw new Error(`Unexpected fetch: ${method} ${url}`);
+        },
+      },
+    );
+  } finally {
+    AbortSignal.timeout = originalTimeout;
+  }
+
+  assert.equal(createPRCalls, 0);
+  assert.ok(
+    requests.some(
+      (r) =>
+        r.method === 'GET' &&
+        r.pathname === '/repos/Shannor/OneTrick/pulls/165',
+    ),
+  );
+  assert.equal(observedTimeouts.at(-1), 1800);
+  assert.ok(logs.includes(`PR: ${prUrl}`));
 });
 
 test('fails with observed and expected SHAs after exhausting retries', async () => {
