@@ -101,8 +101,7 @@ const mixedMembers: FireteamMember[] = [
 type FireteamLoaderData = ComponentProps<typeof Fireteam>['loaderData'];
 
 function renderFireteamRoute(
-  loaderData: Partial<FireteamLoaderData> &
-    Pick<FireteamLoaderData, 'members'>,
+  loaderData: Partial<FireteamLoaderData> & Pick<FireteamLoaderData, 'members'>,
   options: {
     action?: (args: { request: Request }) => Promise<unknown>;
     useRealAction?: boolean;
@@ -572,16 +571,12 @@ describe('Fireteam Route Component', () => {
     );
     expect(screen.getByText('1 Active')).toBeInTheDocument();
 
-    expect(
-      screen.getByRole('button', { name: 'Retry in 4s' }),
-    ).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Retry in 4s' })).toBeDisabled();
 
     await act(async () => {
       vi.advanceTimersByTime(1000);
     });
-    expect(
-      screen.getByRole('button', { name: 'Retry in 3s' }),
-    ).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Retry in 3s' })).toBeDisabled();
 
     await act(async () => {
       vi.advanceTimersByTime(3000);
@@ -694,7 +689,9 @@ describe('Fireteam Route Component', () => {
     expect(screen.getByText('Pinned for this start')).toBeInTheDocument();
 
     await user.click(
-      screen.getByRole('button', { name: /reset to auto \(online guardian\)/i }),
+      screen.getByRole('button', {
+        name: /reset to auto \(online guardian\)/i,
+      }),
     );
     expect(
       screen.getByRole('button', { name: /auto \(online guardian\)/i }),
@@ -1043,11 +1040,10 @@ describe('Fireteam Route Component', () => {
       expect(
         screen.getByText('Started 1 session; skipped 1 already active.'),
       ).toBeInTheDocument();
+      expect(toast.success).toHaveBeenCalledWith(
+        'Started 1 session; skipped 1 already active.',
+      );
     });
-
-    expect(toast.success).toHaveBeenCalledWith(
-      'Started 1 session; skipped 1 already active.',
-    );
     expect(screen.getByText('Already Active (Skipped)')).toBeInTheDocument();
     expect(screen.getByText('Started via Fireteam')).toBeInTheDocument();
     expect(
