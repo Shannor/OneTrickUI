@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'vitest';
 
-import { parsePublishArguments } from './publish-ticket-pr.mjs';
+import { parsePublishArguments, waitForPRHead } from './publish-ticket-pr.mjs';
 
 const publisher = resolve('scripts/publish-ticket-pr.mjs');
 
@@ -106,4 +106,114 @@ test('opens a draft only when requested', () => {
     () => parsePublishArguments([...args, '--drfat']),
     /Unknown option/,
   );
+});
+
+test('returns immediately when PR author and head SHA already match', async () => {
+  let fetches = 0;
+  const pr = {
+    number: 165,
+    user: { login: '1-trick-ticket-bot[bot]' },
+    head: { sha: 'new-sha' },
+  };
+  const result = await waitForPRHead({
+    pr,
+    expectedAuthor: '1-trick-ticket-bot[bot]',
+    expectedSha: 'new-sha',
+    fetchPR: async () => {
+      fetches += 1;
+      return pr;
+    },
+    sleep: async () => {},
+  });
+  assert.equal(result, pr);
+  assert.equal(fetches, 0);
+});
+
+test('polls until an existing PR head SHA catches up after commit creation', async () => {
+  const responses = [
+    {
+      number: 165,
+      user: { login: '1-trick-ticket-bot[bot]' },
+      head: { sha: 'old-sha' },
+    },
+    {
+      number: 165,
+      user: { login: '1-trick-ticket-bot[bot]' },
+      head: { sha: 'new-sha' },
+    },
+  ];
+  let fetches = 0;
+  const delays = [];
+  const result = await waitForPRHead({
+    pr: {
+      number: 165,
+      user: { login: '1-trick-ticket-bot[bot]' },
+      head: { sha: 'old-sha' },
+    },
+    expectedAuthor: '1-trick-ticket-bot[bot]',
+    expectedSha: 'new-sha',
+    maxAttempts: 4,
+    delayMs: 250,
+    fetchPR: async (number) => {
+      assert.equal(number, 165);
+      const next = responses[fetches];
+      fetches += 1;
+      return next;
+    },
+    sleep: async (ms) => {
+      delays.push(ms);
+    },
+  });
+  assert.equal(result.head.sha, 'new-sha');
+  assert.equal(fetches, 2);
+  assert.deepEqual(delays, [250, 250]);
+});
+
+test('fails immediately without retrying on unexpected PR author', async () => {
+  let fetches = 0;
+  await assert.rejects(
+    () =>
+      waitForPRHead({
+        pr: {
+          number: 165,
+          user: { login: 'someone-else' },
+          head: { sha: 'old-sha' },
+        },
+        expectedAuthor: '1-trick-ticket-bot[bot]',
+        expectedSha: 'new-sha',
+        fetchPR: async () => {
+          fetches += 1;
+          return null;
+        },
+        sleep: async () => {},
+      }),
+    /unexpected author \(someone-else\)/,
+  );
+  assert.equal(fetches, 0);
+});
+
+test('fails with observed and expected SHAs after exhausting retries', async () => {
+  let fetches = 0;
+  const stale = {
+    number: 165,
+    user: { login: '1-trick-ticket-bot[bot]' },
+    head: { sha: 'old-sha' },
+  };
+  await assert.rejects(
+    () =>
+      waitForPRHead({
+        pr: stale,
+        expectedAuthor: '1-trick-ticket-bot[bot]',
+        expectedSha: 'new-sha',
+        maxAttempts: 2,
+        delayMs: 10,
+        fetchPR: async () => {
+          fetches += 1;
+          return stale;
+        },
+        sleep: async () => {},
+      }),
+    /PR #165 head commit is old-sha, expected new-sha/,
+  );
+  assert.equal(fetches, 2);
 });

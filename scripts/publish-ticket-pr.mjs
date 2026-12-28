@@ -129,6 +129,35 @@ export function parsePublishArguments(args) {
   return { repo, headline, title, bodyFile, draft: values.draft };
 }
 
+export async function waitForPRHead({
+  pr,
+  expectedAuthor,
+  expectedSha,
+  fetchPR,
+  maxAttempts = 8,
+  delayMs = 750,
+  sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+}) {
+  let current = pr;
+  for (let attempt = 0; attempt <= maxAttempts; attempt += 1) {
+    if (current.user?.login !== expectedAuthor) {
+      throw new Error(
+        `PR #${current.number} has an unexpected author (${current.user?.login ?? 'unknown'}).`,
+      );
+    }
+    if (current.head?.sha === expectedSha) {
+      return current;
+    }
+    if (attempt === maxAttempts) {
+      throw new Error(
+        `PR #${current.number} head commit is ${current.head?.sha ?? 'unknown'}, expected ${expectedSha}.`,
+      );
+    }
+    await sleep(delayMs);
+    current = await fetchPR(current.number);
+  }
+}
+
 async function publish() {
   const { repo, headline, title, bodyFile, draft } = parsePublishArguments(
     process.argv.slice(2),
@@ -246,20 +275,20 @@ async function publish() {
     base: 'main',
   });
   const openPRs = await github(`${path}/pulls?${query}`, token);
-  const pr =
-    openPRs[0] ??
-    (await github(`${path}/pulls`, token, {
-      title,
-      body,
-      head: branch,
-      base: 'main',
-      draft,
-    }));
-  if (pr.user?.login !== `${app.slug}[bot]` || pr.head.sha !== commit.sha) {
-    throw new Error(
-      `PR #${pr.number} has an unexpected author or head commit.`,
-    );
-  }
+  const pr = await waitForPRHead({
+    pr:
+      openPRs[0] ??
+      (await github(`${path}/pulls`, token, {
+        title,
+        body,
+        head: branch,
+        base: 'main',
+        draft,
+      })),
+    expectedAuthor: `${app.slug}[bot]`,
+    expectedSha: commit.sha,
+    fetchPR: (number) => github(`${path}/pulls/${number}`, token),
+  });
   console.log(`PR: ${pr.html_url}`);
 }
 
