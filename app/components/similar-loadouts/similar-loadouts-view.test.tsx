@@ -1528,4 +1528,233 @@ describe('SimilarLoadoutsView with similarityV2Enabled', () => {
     });
     expect(mergeSnapshots).toHaveBeenCalledTimes(2);
   });
+
+  it('derives V2 armor set labels and headings from item.armorSets and shows active bonus perks', async () => {
+    const manifestFallbackData: GetSimilarSnapshotsResponse = {
+      target: makeSnapshot({ id: 'fb-target', name: 'Target Fallback' }),
+      items: [
+        makeSimilarSnapshot({
+          snapshot: makeSnapshot({
+            id: 'fb-match',
+            name: 'Fallback Match',
+            armorSetBonuses: [],
+          }),
+          tier: 'high',
+          exoticArmorMatch: true,
+          powerWeaponMatch: true,
+          armorSetBonusMatch: true,
+          weaponTraits: {
+            kinetic: { available: true, match: true },
+            energy: { available: true, match: true },
+          },
+          armorSets: {
+            available: true,
+            bonusMatch: true,
+            pieceMatch: true,
+            targetSets: [
+              {
+                setHash: 10n,
+                setName: 'Iron Banner',
+                pieceCount: 2,
+                activePerks: [
+                  {
+                    hash: 101n,
+                    name: 'Iron Resolve',
+                    description: 'desc',
+                    iconPath: '',
+                    requiredSetCount: 2,
+                  },
+                ],
+              },
+            ],
+            candidateSets: [
+              {
+                setHash: 10n,
+                setName: 'Iron Banner',
+                pieceCount: 2,
+                activePerks: [
+                  {
+                    hash: 101n,
+                    name: 'Iron Resolve',
+                    description: 'desc',
+                    iconPath: '',
+                    requiredSetCount: 2,
+                  },
+                ],
+              },
+            ],
+          },
+          subclass: {
+            super: { available: true, match: true },
+            aspects: { available: true, match: true },
+            fragments: { available: true, match: true },
+          },
+        }),
+        makeSimilarSnapshot({
+          snapshot: makeSnapshot({
+            id: 'fb-diff',
+            name: 'Fallback Diff',
+            armorSetBonuses: [],
+          }),
+          tier: 'base',
+          exoticArmorMatch: true,
+          powerWeaponMatch: true,
+          armorSetBonusMatch: false,
+          weaponTraits: {
+            kinetic: { available: true, match: true },
+            energy: { available: true, match: true },
+          },
+          armorSets: {
+            available: true,
+            bonusMatch: false,
+            pieceMatch: false,
+            targetSets: [
+              {
+                setHash: 10n,
+                setName: 'Iron Banner',
+                pieceCount: 4,
+                activePerks: [
+                  {
+                    hash: 101n,
+                    name: 'Iron Resolve',
+                    description: 'desc',
+                    iconPath: '',
+                    requiredSetCount: 2,
+                  },
+                  {
+                    hash: 102n,
+                    name: 'Iron Grip',
+                    description: 'desc',
+                    iconPath: '',
+                    requiredSetCount: 4,
+                  },
+                ],
+              },
+            ],
+            candidateSets: [
+              {
+                setHash: 10n,
+                setName: 'Iron Banner',
+                pieceCount: 2,
+                activePerks: [
+                  {
+                    hash: 101n,
+                    name: 'Iron Resolve',
+                    description: 'desc',
+                    iconPath: '',
+                    requiredSetCount: 2,
+                  },
+                ],
+              },
+            ],
+          },
+          subclass: {
+            super: { available: true, match: true },
+            aspects: { available: true, match: true },
+            fragments: { available: true, match: true },
+          },
+        }),
+      ],
+      stats: {},
+      count: { 'fb-target': 5, 'fb-match': 3, 'fb-diff': 2 },
+    };
+
+    const router = createMemoryRouter([
+      {
+        path: '/',
+        element: (
+          <SimilarLoadoutsView
+            initialData={manifestFallbackData}
+            similarityV2Enabled={true}
+            userId="user-1"
+            characterId="char-1"
+          />
+        ),
+      },
+      makeMergeActionRoute(),
+    ]);
+
+    const user = userEvent.setup();
+    render(<RouterProvider router={router} />);
+
+    expect(
+      within(
+        screen.getByTestId('similar-candidate-fb-match'),
+      ).getByTestId('armor-set-bonus-diff-badge'),
+    ).toHaveTextContent('Set Bonus Match');
+
+    const diffBadge = within(
+      screen.getByTestId('similar-candidate-fb-diff'),
+    ).getByTestId('armor-set-bonus-diff-badge');
+    await user.click(diffBadge);
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip).toHaveTextContent('Different Armor Set Bonuses than Primary');
+    expect(tooltip).toHaveTextContent('Iron Resolve (2pc)');
+    expect(tooltip).toHaveTextContent('Iron Grip (4pc)');
+
+    await user.click(
+      screen.getByRole('checkbox', { name: 'Select Fallback Diff' }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Merge Selected (1)' }));
+    const dialog = await screen.findByTestId('similar-loadouts-confirm-dialog');
+    expect(dialog).toHaveTextContent('Armor Set Bonuses Differ');
+    expect(dialog).toHaveTextContent('Iron Grip (4pc) -> None');
+    expect(dialog).toHaveTextContent('Armor Set Piece Counts Differ');
+  });
+
+  it('fails closed in Select All High and warns in Review & Confirm when V2 sections are omitted', async () => {
+    const omittedData: GetSimilarSnapshotsResponse = {
+      target: targetSnapshot,
+      items: [
+        makeSimilarSnapshot({
+          snapshot: makeSnapshot({
+            id: 'omitted-high',
+            name: 'Unverified High Candidate',
+          }),
+          tier: 'high',
+          exoticArmorMatch: true,
+          powerWeaponMatch: true,
+          armorSetBonusMatch: true,
+        }),
+      ],
+      stats: {},
+      count: { 'v2-target': 5, 'omitted-high': 2 },
+    };
+
+    const router = createMemoryRouter([
+      {
+        path: '/',
+        element: (
+          <SimilarLoadoutsView
+            initialData={omittedData}
+            similarityV2Enabled={true}
+            userId="user-1"
+            characterId="char-1"
+          />
+        ),
+      },
+      makeMergeActionRoute(),
+    ]);
+
+    const user = userEvent.setup();
+    render(<RouterProvider router={router} />);
+
+    expect(
+      screen.getByRole('button', { name: 'Select All High Similarity' }),
+    ).toBeDisabled();
+
+    await user.click(
+      screen.getByRole('checkbox', {
+        name: 'Select Unverified High Candidate',
+      }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Merge Selected (1)' }));
+    const dialog = await screen.findByTestId('similar-loadouts-confirm-dialog');
+    expect(
+      within(dialog).getByTestId('confirm-unavailable-warning'),
+    ).toBeInTheDocument();
+    expect(dialog).toHaveTextContent('Weapon Trait Data Unavailable');
+    expect(dialog).toHaveTextContent('Armor Set Data Unavailable');
+    expect(dialog).toHaveTextContent('Subclass Data Unavailable');
+  });
 });

@@ -93,11 +93,13 @@ function SlotCompareRow({
   targetItem,
   candidateItem,
   comparison,
+  emptyText = 'None',
 }: {
   label: string;
   targetItem?: ItemSnapshot;
   candidateItem?: ItemSnapshot;
   comparison?: SlotComparison;
+  emptyText?: string;
 }) {
   const unavailable = comparison ? !comparison.available : false;
   const differs = comparison ? comparison.available && !comparison.match : false;
@@ -148,10 +150,10 @@ function SlotCompareRow({
         {unavailable && <UnavailableValue />}
         {!unavailable && comparison && (
           <ComparePerkChips
-            perks={comparison.target}
+            perks={comparison.target ?? comparison.removed}
             highlightedHashes={differs ? removedHashes : undefined}
             highlightClassName="border-red-500/40 bg-red-500/10 font-medium text-red-900 dark:text-red-200"
-            emptyText="No active traits"
+            emptyText={emptyText}
           />
         )}
       </div>
@@ -168,10 +170,10 @@ function SlotCompareRow({
         {unavailable && <UnavailableValue />}
         {!unavailable && comparison && (
           <ComparePerkChips
-            perks={comparison.candidate}
+            perks={comparison.candidate ?? comparison.added}
             highlightedHashes={differs ? addedHashes : undefined}
             highlightClassName="border-emerald-500/40 bg-emerald-500/10 font-medium text-emerald-900 dark:text-emerald-200"
-            emptyText="No active traits"
+            emptyText={emptyText}
           />
         )}
       </div>
@@ -206,7 +208,7 @@ export function SimilarLoadoutsComparePanel({
   item,
 }: SimilarLoadoutsComparePanelProps) {
   const { snapshot } = item;
-  const notes = getCandidateComparisonNotes(item);
+  const notes = getCandidateComparisonNotes(item, target, true);
   const diffCount = notes.filter((n) => n.kind === 'diff').length;
   const unavailableCount = notes.filter((n) => n.kind === 'unavailable').length;
   const hasAttention = diffCount > 0 || unavailableCount > 0;
@@ -283,6 +285,7 @@ export function SimilarLoadoutsComparePanel({
           targetItem={target.loadout?.[KINETIC_BUCKET]}
           candidateItem={snapshot.loadout?.[KINETIC_BUCKET]}
           comparison={item.weaponTraits?.kinetic}
+          emptyText="No active traits"
         />
 
         <SlotCompareRow
@@ -290,6 +293,7 @@ export function SimilarLoadoutsComparePanel({
           targetItem={target.loadout?.[ENERGY_BUCKET]}
           candidateItem={snapshot.loadout?.[ENERGY_BUCKET]}
           comparison={item.weaponTraits?.energy}
+          emptyText="No active traits"
         />
 
         {item.subclass && (

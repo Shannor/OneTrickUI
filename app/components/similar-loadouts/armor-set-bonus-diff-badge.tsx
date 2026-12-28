@@ -21,7 +21,10 @@ import {
 } from '~/components/ui/tooltip';
 import { cn } from '~/lib/utils';
 
-import { formatArmorSetSummaryList } from './similar-loadouts-utils';
+import {
+  formatArmorSetSummaryList,
+  toActiveArmorSetBonuses,
+} from './similar-loadouts-utils';
 
 export interface ArmorSetBonusDiffHeadingParams {
   armorSetBonusMatch: boolean;
@@ -69,21 +72,31 @@ function ArmorSetSummaryTooltipDetails({
           No equipped armor sets
         </span>
       ) : (
-        <ul className="flex flex-col gap-1">
+        <ul className="flex flex-col gap-1.5">
           {sets.map((set) => (
             <li
               key={String(set.setHash)}
-              className="flex items-center justify-between gap-3 text-xs sm:text-sm"
+              className="flex flex-col gap-0.5 text-xs sm:text-sm"
             >
-              <span className="min-w-0 truncate font-medium text-foreground">
-                {set.setName}
-              </span>
-              <span className="shrink-0 tabular-nums text-muted-foreground">
-                {set.pieceCount}pc
-                {(set.activePerks?.length ?? 0) > 0
-                  ? ` (${set.activePerks?.length} active)`
-                  : ' (no bonus)'}
-              </span>
+              <div className="flex items-center justify-between gap-3">
+                <span className="min-w-0 truncate font-medium text-foreground">
+                  {set.setName}
+                </span>
+                <span className="shrink-0 tabular-nums text-muted-foreground">
+                  {set.pieceCount}pc
+                </span>
+              </div>
+              {set.activePerks && set.activePerks.length > 0 && (
+                <div className="flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                  {set.activePerks.map((perk) => (
+                    <span
+                      key={`${String(perk.hash)}-${perk.requiredSetCount}`}
+                    >
+                      {perk.name} ({perk.requiredSetCount}pc)
+                    </span>
+                  ))}
+                </div>
+              )}
             </li>
           ))}
         </ul>
@@ -185,15 +198,21 @@ export function ArmorSetBonusDiffBadge({
   }
 
   const resolvedMatch = armorSets ? armorSets.bonusMatch : armorSetBonusMatch;
+  const resolvedCandidateBonuses = armorSets
+    ? toActiveArmorSetBonuses(armorSets.candidateSets)
+    : candidateBonuses;
+  const resolvedTargetBonuses = armorSets
+    ? toActiveArmorSetBonuses(armorSets.targetSets)
+    : targetBonuses;
   const bothLackSetBonuses =
-    candidateBonuses.length === 0 && targetBonuses.length === 0;
+    resolvedCandidateBonuses.length === 0 && resolvedTargetBonuses.length === 0;
   const candidateSummary = armorSets
     ? formatArmorSetSummaryList(armorSets.candidateSets)
     : formatArmorSetBonusSummary(candidateBonuses);
   const tooltipHeading = getArmorSetBonusDiffHeading({
     armorSetBonusMatch: resolvedMatch,
-    candidateBonuses,
-    targetBonuses,
+    candidateBonuses: resolvedCandidateBonuses,
+    targetBonuses: resolvedTargetBonuses,
   });
 
   return (

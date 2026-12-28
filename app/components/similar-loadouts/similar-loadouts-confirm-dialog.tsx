@@ -45,17 +45,19 @@ export interface SimilarLoadoutsConfirmDialogProps {
 }
 
 function CandidateReviewRow({
+  target,
   item,
   statsMap,
   countMap,
 }: {
+  target: CharacterSnapshot;
   item: SimilarSnapshotItem;
   statsMap: Record<string, PlayerStats>;
   countMap: Record<string, number>;
 }) {
   const { snapshot } = item;
   const stats = calculateCombinedStats(snapshot.id, [], statsMap, countMap);
-  const notes = getCandidateComparisonNotes(item);
+  const notes = getCandidateComparisonNotes(item, target, true);
 
   return (
     <div
@@ -134,7 +136,7 @@ export function SimilarLoadoutsConfirmDialog({
   onConfirm,
 }: SimilarLoadoutsConfirmDialogProps) {
   const hasUnavailableWarnings = selectedItems.some((item) =>
-    getCandidateComparisonNotes(item).some(
+    getCandidateComparisonNotes(item, target, true).some(
       (note) => note.kind === 'unavailable',
     ),
   );
@@ -216,6 +218,7 @@ export function SimilarLoadoutsConfirmDialog({
               {selectedItems.map((item) => (
                 <CandidateReviewRow
                   key={item.snapshot.id}
+                  target={target}
                   item={item}
                   statsMap={statsMap}
                   countMap={countMap}

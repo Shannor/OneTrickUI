@@ -93,6 +93,9 @@ export function SimilarLoadoutsView({
     open: boolean;
     acknowledgedMergeData: { ok: boolean; error?: string } | undefined;
   }>({ open: false, acknowledgedMergeData: undefined });
+  const [acknowledgedErrorData, setAcknowledgedErrorData] = useState<
+    { ok: boolean; error?: string } | undefined
+  >(undefined);
   const [viewedSnapshotId, setViewedSnapshotId] = useState<string | null>(null);
   const previousState = useRef(fetcher.state);
   const mergeContextRef = useRef<{
@@ -210,6 +213,7 @@ export function SimilarLoadoutsView({
   }, [target, selectedIds, statsMap, countMap]);
 
   const updateSelectedIds = (updater: (prev: string[]) => string[]) => {
+    setAcknowledgedErrorData(fetcher.data);
     setSelection({
       source: initialData,
       acknowledgedMergeData: fetcher.data,
@@ -261,6 +265,7 @@ export function SimilarLoadoutsView({
     if (isMerging || !target || selectedIds.length === 0) return;
 
     if (similarityV2Enabled) {
+      setAcknowledgedErrorData(fetcher.data);
       setConfirmOpen(true);
       return;
     }
@@ -271,7 +276,8 @@ export function SimilarLoadoutsView({
   const actionError =
     fetcher.state === 'idle' &&
     fetcher.data?.ok === false &&
-    submittedTargetId === target?.id
+    submittedTargetId === target?.id &&
+    acknowledgedErrorData !== fetcher.data
       ? fetcher.data.error
       : undefined;
 
