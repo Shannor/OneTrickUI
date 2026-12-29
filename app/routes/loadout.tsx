@@ -409,18 +409,18 @@ export function Loadout({ loaderData }: Route.ComponentProps) {
         )}
       </div>
       <Tabs value={currentTab}>
-        <TabsList className="max-w-full justify-start overflow-x-auto sm:justify-center">
+        <TabsList className="max-w-full justify-start overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:justify-center">
           <TabsTrigger value="loadout" asChild>
             <NavLink
               to="."
               end
               state={tabNavigationState}
               prefetch="intent"
-              className="flex items-center gap-1.5 px-2.5 sm:px-3"
+              className="flex min-w-0 items-center justify-center gap-1 px-1.5 text-xs sm:gap-1.5 sm:px-3 sm:text-sm"
             >
               <span>Loadout</span>
               {pendingTab === 'loadout' && (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
               )}
             </NavLink>
           </TabsTrigger>
@@ -429,11 +429,11 @@ export function Loadout({ loaderData }: Route.ComponentProps) {
               to="metrics"
               state={tabNavigationState}
               prefetch="intent"
-              className="flex items-center gap-1.5 px-2.5 sm:px-3"
+              className="flex min-w-0 items-center justify-center gap-1 px-1.5 text-xs sm:gap-1.5 sm:px-3 sm:text-sm"
             >
               <span>Metrics</span>
               {pendingTab === 'metrics' && (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
               )}
             </NavLink>
           </TabsTrigger>
@@ -442,11 +442,11 @@ export function Loadout({ loaderData }: Route.ComponentProps) {
               to="sessions"
               state={tabNavigationState}
               prefetch="intent"
-              className="flex items-center gap-1.5 px-2.5 sm:px-3"
+              className="flex min-w-0 items-center justify-center gap-1 px-1.5 text-xs sm:gap-1.5 sm:px-3 sm:text-sm"
             >
               <span>Sessions</span>
               {pendingTab === 'sessions' ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
               ) : (
                 <SessionCountBadge
                   key={snapshot.id}
@@ -462,11 +462,11 @@ export function Loadout({ loaderData }: Route.ComponentProps) {
                 to="similar"
                 state={tabNavigationState}
                 prefetch="intent"
-                className="flex items-center gap-1.5 px-2.5 sm:px-3"
+                className="flex min-w-0 items-center justify-center gap-1 px-1.5 text-xs sm:gap-1.5 sm:px-3 sm:text-sm"
               >
                 <span>Similar</span>
                 {pendingTab === 'similar' ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
                 ) : (
                   <SimilarCountBadge
                     key={snapshot.id}
