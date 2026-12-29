@@ -4,15 +4,45 @@ import type {
   ArmorSetBonusSummary,
   CharacterSnapshot,
   ComparisonPerk,
+  ItemSnapshot,
   SimilarSnapshotItem,
   SlotComparison,
 } from '~/api';
 import { getGearItemName } from '~/components/gear-item-pill';
 import {
+  ENERGY_BUCKET,
+  KINETIC_BUCKET,
   POWER_BUCKET,
+  SUBCLASS_BUCKET,
   effectiveInstanceId,
   getExotic,
 } from '~/hooks/use-loadout';
+
+export interface PrimaryTargetComparison {
+  target: CharacterSnapshot;
+  exoticArmor?: ItemSnapshot;
+  powerWeapon?: ItemSnapshot;
+  subclass?: ItemSnapshot;
+  kineticWeapon?: ItemSnapshot;
+  energyWeapon?: ItemSnapshot;
+  classStatMap: Record<string, number>;
+  armorSetBonuses?: ArmorSetBonus[];
+}
+
+export function buildPrimaryTargetComparison(
+  target: CharacterSnapshot,
+): PrimaryTargetComparison {
+  return {
+    target,
+    exoticArmor: getExotic(target.loadout).armor,
+    powerWeapon: target.loadout?.[POWER_BUCKET],
+    subclass: target.loadout?.[SUBCLASS_BUCKET],
+    kineticWeapon: target.loadout?.[KINETIC_BUCKET],
+    energyWeapon: target.loadout?.[ENERGY_BUCKET],
+    classStatMap: extractClassStatMap(target),
+    armorSetBonuses: target.armorSetBonuses,
+  };
+}
 
 export function extractClassStatMap(
   snapshot?: CharacterSnapshot,
@@ -153,13 +183,13 @@ function addSlotComparisonNote(
 
 export function getCandidateComparisonNotes(
   item: SimilarSnapshotItem,
-  target?: CharacterSnapshot,
+  targetComparison?: PrimaryTargetComparison,
   similarityV2Enabled = false,
 ): ComparisonNote[] {
   const notes: ComparisonNote[] = [];
 
   if (!item.exoticArmorMatch) {
-    const targetExotic = target ? getExotic(target.loadout).armor : undefined;
+    const targetExotic = targetComparison?.exoticArmor;
     const candidateExotic = getExotic(item.snapshot.loadout).armor;
     let detail: string | undefined;
     if (targetExotic || candidateExotic) {
@@ -267,7 +297,7 @@ export function getCandidateComparisonNotes(
   }
 
   if (!item.powerWeaponMatch) {
-    const targetPower = target?.loadout?.[POWER_BUCKET];
+    const targetPower = targetComparison?.powerWeapon;
     const candidatePower = item.snapshot.loadout?.[POWER_BUCKET];
     let detail: string | undefined;
     if (targetPower || candidatePower) {

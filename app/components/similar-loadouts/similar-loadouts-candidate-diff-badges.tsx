@@ -1,5 +1,5 @@
 import { CheckCircle2, InfoIcon, ShieldIcon, SwordsIcon } from 'lucide-react';
-import type { ArmorSetBonus, ItemSnapshot, SimilarSnapshotItem } from '~/api';
+import type { SimilarSnapshotItem } from '~/api';
 import {
   GearItemDetailsSummary,
   getGearItemName,
@@ -28,29 +28,31 @@ import {
 } from '~/lib/weapon-rarity';
 
 import { ArmorSetBonusDiffBadge } from './armor-set-bonus-diff-badge';
-import { extractClassStatMap } from './similar-loadouts-utils';
+import {
+  type PrimaryTargetComparison,
+  extractClassStatMap,
+} from './similar-loadouts-utils';
 import { SubclassDiffBadge } from './subclass-diff-badge';
 import { WeaponTraitDiffBadge } from './weapon-trait-diff-badge';
 
 export interface SimilarLoadoutCandidateDiffBadgesProps {
   item: SimilarSnapshotItem;
-  targetExoticArmor?: ItemSnapshot;
-  targetPowerWeapon?: ItemSnapshot;
-  targetSubclass?: ItemSnapshot;
-  targetClassStatMap: Record<string, number>;
-  targetArmorSetBonuses?: ArmorSetBonus[];
+  targetComparison: PrimaryTargetComparison;
   similarityV2Enabled?: boolean;
 }
 
 export function SimilarLoadoutCandidateDiffBadges({
   item,
-  targetExoticArmor,
-  targetPowerWeapon,
-  targetSubclass,
-  targetClassStatMap,
-  targetArmorSetBonuses,
+  targetComparison,
   similarityV2Enabled = false,
 }: SimilarLoadoutCandidateDiffBadgesProps) {
+  const {
+    exoticArmor: targetExoticArmor,
+    powerWeapon: targetPowerWeapon,
+    subclass: targetSubclass,
+    classStatMap: targetClassStatMap,
+    armorSetBonuses: targetArmorSetBonuses,
+  } = targetComparison;
   const { snapshot } = item;
   const candidateExotic = getExotic(snapshot.loadout).armor;
   const candidateExoticName = candidateExotic

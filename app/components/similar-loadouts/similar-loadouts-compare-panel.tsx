@@ -1,7 +1,6 @@
 import { AlertTriangleIcon, ChevronDown, Columns2 } from 'lucide-react';
 import type {
   ArmorSetBonusSummary,
-  CharacterSnapshot,
   ComparisonPerk,
   ItemSnapshot,
   SimilarSnapshotItem,
@@ -21,12 +20,13 @@ import {
 import { cn, setBungieUrl } from '~/lib/utils';
 
 import {
+  type PrimaryTargetComparison,
   extractClassStatMap,
   getCandidateComparisonNotes,
 } from './similar-loadouts-utils';
 
 export interface SimilarLoadoutsComparePanelProps {
-  target: CharacterSnapshot;
+  targetComparison: PrimaryTargetComparison;
   item: SimilarSnapshotItem;
 }
 
@@ -227,21 +227,25 @@ function ArmorSetList({ sets }: { sets?: ArmorSetBonusSummary[] }) {
 }
 
 export function SimilarLoadoutsComparePanel({
-  target,
+  targetComparison,
   item,
 }: SimilarLoadoutsComparePanelProps) {
+  const {
+    exoticArmor: targetExotic,
+    powerWeapon: targetPower,
+    kineticWeapon: targetKinetic,
+    energyWeapon: targetEnergy,
+    classStatMap: targetClassStats,
+  } = targetComparison;
   const { snapshot } = item;
-  const notes = getCandidateComparisonNotes(item, target, true);
+  const notes = getCandidateComparisonNotes(item, targetComparison, true);
   const diffCount = notes.filter((n) => n.kind === 'diff').length;
   const unavailableCount = notes.filter((n) => n.kind === 'unavailable').length;
   const hasAttention = diffCount > 0 || unavailableCount > 0;
 
-  const targetExotic = getExotic(target.loadout).armor;
   const candidateExotic = getExotic(snapshot.loadout).armor;
-  const targetPower = target.loadout?.[POWER_BUCKET];
   const candidatePower = snapshot.loadout?.[POWER_BUCKET];
 
-  const targetClassStats = extractClassStatMap(target);
   const candidateClassStats = extractClassStatMap(snapshot);
   const statDiffEntries = Object.entries(item.statDiffs ?? {}).filter(
     ([key, val]) => key !== 'Power' && val !== 0,
@@ -305,7 +309,7 @@ export function SimilarLoadoutsComparePanel({
 
         <SlotCompareRow
           label="Kinetic"
-          targetItem={target.loadout?.[KINETIC_BUCKET]}
+          targetItem={targetKinetic}
           candidateItem={snapshot.loadout?.[KINETIC_BUCKET]}
           comparison={item.weaponTraits?.kinetic}
           emptyText="No active traits"
@@ -313,7 +317,7 @@ export function SimilarLoadoutsComparePanel({
 
         <SlotCompareRow
           label="Energy"
-          targetItem={target.loadout?.[ENERGY_BUCKET]}
+          targetItem={targetEnergy}
           candidateItem={snapshot.loadout?.[ENERGY_BUCKET]}
           comparison={item.weaponTraits?.energy}
           emptyText="No active traits"

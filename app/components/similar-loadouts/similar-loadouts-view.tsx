@@ -13,12 +13,7 @@ import { LoadingButton } from '~/components/loading-button';
 import { Button } from '~/components/ui/button';
 import { toast } from '~/components/ui/sonner';
 import { TooltipProvider } from '~/components/ui/tooltip';
-import {
-  POWER_BUCKET,
-  SUBCLASS_BUCKET,
-  getExotic,
-  useClassStats,
-} from '~/hooks/use-loadout';
+import { useClassStats } from '~/hooks/use-loadout';
 import { cn } from '~/lib/utils';
 
 import {
@@ -26,12 +21,13 @@ import {
   SimilarLoadoutsMergeBanner,
   SimilarLoadoutsPageHeader,
 } from './similar-loadouts-banners';
+import { SimilarLoadoutCandidateCard } from './similar-loadouts-candidate-card';
 import { SimilarLoadoutCandidateGroup } from './similar-loadouts-candidate-group';
 import { SimilarLoadoutsConfirmDialog } from './similar-loadouts-confirm-dialog';
 import { SimilarLoadoutSheet } from './similar-loadouts-loadout-sheet';
 import { SimilarLoadoutsPrimaryHeader } from './similar-loadouts-primary-header';
 import {
-  extractClassStatMap,
+  buildPrimaryTargetComparison,
   isEligibleForSelectAllHigh,
 } from './similar-loadouts-utils';
 
@@ -185,16 +181,8 @@ export function SimilarLoadoutsView({
   }, [selectableHighItems, selectedIds]);
 
   const targetClassStats = useClassStats(target ?? undefined);
-  const targetClassStatMap = useMemo(
-    () => extractClassStatMap(target ?? undefined),
-    [target],
-  );
-  const targetExoticArmor = useMemo(
-    () => getExotic(target?.loadout).armor,
-    [target],
-  );
-  const targetPowerWeapon = useMemo(
-    () => target?.loadout?.[POWER_BUCKET],
+  const targetComparison = useMemo(
+    () => (target ? buildPrimaryTargetComparison(target) : null),
     [target],
   );
 
@@ -301,7 +289,7 @@ export function SimilarLoadoutsView({
           </div>
         )}
 
-        {!initialError && target && (
+        {!initialError && target && targetComparison && (
           <form onSubmit={handleSubmit} className="flex flex-col gap-5">
             {isMerging && (
               <SimilarLoadoutsMergeBanner statusText={mergeStatusText} />
@@ -311,7 +299,7 @@ export function SimilarLoadoutsView({
               target={target}
               individualStats={targetIndividualStats}
               combinedStats={combinedStats}
-              exoticArmor={targetExoticArmor}
+              exoticArmor={targetComparison.exoticArmor}
               classStats={targetClassStats}
             />
 
@@ -335,18 +323,7 @@ export function SimilarLoadoutsView({
                     ? 'Same Kinetic, Energy, active weapon traits, Exotic Armor, armor set bonuses, and Subclass Super, Aspects & Fragments'
                     : 'Same Kinetic, Energy, Subclass, and Exotic Armor'
                 }
-                target={target}
-                items={highSimilarityItems}
-                selectedIds={selectedIds}
-                isMerging={isMerging}
-                statsMap={statsMap}
-                countMap={countMap}
-                targetExoticArmor={targetExoticArmor}
-                targetPowerWeapon={targetPowerWeapon}
-                targetSubclass={target.loadout?.[SUBCLASS_BUCKET]}
-                targetClassStatMap={targetClassStatMap}
-                targetArmorSetBonuses={target.armorSetBonuses}
-                similarityV2Enabled={similarityV2Enabled}
+                count={highSimilarityItems.length}
                 actionButton={
                   <Button
                     type="button"
@@ -361,10 +338,23 @@ export function SimilarLoadoutsView({
                       : 'Select All High Similarity'}
                   </Button>
                 }
-                getLoadoutHref={getLoadoutHref}
-                onToggleSelect={handleToggleCandidate}
-                onViewLoadout={setViewedSnapshotId}
-              />
+              >
+                {highSimilarityItems.map((item) => (
+                  <SimilarLoadoutCandidateCard
+                    key={item.snapshot.id}
+                    targetComparison={targetComparison}
+                    item={item}
+                    isSelected={selectedIds.includes(item.snapshot.id)}
+                    isMerging={isMerging}
+                    statsMap={statsMap}
+                    countMap={countMap}
+                    similarityV2Enabled={similarityV2Enabled}
+                    loadoutHref={getLoadoutHref(item.snapshot.id)}
+                    onToggleSelect={handleToggleCandidate}
+                    onViewLoadout={setViewedSnapshotId}
+                  />
+                ))}
+              </SimilarLoadoutCandidateGroup>
 
               <SimilarLoadoutCandidateGroup
                 testId="base-similarity-group"
@@ -374,22 +364,24 @@ export function SimilarLoadoutsView({
                     ? 'Same Kinetic, Energy, and Subclass with differing Exotic Armor, weapon traits, armor set bonuses, Subclass choices, or unavailable gear data'
                     : 'Same Kinetic, Energy, and Subclass with different Exotic Armor'
                 }
-                target={target}
-                items={baseSimilarityItems}
-                selectedIds={selectedIds}
-                isMerging={isMerging}
-                statsMap={statsMap}
-                countMap={countMap}
-                targetExoticArmor={targetExoticArmor}
-                targetPowerWeapon={targetPowerWeapon}
-                targetSubclass={target.loadout?.[SUBCLASS_BUCKET]}
-                targetClassStatMap={targetClassStatMap}
-                targetArmorSetBonuses={target.armorSetBonuses}
-                similarityV2Enabled={similarityV2Enabled}
-                getLoadoutHref={getLoadoutHref}
-                onToggleSelect={handleToggleCandidate}
-                onViewLoadout={setViewedSnapshotId}
-              />
+                count={baseSimilarityItems.length}
+              >
+                {baseSimilarityItems.map((item) => (
+                  <SimilarLoadoutCandidateCard
+                    key={item.snapshot.id}
+                    targetComparison={targetComparison}
+                    item={item}
+                    isSelected={selectedIds.includes(item.snapshot.id)}
+                    isMerging={isMerging}
+                    statsMap={statsMap}
+                    countMap={countMap}
+                    similarityV2Enabled={similarityV2Enabled}
+                    loadoutHref={getLoadoutHref(item.snapshot.id)}
+                    onToggleSelect={handleToggleCandidate}
+                    onViewLoadout={setViewedSnapshotId}
+                  />
+                ))}
+              </SimilarLoadoutCandidateGroup>
 
               {items.length === 0 && (
                 <Empty
@@ -430,7 +422,7 @@ export function SimilarLoadoutsView({
               <SimilarLoadoutsConfirmDialog
                 open={confirmOpen}
                 onOpenChange={setConfirmOpen}
-                target={target}
+                targetComparison={targetComparison}
                 selectedItems={selectedItems}
                 targetStats={targetIndividualStats}
                 combinedStats={combinedStats}

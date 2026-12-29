@@ -1,32 +1,22 @@
 import { ArrowRight } from 'lucide-react';
 import { useMemo } from 'react';
 import { Link } from 'react-router';
-import type {
-  ArmorSetBonus,
-  CharacterSnapshot,
-  ItemSnapshot,
-  PlayerStats,
-  SimilarSnapshotItem,
-} from '~/api';
+import type { PlayerStats, SimilarSnapshotItem } from '~/api';
 import { calculateCombinedStats } from '~/calculations/precision';
 import { Button } from '~/components/ui/button';
 import { cn } from '~/lib/utils';
 
 import { SimilarLoadoutCandidateDiffBadges } from './similar-loadouts-candidate-diff-badges';
 import { SimilarLoadoutsComparePanel } from './similar-loadouts-compare-panel';
+import type { PrimaryTargetComparison } from './similar-loadouts-utils';
 
 export interface SimilarLoadoutCandidateCardProps {
-  target?: CharacterSnapshot;
+  targetComparison: PrimaryTargetComparison;
   item: SimilarSnapshotItem;
   isSelected: boolean;
   isMerging: boolean;
   statsMap: Record<string, PlayerStats>;
   countMap: Record<string, number>;
-  targetExoticArmor?: ItemSnapshot;
-  targetPowerWeapon?: ItemSnapshot;
-  targetSubclass?: ItemSnapshot;
-  targetClassStatMap: Record<string, number>;
-  targetArmorSetBonuses?: ArmorSetBonus[];
   similarityV2Enabled?: boolean;
   loadoutHref?: string;
   onToggleSelect: (id: string) => void;
@@ -34,17 +24,12 @@ export interface SimilarLoadoutCandidateCardProps {
 }
 
 export function SimilarLoadoutCandidateCard({
-  target,
+  targetComparison,
   item,
   isSelected,
   isMerging,
   statsMap,
   countMap,
-  targetExoticArmor,
-  targetPowerWeapon,
-  targetSubclass,
-  targetClassStatMap,
-  targetArmorSetBonuses,
   similarityV2Enabled = false,
   loadoutHref,
   onToggleSelect,
@@ -131,16 +116,15 @@ export function SimilarLoadoutCandidateCard({
 
       <SimilarLoadoutCandidateDiffBadges
         item={item}
-        targetExoticArmor={targetExoticArmor}
-        targetPowerWeapon={targetPowerWeapon}
-        targetSubclass={targetSubclass}
-        targetClassStatMap={targetClassStatMap}
-        targetArmorSetBonuses={targetArmorSetBonuses}
+        targetComparison={targetComparison}
         similarityV2Enabled={similarityV2Enabled}
       />
 
-      {similarityV2Enabled && target && (
-        <SimilarLoadoutsComparePanel target={target} item={item} />
+      {similarityV2Enabled && (
+        <SimilarLoadoutsComparePanel
+          targetComparison={targetComparison}
+          item={item}
+        />
       )}
     </div>
   );
