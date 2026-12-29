@@ -6,11 +6,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { useMemo } from 'react';
-import type {
-  CharacterSnapshot,
-  PlayerStats,
-  SimilarSnapshotItem,
-} from '~/api';
+import type { PlayerStats, SimilarSnapshotItem } from '~/api';
 import {
   type CombinedStatsResult,
   calculateCombinedStats,
@@ -30,13 +26,14 @@ import { cn } from '~/lib/utils';
 
 import {
   type ComparisonNote,
+  type PrimaryTargetComparison,
   getCandidateComparisonNotes,
 } from './similar-loadouts-utils';
 
 export interface SimilarLoadoutsConfirmDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  target: CharacterSnapshot;
+  targetComparison: PrimaryTargetComparison;
   selectedItems: SimilarSnapshotItem[];
   targetStats: CombinedStatsResult;
   combinedStats: CombinedStatsResult;
@@ -127,7 +124,7 @@ function CandidateReviewRow({
 export function SimilarLoadoutsConfirmDialog({
   open,
   onOpenChange,
-  target,
+  targetComparison,
   selectedItems,
   targetStats,
   combinedStats,
@@ -143,10 +140,10 @@ export function SimilarLoadoutsConfirmDialog({
       open
         ? selectedItems.map((item) => ({
             item,
-            notes: getCandidateComparisonNotes(item, target, true),
+            notes: getCandidateComparisonNotes(item, targetComparison, true),
           }))
         : [],
-    [open, selectedItems, target],
+    [open, selectedItems, targetComparison],
   );
   const hasUnavailableWarnings = useMemo(
     () =>
@@ -157,7 +154,7 @@ export function SimilarLoadoutsConfirmDialog({
   );
 
   const count = selectedItems.length;
-  const targetName = target.name || 'Loadout';
+  const targetName = targetComparison.target.name || 'Loadout';
 
   return (
     <Dialog
