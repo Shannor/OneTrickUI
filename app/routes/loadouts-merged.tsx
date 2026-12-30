@@ -17,6 +17,7 @@ import { type CharacterSnapshot, getMergedLoadouts } from '~/api';
 import { Empty } from '~/components/empty';
 import { MergedBuildGroup } from '~/components/merged-build-group';
 import { Button } from '~/components/ui/button';
+import { cn } from '~/lib/utils';
 import { slimSnapshotForCard } from '~/hooks/use-loadout';
 
 import type { Route } from './+types/loadouts-merged';
@@ -130,26 +131,34 @@ export function MergedBuilds() {
           <div
             role="group"
             aria-label="Filter merged builds"
-            className="flex flex-wrap gap-2"
+            className="inline-flex w-fit flex-wrap items-center gap-1 rounded-lg border border-border bg-secondary/40 p-1"
           >
-            <Button
+            <button
               type="button"
-              variant={showAll ? 'outline' : 'default'}
               aria-pressed={!showAll}
               onClick={() => setShowAll(false)}
-              className="min-h-11"
+              className={cn(
+                'min-h-11 rounded-md px-3 py-1.5 text-xs font-medium transition-colors lg:min-h-0',
+                !showAll
+                  ? 'bg-primary font-semibold text-primary-foreground shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground',
+              )}
             >
               Played since merge
-            </Button>
-            <Button
+            </button>
+            <button
               type="button"
-              variant={showAll ? 'default' : 'outline'}
               aria-pressed={showAll}
               onClick={() => setShowAll(true)}
-              className="min-h-11"
+              className={cn(
+                'min-h-11 rounded-md px-3 py-1.5 text-xs font-medium transition-colors lg:min-h-0',
+                showAll
+                  ? 'bg-primary font-semibold text-primary-foreground shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground',
+              )}
             >
               All merged builds
-            </Button>
+            </button>
           </div>
 
           {visibleGroups.length > 0 &&
