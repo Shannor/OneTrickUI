@@ -515,7 +515,9 @@ describe('SimilarLoadoutsView', () => {
     const highCheckbox = screen.getByRole('checkbox', {
       name: /select primed' roaming gamer mode/i,
     });
-    await user.click(highCheckbox);
+    const highCandidate = screen.getByTestId('similar-candidate-cand-high');
+    await user.click(within(highCandidate).getByText('50% Win Rate'));
+    expect(highCheckbox).toBeChecked();
 
     expect(screen.getByTestId('combined-matches-value')).toHaveTextContent(
       '30',

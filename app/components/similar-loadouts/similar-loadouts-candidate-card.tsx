@@ -52,10 +52,16 @@ export function SimilarLoadoutCandidateCard({
       )}
     >
       <div className="flex flex-col gap-1">
-        <div className="flex items-center justify-between gap-2">
+        <div
+          className={cn(
+            'flex items-center justify-between',
+            similarityV2Enabled ? 'gap-2' : 'flex-wrap gap-2.5',
+          )}
+        >
           <label
             className={cn(
-              'flex min-h-10 min-w-0 flex-1 touch-manipulation items-center gap-3',
+              'flex min-w-0 flex-1 touch-manipulation items-center gap-3',
+              similarityV2Enabled ? 'min-h-10' : 'min-h-11 py-1',
               isMerging ? 'cursor-not-allowed' : 'cursor-pointer',
             )}
           >
@@ -67,9 +73,18 @@ export function SimilarLoadoutCandidateCard({
               aria-label={`Select ${snapshot.name || 'Loadout'}`}
               className="h-5 w-5 shrink-0 rounded border-border text-primary focus:ring-primary disabled:opacity-50"
             />
-            <span className="truncate text-base font-semibold tracking-tight text-foreground sm:text-lg">
-              {snapshot.name || 'Loadout'}
-            </span>
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <span className="truncate text-base font-semibold tracking-tight text-foreground sm:text-lg">
+                {snapshot.name || 'Loadout'}
+              </span>
+              {!similarityV2Enabled && (
+                <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground sm:text-sm">
+                  <span>{candidateStats.matches} Matches</span>
+                  <span>{candidateStats.winPercentage}% Win Rate</span>
+                  <span>{candidateStats.kd.toFixed(2)} K/D</span>
+                </div>
+              )}
+            </div>
           </label>
 
           {onViewLoadout && similarityV2Enabled && (
@@ -92,7 +107,8 @@ export function SimilarLoadoutCandidateCard({
               variant="ghost"
               size="sm"
               className={cn(
-                'min-h-10 shrink-0 touch-manipulation gap-1.5 px-2.5 text-xs font-semibold text-orange-700 hover:bg-primary/10 hover:text-orange-800 dark:text-orange-400 dark:hover:text-orange-300 sm:min-h-9 sm:px-3 sm:text-sm',
+                'min-h-10 touch-manipulation gap-1.5 text-xs font-semibold text-orange-700 hover:bg-primary/10 hover:text-orange-800 dark:text-orange-400 dark:hover:text-orange-300 sm:min-h-9 sm:text-sm',
+                similarityV2Enabled ? 'shrink-0 px-2.5 sm:px-3' : 'px-3',
                 isMerging && 'pointer-events-none opacity-50',
               )}
             >
@@ -108,25 +124,27 @@ export function SimilarLoadoutCandidateCard({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 pl-8 text-xs tabular-nums text-muted-foreground sm:gap-x-3 sm:text-sm">
-          <span className="whitespace-nowrap">
-            {candidateStats.matches}{' '}
-            {candidateStats.matches === 1 ? 'Match' : 'Matches'}
-          </span>
-          <span aria-hidden="true" className="text-border sm:hidden">
-            ·
-          </span>
-          <span className="whitespace-nowrap">
-            {candidateStats.winPercentage}% Win
-            <span className="hidden sm:inline"> Rate</span>
-          </span>
-          <span aria-hidden="true" className="text-border sm:hidden">
-            ·
-          </span>
-          <span className="whitespace-nowrap">
-            {candidateStats.kd.toFixed(2)} K/D
-          </span>
-        </div>
+        {similarityV2Enabled && (
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 pl-8 text-xs tabular-nums text-muted-foreground sm:gap-x-3 sm:text-sm">
+            <span className="whitespace-nowrap">
+              {candidateStats.matches}{' '}
+              {candidateStats.matches === 1 ? 'Match' : 'Matches'}
+            </span>
+            <span aria-hidden="true" className="text-border sm:hidden">
+              ·
+            </span>
+            <span className="whitespace-nowrap">
+              {candidateStats.winPercentage}% Win
+              <span className="hidden sm:inline"> Rate</span>
+            </span>
+            <span aria-hidden="true" className="text-border sm:hidden">
+              ·
+            </span>
+            <span className="whitespace-nowrap">
+              {candidateStats.kd.toFixed(2)} K/D
+            </span>
+          </div>
+        )}
       </div>
 
       <SimilarLoadoutCandidateDiffBadges

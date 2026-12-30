@@ -17,13 +17,13 @@ export const CHANGELOG: ReleaseNote[] = [
   {
     id: '2026-12-29-armor-mod-diffs',
     date: 'December 29, 2026',
-    title: 'Armor Mod Differences in Similar Loadouts',
+    title: 'Armor Mod Differences in Similar Loadouts (Preview)',
     summary:
-      'See exactly which armor mod changed when comparing similar loadouts side by side.',
+      'Where the Similar Loadouts preview is enabled, you can see exactly which armor mod changed in a side-by-side comparison.',
     changes: [
       {
         type: 'feature',
-        text: 'Similar Loadouts now shows which armor slot and mod changed (for example, Solar Holster vs. Arc Holster on Legs) in the comparison badge, Compare with Primary panel, and Review & Confirm dialog.',
+        text: 'The preview shows which armor slot and mod changed (for example, Solar Holster vs. Arc Holster on Legs) in the comparison badge, Compare with Primary panel, and Review & Confirm dialog.',
       },
       {
         type: 'improvement',
