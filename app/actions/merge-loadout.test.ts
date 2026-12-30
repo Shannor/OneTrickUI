@@ -380,7 +380,15 @@ describe('merge preview loader', () => {
       expect(getSimilarSnapshots).toHaveBeenCalledTimes(
         preview === 'off' ? 0 : 1,
       );
-      if (preview === 'transport error') {
+      if (preview === 'http error') {
+        expect(logError).toHaveBeenCalledExactlyOnceWith(
+          'Failed to fetch merge gear comparisons',
+          {
+            snapshot: { id: 'base' },
+            gearComparison: { status: 500 },
+          },
+        );
+      } else if (preview === 'transport error') {
         expect(logError).toHaveBeenCalledExactlyOnceWith(
           'Failed to fetch merge gear comparisons',
           {
