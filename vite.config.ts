@@ -35,6 +35,7 @@ export default defineConfig(({ command }) => {
     },
     server: {
       port: worktree.port,
+      allowedHosts: ['local.d2onetrick.com'],
     },
     ...(command === 'build'
       ? {
