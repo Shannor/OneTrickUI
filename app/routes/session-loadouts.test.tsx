@@ -19,6 +19,7 @@ import {
   makeBaseItemInfo,
   makeItemProperties,
   makeItemSnapshot,
+  makeSimilarityGearComparison,
   makeSnapshot,
 } from '~/test/loadout-fixtures';
 import {
@@ -341,7 +342,7 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
   });
 
-  it('does not immediately auto-close when opened a second time after a successful merge', async () => {
+  it('shows preview diffs through a swapped merge and can reopen after success', async () => {
     const user = userEvent.setup();
     const snapA = makeLoadoutSnapshot({
       id: 'snap-a',
@@ -389,6 +390,9 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
             availableSnapshots: candidates.filter(
               (snapshot) => snapshot.id !== baseId,
             ),
+            gearComparisons: new Map([
+              [snapC.id, makeSimilarityGearComparison()],
+            ]),
           };
         },
         action: async ({ request }) => {
@@ -419,7 +423,26 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
     expect(reviewBtn).toBeDisabled();
 
     await selectCompatibleOption(user, /Session Loadout C/i);
+    const expectGearDiffs = (kineticTraits: RegExp) => {
+      const diffTable = screen.getByTestId('merge-differences-summary');
+      expect(diffTable).toHaveTextContent(kineticTraits);
+      for (const text of [
+        'Opening Shot',
+        'Killing Wind',
+        'Iron Resolve',
+        'Iron Pledge (1pc)',
+        'Blade Barrage',
+        'On Your Mark',
+        'FragmentsKeepUnavailableRemoveUnavailable',
+      ]) {
+        expect(diffTable).toHaveTextContent(text);
+      }
+    };
+    expectGearDiffs(/Kinetic Traits.*Slideshot.*Perpetual Motion/);
+    await user.click(screen.getByRole('button', { name: /swap direction/i }));
+    expectGearDiffs(/Kinetic Traits.*Perpetual Motion.*Slideshot/);
     await user.click(reviewBtn);
+    expectGearDiffs(/Kinetic Traits.*Perpetual Motion.*Slideshot/);
     await user.click(screen.getByRole('button', { name: /confirm merge/i }));
 
     await waitFor(() => {
@@ -430,8 +453,8 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
 
     expect(submittedPayloads).toEqual([
       {
-        baseLoadoutId: 'snap-a',
-        sourceSnapshotIds: 'snap-c',
+        baseLoadoutId: 'snap-c',
+        sourceSnapshotIds: 'snap-a',
       },
     ]);
 

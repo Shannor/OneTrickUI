@@ -3,8 +3,8 @@ import type { CharacterSnapshot } from '~/api';
 import { cn } from '~/lib/utils';
 
 import {
+  type LoadoutDifferenceRow,
   type MergeStartingRole,
-  computeLoadoutDifferences,
   getLoadoutIdentityDetails,
 } from './merge-loadout-utils';
 
@@ -75,25 +75,24 @@ export function LoadoutIdentitySummary({
 }
 
 export interface MergeDifferencesTableProps {
-  keptSnapshot: CharacterSnapshot;
-  removedSnapshot: CharacterSnapshot;
+  differences: LoadoutDifferenceRow[];
+  similarityV2Enabled: boolean;
 }
 
 export function MergeDifferencesTable({
-  keptSnapshot,
-  removedSnapshot,
+  differences,
+  similarityV2Enabled,
 }: MergeDifferencesTableProps) {
-  const diffs = computeLoadoutDifferences(keptSnapshot, removedSnapshot);
-
-  if (diffs.length === 0) {
+  if (differences.length === 0) {
     return (
       <div
         data-testid="merge-differences-summary"
         className="rounded-lg border border-border bg-muted/20 px-3.5 py-2.5 text-xs text-muted-foreground"
       >
         <span className="font-medium text-foreground">Differences: </span>
-        Same Exotic Armor, Power Weapon, Set Bonuses, and Class Stats — only
-        armor pieces, perks, or mods differ.
+        {similarityV2Enabled
+          ? 'The compared gear and class stats match.'
+          : 'Same Exotic Armor, Power Weapon, Set Bonuses, and Class Stats — only armor pieces, perks, or mods differ.'}
       </div>
     );
   }
@@ -101,7 +100,10 @@ export function MergeDifferencesTable({
   return (
     <div
       data-testid="merge-differences-summary"
-      className="min-w-0 overflow-hidden rounded-lg border border-border bg-muted/20"
+      className={cn(
+        'min-w-0 overflow-hidden rounded-lg border border-border bg-muted/20',
+        similarityV2Enabled && 'shrink-0',
+      )}
     >
       <div className="grid grid-cols-1 gap-2 border-b border-border/70 bg-muted/30 px-3.5 py-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground sm:grid-cols-[minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,1fr)]">
         <span>Differences</span>
@@ -109,7 +111,7 @@ export function MergeDifferencesTable({
         <span className="hidden sm:inline">Remove</span>
       </div>
       <div className="divide-y divide-border/50">
-        {diffs.map((diff) => (
+        {differences.map((diff) => (
           <div
             key={diff.id}
             className="grid grid-cols-2 gap-x-3 gap-y-1.5 px-3.5 py-2.5 text-xs sm:grid-cols-[minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,1fr)] sm:items-baseline sm:gap-2 sm:py-2"

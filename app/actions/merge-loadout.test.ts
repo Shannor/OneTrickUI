@@ -1,9 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getAuth } from '~/.server/auth';
 import {
   type CharacterSnapshot,
   type SessionLoadout,
   getSessionDetail,
+  getSimilarSnapshots,
   getSnapshot,
   mergeSnapshots,
 } from '~/api';
@@ -18,7 +19,12 @@ import {
   makeAuthResponse,
   makeOneTrickError,
 } from '~/test/api-helpers';
-import { makeItemSnapshot, makeSnapshot } from '~/test/loadout-fixtures';
+import {
+  makeItemSnapshot,
+  makeSimilarSnapshot,
+  makeSimilarityGearComparison,
+  makeSnapshot,
+} from '~/test/loadout-fixtures';
 import {
   makeActionArgs,
   makeFormRequest,
@@ -40,6 +46,7 @@ vi.mock('~/.server/auth', () => ({
 vi.mock('~/api', () => ({
   mergeSnapshots: vi.fn(),
   getSessionDetail: vi.fn(),
+  getSimilarSnapshots: vi.fn(),
   getSnapshot: vi.fn(),
 }));
 
@@ -285,43 +292,82 @@ describe('merge preview loader', () => {
     vi.clearAllMocks();
   });
 
-  it('hydrates only compatible candidates and keeps only snapshots the session owner can merge', async () => {
-    vi.mocked(getAuth).mockResolvedValueOnce(
-      makeAuthResponse({ id: 'user-1' }),
-    );
-    vi.mocked(getSessionDetail).mockResolvedValueOnce(
-      apiOk(
-        makeSessionDetail({
-          session: makeSession({ userId: 'user-1', characterId: 'char-1' }),
-          loadouts: {
-            base: makeLoadout('base'),
-            compatible: makeLoadout('compatible'),
-            differentSubclass: makeLoadout('differentSubclass', 2n),
-            otherUser: makeLoadout('otherUser'),
-          },
-        }),
-      ),
-    );
-    const base = makeMergeSnapshot('base');
-    const compatible = makeMergeSnapshot('compatible');
-    for (const snapshot of [
-      base,
-      compatible,
-      makeMergeSnapshot('otherUser', 'user-2'),
-    ]) {
-      vi.mocked(getSnapshot).mockResolvedValueOnce(apiOk(snapshot));
-    }
+  afterEach(() => vi.unstubAllEnvs());
 
-    await expect(loader(args)).resolves.toEqual({
-      baseSnapshot: base,
-      availableSnapshots: [compatible],
-    });
-    expect(
-      vi
-        .mocked(getSnapshot)
-        .mock.calls.map(([options]) => options.path.snapshotId),
-    ).toEqual(['base', 'compatible', 'otherUser']);
-  });
+  it.each(['off', 'on', 'unavailable'] as const)(
+    'hydrates eligible candidates when preview comparison is %s',
+    async (preview) => {
+      vi.stubEnv('ENABLE_SIMILARITY_V2', preview === 'off' ? 'false' : 'true');
+      const previewArgs = makeLoaderArgs({
+        request: request.clone(),
+        params: {},
+      });
+      vi.mocked(getAuth).mockResolvedValueOnce(
+        makeAuthResponse({ id: 'user-1' }),
+      );
+      vi.mocked(getSessionDetail).mockResolvedValueOnce(
+        apiOk(
+          makeSessionDetail({
+            session: makeSession({ userId: 'user-1', characterId: 'char-1' }),
+            loadouts: {
+              base: makeLoadout('base'),
+              compatible: makeLoadout('compatible'),
+              differentSubclass: makeLoadout('differentSubclass', 2n),
+              otherUser: makeLoadout('otherUser'),
+            },
+          }),
+        ),
+      );
+      const base = makeMergeSnapshot('base');
+      const compatible = makeMergeSnapshot('compatible');
+      for (const snapshot of [
+        base,
+        compatible,
+        makeMergeSnapshot('otherUser', 'user-2'),
+      ]) {
+        vi.mocked(getSnapshot).mockResolvedValueOnce(apiOk(snapshot));
+      }
+
+      const comparison = makeSimilarityGearComparison();
+      if (preview === 'on') {
+        vi.mocked(getSimilarSnapshots).mockResolvedValueOnce(
+          apiOk({
+            target: base,
+            items: [
+              makeSimilarSnapshot({ snapshot: compatible, ...comparison }),
+              makeSimilarSnapshot({
+                snapshot: makeMergeSnapshot('other-session'),
+              }),
+            ],
+          }),
+        );
+      } else if (preview === 'unavailable') {
+        vi.mocked(getSimilarSnapshots).mockResolvedValueOnce(
+          apiError(
+            makeOneTrickError({ message: 'Comparison unavailable' }),
+            500,
+          ),
+        );
+      }
+
+      await expect(loader(previewArgs)).resolves.toEqual({
+        baseSnapshot: base,
+        availableSnapshots: [compatible],
+        gearComparisons:
+          preview === 'off'
+            ? undefined
+            : new Map(preview === 'on' ? [[compatible.id, comparison]] : []),
+      });
+      expect(getSimilarSnapshots).toHaveBeenCalledTimes(
+        preview === 'off' ? 0 : 1,
+      );
+      expect(
+        vi
+          .mocked(getSnapshot)
+          .mock.calls.map(([options]) => options.path.snapshotId),
+      ).toEqual(['base', 'compatible', 'otherUser']);
+    },
+  );
 
   it('returns no snapshots when the viewer does not own the session', async () => {
     vi.mocked(getAuth).mockResolvedValueOnce(

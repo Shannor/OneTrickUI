@@ -22,6 +22,7 @@ import {
   MergeRoleSection,
 } from './merge-loadout-summary';
 import {
+  type LoadoutDifferenceRow,
   getMergeButtonLoadingText,
   getMergeProgressText,
 } from './merge-loadout-utils';
@@ -29,6 +30,8 @@ import {
 export interface MergeLoadoutReviewStepProps {
   keptSnapshot: CharacterSnapshot;
   removedSnapshot: CharacterSnapshot;
+  differences: LoadoutDifferenceRow[];
+  similarityV2Enabled: boolean;
   isMerging: boolean;
   fetcherState: 'idle' | 'submitting' | 'loading';
   errorMessage?: string;
@@ -38,6 +41,8 @@ export interface MergeLoadoutReviewStepProps {
 export function MergeLoadoutReviewStep({
   keptSnapshot,
   removedSnapshot,
+  differences,
+  similarityV2Enabled,
   isMerging,
   fetcherState,
   errorMessage,
@@ -93,8 +98,8 @@ export function MergeLoadoutReviewStep({
         </div>
 
         <MergeDifferencesTable
-          keptSnapshot={keptSnapshot}
-          removedSnapshot={removedSnapshot}
+          differences={differences}
+          similarityV2Enabled={similarityV2Enabled}
         />
 
         <div className="min-w-0 divide-y divide-border rounded-lg border border-border bg-muted/20">

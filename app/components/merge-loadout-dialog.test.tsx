@@ -30,6 +30,7 @@ import {
   makeSnapshot as makeBaseSnapshot,
   makeItemProperties,
   makeItemSnapshot,
+  makeSimilarityGearComparison,
 } from '~/test/loadout-fixtures';
 import { makeActionArgs } from '~/test/router-helpers';
 
@@ -242,6 +243,7 @@ describe('MergeLoadoutDialog', () => {
     expect(diffTable).toHaveTextContent('Power Weapon');
     expect(diffTable).toHaveTextContent('Hammerhead');
     expect(diffTable).toHaveTextContent('Cataphract GL3');
+    expect(diffTable).not.toHaveTextContent(/Kinetic Traits|Unavailable/);
 
     expect(reviewBtn).not.toBeDisabled();
     await user.click(reviewBtn);
@@ -282,7 +284,7 @@ describe('MergeLoadoutDialog', () => {
     });
   });
 
-  it('swaps keep/remove direction inside the dialog and submits swapped baseLoadoutId and sourceSnapshotIds', async () => {
+  it('shows preview gear diffs in both steps and submits the swapped direction', async () => {
     vi.mocked(mergeSnapshots).mockResolvedValueOnce(apiOk(true));
 
     const snapA = makeSnapshot({
@@ -305,6 +307,9 @@ describe('MergeLoadoutDialog', () => {
             onOpenChange={vi.fn()}
             baseSnapshot={snapA}
             availableSnapshots={[snapA, snapB]}
+            gearComparisons={
+              new Map([[snapB.id, makeSimilarityGearComparison()]])
+            }
           />
         ),
       },
@@ -316,7 +321,27 @@ describe('MergeLoadoutDialog', () => {
 
     // Select Loadout Beta first, then swap direction
     await selectCompatibleOption(user, /Loadout Beta/i);
+    const table = () => screen.getByTestId('merge-differences-summary');
+    const rows = [
+      ['Kinetic Traits', 'Slideshot', 'Perpetual Motion'],
+      ['Energy Traits', 'Opening Shot', 'Killing Wind'],
+      ['Active Set Bonuses', 'Iron Resolve (2pc)', 'None'],
+      ['Armor Set Pieces', 'Iron Pledge (2pc)', 'Iron Pledge (1pc)'],
+      ['Subclass Super', 'Golden Gun', 'Blade Barrage'],
+      ['Aspects', 'Knock ’Em Down', 'On Your Mark'],
+      ['Fragments', 'Unavailable', 'Unavailable'],
+    ];
+    const expectRows = (swapped: boolean) => {
+      for (const [label, original, candidate] of rows) {
+        const row = within(table()).getByText(label).parentElement;
+        expect(row).toHaveTextContent(
+          `${label}Keep${swapped ? candidate : original}Remove${swapped ? original : candidate}`,
+        );
+      }
+    };
+    expectRows(false);
     await user.click(screen.getByRole('button', { name: /swap direction/i }));
+    expectRows(true);
 
     // Starting loadout (Alpha) is now in Remove section; Beta is selected in Keep section
     expect(
@@ -334,6 +359,7 @@ describe('MergeLoadoutDialog', () => {
     );
 
     await user.click(screen.getByRole('button', { name: /review merge/i }));
+    expectRows(true);
 
     expect(
       within(screen.getByTestId('review-kept-loadout')).getByText(

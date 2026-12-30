@@ -22,9 +22,9 @@ import {
   MergeRoleSection,
 } from './merge-loadout-summary';
 import {
+  type LoadoutDifferenceRow,
   type MergeStartingRole,
   formatLoadoutOptionSubtitle,
-  resolveMergePair,
 } from './merge-loadout-utils';
 
 export interface MergeLoadoutSelectStepProps {
@@ -33,6 +33,8 @@ export interface MergeLoadoutSelectStepProps {
   selectedOtherId: string;
   selectedOtherSnapshot: CharacterSnapshot | null;
   startingRole: MergeStartingRole;
+  differences?: LoadoutDifferenceRow[];
+  similarityV2Enabled: boolean;
   onSelectOther: (snapshotId: string) => void;
   onSwapDirection: () => void;
   onReview: () => void;
@@ -129,17 +131,14 @@ export function MergeLoadoutSelectStep({
   selectedOtherId,
   selectedOtherSnapshot,
   startingRole,
+  differences,
+  similarityV2Enabled,
   onSelectOther,
   onSwapDirection,
   onReview,
   onCancel,
 }: MergeLoadoutSelectStepProps) {
   const isStartingKept = startingRole === 'keep';
-  const { keptSnapshot, removedSnapshot } = resolveMergePair(
-    startingSnapshot,
-    selectedOtherSnapshot,
-    startingRole,
-  );
 
   return (
     <>
@@ -215,10 +214,10 @@ export function MergeLoadoutSelectStep({
           )}
         </MergeRoleSection>
 
-        {keptSnapshot && removedSnapshot && (
+        {differences && (
           <MergeDifferencesTable
-            keptSnapshot={keptSnapshot}
-            removedSnapshot={removedSnapshot}
+            differences={differences}
+            similarityV2Enabled={similarityV2Enabled}
           />
         )}
 
