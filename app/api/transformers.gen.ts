@@ -13,6 +13,7 @@ import type {
   GetFeaturedLoadoutsResponse,
   GetFireteamResponse,
   GetLoadoutComparisonResponse,
+  GetMergedLoadoutsResponse,
   GetSessionDetailResponse,
   GetSessionResponse,
   GetSessionsResponse,
@@ -25,6 +26,7 @@ import type {
   ListCharacterGoalsResponse,
   LoginResponse,
   RefreshTokenResponse,
+  RestoreSnapshotResponse,
   RunSessionTickResponse,
   SearchResponse,
   SetSnapshotFocusResponse,
@@ -346,6 +348,13 @@ export const setSnapshotFocusResponseTransformer = async (
   return data;
 };
 
+export const restoreSnapshotResponseTransformer = async (
+  data: any,
+): Promise<RestoreSnapshotResponse> => {
+  data = characterSnapshotSchemaResponseTransformer(data);
+  return data;
+};
+
 export const getSnapshotSessionsResponseTransformer = async (
   data: any,
 ): Promise<GetSnapshotSessionsResponse> => {
@@ -421,6 +430,15 @@ const subclassComparisonSchemaResponseTransformer = (data: any) => {
   return data;
 };
 
+const armorModComparisonSchemaResponseTransformer = (data: any) => {
+  data.helmet = slotComparisonSchemaResponseTransformer(data.helmet);
+  data.gauntlets = slotComparisonSchemaResponseTransformer(data.gauntlets);
+  data.chest = slotComparisonSchemaResponseTransformer(data.chest);
+  data.legs = slotComparisonSchemaResponseTransformer(data.legs);
+  data.classItem = slotComparisonSchemaResponseTransformer(data.classItem);
+  return data;
+};
+
 const similarSnapshotItemSchemaResponseTransformer = (data: any) => {
   data.snapshot = characterSnapshotSchemaResponseTransformer(data.snapshot);
   if (data.weaponTraits) {
@@ -435,6 +453,11 @@ const similarSnapshotItemSchemaResponseTransformer = (data: any) => {
   }
   if (data.subclass) {
     data.subclass = subclassComparisonSchemaResponseTransformer(data.subclass);
+  }
+  if (data.armorMods) {
+    data.armorMods = armorModComparisonSchemaResponseTransformer(
+      data.armorMods,
+    );
   }
   return data;
 };
@@ -604,5 +627,58 @@ export const getLoadoutComparisonResponseTransformer = async (
   data: any,
 ): Promise<GetLoadoutComparisonResponse> => {
   data = loadoutComparisonSchemaResponseTransformer(data);
+  return data;
+};
+
+const mergedLoadoutSourceSchemaResponseTransformer = (data: any) => {
+  data.snapshot = characterSnapshotSchemaResponseTransformer(data.snapshot);
+  if (data.mergedAt) {
+    data.mergedAt = new Date(data.mergedAt);
+  }
+  if (data.sourcePostMergeLastPlayedAt) {
+    data.sourcePostMergeLastPlayedAt = new Date(
+      data.sourcePostMergeLastPlayedAt,
+    );
+  }
+  if (data.primaryPostMergeLastPlayedAt) {
+    data.primaryPostMergeLastPlayedAt = new Date(
+      data.primaryPostMergeLastPlayedAt,
+    );
+  }
+  if (data.weaponTraits) {
+    data.weaponTraits = weaponTraitComparisonSchemaResponseTransformer(
+      data.weaponTraits,
+    );
+  }
+  if (data.armorSets) {
+    data.armorSets = armorSetComparisonSchemaResponseTransformer(
+      data.armorSets,
+    );
+  }
+  if (data.subclass) {
+    data.subclass = subclassComparisonSchemaResponseTransformer(data.subclass);
+  }
+  return data;
+};
+
+const mergedLoadoutGroupSchemaResponseTransformer = (data: any) => {
+  data.primary = characterSnapshotSchemaResponseTransformer(data.primary);
+  data.sources = data.sources.map((item: any) =>
+    mergedLoadoutSourceSchemaResponseTransformer(item),
+  );
+  return data;
+};
+
+const mergedLoadoutsResponseSchemaResponseTransformer = (data: any) => {
+  data.groups = data.groups.map((item: any) =>
+    mergedLoadoutGroupSchemaResponseTransformer(item),
+  );
+  return data;
+};
+
+export const getMergedLoadoutsResponseTransformer = async (
+  data: any,
+): Promise<GetMergedLoadoutsResponse> => {
+  data = mergedLoadoutsResponseSchemaResponseTransformer(data);
   return data;
 };

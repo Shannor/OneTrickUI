@@ -974,6 +974,17 @@ export type SubclassComparison = {
 };
 
 /**
+ * Comparison of active armor mods per equipped armor slot
+ */
+export type ArmorModComparison = {
+  helmet: SlotComparison;
+  gauntlets: SlotComparison;
+  chest: SlotComparison;
+  legs: SlotComparison;
+  classItem: SlotComparison;
+};
+
+/**
  * A candidate similar snapshot with diff metadata relative to a target snapshot
  */
 export type SimilarSnapshotItem = {
@@ -1000,6 +1011,7 @@ export type SimilarSnapshotItem = {
   weaponTraits?: WeaponTraitComparison;
   armorSets?: ArmorSetComparison;
   subclass?: SubclassComparison;
+  armorMods?: ArmorModComparison;
 };
 
 export type ActivityMode =
@@ -1420,6 +1432,97 @@ export type LoadoutComparison = {
    * Individual matches ordered oldest first for the selected loadouts. Matches with unknown chronology are omitted. Present when includeTrend is true.
    */
   trendMatches?: Array<LoadoutComparisonMatch>;
+};
+
+/**
+ * An archived source loadout merged into a primary loadout, with post-merge usage compared over the window starting at mergedAt.
+ */
+export type MergedLoadoutSource = {
+  snapshot: CharacterSnapshot;
+  /**
+   * Timestamp when this archived source was merged into the primary loadout.
+   */
+  mergedAt?: Date;
+  /**
+   * Matches bound to the primary with originalSnapshotId matching this source and period >= mergedAt.
+   */
+  sourcePostMergeMatches: number;
+  /**
+   * Most recent match period among sourcePostMergeMatches.
+   */
+  sourcePostMergeLastPlayedAt?: Date;
+  /**
+   * Direct matches on the primary (originalSnapshotId empty) with period >= this source's mergedAt.
+   */
+  primaryPostMergeMatches: number;
+  /**
+   * Most recent match period among primaryPostMergeMatches.
+   */
+  primaryPostMergeLastPlayedAt?: Date;
+  /**
+   * True when sourcePostMergeMatches > primaryPostMergeMatches and sourcePostMergeMatches > 0.
+   */
+  outpacingPrimary: boolean;
+  /**
+   * Total attributable lifetime matches for this archived source.
+   */
+  sourceLifetimeMatches: number;
+  /**
+   * Total direct attributable lifetime matches for the primary loadout.
+   */
+  primaryLifetimeMatches: number;
+  /**
+   * True when primary and archived source have the same Exotic armor equipped (or neither does).
+   */
+  exoticArmorMatch: boolean;
+  /**
+   * True when primary and archived source have the same Power weapon equipped.
+   */
+  powerWeaponMatch: boolean;
+  /**
+   * True when primary and archived source have the same unlocked armor set bonuses.
+   */
+  armorSetBonusMatch: boolean;
+  /**
+   * Non-zero class stat differences (archived source value minus primary value) keyed by stat name or hash.
+   */
+  statDiffs?: {
+    [key: string]: number;
+  };
+  weaponTraits?: WeaponTraitComparison;
+  armorSets?: ArmorSetComparison;
+  subclass?: SubclassComparison;
+};
+
+/**
+ * An active primary loadout and the archived sources merged into it.
+ */
+export type MergedLoadoutGroup = {
+  primary: CharacterSnapshot;
+  /**
+   * Total direct attributable lifetime matches for the primary loadout (excluding matches originally played on merged sources).
+   */
+  primaryLifetimeMatches: number;
+  /**
+   * Total matches currently bound to the primary loadout including merged sources.
+   */
+  totalBoundMatches: number;
+  /**
+   * True when at least one archived source has post-merge matches recorded after its merge timestamp.
+   */
+  hasPostMergeActivity: boolean;
+  /**
+   * True when at least one archived source has outpacingPrimary set to true.
+   */
+  hasOutpacingSource: boolean;
+  sources: Array<MergedLoadoutSource>;
+};
+
+/**
+ * Merged loadout groups for an owner's character.
+ */
+export type MergedLoadoutsResponse = {
+  groups: Array<MergedLoadoutGroup>;
 };
 
 export type SessionWritable = {
@@ -2540,6 +2643,10 @@ export type GetSnapshotsResponses = {
      * Number of active snapshots in the character's library before applying any filters.
      */
     unfilteredTotalCount?: number;
+    /**
+     * Number of active primary loadouts on this character that have at least one merged archived source.
+     */
+    mergedGroupCount?: number;
     facets?: SnapshotLibraryFacets;
   };
 };
@@ -2771,7 +2878,7 @@ export type SetSnapshotFocusErrors = {
    */
   403: OneTrickError;
   /**
-   * Snapshot not found
+   * Authenticated user or snapshot not found
    */
   404: OneTrickError;
   /**
@@ -2848,6 +2955,54 @@ export type MergeSnapshotsResponses = {
 
 export type MergeSnapshotsResponse =
   MergeSnapshotsResponses[keyof MergeSnapshotsResponses];
+
+export type RestoreSnapshotData = {
+  body?: never;
+  path: {
+    /**
+     * The unique identifier for the archived merged snapshot to restore.
+     */
+    snapshotId: string;
+  };
+  query?: never;
+  url: '/snapshots/{snapshotId}/restore';
+};
+
+export type RestoreSnapshotErrors = {
+  /**
+   * Snapshot is not archived/merged or request is invalid
+   */
+  400: OneTrickError;
+  /**
+   * Authentication required
+   */
+  401: OneTrickError;
+  /**
+   * Only the snapshot owner can restore a merged loadout
+   */
+  403: OneTrickError;
+  /**
+   * Authenticated user or snapshot not found
+   */
+  404: OneTrickError;
+  /**
+   * Internal Server Error. Note that snapshot archive fields are committed before aggregate rebinding, so a 500 can occur after the snapshot is already active with only some match links moved; callers should refresh snapshot state rather than assuming a retry will return 200 (retrying once active returns 400).
+   */
+  500: OneTrickError;
+};
+
+export type RestoreSnapshotError =
+  RestoreSnapshotErrors[keyof RestoreSnapshotErrors];
+
+export type RestoreSnapshotResponses = {
+  /**
+   * Restored active snapshot
+   */
+  200: CharacterSnapshot;
+};
+
+export type RestoreSnapshotResponse =
+  RestoreSnapshotResponses[keyof RestoreSnapshotResponses];
 
 export type GetSnapshotSessionsData = {
   body?: never;
@@ -3666,3 +3821,49 @@ export type GetLoadoutComparisonResponses = {
 
 export type GetLoadoutComparisonResponse =
   GetLoadoutComparisonResponses[keyof GetLoadoutComparisonResponses];
+
+export type GetMergedLoadoutsData = {
+  body?: never;
+  path: {
+    userId: string;
+    characterId: string;
+  };
+  query?: never;
+  url: '/users/{userId}/characters/{characterId}/merged-loadouts';
+};
+
+export type GetMergedLoadoutsErrors = {
+  /**
+   * Invalid character ID.
+   */
+  400: OneTrickError;
+  /**
+   * Authentication required.
+   */
+  401: OneTrickError;
+  /**
+   * Only the profile owner can view merged loadouts.
+   */
+  403: OneTrickError;
+  /**
+   * User or character not found.
+   */
+  404: OneTrickError;
+  /**
+   * Internal server error.
+   */
+  500: OneTrickError;
+};
+
+export type GetMergedLoadoutsError =
+  GetMergedLoadoutsErrors[keyof GetMergedLoadoutsErrors];
+
+export type GetMergedLoadoutsResponses = {
+  /**
+   * Merged loadout groups for the owner's character.
+   */
+  200: MergedLoadoutsResponse;
+};
+
+export type GetMergedLoadoutsResponse =
+  GetMergedLoadoutsResponses[keyof GetMergedLoadoutsResponses];

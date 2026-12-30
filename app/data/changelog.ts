@@ -15,6 +15,23 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
+    id: '2026-12-29-armor-mod-diffs',
+    date: 'December 29, 2026',
+    title: 'Armor Mod Differences in Similar Loadouts (Preview)',
+    summary:
+      'Where the Similar Loadouts preview is enabled, you can see exactly which armor mod changed in a side-by-side comparison.',
+    changes: [
+      {
+        type: 'feature',
+        text: 'The preview shows which armor slot and mod changed (for example, Solar Holster vs. Arc Holster on Legs) in the comparison badge, Compare with Primary panel, and Review & Confirm dialog.',
+      },
+      {
+        type: 'improvement',
+        text: 'Stacked duplicate armor mods are counted accurately, and older snapshots missing armor socket details show an explicit Unavailable indicator.',
+      },
+    ],
+  },
+  {
     id: '2026-12-29-mobile-loadout-tabs',
     date: 'December 29, 2026',
     title: 'Cleaner Mobile Loadout Tab Bar',

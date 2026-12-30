@@ -81,6 +81,12 @@ export function SimilarLoadoutsLegend({
         </span>
         {similarityV2Enabled && (
           <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-teal-500" />
+            Different Armor Mods
+          </span>
+        )}
+        {similarityV2Enabled && (
+          <span className="inline-flex items-center gap-1.5">
             <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-amber-500" />
             Data Unavailable
           </span>

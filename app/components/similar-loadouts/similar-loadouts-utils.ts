@@ -93,9 +93,31 @@ export function isEligibleForSelectAllHigh(
   return true;
 }
 
+export const ARMOR_MOD_SLOTS = [
+  { key: 'helmet', label: 'Helmet', category: 'Helmet Mods' },
+  { key: 'gauntlets', label: 'Gauntlets', category: 'Gauntlets Mods' },
+  { key: 'chest', label: 'Chest', category: 'Chest Mods' },
+  { key: 'legs', label: 'Legs', category: 'Legs Mods' },
+  { key: 'classItem', label: 'Class Item', category: 'Class Item Mods' },
+] as const;
+
 export function formatComparisonPerkNames(perks?: ComparisonPerk[]): string {
   if (!perks || perks.length === 0) return 'None';
-  return perks.map((perk) => perk.name || `Plug ${perk.hash}`).join(', ');
+  const ordered: { name: string; count: number }[] = [];
+  const indexByKey = new Map<string, number>();
+  for (const perk of perks) {
+    const key = String(perk.hash);
+    const existingIndex = indexByKey.get(key);
+    if (existingIndex !== undefined) {
+      ordered[existingIndex].count += 1;
+      continue;
+    }
+    indexByKey.set(key, ordered.length);
+    ordered.push({ name: perk.name || `Plug ${perk.hash}`, count: 1 });
+  }
+  return ordered
+    .map(({ name, count }) => (count > 1 ? `${count}x ${name}` : name))
+    .join(', ');
 }
 
 export function formatArmorSetSummaryList(
@@ -293,6 +315,19 @@ export function getCandidateComparisonNotes(
       category: 'Subclass',
       label: 'Subclass Data Unavailable',
       detail: 'Subclass comparison metadata was not provided.',
+    });
+  }
+
+  if (item.armorMods) {
+    for (const slot of ARMOR_MOD_SLOTS) {
+      addSlotComparisonNote(notes, slot.category, item.armorMods[slot.key]);
+    }
+  } else if (similarityV2Enabled) {
+    notes.push({
+      kind: 'unavailable',
+      category: 'Armor Mods',
+      label: 'Armor Mod Data Unavailable',
+      detail: 'Armor mod comparison metadata was not provided.',
     });
   }
 
