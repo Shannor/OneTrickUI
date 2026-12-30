@@ -295,6 +295,8 @@ function getLoadoutsReturnTo(
   return value.startsWith(`${expectedPath}?`) ? value : undefined;
 }
 
+const loadoutTabClassName = 'gap-1 px-1.5 text-xs sm:gap-1.5 sm:text-sm';
+
 export function Loadout({ loaderData }: Route.ComponentProps) {
   const {
     snapshot,
@@ -409,44 +411,28 @@ export function Loadout({ loaderData }: Route.ComponentProps) {
         )}
       </div>
       <Tabs value={currentTab}>
-        <TabsList className="max-w-full justify-start overflow-x-auto sm:justify-center">
-          <TabsTrigger value="loadout" asChild>
-            <NavLink
-              to="."
-              end
-              state={tabNavigationState}
-              prefetch="intent"
-              className="flex items-center gap-1.5 px-2.5 sm:px-3"
-            >
+        <TabsList className="max-w-full justify-start overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:justify-center">
+          <TabsTrigger value="loadout" className={loadoutTabClassName} asChild>
+            <NavLink to="." end state={tabNavigationState} prefetch="intent">
               <span>Loadout</span>
               {pendingTab === 'loadout' && (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
               )}
             </NavLink>
           </TabsTrigger>
-          <TabsTrigger value="metrics" asChild>
-            <NavLink
-              to="metrics"
-              state={tabNavigationState}
-              prefetch="intent"
-              className="flex items-center gap-1.5 px-2.5 sm:px-3"
-            >
+          <TabsTrigger value="metrics" className={loadoutTabClassName} asChild>
+            <NavLink to="metrics" state={tabNavigationState} prefetch="intent">
               <span>Metrics</span>
               {pendingTab === 'metrics' && (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
               )}
             </NavLink>
           </TabsTrigger>
-          <TabsTrigger value="sessions" asChild>
-            <NavLink
-              to="sessions"
-              state={tabNavigationState}
-              prefetch="intent"
-              className="flex items-center gap-1.5 px-2.5 sm:px-3"
-            >
+          <TabsTrigger value="sessions" className={loadoutTabClassName} asChild>
+            <NavLink to="sessions" state={tabNavigationState} prefetch="intent">
               <span>Sessions</span>
               {pendingTab === 'sessions' ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
               ) : (
                 <SessionCountBadge
                   key={snapshot.id}
@@ -457,16 +443,19 @@ export function Loadout({ loaderData }: Route.ComponentProps) {
             </NavLink>
           </TabsTrigger>
           {isOwner && (
-            <TabsTrigger value="similar" asChild>
+            <TabsTrigger
+              value="similar"
+              className={loadoutTabClassName}
+              asChild
+            >
               <NavLink
                 to="similar"
                 state={tabNavigationState}
                 prefetch="intent"
-                className="flex items-center gap-1.5 px-2.5 sm:px-3"
               >
                 <span>Similar</span>
                 {pendingTab === 'similar' ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
                 ) : (
                   <SimilarCountBadge
                     key={snapshot.id}

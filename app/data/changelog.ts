@@ -32,6 +32,19 @@ export const CHANGELOG: ReleaseNote[] = [
     ],
   },
   {
+    id: '2026-12-29-mobile-loadout-tabs',
+    date: 'December 29, 2026',
+    title: 'Cleaner Mobile Loadout Tab Bar',
+    summary:
+      'All four loadout tabs and their count badges now fit cleanly on narrow phone screens without clipping or scrollbars.',
+    changes: [
+      {
+        type: 'fix',
+        text: 'Tightened mobile spacing and hid the native horizontal scrollbar on the Loadout detail tab bar so Loadout, Metrics, Sessions, and Similar counts stay visible on 390px screens.',
+      },
+    ],
+  },
+  {
     id: '2026-12-25-metrics-discovery',
     date: 'December 25, 2026',
     title: 'Redesigned Character Metrics Discovery Flow',
