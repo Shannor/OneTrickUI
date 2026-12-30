@@ -135,19 +135,6 @@ export function MergedBuilds() {
           >
             <button
               type="button"
-              aria-pressed={!showAll}
-              onClick={() => setShowAll(false)}
-              className={cn(
-                'min-h-11 rounded-md px-3 py-1.5 text-xs font-medium transition-colors lg:min-h-0',
-                !showAll
-                  ? 'bg-primary font-semibold text-primary-foreground shadow-sm'
-                  : 'text-muted-foreground hover:text-foreground',
-              )}
-            >
-              Played since merge
-            </button>
-            <button
-              type="button"
               aria-pressed={showAll}
               onClick={() => setShowAll(true)}
               className={cn(
@@ -158,6 +145,19 @@ export function MergedBuilds() {
               )}
             >
               All merged builds
+            </button>
+            <button
+              type="button"
+              aria-pressed={!showAll}
+              onClick={() => setShowAll(false)}
+              className={cn(
+                'min-h-11 rounded-md px-3 py-1.5 text-xs font-medium transition-colors lg:min-h-0',
+                !showAll
+                  ? 'bg-primary font-semibold text-primary-foreground shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground',
+              )}
+            >
+              Played since merge
             </button>
           </div>
 
