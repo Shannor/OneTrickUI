@@ -12,6 +12,7 @@ import {
 import {
   afterAll,
   afterEach,
+  assert,
   beforeAll,
   beforeEach,
   expect,
@@ -83,8 +84,11 @@ const active: MergedLoadoutSource = {
 const quiet: MergedLoadoutSource = {
   ...active,
   snapshot: makeSnapshot({ id: 'quiet', name: 'Quiet Solar' }),
+  mergedAt: new Date('2026-12-24T15:00:00Z'),
   sourcePostMergeMatches: 0,
   sourcePostMergeLastPlayedAt: undefined,
+  primaryPostMergeMatches: 1,
+  primaryPostMergeLastPlayedAt: new Date('2026-12-27T12:00:00Z'),
   outpacingPrimary: false,
 };
 const group: MergedLoadoutGroup = {
@@ -260,28 +264,41 @@ it('omits legendary armor from primary and archived snapshots in the loader payl
   ).toBeUndefined();
 });
 
-it('preserves legacy item properties used to identify archived gear rolls', async () => {
-  const legacyWeapon = {
-    ...makeItemSnapshot({ instanceId: '882778888' }),
-    itemProperties: { baseInfo: { instanceId: 'legacy-roll' } },
-  };
-  const snapshot = {
-    ...active.snapshot,
-    loadout: { [POWER_BUCKET]: legacyWeapon },
-  };
-  server.use(
-    http.get(endpoint, () =>
-      json({ groups: [{ ...group, sources: [{ ...active, snapshot }] }] }),
-    ),
-  );
+it.each([
+  { archivedRollId: 'legacy-roll-2', note: 'Apex Predator (Different Roll)' },
+  { archivedRollId: 'legacy-roll-1', note: 'Apex Predator -> Apex Predator' },
+])(
+  'uses both legacy roll IDs to show the gear note "$note"',
+  async ({ archivedRollId, note }) => {
+    const weapon = makeItemSnapshot({
+      name: 'Apex Predator',
+      instanceId: '882778888',
+    });
+    const primaryWeapon = {
+      ...weapon,
+      itemProperties: { baseInfo: { instanceId: 'legacy-roll-1' } },
+    };
+    const archivedWeapon = {
+      ...weapon,
+      itemProperties: { baseInfo: { instanceId: archivedRollId } },
+    };
+    const snapshot = {
+      ...active.snapshot,
+      loadout: { [POWER_BUCKET]: archivedWeapon },
+    };
+    const legacyGroup: MergedLoadoutGroup = {
+      ...group,
+      primary: { ...primary, loadout: { [POWER_BUCKET]: primaryWeapon } },
+      sources: [{ ...active, snapshot }],
+    };
+    server.use(http.get(endpoint, () => json({ groups: [legacyGroup] })));
 
-  const { data } = await loader(makeLoaderArgs({ params }));
-  expect(
-    data.groups?.[0].sources[0].snapshot.loadout?.[POWER_BUCKET],
-  ).toMatchObject({
-    itemProperties: legacyWeapon.itemProperties,
-  });
-});
+    renderRoute(reviewUrl);
+    expect(
+      await screen.findByText(`Different Power Weapon · ${note}`),
+    ).toBeVisible();
+  },
+);
 
 it('uses the library count without an aggregate request, then compares each source over its merge window', async () => {
   const user = userEvent.setup();
@@ -303,18 +320,40 @@ it('uses the library count without an aggregate request, then compares each sour
   expect(screen.getByText('Edge Transit', { exact: true })).toBeVisible();
   expect(screen.getByText(/Different Power Weapon/)).toBeVisible();
   expect(screen.getByText('Mobility +10')).toBeVisible();
-  expect(screen.getByText('Dec 17, 2026')).toBeVisible();
-
-  const usage = screen.getByText('Archived source activity').closest('dl');
-  expect(usage).not.toBeNull();
-  if (usage) {
-    expect(within(usage).getByText('7')).toBeVisible();
-    expect(within(usage).getByText('3')).toBeVisible();
-    expect(within(usage).getByText('Dec 26, 2026')).toBeVisible();
-    expect(within(usage).getByText('Dec 23, 2026')).toBeVisible();
-  }
   await user.click(screen.getByRole('button', { name: 'All merged builds' }));
-  expect(screen.getByRole('heading', { name: 'Quiet Solar' })).toBeVisible();
+
+  for (const [name, mergedOn, archivedUsage, primaryUsage] of [
+    [
+      'Archived Solar',
+      'Dec 17, 2026',
+      ['7 matches since merge', 'Last played Dec 26, 2026'],
+      ['3 matches since merge', 'Last played Dec 23, 2026'],
+    ],
+    [
+      'Quiet Solar',
+      'Dec 24, 2026',
+      ['0 matches since merge', 'Last played —'],
+      ['1 match since merge', 'Last played Dec 27, 2026'],
+    ],
+  ] as const) {
+    const heading = screen.getByRole('heading', { name });
+    expect(heading).toBeVisible();
+    const source = heading.parentElement?.parentElement?.parentElement;
+    assert(source);
+    const build = within(source);
+    expect(build.getByText(mergedOn)).toBeVisible();
+    for (const [label, [count, lastPlayed]] of [
+      ['Archived source activity', archivedUsage],
+      ['Primary loadout activity', primaryUsage],
+    ] as const) {
+      const activity = build.getByText(label).parentElement;
+      assert(activity);
+      const [countDefinition, lastPlayedDefinition] =
+        within(activity).getAllByRole('definition');
+      expect(countDefinition.textContent).toBe(count);
+      expect(lastPlayedDefinition.textContent).toBe(lastPlayed);
+    }
+  }
   expect(reviews).toHaveBeenCalledTimes(1);
 });
 
