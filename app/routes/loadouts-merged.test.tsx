@@ -22,7 +22,7 @@ import { getAuth } from '~/.server/auth';
 import { PRIVATE_NO_STORE_CACHE_CONTROL } from '~/.server/cache-control';
 import type { MergedLoadoutGroup, MergedLoadoutSource } from '~/api';
 import { TooltipProvider } from '~/components/ui/tooltip';
-import { POWER_BUCKET } from '~/hooks/use-loadout';
+import { HELMET_BUCKET, POWER_BUCKET } from '~/hooks/use-loadout';
 import { getDefaultBaseUrl } from '~/lib/api-config';
 import {
   makeAuthResponse,
@@ -47,17 +47,24 @@ const profile = makeProfile({
   id: params.id,
   characters: [makeCharacter({ id: params.characterId })],
 });
+const legendaryHelmet = makeItemSnapshot({ name: 'Legendary Helmet' });
 const primary = makeSnapshot({
   id: 'primary',
   name: 'Current Solar',
   mergedFromIds: ['active', 'quiet'],
-  loadout: { [POWER_BUCKET]: makeItemSnapshot({ name: 'Apex Predator' }) },
+  loadout: {
+    [HELMET_BUCKET]: legendaryHelmet,
+    [POWER_BUCKET]: makeItemSnapshot({ name: 'Apex Predator' }),
+  },
 });
 const active: MergedLoadoutSource = {
   snapshot: makeSnapshot({
     id: 'active',
     name: 'Archived Solar',
-    loadout: { [POWER_BUCKET]: makeItemSnapshot({ name: 'Edge Transit' }) },
+    loadout: {
+      [HELMET_BUCKET]: legendaryHelmet,
+      [POWER_BUCKET]: makeItemSnapshot({ name: 'Edge Transit' }),
+    },
     mergedIntoId: primary.id,
   }),
   mergedAt: new Date('2026-12-17T15:00:00Z'),
@@ -241,6 +248,39 @@ it('returns a private 404 when the API cannot find the character', async () => {
       error.status === 404 &&
       error.headers.get('Cache-Control') === PRIVATE_NO_STORE_CACHE_CONTROL,
   );
+});
+
+it('omits legendary armor from primary and archived snapshots in the loader payload', async () => {
+  const { data } = await loader(makeLoaderArgs({ params }));
+  expect(data.groups).toHaveLength(1);
+  expect(data.groups?.[0].primary.loadout?.[HELMET_BUCKET]).toBeUndefined();
+  expect(data.groups?.[0].sources).toHaveLength(2);
+  expect(
+    data.groups?.[0].sources[0].snapshot.loadout?.[HELMET_BUCKET],
+  ).toBeUndefined();
+});
+
+it('preserves legacy item properties used to identify archived gear rolls', async () => {
+  const legacyWeapon = {
+    ...makeItemSnapshot({ instanceId: '882778888' }),
+    itemProperties: { baseInfo: { instanceId: 'legacy-roll' } },
+  };
+  const snapshot = {
+    ...active.snapshot,
+    loadout: { [POWER_BUCKET]: legacyWeapon },
+  };
+  server.use(
+    http.get(endpoint, () =>
+      json({ groups: [{ ...group, sources: [{ ...active, snapshot }] }] }),
+    ),
+  );
+
+  const { data } = await loader(makeLoaderArgs({ params }));
+  expect(
+    data.groups?.[0].sources[0].snapshot.loadout?.[POWER_BUCKET],
+  ).toMatchObject({
+    itemProperties: legacyWeapon.itemProperties,
+  });
 });
 
 it('uses the library count without an aggregate request, then compares each source over its merge window', async () => {

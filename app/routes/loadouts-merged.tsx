@@ -13,16 +13,29 @@ import {
 } from '~/.server/cache-control';
 import { getRequestLogger } from '~/.server/logger';
 import { isMergedBuildReviewEnabled } from '~/.server/merged-build-review';
-import { getMergedLoadouts } from '~/api';
+import { type CharacterSnapshot, getMergedLoadouts } from '~/api';
 import { Empty } from '~/components/empty';
 import { MergedBuildGroup } from '~/components/merged-build-group';
 import { Button } from '~/components/ui/button';
+import { slimSnapshotForCard } from '~/hooks/use-loadout';
 
 import type { Route } from './+types/loadouts-merged';
 
 const privateHeaders = { 'Cache-Control': PRIVATE_NO_STORE_CACHE_CONTROL };
 
 export const headers: Route.HeadersFunction = () => privateHeaders;
+
+function slimMergedSnapshot(snapshot: CharacterSnapshot) {
+  // Legacy item properties can carry the roll IDs used in comparison notes.
+  if (
+    Object.values(snapshot.loadout ?? {}).some(
+      (item) => item && 'itemProperties' in item,
+    )
+  ) {
+    return snapshot;
+  }
+  return slimSnapshotForCard(snapshot);
+}
 
 export async function loader({ params, request, context }: Route.LoaderArgs) {
   optOutPublicCache(context);
@@ -57,7 +70,15 @@ export async function loader({ params, request, context }: Route.LoaderArgs) {
     throw new Response('Not Found', { status: 404, headers: privateHeaders });
   }
 
-  return data({ groups: result?.groups }, { headers: privateHeaders });
+  const groups = result?.groups.map((group) => ({
+    ...group,
+    primary: slimMergedSnapshot(group.primary),
+    sources: group.sources.map((source) => ({
+      ...source,
+      snapshot: slimMergedSnapshot(source.snapshot),
+    })),
+  }));
+  return data({ groups }, { headers: privateHeaders });
 }
 
 export function MergedBuilds() {
