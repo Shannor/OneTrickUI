@@ -131,6 +131,11 @@ export function generateBreadcrumbs(
         const loadoutsUrl = `${parentUrl}/loadouts`;
         crumbs.push({ label: 'Loadouts', url: loadoutsUrl });
 
+        if (nextSeg === 'merged' && i + 2 === segments.length) {
+          crumbs.push({ label: 'Merged Builds' });
+          break;
+        }
+
         const loadoutLabel = ctx.loadoutName || 'Loadout';
 
         if (segments[i + 2] === 'metrics') {

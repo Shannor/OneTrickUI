@@ -5,6 +5,8 @@ const HUNTER_ID = 'char-hunter';
 const WARLOCK_ID = 'char-warlock';
 const SESSION_ID = 'sess-smoke-1';
 const SNAPSHOT_ID = 'snap-smoke-1';
+const ARCHIVED_SNAPSHOT_ID = 'snap-smoke-archived';
+const QUIET_SNAPSHOT_ID = 'snap-smoke-quiet';
 const DELETED_SNAPSHOT_ID = 'snap-deleted';
 const MISSING_TELEMETRY_SNAPSHOT_ID = 'snap-missing-telemetry';
 
@@ -60,9 +62,9 @@ function makeWeaponItem({
     instanceId,
     name,
     stats: {
-      4043523819: { name: 'Impact', value: 84 },
-      1240592695: { name: 'Range', value: 76 },
-      155624089: { name: 'Stability', value: 68 },
+      4043523819: { hash: 4043523819, name: 'Impact', value: 84 },
+      1240592695: { hash: 1240592695, name: 'Range', value: 76 },
+      155624089: { hash: 155624089, name: 'Stability', value: 68 },
     },
     details: {
       baseInfo: {
@@ -76,8 +78,8 @@ function makeWeaponItem({
       },
       perks: [],
       stats: {
-        4043523819: { name: 'Impact', value: 84 },
-        1240592695: { name: 'Range', value: 76 },
+        4043523819: { hash: 4043523819, name: 'Impact', value: 84 },
+        1240592695: { hash: 1240592695, name: 'Range', value: 76 },
       },
       sockets: [
         {
@@ -101,9 +103,9 @@ function makeArmorItem({ itemHash, instanceId, name, tierType, tierTypeName }) {
     instanceId,
     name,
     stats: {
-      2996146975: { name: 'Mobility', value: 22 },
-      392767087: { name: 'Resilience', value: 14 },
-      1943323491: { name: 'Recovery', value: 24 },
+      2996146975: { hash: 2996146975, name: 'Mobility', value: 22 },
+      392767087: { hash: 392767087, name: 'Resilience', value: 14 },
+      1943323491: { hash: 1943323491, name: 'Recovery', value: 24 },
     },
     details: {
       baseInfo: {
@@ -117,9 +119,9 @@ function makeArmorItem({ itemHash, instanceId, name, tierType, tierTypeName }) {
       },
       perks: [],
       stats: {
-        2996146975: { name: 'Mobility', value: 22 },
-        392767087: { name: 'Resilience', value: 14 },
-        1943323491: { name: 'Recovery', value: 24 },
+        2996146975: { hash: 2996146975, name: 'Mobility', value: 22 },
+        392767087: { hash: 392767087, name: 'Resilience', value: 14 },
+        1943323491: { hash: 1943323491, name: 'Recovery', value: 24 },
       },
       sockets: [
         {
@@ -137,6 +139,7 @@ function makeArmorItem({ itemHash, instanceId, name, tierType, tierTypeName }) {
 }
 
 const snapshot = {
+  mergedFromIds: [ARCHIVED_SNAPSHOT_ID, QUIET_SNAPSHOT_ID],
   id: SNAPSHOT_ID,
   name: 'Solar Rose Hunter',
   description: 'Trials smoke fixture build',
@@ -469,7 +472,9 @@ const telemetry = {
         bucketHash: Number(KINETIC_BUCKET),
         itemTypeDisplayName: 'Hand Cannon',
         tierType: 5,
-        traitPerks: [{ hash: 3161816588, name: 'Slideshot', icon: '/logo.svg' }],
+        traitPerks: [
+          { hash: 3161816588, name: 'Slideshot', icon: '/logo.svg' },
+        ],
       },
       energy: {
         itemHash: 2563012876,
@@ -660,7 +665,9 @@ function getFixtureSnapshotLibrary(params) {
     return libraryTypeSlots.some((typeSlot, index) => {
       const frameSlot = libraryFrameSlots[index];
       const typeMatches = item[typeSlot].toLowerCase() === breakdownType;
-      const frameName = (libraryFrameNames[item[frameSlot]] ?? '').toLowerCase();
+      const frameName = (
+        libraryFrameNames[item[frameSlot]] ?? ''
+      ).toLowerCase();
       return typeMatches && (!breakdownFrame || frameName === breakdownFrame);
     });
   };
@@ -778,6 +785,71 @@ function getFixtureSnapshotLibrary(params) {
   };
 }
 
+const archivedSnapshot = {
+  ...snapshot,
+  id: ARCHIVED_SNAPSHOT_ID,
+  name: 'Solar Hunter – Edge Transit',
+  mergedFromIds: undefined,
+  mergedIntoId: SNAPSHOT_ID,
+  loadout: {
+    ...snapshot.loadout,
+    [POWER_BUCKET]: makeWeaponItem({
+      itemHash: 568611923,
+      instanceId: 'inst-edge-transit',
+      name: 'Edge Transit',
+      itemType: 'Grenade Launcher',
+      tierType: 5,
+      tierTypeName: 'Legendary',
+    }),
+  },
+};
+
+const archivedSource = {
+  snapshot: archivedSnapshot,
+  mergedAt: '2026-12-17T15:00:00Z',
+  sourcePostMergeMatches: 7,
+  sourcePostMergeLastPlayedAt: '2026-12-26T12:00:00Z',
+  primaryPostMergeMatches: 3,
+  primaryPostMergeLastPlayedAt: '2026-12-23T12:00:00Z',
+  outpacingPrimary: true,
+  sourceLifetimeMatches: 16,
+  primaryLifetimeMatches: 10,
+  exoticArmorMatch: true,
+  powerWeaponMatch: false,
+  armorSetBonusMatch: true,
+  statDiffs: { Mobility: 10 },
+};
+
+const mergedGroups = [
+  {
+    primary: snapshot,
+    primaryLifetimeMatches: 10,
+    totalBoundMatches: 32,
+    hasPostMergeActivity: true,
+    hasOutpacingSource: true,
+    sources: [
+      archivedSource,
+      {
+        ...archivedSource,
+        snapshot: {
+          ...snapshot,
+          id: QUIET_SNAPSHOT_ID,
+          name: 'Quiet Solar Hunter',
+          mergedFromIds: undefined,
+          mergedIntoId: SNAPSHOT_ID,
+        },
+        mergedAt: '2026-12-20T15:00:00Z',
+        sourcePostMergeMatches: 0,
+        sourcePostMergeLastPlayedAt: undefined,
+        outpacingPrimary: false,
+        sourceLifetimeMatches: 6,
+        powerWeaponMatch: true,
+        statDiffs: undefined,
+      },
+    ],
+  },
+];
+
 export function createFixtureApiServer() {
   return http.createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://127.0.0.1');
@@ -824,7 +896,28 @@ export function createFixtureApiServer() {
     }
 
     if (pathname === '/snapshots') {
-      return sendJson(res, 200, getFixtureSnapshotLibrary(url.searchParams));
+      return sendJson(res, 200, {
+        ...getFixtureSnapshotLibrary(url.searchParams),
+        mergedGroupCount:
+          url.searchParams.get('characterId') === HUNTER_ID ? 1 : 0,
+      });
+    }
+
+    if (
+      pathname === `/users/${USER_ID}/characters/${HUNTER_ID}/merged-loadouts`
+    ) {
+      if (!req.headers.authorization?.startsWith('Bearer ')) {
+        return sendJson(res, 401, { message: 'Authentication required' });
+      }
+      return sendJson(res, 200, { groups: mergedGroups });
+    }
+
+    if (pathname === `/snapshots/${ARCHIVED_SNAPSHOT_ID}`) {
+      return sendJson(res, 200, archivedSnapshot);
+    }
+
+    if (pathname === `/snapshots/${SNAPSHOT_ID}/sessions`) {
+      return sendJson(res, 200, { items: [], loadoutStats: {} });
     }
 
     if (pathname === `/snapshots/${SNAPSHOT_ID}`) {

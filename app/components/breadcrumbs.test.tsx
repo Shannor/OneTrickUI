@@ -153,6 +153,17 @@ describe('generateBreadcrumbs', () => {
     ]);
   });
 
+  it('links back to the loadout library from Merged Builds', () => {
+    expect(
+      generateBreadcrumbs('/profile/user-1/c/char-1/loadouts/merged', {}),
+    ).toEqual([
+      { label: 'Home', url: '/' },
+      { label: 'Profile', url: '/profile/user-1/c/char-1' },
+      { label: 'Loadouts', url: '/profile/user-1/c/char-1/loadouts' },
+      { label: 'Merged Builds' },
+    ]);
+  });
+
   it('generates breadcrumbs for character-wide metrics path', () => {
     const crumbs = generateBreadcrumbs(
       '/profile/user-1/c/char-1/metrics',

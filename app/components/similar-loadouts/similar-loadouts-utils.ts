@@ -204,7 +204,7 @@ function addSlotComparisonNote(
 }
 
 export function getCandidateComparisonNotes(
-  item: SimilarSnapshotItem,
+  item: Omit<SimilarSnapshotItem, 'tier'>,
   targetComparison?: PrimaryTargetComparison,
   similarityV2Enabled = false,
 ): ComparisonNote[] {
@@ -240,11 +240,7 @@ export function getCandidateComparisonNotes(
   }
 
   if (item.weaponTraits) {
-    addSlotComparisonNote(
-      notes,
-      'Kinetic Traits',
-      item.weaponTraits.kinetic,
-    );
+    addSlotComparisonNote(notes, 'Kinetic Traits', item.weaponTraits.kinetic);
     addSlotComparisonNote(notes, 'Energy Traits', item.weaponTraits.energy);
   } else if (similarityV2Enabled) {
     notes.push({
