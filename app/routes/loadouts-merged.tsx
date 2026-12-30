@@ -85,8 +85,14 @@ export function MergedBuilds() {
   const { groups } = useLoaderData<typeof loader>();
   const revalidator = useRevalidator();
   const [searchParams] = useSearchParams();
+  const hasPostMergeActivity = Boolean(
+    groups?.some((group) =>
+      group.sources.some((source) => source.sourcePostMergeMatches > 0),
+    ),
+  );
+  const autoShowAll = Boolean(groups?.length && !hasPostMergeActivity);
   const [showAll, setShowAll] = useState(
-    () => searchParams.get('view') === 'all',
+    () => searchParams.get('view') === 'all' || autoShowAll,
   );
   const visibleGroups = groups?.flatMap((group) => {
     const sources = showAll
@@ -114,7 +120,9 @@ export function MergedBuilds() {
       </header>
 
       <p className="text-sm text-muted-foreground">
-        Post-merge activity includes matches played after tracking began.
+        {autoShowAll
+          ? 'No archived sources have matches since tracking began — showing all merged builds.'
+          : 'Post-merge activity includes matches played after tracking began.'}
       </p>
 
       {groups && visibleGroups && (
@@ -126,7 +134,7 @@ export function MergedBuilds() {
           >
             <Button
               type="button"
-              variant={showAll ? 'outline' : 'secondary'}
+              variant={showAll ? 'outline' : 'default'}
               aria-pressed={!showAll}
               onClick={() => setShowAll(false)}
               className="min-h-11"
@@ -135,7 +143,7 @@ export function MergedBuilds() {
             </Button>
             <Button
               type="button"
-              variant={showAll ? 'secondary' : 'outline'}
+              variant={showAll ? 'default' : 'outline'}
               aria-pressed={showAll}
               onClick={() => setShowAll(true)}
               className="min-h-11"

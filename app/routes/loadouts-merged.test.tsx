@@ -414,7 +414,7 @@ it.each([
   },
 );
 
-it('explains missing post-merge activity and opens older builds from the empty state', async () => {
+it('defaults to all merged builds when no sources have post-merge activity and still supports the empty filter state', async () => {
   server.use(
     http.get(endpoint, () =>
       json({
@@ -424,10 +424,13 @@ it('explains missing post-merge activity and opens older builds from the empty s
   );
   const user = userEvent.setup();
   renderRoute(reviewUrl);
+  expect(await screen.findByRole('heading', { name: 'Quiet Solar' })).toBeVisible();
+  expect(screen.getByText(/showing all merged builds/)).toBeVisible();
+  expect(screen.getByRole('button', { name: 'All merged builds' })).toHaveAttribute('aria-pressed', 'true');
+  await user.click(screen.getByRole('button', { name: 'Played since merge' }));
   expect(
     await screen.findByText('No archived sources played since merge'),
   ).toBeVisible();
-  expect(screen.getByText(/after tracking began/)).toBeVisible();
   await user.click(
     screen.getByRole('button', { name: 'Show all merged builds' }),
   );
