@@ -15,6 +15,17 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
+    id: '2026-12-30-merged-builds',
+    date: 'December 30, 2026',
+    title: 'Merged Builds Review (Preview)',
+    changes: [
+      {
+        type: 'feature',
+        text: 'Where the Merged Builds preview is enabled, compare the gear and match activity of your primary loadouts and their archived sources after each merge.',
+      },
+    ],
+  },
+  {
     id: '2026-12-29-armor-mod-diffs',
     date: 'December 29, 2026',
     title: 'Armor Mod Differences in Similar Loadouts (Preview)',

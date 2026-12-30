@@ -21,6 +21,7 @@ import {
   optOutPublicCache,
 } from '~/.server/cache-control';
 import { getRequestLogger, runWithForkedLogger } from '~/.server/logger';
+import { isMergedBuildReviewEnabled } from '~/.server/merged-build-review';
 import {
   getCachedSimilarSnapshots,
   getCachedSnapshot,
@@ -194,6 +195,12 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     path,
     similarCount,
     sessionCount,
+    ...(isMergedBuildReviewEnabled() &&
+    isOwner &&
+    snapshotBelongsToProfile(snapshot, id, characterId) &&
+    snapshot.mergedFromIds?.length
+      ? { canReviewMergedSources: true }
+      : {}),
   };
 }
 
@@ -411,7 +418,7 @@ export function Loadout({ loaderData }: Route.ComponentProps) {
         )}
       </div>
       <Tabs value={currentTab}>
-        <TabsList className="max-w-full justify-start overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:justify-center">
+        <TabsList className="max-w-full justify-start overflow-x-auto [scrollbar-width:none] sm:justify-center [&::-webkit-scrollbar]:hidden">
           <TabsTrigger value="loadout" className={loadoutTabClassName} asChild>
             <NavLink to="." end state={tabNavigationState} prefetch="intent">
               <span>Loadout</span>
