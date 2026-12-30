@@ -4,7 +4,13 @@ import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CharacterSnapshot, SessionLoadout } from '~/api';
+import { getAuth } from '~/.server/auth';
+import { action as mergeLoadoutAction } from '~/actions/merge-loadout';
+import {
+  type CharacterSnapshot,
+  type SessionLoadout,
+  mergeSnapshots,
+} from '~/api';
 import { MergeLoadoutDialog } from '~/components/merge-loadout-dialog';
 import {
   ENERGY_BUCKET,
@@ -14,13 +20,15 @@ import {
   areSnapshotsCompatible,
   effectiveInstanceId,
 } from '~/hooks/use-loadout';
-import { makeProfile } from '~/test/api-helpers';
+import { apiOk, makeAuthResponse, makeProfile } from '~/test/api-helpers';
 import {
   makeBaseItemInfo,
   makeItemProperties,
   makeItemSnapshot,
+  makeSimilarityGearComparison,
   makeSnapshot,
 } from '~/test/loadout-fixtures';
+import { makeActionArgs } from '~/test/router-helpers';
 import {
   makeSessionLoadout,
   makeSessionLoadoutWeapon,
@@ -69,6 +77,13 @@ async function selectCompatibleOption(
 
 const mockUseSessionData = vi.fn();
 const mockUseProfileData = vi.fn();
+
+vi.mock('~/.server/auth', () => ({ getAuth: vi.fn() }));
+
+vi.mock('~/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/api')>()),
+  mergeSnapshots: vi.fn(),
+}));
 
 vi.mock('~/hooks/use-route-loaders', () => ({
   useSessionData: () => mockUseSessionData(),
@@ -341,7 +356,7 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
   });
 
-  it('does not immediately auto-close when opened a second time after a successful merge', async () => {
+  it('shows preview diffs through a swapped merge and can reopen after success', async () => {
     const user = userEvent.setup();
     const snapA = makeLoadoutSnapshot({
       id: 'snap-a',
@@ -389,6 +404,9 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
             availableSnapshots: candidates.filter(
               (snapshot) => snapshot.id !== baseId,
             ),
+            gearComparisons: new Map([
+              [snapC.id, makeSimilarityGearComparison()],
+            ]),
           };
         },
         action: async ({ request }) => {
@@ -419,7 +437,26 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
     expect(reviewBtn).toBeDisabled();
 
     await selectCompatibleOption(user, /Session Loadout C/i);
+    const expectGearDiffs = (kineticTraits: RegExp) => {
+      const diffTable = screen.getByTestId('merge-differences-summary');
+      expect(diffTable).toHaveTextContent(kineticTraits);
+      for (const text of [
+        'Opening Shot',
+        'Killing Wind',
+        'Iron Resolve',
+        'Iron Pledge (1pc)',
+        'Blade Barrage',
+        'On Your Mark',
+        'FragmentsKeepUnavailableRemoveUnavailable',
+      ]) {
+        expect(diffTable).toHaveTextContent(text);
+      }
+    };
+    expectGearDiffs(/Kinetic Traits.*Slideshot.*Perpetual Motion/);
+    await user.click(screen.getByRole('button', { name: /swap direction/i }));
+    expectGearDiffs(/Kinetic Traits.*Perpetual Motion.*Slideshot/);
     await user.click(reviewBtn);
+    expectGearDiffs(/Kinetic Traits.*Perpetual Motion.*Slideshot/);
     await user.click(screen.getByRole('button', { name: /confirm merge/i }));
 
     await waitFor(() => {
@@ -430,8 +467,8 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
 
     expect(submittedPayloads).toEqual([
       {
-        baseLoadoutId: 'snap-a',
-        sourceSnapshotIds: 'snap-c',
+        baseLoadoutId: 'snap-c',
+        sourceSnapshotIds: 'snap-a',
       },
     ]);
 
@@ -445,6 +482,71 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
         'Session Loadout B',
       ),
     ).toBeInTheDocument();
+  });
+
+  it('shows unavailable gear differences on both steps and merges when the preview map is empty', async () => {
+    const user = userEvent.setup();
+    const base = makeLoadoutSnapshot({ id: 'base', name: 'Base Loadout' });
+    const candidate = makeLoadoutSnapshot({
+      id: 'candidate',
+      name: 'Candidate Loadout',
+    });
+    const auth = makeAuthResponse({ id: 'user-1' });
+    vi.mocked(getAuth).mockResolvedValueOnce(auth);
+    vi.mocked(mergeSnapshots).mockResolvedValueOnce(apiOk(true));
+    mockUseSessionData.mockReturnValue({
+      loadouts: {
+        base: toLoadout(base),
+        candidate: toLoadout(candidate),
+      },
+    });
+
+    const router = createMemoryRouter([
+      {
+        path: '/',
+        element: <SessionLoadouts {...makeSessionLoadoutsProps()} />,
+      },
+      {
+        path: '/action/merge-loadout',
+        loader: () => ({
+          baseSnapshot: base,
+          availableSnapshots: [candidate],
+          gearComparisons: new Map(),
+        }),
+        action: ({ request }) =>
+          mergeLoadoutAction(makeActionArgs({ request })),
+      },
+    ]);
+
+    render(<RouterProvider router={router} />);
+
+    await user.click(
+      screen.getAllByRole('button', { name: /merge into this loadout/i })[0],
+    );
+    await screen.findByText('Step 1 of 2');
+    await selectCompatibleOption(user, /Candidate Loadout/i);
+    expect(screen.getByTestId('merge-differences-summary')).toHaveTextContent(
+      'Kinetic TraitsKeepUnavailableRemoveUnavailable',
+    );
+
+    await user.click(screen.getByRole('button', { name: /review merge/i }));
+    expect(screen.getByText('Step 2 of 2')).toBeInTheDocument();
+    expect(screen.getByTestId('merge-differences-summary')).toHaveTextContent(
+      'Kinetic TraitsKeepUnavailableRemoveUnavailable',
+    );
+    await user.click(screen.getByRole('button', { name: /confirm merge/i }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    );
+    expect(mergeSnapshots).toHaveBeenCalledExactlyOnceWith({
+      path: { snapshotId: base.id },
+      body: { sourceSnapshotIds: [candidate.id] },
+      headers: {
+        Authorization: `Bearer ${auth.accessToken}`,
+        'X-User-ID': auth.id,
+      },
+    });
   });
 
   it('waits for a fresh preview when reopening the same loadout', async () => {

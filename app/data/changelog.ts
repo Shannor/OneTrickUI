@@ -15,6 +15,17 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
+    id: '2026-12-30-session-merge-diffs',
+    date: 'December 30, 2026',
+    title: 'Gear Differences in Session Merges (Preview)',
+    changes: [
+      {
+        type: 'improvement',
+        text: 'Where the comparison preview is enabled, review weapon traits, armor set bonuses and piece counts, and subclass choices before merging Session Loadouts. Older snapshots show when gear details are unavailable.',
+      },
+    ],
+  },
+  {
     id: '2026-12-29-armor-mod-diffs',
     date: 'December 29, 2026',
     title: 'Armor Mod Differences in Similar Loadouts (Preview)',

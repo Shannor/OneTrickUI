@@ -8,6 +8,7 @@ import type {
   ItemSnapshot,
   Perk,
   SimilarSnapshotItem,
+  SlotComparison,
   Socket,
 } from '~/api';
 
@@ -155,4 +156,51 @@ export function makeSimilarSnapshot(
     armorSetBonusMatch: true,
     ...overrides,
   };
+}
+
+export function makeSimilarityGearComparison() {
+  function changedSlot(target: string, candidate: string): SlotComparison {
+    return {
+      available: true,
+      match: false,
+      target: [{ hash: 1n, name: target }],
+      candidate: [{ hash: 2n, name: candidate }],
+    };
+  }
+
+  return {
+    weaponTraits: {
+      kinetic: changedSlot('Slideshot', 'Perpetual Motion'),
+      energy: {
+        available: true,
+        match: false,
+        removed: [{ hash: 1n, name: 'Opening Shot' }],
+        added: [{ hash: 2n, name: 'Killing Wind' }],
+      },
+    },
+    armorSets: {
+      available: true,
+      bonusMatch: false,
+      pieceMatch: false,
+      targetSets: [
+        {
+          setHash: 1n,
+          setName: 'Iron Pledge',
+          pieceCount: 2,
+          activePerks: [
+            { hash: 1n, name: 'Iron Resolve', requiredSetCount: 2 },
+          ],
+        },
+      ],
+      candidateSets: [{ setHash: 1n, setName: 'Iron Pledge', pieceCount: 1 }],
+    },
+    subclass: {
+      super: changedSlot('Golden Gun', 'Blade Barrage'),
+      aspects: changedSlot('Knock ’Em Down', 'On Your Mark'),
+      fragments: { available: false, match: false },
+    },
+  } satisfies Pick<
+    SimilarSnapshotItem,
+    'weaponTraits' | 'armorSets' | 'subclass'
+  >;
 }

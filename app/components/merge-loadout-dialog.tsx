@@ -5,7 +5,10 @@ import { MergeLoadoutReviewStep } from '~/components/merge-loadout/merge-loadout
 import { MergeLoadoutSelectStep } from '~/components/merge-loadout/merge-loadout-select-step';
 import {
   type MergeDialogStep,
+  type MergeGearComparison,
   type MergeStartingRole,
+  computeGearDifferences,
+  computeLoadoutDifferences,
   resolveMergePair,
 } from '~/components/merge-loadout/merge-loadout-utils';
 import { Dialog, DialogContent } from '~/components/ui/dialog';
@@ -15,6 +18,7 @@ import { areSnapshotsCompatible } from '~/hooks/use-loadout';
 export interface MergeLoadoutDialogProps {
   baseSnapshot: CharacterSnapshot | null;
   availableSnapshots: CharacterSnapshot[];
+  gearComparisons?: ReadonlyMap<string, MergeGearComparison>;
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
 }
@@ -22,6 +26,7 @@ export interface MergeLoadoutDialogProps {
 interface MergeLoadoutDialogFormProps {
   baseSnapshot: CharacterSnapshot;
   availableSnapshots: CharacterSnapshot[];
+  gearComparisons?: ReadonlyMap<string, MergeGearComparison>;
   onMergingChange: (merging: boolean) => void;
   onSuccess: () => void;
   onCancel: () => void;
@@ -30,6 +35,7 @@ interface MergeLoadoutDialogFormProps {
 function MergeLoadoutDialogForm({
   baseSnapshot,
   availableSnapshots,
+  gearComparisons,
   onMergingChange,
   onSuccess,
   onCancel,
@@ -81,6 +87,24 @@ function MergeLoadoutDialogForm({
     startingRole,
   );
 
+  const similarityV2Enabled = gearComparisons !== undefined;
+  const differences =
+    keptSnapshot && removedSnapshot
+      ? computeLoadoutDifferences(
+          keptSnapshot,
+          removedSnapshot,
+          !similarityV2Enabled,
+        )
+      : undefined;
+  if (differences && gearComparisons && selectedOtherSnapshot) {
+    differences.push(
+      ...computeGearDifferences(
+        gearComparisons.get(selectedOtherSnapshot.id),
+        startingRole,
+      ),
+    );
+  }
+
   const errorMessage =
     !isErrorDismissed && fetcher.state === 'idle' && fetcher.data?.ok === false
       ? fetcher.data.error
@@ -111,7 +135,7 @@ function MergeLoadoutDialogForm({
     onMergingChange(true);
   };
 
-  if (step === 'review' && keptSnapshot && removedSnapshot) {
+  if (step === 'review' && keptSnapshot && removedSnapshot && differences) {
     return (
       <fetcher.Form
         method="post"
@@ -128,6 +152,8 @@ function MergeLoadoutDialogForm({
         <MergeLoadoutReviewStep
           keptSnapshot={keptSnapshot}
           removedSnapshot={removedSnapshot}
+          differences={differences}
+          similarityV2Enabled={similarityV2Enabled}
           isMerging={isMerging}
           fetcherState={fetcher.state}
           errorMessage={errorMessage}
@@ -144,6 +170,8 @@ function MergeLoadoutDialogForm({
       selectedOtherId={selectedOtherId}
       selectedOtherSnapshot={selectedOtherSnapshot}
       startingRole={startingRole}
+      differences={differences}
+      similarityV2Enabled={similarityV2Enabled}
       onSelectOther={handleSelectOther}
       onSwapDirection={handleSwapDirection}
       onReview={handleReview}
@@ -155,6 +183,7 @@ function MergeLoadoutDialogForm({
 export function MergeLoadoutDialog({
   baseSnapshot,
   availableSnapshots,
+  gearComparisons,
   isOpen,
   onOpenChange,
 }: MergeLoadoutDialogProps) {
@@ -216,6 +245,7 @@ export function MergeLoadoutDialog({
             key={`${activeSnapshot.id}-${openInstance}`}
             baseSnapshot={activeSnapshot}
             availableSnapshots={availableSnapshots}
+            gearComparisons={gearComparisons}
             onMergingChange={handleMergingChange}
             onSuccess={handleSuccess}
             onCancel={handleCancel}

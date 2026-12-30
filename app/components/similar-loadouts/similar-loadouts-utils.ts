@@ -154,7 +154,9 @@ function getActivePerkMap(
   return map;
 }
 
-function formatArmorSetBonusPerkList(perks: ArmorSetBonusPerk[]): string {
+export function formatArmorSetBonusPerkList(
+  perks: ArmorSetBonusPerk[],
+): string {
   if (perks.length === 0) return 'None';
   return perks
     .map((perk) => `${perk.name} (${perk.requiredSetCount}pc)`)

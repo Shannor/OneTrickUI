@@ -2,7 +2,10 @@ import { isRouteErrorResponse } from 'react-router';
 import { getAuth } from '~/.server/auth';
 import { optOutPublicCache } from '~/.server/cache-control';
 import { getRequestLogger } from '~/.server/logger';
+import { isSimilarityV2Enabled } from '~/.server/similarity-v2';
+import { getCachedSimilarSnapshots } from '~/.server/snapshots';
 import { getSessionDetail, getSnapshot, mergeSnapshots } from '~/api';
+import type { MergeGearComparison } from '~/components/merge-loadout/merge-loadout-utils';
 import { areSnapshotsCompatible } from '~/hooks/use-loadout';
 import { getSessionLoadoutCompatibilityKey } from '~/lib/session-loadout';
 
@@ -14,7 +17,11 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const sessionId = url.searchParams.get('sessionId');
   const baseId = url.searchParams.get('baseSnapshotId');
   const auth = await getAuth(request);
-  const unavailable = { baseSnapshot: null, availableSnapshots: [] };
+  const unavailable = {
+    baseSnapshot: null,
+    availableSnapshots: [],
+    gearComparisons: undefined,
+  };
 
   if (!auth || !sessionId || !baseId) return unavailable;
 
@@ -47,12 +54,51 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   );
   if (!baseSnapshot) return unavailable;
 
-  return {
-    baseSnapshot,
-    availableSnapshots: snapshots
-      .filter((snapshot) => snapshot !== undefined)
-      .filter((snapshot) => areSnapshotsCompatible(baseSnapshot, snapshot)),
-  };
+  const availableSnapshots = snapshots
+    .filter((snapshot) => snapshot !== undefined)
+    .filter((snapshot) => areSnapshotsCompatible(baseSnapshot, snapshot));
+
+  let gearComparisons: Map<string, MergeGearComparison> | undefined;
+  if (isSimilarityV2Enabled() && availableSnapshots.length > 0) {
+    gearComparisons = new Map();
+    const log = getRequestLogger(context);
+    const errorMessage = 'Failed to fetch merge gear comparisons';
+    let comparisonResult;
+    try {
+      comparisonResult = await getCachedSimilarSnapshots(
+        request,
+        baseSnapshot.id,
+      );
+    } catch (error) {
+      log.error(errorMessage, {
+        snapshot: { id: baseSnapshot.id },
+        gearComparison: {
+          errorName: error instanceof Error ? error.name : undefined,
+        },
+      });
+      return { baseSnapshot, availableSnapshots, gearComparisons };
+    }
+
+    const { data, error, response } = comparisonResult;
+    if (error) {
+      log.error(errorMessage, {
+        snapshot: { id: baseSnapshot.id },
+        gearComparison: response
+          ? { status: response.status }
+          : { failure: 'transport' },
+      });
+    }
+
+    const candidateIds = new Set(availableSnapshots.map(({ id }) => id));
+    for (const { snapshot, weaponTraits, armorSets, subclass } of data?.items ??
+      []) {
+      if (candidateIds.has(snapshot.id)) {
+        gearComparisons.set(snapshot.id, { weaponTraits, armorSets, subclass });
+      }
+    }
+  }
+
+  return { baseSnapshot, availableSnapshots, gearComparisons };
 }
 
 export async function action({ request, context }: Route.ActionArgs) {

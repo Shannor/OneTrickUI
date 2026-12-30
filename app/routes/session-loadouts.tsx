@@ -162,6 +162,7 @@ export function SessionLoadouts({ params }: Route.ComponentProps) {
           }}
           baseSnapshot={mergeData?.baseSnapshot ?? null}
           availableSnapshots={mergeData?.availableSnapshots ?? []}
+          gearComparisons={mergeData?.gearComparisons}
         />
       )}
     </div>

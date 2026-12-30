@@ -1,5 +1,15 @@
-import type { ArmorSetBonus, CharacterSnapshot } from '~/api';
+import type {
+  ArmorSetBonus,
+  CharacterSnapshot,
+  SimilarSnapshotItem,
+  SlotComparison,
+} from '~/api';
 import { getGearItemName } from '~/components/gear-item-pill';
+import {
+  formatArmorSetBonusPerkList,
+  formatArmorSetSummaryList,
+  formatComparisonPerkNames,
+} from '~/components/similar-loadouts/similar-loadouts-utils';
 import {
   ENERGY_BUCKET,
   KINETIC_BUCKET,
@@ -46,6 +56,84 @@ export interface LoadoutDifferenceRow {
   removedValue: string;
   isNumeric?: boolean;
   deltaFromKept?: number;
+}
+
+export type MergeGearComparison = Pick<
+  SimilarSnapshotItem,
+  'weaponTraits' | 'armorSets' | 'subclass'
+>;
+
+export function computeGearDifferences(
+  comparison: MergeGearComparison | undefined,
+  startingRole: MergeStartingRole,
+): LoadoutDifferenceRow[] {
+  const diffs: LoadoutDifferenceRow[] = [];
+  const unavailable = 'Unavailable';
+
+  function addRow(
+    id: string,
+    label: string,
+    target: string,
+    candidate: string,
+  ) {
+    diffs.push({
+      id,
+      label,
+      keptValue: startingRole === 'keep' ? target : candidate,
+      removedValue: startingRole === 'keep' ? candidate : target,
+    });
+  }
+
+  function addSlot(id: string, label: string, slot?: SlotComparison) {
+    if (!slot?.available) {
+      addRow(id, label, unavailable, unavailable);
+    } else if (!slot.match) {
+      addRow(
+        id,
+        label,
+        formatComparisonPerkNames(slot.target ?? slot.removed),
+        formatComparisonPerkNames(slot.candidate ?? slot.added),
+      );
+    }
+  }
+
+  addSlot(
+    'kinetic-traits',
+    'Kinetic Traits',
+    comparison?.weaponTraits?.kinetic,
+  );
+  addSlot('energy-traits', 'Energy Traits', comparison?.weaponTraits?.energy);
+
+  const armor = comparison?.armorSets;
+  if (!armor?.available) {
+    addRow('armor-sets', 'Armor Sets', unavailable, unavailable);
+  } else {
+    if (!armor.bonusMatch) {
+      addRow(
+        'armor-set-bonuses',
+        'Active Set Bonuses',
+        formatArmorSetBonusPerkList(
+          armor.targetSets?.flatMap((set) => set.activePerks ?? []) ?? [],
+        ),
+        formatArmorSetBonusPerkList(
+          armor.candidateSets?.flatMap((set) => set.activePerks ?? []) ?? [],
+        ),
+      );
+    }
+    if (!armor.pieceMatch) {
+      addRow(
+        'armor-set-pieces',
+        'Armor Set Pieces',
+        formatArmorSetSummaryList(armor.targetSets),
+        formatArmorSetSummaryList(armor.candidateSets),
+      );
+    }
+  }
+
+  addSlot('subclass-super', 'Subclass Super', comparison?.subclass?.super);
+  addSlot('subclass-aspects', 'Aspects', comparison?.subclass?.aspects);
+  addSlot('subclass-fragments', 'Fragments', comparison?.subclass?.fragments);
+  return diffs;
 }
 
 export interface ResolvedMergePair {
@@ -123,6 +211,7 @@ export function getLoadoutIdentityDetails(
 export function computeLoadoutDifferences(
   kept: CharacterSnapshot,
   removed: CharacterSnapshot,
+  includeLegacySetBonuses = true,
 ): LoadoutDifferenceRow[] {
   const diffs: LoadoutDifferenceRow[] = [];
 
@@ -180,15 +269,17 @@ export function computeLoadoutDifferences(
     });
   }
 
-  const keptBonuses = formatArmorSetBonuses(kept.armorSetBonuses);
-  const removedBonuses = formatArmorSetBonuses(removed.armorSetBonuses);
-  if (keptBonuses.key !== removedBonuses.key) {
-    diffs.push({
-      id: 'armor-set-bonuses',
-      label: 'Set Bonuses',
-      keptValue: keptBonuses.label,
-      removedValue: removedBonuses.label,
-    });
+  if (includeLegacySetBonuses) {
+    const keptBonuses = formatArmorSetBonuses(kept.armorSetBonuses);
+    const removedBonuses = formatArmorSetBonuses(removed.armorSetBonuses);
+    if (keptBonuses.key !== removedBonuses.key) {
+      diffs.push({
+        id: 'armor-set-bonuses',
+        label: 'Set Bonuses',
+        keptValue: keptBonuses.label,
+        removedValue: removedBonuses.label,
+      });
+    }
   }
 
   const keptStats = getClassStatMap(kept);
