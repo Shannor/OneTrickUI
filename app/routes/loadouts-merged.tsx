@@ -162,8 +162,16 @@ export function MergedBuilds() {
           </div>
 
           {visibleGroups.length > 0 &&
-            visibleGroups.map((group) => (
-              <MergedBuildGroup key={group.primary.id} group={group} />
+            visibleGroups.map((group, index) => (
+              <MergedBuildGroup
+                key={group.primary.id}
+                group={group}
+                defaultOpen={
+                  visibleGroups.length === 1 ||
+                  index === 0 ||
+                  group.hasOutpacingSource
+                }
+              />
             ))}
           {visibleGroups.length === 0 && (groups.length === 0 || showAll) && (
             <Empty
