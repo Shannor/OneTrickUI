@@ -1818,11 +1818,15 @@ describe('SimilarLoadoutsView with similarityV2Enabled', () => {
               target: [
                 { hash: 2407398462n, name: 'Kinetic Ammo Generation' },
                 { hash: 2407398462n, name: 'Kinetic Ammo Generation' },
+                { hash: 2407398462n, name: 'Kinetic Ammo Generation' },
               ],
               candidate: [
                 { hash: 2407398462n, name: 'Kinetic Ammo Generation' },
               ],
-              removed: [{ hash: 2407398462n, name: 'Kinetic Ammo Generation' }],
+              removed: [
+                { hash: 2407398462n, name: 'Kinetic Ammo Generation' },
+                { hash: 2407398462n, name: 'Kinetic Ammo Generation' },
+              ],
             },
             legs: {
               available: true,
@@ -1904,17 +1908,27 @@ describe('SimilarLoadoutsView with similarityV2Enabled', () => {
     expect(legsRow).toHaveAttribute('data-diff-state', 'differ');
     expect(legsRow).toHaveTextContent('Solar Holster');
     expect(legsRow).toHaveTextContent('Arc Holster');
-    expect(legsRow).toHaveTextContent('+1 matching mod');
+    const matchingModSummary = within(legsRow).getByText('+1 matching mod');
+    const healthMod = within(legsRow).getByText('Health Mod');
+    expect(healthMod).not.toBeVisible();
+    await user.click(matchingModSummary);
+    expect(healthMod).toBeVisible();
 
     const chestRow = within(swapCard).getByTestId('compare-row-chest-mods');
     const chestChangedChips = chestRow.querySelectorAll('[data-changed="true"]');
-    expect(chestChangedChips).toHaveLength(1);
+    expect(chestChangedChips).toHaveLength(2);
     expect(chestRow).toHaveTextContent('+1 matching mod');
 
     const comparePanel = within(swapCard).getByTestId('compare-panel-mod-swap');
     expect(comparePanel).toHaveAttribute('open');
     expect(comparePanel).toHaveTextContent('2 differences');
-    expect(comparePanel).toHaveTextContent('Show matched gear (8)');
+    const matchedGearSummary = within(comparePanel).getByText(
+      'Show matched gear (8)',
+    );
+    const kineticRow = within(comparePanel).getByTestId('compare-row-kinetic');
+    expect(kineticRow).not.toBeVisible();
+    await user.click(matchedGearSummary);
+    expect(kineticRow).toBeVisible();
 
     const matchedToggle = within(swapCard).getByRole('button', {
       name: '6 matched',
@@ -1951,7 +1965,7 @@ describe('SimilarLoadoutsView with similarityV2Enabled', () => {
     expect(dialog).toHaveTextContent('Legs Mods Differ');
     expect(dialog).toHaveTextContent('Solar Holster -> Arc Holster');
     expect(dialog).toHaveTextContent('Chest Mods Differ');
-    expect(dialog).toHaveTextContent('Kinetic Ammo Generation -> None');
+    expect(dialog).toHaveTextContent('2x Kinetic Ammo Generation -> None');
     expect(dialog).toHaveTextContent('Legs Mods Unavailable');
     expect(
       within(dialog).getByTestId('confirm-unavailable-warning'),
