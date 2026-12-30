@@ -83,7 +83,9 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     if (error) {
       log.error(errorMessage, {
         snapshot: { id: baseSnapshot.id },
-        gearComparison: { status: response?.status },
+        gearComparison: response
+          ? { status: response.status }
+          : { failure: 'transport' },
       });
     }
 

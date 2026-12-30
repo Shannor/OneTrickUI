@@ -1,5 +1,7 @@
+import { createLogger, withAuditMethods } from 'evlog';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getAuth } from '~/.server/auth';
+import { loggerContext } from '~/.server/logger';
 import {
   type CharacterSnapshot,
   type SessionLoadout,
@@ -8,6 +10,8 @@ import {
   getSnapshot,
   mergeSnapshots,
 } from '~/api';
+import { createClient } from '~/api/client';
+import { getSimilarSnapshots as fetchSimilarSnapshots } from '~/api/sdk.gen';
 import {
   ENERGY_BUCKET,
   KINETIC_BUCKET,
@@ -294,7 +298,7 @@ describe('merge preview loader', () => {
 
   afterEach(() => vi.unstubAllEnvs());
 
-  it.each(['off', 'on', 'http error', 'rejected'] as const)(
+  it.each(['off', 'on', 'http error', 'transport error', 'rejected'] as const)(
     'hydrates eligible candidates when preview comparison is %s',
     async (preview) => {
       vi.stubEnv('ENABLE_SIMILARITY_V2', preview === 'off' ? 'false' : 'true');
@@ -302,6 +306,9 @@ describe('merge preview loader', () => {
         request: request.clone(),
         params: {},
       });
+      const log = withAuditMethods(createLogger());
+      const logError = vi.spyOn(log, 'error');
+      previewArgs.context.set(loggerContext, log);
       vi.mocked(getAuth).mockResolvedValueOnce(
         makeAuthResponse({ id: 'user-1' }),
       );
@@ -348,6 +355,14 @@ describe('merge preview loader', () => {
             500,
           ),
         );
+      } else if (preview === 'transport error') {
+        const client = createClient({
+          baseUrl: 'http://localhost',
+          fetch: vi.fn().mockRejectedValue(new TypeError('Network error')),
+        });
+        vi.mocked(getSimilarSnapshots).mockImplementationOnce((options) =>
+          fetchSimilarSnapshots({ ...options, client }),
+        );
       } else if (preview === 'rejected') {
         vi.mocked(getSimilarSnapshots).mockRejectedValueOnce(
           new SyntaxError('Invalid comparison response'),
@@ -365,6 +380,15 @@ describe('merge preview loader', () => {
       expect(getSimilarSnapshots).toHaveBeenCalledTimes(
         preview === 'off' ? 0 : 1,
       );
+      if (preview === 'transport error') {
+        expect(logError).toHaveBeenCalledExactlyOnceWith(
+          'Failed to fetch merge gear comparisons',
+          {
+            snapshot: { id: 'base' },
+            gearComparison: { failure: 'transport' },
+          },
+        );
+      }
       expect(
         vi
           .mocked(getSnapshot)
