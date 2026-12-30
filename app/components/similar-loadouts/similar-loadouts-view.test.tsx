@@ -1251,6 +1251,14 @@ describe('SimilarLoadoutsView with similarityV2Enabled', () => {
       kinetic: {
         available: true,
         match: false,
+        target: [
+          { hash: 1n, name: 'Lone Wolf' },
+          { hash: 1n, name: 'Lone Wolf' },
+        ],
+        candidate: [
+          { hash: 1n, name: 'Lone Wolf' },
+          { hash: 3n, name: 'Keep Away' },
+        ],
         removed: [{ hash: 1n, name: 'Lone Wolf' }],
         added: [{ hash: 3n, name: 'Keep Away' }],
       },
@@ -1373,11 +1381,17 @@ describe('SimilarLoadoutsView with similarityV2Enabled', () => {
     expect(screen.getByTestId('compare-panel-v2-perk-swap')).toHaveAttribute(
       'open',
     );
-    expect(
-      within(screen.getByTestId('compare-panel-v2-perk-swap')).getByTestId(
-        'compare-row-kinetic',
-      ),
-    ).toHaveAttribute('data-diff-state', 'differ');
+    const kineticRow = within(
+      screen.getByTestId('compare-panel-v2-perk-swap'),
+    ).getByTestId('compare-row-kinetic');
+    expect(kineticRow).toHaveAttribute('data-diff-state', 'differ');
+    const [removedTrait, ...matchedTraits] =
+      within(kineticRow).getAllByText('Lone Wolf');
+    expect(removedTrait.closest('li')).toHaveAttribute('data-changed', 'true');
+    expect(matchedTraits).toHaveLength(2);
+    for (const trait of matchedTraits) {
+      expect(trait.closest('li')).not.toHaveAttribute('data-changed');
+    }
     expect(
       within(screen.getByTestId('compare-panel-v2-legacy')).getByTestId(
         'compare-row-armor-sets',

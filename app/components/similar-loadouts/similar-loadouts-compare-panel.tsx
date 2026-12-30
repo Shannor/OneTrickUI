@@ -60,6 +60,24 @@ function getMatchingPerks(
   return matching;
 }
 
+function getPerkChips(
+  perks: ComparisonPerk[],
+  highlightedCounts?: ReadonlyMap<string, number>,
+) {
+  const remainingHighlights = new Map(highlightedCounts);
+  const chips: { perk: ComparisonPerk; isHighlighted: boolean }[] = [];
+  for (const perk of perks) {
+    const key = String(perk.hash);
+    const remaining = remainingHighlights.get(key) ?? 0;
+    const isHighlighted = remaining > 0;
+    if (isHighlighted) {
+      remainingHighlights.set(key, remaining - 1);
+    }
+    chips.push({ perk, isHighlighted });
+  }
+  return chips;
+}
+
 function ComparePerkChips({
   perks,
   highlightedCounts,
@@ -67,7 +85,7 @@ function ComparePerkChips({
   emptyText = 'None',
 }: {
   perks?: ComparisonPerk[];
-  highlightedCounts?: Map<string, number>;
+  highlightedCounts?: ReadonlyMap<string, number>;
   highlightClassName: string;
   emptyText?: string;
 }) {
@@ -75,24 +93,16 @@ function ComparePerkChips({
     return <span className="text-xs text-muted-foreground">{emptyText}</span>;
   }
 
-  const remainingHighlights = highlightedCounts
-    ? new Map(highlightedCounts)
-    : undefined;
+  const chips = getPerkChips(perks, highlightedCounts);
 
   return (
     <ul className="flex flex-wrap gap-1.5">
-      {perks.map((perk, index) => {
-        const key = String(perk.hash);
-        const remaining = remainingHighlights?.get(key) ?? 0;
-        const isHighlighted = remaining > 0;
-        if (isHighlighted && remainingHighlights) {
-          remainingHighlights.set(key, remaining - 1);
-        }
+      {chips.map(({ perk, isHighlighted }, index) => {
         const iconUrl = setBungieUrl(perk.icon);
 
         return (
           <li
-            key={`${key}-${index}`}
+            key={`${perk.hash}-${index}`}
             data-changed={isHighlighted ? 'true' : undefined}
             className={cn(
               'inline-flex items-center gap-1.5 rounded border px-1.5 py-0.5 text-xs',
@@ -105,8 +115,10 @@ function ComparePerkChips({
               <img
                 src={iconUrl}
                 alt=""
+                loading="lazy"
+                decoding="async"
                 aria-hidden="true"
-                className="h-4 w-4 shrink-0 rounded-sm bg-zinc-900 p-0.5 object-contain"
+                className="h-4 w-4 shrink-0 rounded-sm bg-zinc-900 object-contain p-0.5"
               />
             )}
             <span className="break-words">{perk.name}</span>
@@ -317,6 +329,163 @@ function ArmorSetList({ sets }: { sets?: ArmorSetBonusSummary[] }) {
   );
 }
 
+function ArmorModsSummaryRow({ available }: { available: boolean }) {
+  return (
+    <div
+      data-testid="compare-row-armor-mods"
+      data-diff-state={available ? 'match' : 'unavailable'}
+      className={cn(
+        'grid grid-cols-1 gap-2 py-2.5 sm:grid-cols-[7.5rem_minmax(0,1fr)_minmax(0,1fr)] sm:items-start sm:gap-3',
+        !available && '-mx-2 rounded-sm bg-amber-500/5 px-2',
+      )}
+    >
+      <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+        <span>Armor Mods</span>
+        {!available && (
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
+        )}
+      </div>
+      <div className="min-w-0 text-xs text-muted-foreground sm:col-span-2">
+        {available ? (
+          'All active armor mods match across Helmet, Gauntlets, Chest, Legs, and Class Item.'
+        ) : (
+          <UnavailableValue />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ArmorSetsCompareRow({
+  comparison,
+}: {
+  comparison: SimilarSnapshotItem['armorSets'];
+}) {
+  return (
+    <div
+      data-testid="compare-row-armor-sets"
+      className={cn(
+        'grid grid-cols-1 gap-2 py-2.5 sm:grid-cols-[7.5rem_minmax(0,1fr)_minmax(0,1fr)] sm:items-start sm:gap-3',
+        (!comparison || !comparison.available) &&
+          '-mx-2 rounded-sm bg-amber-500/5 px-2',
+        comparison?.available &&
+          (!comparison.bonusMatch || !comparison.pieceMatch) &&
+          '-mx-2 rounded-sm bg-sky-500/5 px-2',
+      )}
+    >
+      <div className="text-xs font-semibold text-foreground">Armor Sets</div>
+      <div className="flex min-w-0 flex-col gap-1">
+        <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground sm:hidden">
+          Primary Target
+        </span>
+        {comparison?.available ? (
+          <ArmorSetList sets={comparison.targetSets} />
+        ) : (
+          <UnavailableValue />
+        )}
+      </div>
+      <div className="flex min-w-0 flex-col gap-1">
+        <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground sm:hidden">
+          This Loadout
+        </span>
+        {comparison?.available ? (
+          <ArmorSetList sets={comparison.candidateSets} />
+        ) : (
+          <UnavailableValue />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function GearItemCompareRow({
+  slot,
+  label,
+  targetItem,
+  candidateItem,
+  matches,
+  differClassName,
+}: {
+  slot: 'exotic-armor' | 'power-weapon';
+  label: string;
+  targetItem?: ItemSnapshot;
+  candidateItem?: ItemSnapshot;
+  matches: SimilarSnapshotItem['exoticArmorMatch'];
+  differClassName: string;
+}) {
+  return (
+    <div
+      data-testid={`compare-row-${slot}`}
+      className={cn(
+        'grid grid-cols-1 gap-2 py-2.5 sm:grid-cols-[7.5rem_minmax(0,1fr)_minmax(0,1fr)] sm:items-start sm:gap-3',
+        !matches && `-mx-2 rounded-sm px-2 ${differClassName}`,
+      )}
+    >
+      <div className="text-xs font-semibold text-foreground">{label}</div>
+      <div className="min-w-0 text-xs text-foreground">
+        <span className="mr-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground sm:hidden">
+          Primary:
+        </span>
+        {targetItem ? getGearItemName(targetItem) : 'None'}
+      </div>
+      <div className="min-w-0 text-xs text-foreground">
+        <span className="mr-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground sm:hidden">
+          Candidate:
+        </span>
+        {candidateItem ? getGearItemName(candidateItem) : 'None'}
+      </div>
+    </div>
+  );
+}
+
+function ClassStatsCompareRow({
+  statDiffEntries,
+  targetClassStats,
+  candidateClassStats,
+}: {
+  statDiffEntries: [string, number][];
+  targetClassStats: PrimaryTargetComparison['classStatMap'];
+  candidateClassStats: PrimaryTargetComparison['classStatMap'];
+}) {
+  return (
+    <div
+      data-testid="compare-row-class-stats"
+      className="grid grid-cols-1 gap-2 py-2.5 sm:grid-cols-[7.5rem_minmax(0,1fr)_minmax(0,1fr)] sm:items-start sm:gap-3"
+    >
+      <div className="text-xs font-semibold text-foreground">Stat Diffs</div>
+      <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs tabular-nums text-muted-foreground">
+        {statDiffEntries.map(([statName]) => (
+          <span key={statName}>
+            {statName}:{' '}
+            <strong className="font-medium text-foreground">
+              {targetClassStats[statName] ?? '—'}
+            </strong>
+          </span>
+        ))}
+      </div>
+      <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs tabular-nums text-muted-foreground">
+        {statDiffEntries.map(([statName, delta]) => (
+          <span key={statName}>
+            {statName}:{' '}
+            <strong className="font-medium text-foreground">
+              {candidateClassStats[statName] ?? '—'}
+            </strong>{' '}
+            <span
+              className={
+                delta > 0
+                  ? SEMANTIC_TEXT_CLASSES.positive
+                  : SEMANTIC_TEXT_CLASSES.negative
+              }
+            >
+              ({delta > 0 ? `+${delta}` : delta})
+            </span>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function SimilarLoadoutsComparePanel({
   targetComparison,
   item,
@@ -366,280 +535,149 @@ export function SimilarLoadoutsComparePanel({
       'border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300';
   }
 
-  const slotRows: { key: string; attention: boolean; node: React.ReactNode }[] =
-    [
-      {
-        key: 'kinetic',
-        attention:
-          !item.weaponTraits?.kinetic?.available ||
-          !item.weaponTraits.kinetic.match,
-        node: (
-          <SlotCompareRow
-            key="kinetic"
-            label="Kinetic"
-            targetItem={targetKinetic}
-            candidateItem={snapshot.loadout?.[KINETIC_BUCKET]}
-            comparison={item.weaponTraits?.kinetic}
-            emptyText="No active traits"
-          />
-        ),
-      },
-      {
-        key: 'energy',
-        attention:
-          !item.weaponTraits?.energy?.available ||
-          !item.weaponTraits.energy.match,
-        node: (
-          <SlotCompareRow
-            key="energy"
-            label="Energy"
-            targetItem={targetEnergy}
-            candidateItem={snapshot.loadout?.[ENERGY_BUCKET]}
-            comparison={item.weaponTraits?.energy}
-            emptyText="No active traits"
-          />
-        ),
-      },
-      {
-        key: 'super',
-        attention:
-          !item.subclass?.super?.available || !item.subclass.super.match,
-        node: (
-          <SlotCompareRow
-            key="super"
-            label="Super"
-            comparison={item.subclass?.super}
-          />
-        ),
-      },
-      {
-        key: 'aspects',
-        attention:
-          !item.subclass?.aspects?.available || !item.subclass.aspects.match,
-        node: (
-          <SlotCompareRow
-            key="aspects"
-            label="Aspects"
-            comparison={item.subclass?.aspects}
-          />
-        ),
-      },
-      {
-        key: 'fragments',
-        attention:
-          !item.subclass?.fragments?.available ||
-          !item.subclass.fragments.match,
-        node: (
-          <SlotCompareRow
-            key="fragments"
-            label="Fragments"
-            comparison={item.subclass?.fragments}
-          />
-        ),
-      },
-      ...(item.armorMods && changedArmorModSlots.length > 0
-        ? changedArmorModSlots.map((slot) => ({
-            key: `armor-mod-${slot.key}`,
-            attention: true,
+  const slotRows: { attention: boolean; node: React.ReactNode }[] = [
+    {
+      attention:
+        !item.weaponTraits?.kinetic?.available ||
+        !item.weaponTraits.kinetic.match,
+      node: (
+        <SlotCompareRow
+          key="kinetic"
+          label="Kinetic"
+          targetItem={targetKinetic}
+          candidateItem={snapshot.loadout?.[KINETIC_BUCKET]}
+          comparison={item.weaponTraits?.kinetic}
+          emptyText="No active traits"
+        />
+      ),
+    },
+    {
+      attention:
+        !item.weaponTraits?.energy?.available ||
+        !item.weaponTraits.energy.match,
+      node: (
+        <SlotCompareRow
+          key="energy"
+          label="Energy"
+          targetItem={targetEnergy}
+          candidateItem={snapshot.loadout?.[ENERGY_BUCKET]}
+          comparison={item.weaponTraits?.energy}
+          emptyText="No active traits"
+        />
+      ),
+    },
+    {
+      attention: !item.subclass?.super?.available || !item.subclass.super.match,
+      node: (
+        <SlotCompareRow
+          key="super"
+          label="Super"
+          comparison={item.subclass?.super}
+        />
+      ),
+    },
+    {
+      attention:
+        !item.subclass?.aspects?.available || !item.subclass.aspects.match,
+      node: (
+        <SlotCompareRow
+          key="aspects"
+          label="Aspects"
+          comparison={item.subclass?.aspects}
+        />
+      ),
+    },
+    {
+      attention:
+        !item.subclass?.fragments?.available || !item.subclass.fragments.match,
+      node: (
+        <SlotCompareRow
+          key="fragments"
+          label="Fragments"
+          comparison={item.subclass?.fragments}
+        />
+      ),
+    },
+    ...(item.armorMods && changedArmorModSlots.length > 0
+      ? changedArmorModSlots.map((slot) => ({
+          attention: true,
+          node: (
+            <SlotCompareRow
+              key={slot.key}
+              label={slot.category}
+              comparison={item.armorMods?.[slot.key]}
+              emptyText="No active mods"
+              differRowClassName="bg-teal-500/5"
+              differDotClassName="bg-teal-500"
+              compactDelta
+            />
+          ),
+        }))
+      : [
+          {
+            attention: !item.armorMods,
             node: (
-              <SlotCompareRow
-                key={slot.key}
-                label={slot.category}
-                comparison={item.armorMods?.[slot.key]}
-                emptyText="No active mods"
-                differRowClassName="bg-teal-500/5"
-                differDotClassName="bg-teal-500"
-                compactDelta
+              <ArmorModsSummaryRow
+                key="armor-mods"
+                available={!!item.armorMods}
               />
             ),
-          }))
-        : [
-            {
-              key: 'armor-mods',
-              attention: !item.armorMods,
-              node: (
-                <div
-                  key="armor-mods"
-                  data-testid="compare-row-armor-mods"
-                  data-diff-state={item.armorMods ? 'match' : 'unavailable'}
-                  className={cn(
-                    'grid grid-cols-1 gap-2 py-2.5 sm:grid-cols-[7.5rem_minmax(0,1fr)_minmax(0,1fr)] sm:items-start sm:gap-3',
-                    !item.armorMods && '-mx-2 rounded-sm bg-amber-500/5 px-2',
-                  )}
-                >
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-                    <span>Armor Mods</span>
-                    {!item.armorMods && (
-                      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
-                    )}
-                  </div>
-                  <div className="min-w-0 text-xs text-muted-foreground sm:col-span-2">
-                    {item.armorMods ? (
-                      'All active armor mods match across Helmet, Gauntlets, Chest, Legs, and Class Item.'
-                    ) : (
-                      <UnavailableValue />
-                    )}
-                  </div>
-                </div>
-              ),
-            },
-          ]),
-      {
-        key: 'armor-sets',
-        attention:
-          !item.armorSets ||
-          !item.armorSets.available ||
-          !item.armorSets.bonusMatch ||
-          !item.armorSets.pieceMatch,
-        node: (
-          <div
-            key="armor-sets"
-            data-testid="compare-row-armor-sets"
-            className={cn(
-              'grid grid-cols-1 gap-2 py-2.5 sm:grid-cols-[7.5rem_minmax(0,1fr)_minmax(0,1fr)] sm:items-start sm:gap-3',
-              (!item.armorSets || !item.armorSets.available) &&
-                '-mx-2 rounded-sm bg-amber-500/5 px-2',
-              item.armorSets?.available &&
-                (!item.armorSets.bonusMatch || !item.armorSets.pieceMatch) &&
-                '-mx-2 rounded-sm bg-sky-500/5 px-2',
-            )}
-          >
-            <div className="text-xs font-semibold text-foreground">
-              Armor Sets
-            </div>
-            <div className="flex min-w-0 flex-col gap-1">
-              <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground sm:hidden">
-                Primary Target
-              </span>
-              {item.armorSets?.available ? (
-                <ArmorSetList sets={item.armorSets.targetSets} />
-              ) : (
-                <UnavailableValue />
-              )}
-            </div>
-            <div className="flex min-w-0 flex-col gap-1">
-              <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground sm:hidden">
-                This Loadout
-              </span>
-              {item.armorSets?.available ? (
-                <ArmorSetList sets={item.armorSets.candidateSets} />
-              ) : (
-                <UnavailableValue />
-              )}
-            </div>
-          </div>
-        ),
-      },
-      {
-        key: 'exotic-armor',
-        attention: !item.exoticArmorMatch,
-        node: (
-          <div
-            key="exotic-armor"
-            data-testid="compare-row-exotic-armor"
-            className={cn(
-              'grid grid-cols-1 gap-2 py-2.5 sm:grid-cols-[7.5rem_minmax(0,1fr)_minmax(0,1fr)] sm:items-start sm:gap-3',
-              !item.exoticArmorMatch &&
-                '-mx-2 rounded-sm bg-yellow-500/5 px-2',
-            )}
-          >
-            <div className="text-xs font-semibold text-foreground">
-              Exotic Armor
-            </div>
-            <div className="min-w-0 text-xs text-foreground">
-              <span className="mr-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground sm:hidden">
-                Primary:
-              </span>
-              {targetExotic ? getGearItemName(targetExotic) : 'None'}
-            </div>
-            <div className="min-w-0 text-xs text-foreground">
-              <span className="mr-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground sm:hidden">
-                Candidate:
-              </span>
-              {candidateExotic ? getGearItemName(candidateExotic) : 'None'}
-            </div>
-          </div>
-        ),
-      },
-      {
-        key: 'power-weapon',
-        attention: !item.powerWeaponMatch,
-        node: (
-          <div
-            key="power-weapon"
-            data-testid="compare-row-power-weapon"
-            className={cn(
-              'grid grid-cols-1 gap-2 py-2.5 sm:grid-cols-[7.5rem_minmax(0,1fr)_minmax(0,1fr)] sm:items-start sm:gap-3',
-              !item.powerWeaponMatch && '-mx-2 rounded-sm bg-slate-500/5 px-2',
-            )}
-          >
-            <div className="text-xs font-semibold text-foreground">
-              Power Weapon
-            </div>
-            <div className="min-w-0 text-xs text-foreground">
-              <span className="mr-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground sm:hidden">
-                Primary:
-              </span>
-              {targetPower ? getGearItemName(targetPower) : 'None'}
-            </div>
-            <div className="min-w-0 text-xs text-foreground">
-              <span className="mr-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground sm:hidden">
-                Candidate:
-              </span>
-              {candidatePower ? getGearItemName(candidatePower) : 'None'}
-            </div>
-          </div>
-        ),
-      },
-      ...(statDiffEntries.length > 0
-        ? [
-            {
-              key: 'class-stats',
-              attention: true,
-              node: (
-                <div
-                  key="class-stats"
-                  data-testid="compare-row-class-stats"
-                  className="grid grid-cols-1 gap-2 py-2.5 sm:grid-cols-[7.5rem_minmax(0,1fr)_minmax(0,1fr)] sm:items-start sm:gap-3"
-                >
-                  <div className="text-xs font-semibold text-foreground">
-                    Stat Diffs
-                  </div>
-                  <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs tabular-nums text-muted-foreground">
-                    {statDiffEntries.map(([statName]) => (
-                      <span key={statName}>
-                        {statName}:{' '}
-                        <strong className="font-medium text-foreground">
-                          {targetClassStats[statName] ?? '—'}
-                        </strong>
-                      </span>
-                    ))}
-                  </div>
-                  <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs tabular-nums text-muted-foreground">
-                    {statDiffEntries.map(([statName, delta]) => (
-                      <span key={statName}>
-                        {statName}:{' '}
-                        <strong className="font-medium text-foreground">
-                          {candidateClassStats[statName] ?? '—'}
-                        </strong>{' '}
-                        <span
-                          className={
-                            delta > 0
-                              ? SEMANTIC_TEXT_CLASSES.positive
-                              : SEMANTIC_TEXT_CLASSES.negative
-                          }
-                        >
-                          ({delta > 0 ? `+${delta}` : delta})
-                        </span>
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              ),
-            },
-          ]
-        : []),
-    ];
+          },
+        ]),
+    {
+      attention:
+        !item.armorSets ||
+        !item.armorSets.available ||
+        !item.armorSets.bonusMatch ||
+        !item.armorSets.pieceMatch,
+      node: (
+        <ArmorSetsCompareRow key="armor-sets" comparison={item.armorSets} />
+      ),
+    },
+    {
+      attention: !item.exoticArmorMatch,
+      node: (
+        <GearItemCompareRow
+          key="exotic-armor"
+          slot="exotic-armor"
+          label="Exotic Armor"
+          targetItem={targetExotic}
+          candidateItem={candidateExotic}
+          matches={item.exoticArmorMatch}
+          differClassName="bg-yellow-500/5"
+        />
+      ),
+    },
+    {
+      attention: !item.powerWeaponMatch,
+      node: (
+        <GearItemCompareRow
+          key="power-weapon"
+          slot="power-weapon"
+          label="Power Weapon"
+          targetItem={targetPower}
+          candidateItem={candidatePower}
+          matches={item.powerWeaponMatch}
+          differClassName="bg-slate-500/5"
+        />
+      ),
+    },
+    ...(statDiffEntries.length > 0
+      ? [
+          {
+            attention: true,
+            node: (
+              <ClassStatsCompareRow
+                key="class-stats"
+                statDiffEntries={statDiffEntries}
+                targetClassStats={targetClassStats}
+                candidateClassStats={candidateClassStats}
+              />
+            ),
+          },
+        ]
+      : []),
+  ];
 
   const attentionRows = slotRows.filter((row) => row.attention);
   const matchedRows = slotRows.filter((row) => !row.attention);
