@@ -80,7 +80,7 @@ function ArchivedBuild({
           <h3 className="min-w-0 break-words text-lg font-semibold">
             {source.snapshot.name || 'Unnamed loadout'}
           </h3>
-          {source.outpacingPrimary && (
+          {source.mergedAt && source.outpacingPrimary && (
             <span
               className={`rounded-md border px-2 py-1 text-xs font-semibold ${SEMANTIC_BADGE_CLASSES.positive}`}
             >
@@ -101,18 +101,24 @@ function ArchivedBuild({
           )}
         </p>
       </div>
-      <dl className="grid grid-cols-1 gap-3 border-l-2 border-border pl-3 sm:grid-cols-2">
-        <PostMergeUsage
-          label="Archived source activity"
-          count={source.sourcePostMergeMatches}
-          lastPlayed={source.sourcePostMergeLastPlayedAt}
-        />
-        <PostMergeUsage
-          label="Primary loadout activity"
-          count={source.primaryPostMergeMatches}
-          lastPlayed={source.primaryPostMergeLastPlayedAt}
-        />
-      </dl>
+      {source.mergedAt ? (
+        <dl className="grid grid-cols-1 gap-3 border-l-2 border-border pl-3 sm:grid-cols-2">
+          <PostMergeUsage
+            label="Archived source activity"
+            count={source.sourcePostMergeMatches}
+            lastPlayed={source.sourcePostMergeLastPlayedAt}
+          />
+          <PostMergeUsage
+            label="Primary loadout activity"
+            count={source.primaryPostMergeMatches}
+            lastPlayed={source.primaryPostMergeLastPlayedAt}
+          />
+        </dl>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          Post-merge comparison window unavailable
+        </p>
+      )}
       <BuildGear build={buildPrimaryTargetComparison(source.snapshot)} />
       {notes.length > 0 && (
         <div className="space-y-1 text-sm">

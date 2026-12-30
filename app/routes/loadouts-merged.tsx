@@ -53,6 +53,10 @@ export async function loader({ params, request, context }: Route.LoaderArgs) {
     });
   }
 
+  if (response?.status === 404) {
+    throw new Response('Not Found', { status: 404, headers: privateHeaders });
+  }
+
   return data({ groups: result?.groups }, { headers: privateHeaders });
 }
 
@@ -92,7 +96,7 @@ export function MergedBuilds() {
         Post-merge activity includes matches played after tracking began.
       </p>
 
-      {visibleGroups && (
+      {groups && visibleGroups && (
         <>
           <div
             role="group"
@@ -123,13 +127,13 @@ export function MergedBuilds() {
             visibleGroups.map((group) => (
               <MergedBuildGroup key={group.primary.id} group={group} />
             ))}
-          {visibleGroups.length === 0 && showAll && (
+          {visibleGroups.length === 0 && (groups.length === 0 || showAll) && (
             <Empty
               title="No merged builds"
               description="Merged loadouts for this character will appear here."
             />
           )}
-          {visibleGroups.length === 0 && !showAll && (
+          {visibleGroups.length === 0 && groups.length > 0 && !showAll && (
             <Empty
               title="No archived sources played since merge"
               description="Switch to All merged builds to review older or inactive merges."

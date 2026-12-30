@@ -19,6 +19,7 @@ import {
   vi,
 } from 'vitest';
 import { getAuth } from '~/.server/auth';
+import { PRIVATE_NO_STORE_CACHE_CONTROL } from '~/.server/cache-control';
 import type { MergedLoadoutGroup, MergedLoadoutSource } from '~/api';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import { POWER_BUCKET } from '~/hooks/use-loadout';
@@ -228,6 +229,20 @@ it.each([
   },
 );
 
+it('returns a private 404 when the API cannot find the character', async () => {
+  server.use(
+    http.get(endpoint, () =>
+      HttpResponse.json({ message: 'Character not found' }, { status: 404 }),
+    ),
+  );
+  await expect(loader(makeLoaderArgs({ params }))).rejects.toSatisfy(
+    (error: unknown) =>
+      error instanceof Response &&
+      error.status === 404 &&
+      error.headers.get('Cache-Control') === PRIVATE_NO_STORE_CACHE_CONTROL,
+  );
+});
+
 it('uses the library count without an aggregate request, then compares each source over its merge window', async () => {
   const user = userEvent.setup();
   renderRoute(libraryUrl);
@@ -338,6 +353,28 @@ it('explains missing post-merge activity and opens older builds from the empty s
     screen.getByRole('button', { name: 'Show all merged builds' }),
   );
   expect(screen.getByRole('heading', { name: 'Quiet Solar' })).toBeVisible();
+  expect(
+    screen.getByText('0', { selector: 'strong' }).closest('dd'),
+  ).toHaveTextContent('0 matches since merge');
+});
+
+it('shows an unavailable comparison window for a legacy merge without a date', async () => {
+  server.use(
+    http.get(endpoint, () =>
+      json({
+        groups: [{ ...group, sources: [{ ...active, mergedAt: undefined }] }],
+      }),
+    ),
+  );
+  renderRoute(`${reviewUrl}?view=all`);
+  expect(await screen.findByText('Merge date unavailable')).toBeVisible();
+  expect(
+    screen.getByText('Post-merge comparison window unavailable'),
+  ).toBeVisible();
+  expect(screen.queryByText(/matches since merge/)).not.toBeInTheDocument();
+  expect(
+    screen.queryByText('Played more than primary'),
+  ).not.toBeInTheDocument();
 });
 
 it('recovers from an API error and shows a distinct empty state when there are no merges', async () => {
@@ -355,9 +392,13 @@ it('recovers from an API error and shows a distinct empty state when there are n
     'Unable to load merged builds',
   );
   await user.click(screen.getByRole('button', { name: 'Try again' }));
-  await user.click(
-    await screen.findByRole('button', { name: 'Show all merged builds' }),
-  );
+  expect(
+    await screen.findByRole('heading', { name: 'No merged builds' }),
+  ).toBeVisible();
+  expect(
+    screen.queryByRole('button', { name: 'Show all merged builds' }),
+  ).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'All merged builds' }));
   expect(
     screen.getByRole('heading', { name: 'No merged builds' }),
   ).toBeVisible();
