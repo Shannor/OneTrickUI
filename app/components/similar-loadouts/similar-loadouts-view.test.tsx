@@ -1227,6 +1227,13 @@ describe('SimilarLoadoutsView with similarityV2Enabled', () => {
       aspects: { available: true, match: true },
       fragments: { available: true, match: true },
     },
+    armorMods: {
+      helmet: { available: true, match: true },
+      gauntlets: { available: true, match: true },
+      chest: { available: true, match: true },
+      legs: { available: true, match: true },
+      classItem: { available: true, match: true },
+    },
   });
 
   const mismatchedHighGuardItem = makeSimilarSnapshot({
@@ -1756,5 +1763,182 @@ describe('SimilarLoadoutsView with similarityV2Enabled', () => {
     expect(dialog).toHaveTextContent('Weapon Trait Data Unavailable');
     expect(dialog).toHaveTextContent('Armor Set Data Unavailable');
     expect(dialog).toHaveTextContent('Subclass Data Unavailable');
+    expect(dialog).toHaveTextContent('Armor Mod Data Unavailable');
+  });
+
+  it('surfaces armor mod swaps (including stacked duplicates) in High Similarity, Compare with Primary, and Review & Confirm while keeping Select All High enabled', async () => {
+    const modSwapData: GetSimilarSnapshotsResponse = {
+      target: targetSnapshot,
+      items: [
+        makeSimilarSnapshot({
+          snapshot: makeSnapshot({
+            id: 'mod-swap',
+            name: 'Holster Swap Build',
+          }),
+          tier: 'high',
+          exoticArmorMatch: true,
+          powerWeaponMatch: true,
+          armorSetBonusMatch: true,
+          weaponTraits: {
+            kinetic: { available: true, match: true },
+            energy: { available: true, match: true },
+          },
+          armorSets: {
+            available: true,
+            bonusMatch: true,
+            pieceMatch: true,
+          },
+          subclass: {
+            super: { available: true, match: true },
+            aspects: { available: true, match: true },
+            fragments: { available: true, match: true },
+          },
+          armorMods: {
+            helmet: { available: true, match: true },
+            gauntlets: { available: true, match: true },
+            chest: {
+              available: true,
+              match: false,
+              target: [
+                { hash: 2407398462n, name: 'Kinetic Ammo Generation' },
+                { hash: 2407398462n, name: 'Kinetic Ammo Generation' },
+              ],
+              candidate: [
+                { hash: 2407398462n, name: 'Kinetic Ammo Generation' },
+              ],
+              removed: [{ hash: 2407398462n, name: 'Kinetic Ammo Generation' }],
+            },
+            legs: {
+              available: true,
+              match: false,
+              target: [
+                { hash: 1180408010n, name: 'Health Mod' },
+                { hash: 3775916472n, name: 'Solar Holster' },
+              ],
+              candidate: [
+                { hash: 1180408010n, name: 'Health Mod' },
+                { hash: 4294909663n, name: 'Arc Holster' },
+              ],
+              removed: [{ hash: 3775916472n, name: 'Solar Holster' }],
+              added: [{ hash: 4294909663n, name: 'Arc Holster' }],
+            },
+            classItem: { available: true, match: true },
+          },
+        }),
+        makeSimilarSnapshot({
+          snapshot: makeSnapshot({
+            id: 'mod-missing',
+            name: 'Legacy Missing Armor Mods',
+          }),
+          tier: 'high',
+          exoticArmorMatch: true,
+          powerWeaponMatch: true,
+          armorSetBonusMatch: true,
+          weaponTraits: {
+            kinetic: { available: true, match: true },
+            energy: { available: true, match: true },
+          },
+          armorSets: {
+            available: true,
+            bonusMatch: true,
+            pieceMatch: true,
+          },
+          subclass: {
+            super: { available: true, match: true },
+            aspects: { available: true, match: true },
+            fragments: { available: true, match: true },
+          },
+          armorMods: {
+            helmet: { available: true, match: true },
+            gauntlets: { available: true, match: true },
+            chest: { available: true, match: true },
+            legs: { available: false, match: false },
+            classItem: { available: true, match: true },
+          },
+        }),
+      ],
+      stats: {},
+      count: { 'v2-target': 5, 'mod-swap': 3, 'mod-missing': 1 },
+    };
+
+    const router = createMemoryRouter([
+      {
+        path: '/',
+        element: (
+          <SimilarLoadoutsView
+            initialData={modSwapData}
+            similarityV2Enabled={true}
+            userId="user-1"
+            characterId="char-1"
+          />
+        ),
+      },
+      makeMergeActionRoute(),
+    ]);
+
+    const user = userEvent.setup();
+    render(<RouterProvider router={router} />);
+
+    const swapCard = screen.getByTestId('similar-candidate-mod-swap');
+    const modBadge = within(swapCard).getByTestId('armor-mod-diff-badge');
+    expect(modBadge).toHaveAttribute('data-diff-state', 'differ');
+    expect(modBadge).toHaveTextContent('Armor Mods Differ (Chest, Legs)');
+
+    const legsRow = within(swapCard).getByTestId('compare-row-legs-mods');
+    expect(legsRow).toHaveAttribute('data-diff-state', 'differ');
+    expect(legsRow).toHaveTextContent('Solar Holster');
+    expect(legsRow).toHaveTextContent('Arc Holster');
+    expect(legsRow).toHaveTextContent('+1 matching mod');
+
+    const chestRow = within(swapCard).getByTestId('compare-row-chest-mods');
+    const chestChangedChips = chestRow.querySelectorAll('[data-changed="true"]');
+    expect(chestChangedChips).toHaveLength(1);
+    expect(chestRow).toHaveTextContent('+1 matching mod');
+
+    const comparePanel = within(swapCard).getByTestId('compare-panel-mod-swap');
+    expect(comparePanel).toHaveAttribute('open');
+    expect(comparePanel).toHaveTextContent('2 differences');
+    expect(comparePanel).toHaveTextContent('Show matched gear (8)');
+
+    const matchedToggle = within(swapCard).getByRole('button', {
+      name: '6 matched',
+    });
+    expect(matchedToggle).toHaveAttribute('aria-expanded', 'false');
+    await user.click(matchedToggle);
+    expect(matchedToggle).toHaveAttribute('aria-expanded', 'true');
+    expect(
+      within(swapCard).getByRole('button', { name: 'Hide matched' }),
+    ).toBeInTheDocument();
+
+    const missingCard = screen.getByTestId('similar-candidate-mod-missing');
+    expect(within(missingCard).getByTestId('armor-mod-diff-badge')).toHaveTextContent(
+      'Armor Mods Unavailable (Legs)',
+    );
+    expect(
+      within(missingCard).getByTestId('compare-row-legs-mods'),
+    ).toHaveAttribute('data-diff-state', 'unavailable');
+
+    const selectAllHigh = screen.getByRole('button', {
+      name: 'Select All High Similarity',
+    });
+    expect(selectAllHigh).toBeEnabled();
+    await user.click(selectAllHigh);
+    expect(
+      screen.getByRole('checkbox', { name: 'Select Holster Swap Build' }),
+    ).toBeChecked();
+    expect(
+      screen.getByRole('checkbox', { name: 'Select Legacy Missing Armor Mods' }),
+    ).toBeChecked();
+
+    await user.click(screen.getByRole('button', { name: 'Merge Selected (2)' }));
+    const dialog = await screen.findByTestId('similar-loadouts-confirm-dialog');
+    expect(dialog).toHaveTextContent('Legs Mods Differ');
+    expect(dialog).toHaveTextContent('Solar Holster -> Arc Holster');
+    expect(dialog).toHaveTextContent('Chest Mods Differ');
+    expect(dialog).toHaveTextContent('Kinetic Ammo Generation -> None');
+    expect(dialog).toHaveTextContent('Legs Mods Unavailable');
+    expect(
+      within(dialog).getByTestId('confirm-unavailable-warning'),
+    ).toBeInTheDocument();
   });
 });

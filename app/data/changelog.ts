@@ -15,6 +15,23 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
+    id: '2026-12-29-armor-mod-diffs',
+    date: 'December 29, 2026',
+    title: 'Armor Mod Differences in Similar Loadouts',
+    summary:
+      'See exactly which armor mod changed when comparing similar loadouts side by side.',
+    changes: [
+      {
+        type: 'feature',
+        text: 'Similar Loadouts now shows which armor slot and mod changed (for example, Solar Holster vs. Arc Holster on Legs) in the comparison badge, Compare with Primary panel, and Review & Confirm dialog.',
+      },
+      {
+        type: 'improvement',
+        text: 'Stacked duplicate armor mods are counted accurately, and older snapshots missing armor socket details show an explicit Unavailable indicator.',
+      },
+    ],
+  },
+  {
     id: '2026-12-25-metrics-discovery',
     date: 'December 25, 2026',
     title: 'Redesigned Character Metrics Discovery Flow',

@@ -15,6 +15,7 @@ import {
   getFeaturedLoadoutsResponseTransformer,
   getFireteamResponseTransformer,
   getLoadoutComparisonResponseTransformer,
+  getMergedLoadoutsResponseTransformer,
   getSessionDetailResponseTransformer,
   getSessionResponseTransformer,
   getSessionsResponseTransformer,
@@ -27,6 +28,7 @@ import {
   listCharacterGoalsResponseTransformer,
   loginResponseTransformer,
   refreshTokenResponseTransformer,
+  restoreSnapshotResponseTransformer,
   runSessionTickResponseTransformer,
   searchResponseTransformer,
   setSnapshotFocusResponseTransformer,
@@ -100,6 +102,9 @@ import type {
   GetLoadoutComparisonData,
   GetLoadoutComparisonErrors,
   GetLoadoutComparisonResponses,
+  GetMergedLoadoutsData,
+  GetMergedLoadoutsErrors,
+  GetMergedLoadoutsResponses,
   GetPingData,
   GetPingResponses,
   GetSessionData,
@@ -141,6 +146,9 @@ import type {
   RefreshTokenData,
   RefreshTokenErrors,
   RefreshTokenResponses,
+  RestoreSnapshotData,
+  RestoreSnapshotErrors,
+  RestoreSnapshotResponses,
   RunSessionTickData,
   RunSessionTickErrors,
   RunSessionTickResponses,
@@ -610,6 +618,23 @@ export const mergeSnapshots = <ThrowOnError extends boolean = false>(
   });
 
 /**
+ * Restore an archived merged snapshot as a separate active loadout and rebind its attributed matches
+ */
+export const restoreSnapshot = <ThrowOnError extends boolean = false>(
+  options: Options<RestoreSnapshotData, ThrowOnError>,
+) =>
+  (options.client ?? client).post<
+    RestoreSnapshotResponses,
+    RestoreSnapshotErrors,
+    ThrowOnError
+  >({
+    responseTransformer: restoreSnapshotResponseTransformer,
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/snapshots/{snapshotId}/restore',
+    ...options,
+  });
+
+/**
  * Returns tracked sessions that used a snapshot along with per-session loadout stats
  */
 export const getSnapshotSessions = <ThrowOnError extends boolean = false>(
@@ -883,5 +908,22 @@ export const getLoadoutComparison = <ThrowOnError extends boolean = false>(
     responseTransformer: getLoadoutComparisonResponseTransformer,
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/users/{userId}/characters/{characterId}/loadout-comparison',
+    ...options,
+  });
+
+/**
+ * Returns each active primary loadout with merged archived sources on the authenticated owner's character, including post-merge match activity, lifetime attributable counts, and structured gear diffs.
+ */
+export const getMergedLoadouts = <ThrowOnError extends boolean = false>(
+  options: Options<GetMergedLoadoutsData, ThrowOnError>,
+) =>
+  (options.client ?? client).get<
+    GetMergedLoadoutsResponses,
+    GetMergedLoadoutsErrors,
+    ThrowOnError
+  >({
+    responseTransformer: getMergedLoadoutsResponseTransformer,
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/users/{userId}/characters/{characterId}/merged-loadouts',
     ...options,
   });

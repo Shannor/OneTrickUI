@@ -80,7 +80,7 @@ function CandidateReviewRow({
             aria-hidden="true"
             className="h-3.5 w-3.5 shrink-0 text-emerald-500"
           />
-          <span>No gear, perk, armor set, or subclass differences</span>
+          <span>No gear, perk, armor mod, armor set, or subclass differences</span>
         </div>
       ) : (
         <ul className="flex flex-col gap-1.5">
@@ -246,8 +246,8 @@ export function SimilarLoadoutsConfirmDialog({
             >
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>
-                One or more selected loadouts are missing legacy socket or armor
-                set metadata. Review carefully before merging.
+                One or more selected loadouts are missing legacy socket, armor
+                mod, or armor set metadata. Review carefully before merging.
               </span>
             </div>
           )}
