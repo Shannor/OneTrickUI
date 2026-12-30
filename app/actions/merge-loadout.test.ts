@@ -294,7 +294,7 @@ describe('merge preview loader', () => {
 
   afterEach(() => vi.unstubAllEnvs());
 
-  it.each(['off', 'on', 'unavailable'] as const)(
+  it.each(['off', 'on', 'http error', 'rejected'] as const)(
     'hydrates eligible candidates when preview comparison is %s',
     async (preview) => {
       vi.stubEnv('ENABLE_SIMILARITY_V2', preview === 'off' ? 'false' : 'true');
@@ -341,12 +341,16 @@ describe('merge preview loader', () => {
             ],
           }),
         );
-      } else if (preview === 'unavailable') {
+      } else if (preview === 'http error') {
         vi.mocked(getSimilarSnapshots).mockResolvedValueOnce(
           apiError(
             makeOneTrickError({ message: 'Comparison unavailable' }),
             500,
           ),
+        );
+      } else if (preview === 'rejected') {
+        vi.mocked(getSimilarSnapshots).mockRejectedValueOnce(
+          new SyntaxError('Invalid comparison response'),
         );
       }
 

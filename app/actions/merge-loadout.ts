@@ -61,7 +61,32 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   let gearComparisons: Map<string, MergeGearComparison> | undefined;
   if (isSimilarityV2Enabled() && availableSnapshots.length > 0) {
     gearComparisons = new Map();
-    const { data } = await getCachedSimilarSnapshots(request, baseSnapshot.id);
+    const log = getRequestLogger(context);
+    const errorMessage = 'Failed to fetch merge gear comparisons';
+    let comparisonResult;
+    try {
+      comparisonResult = await getCachedSimilarSnapshots(
+        request,
+        baseSnapshot.id,
+      );
+    } catch (error) {
+      log.error(errorMessage, {
+        snapshot: { id: baseSnapshot.id },
+        gearComparison: {
+          errorName: error instanceof Error ? error.name : undefined,
+        },
+      });
+      return { baseSnapshot, availableSnapshots, gearComparisons };
+    }
+
+    const { data, error, response } = comparisonResult;
+    if (error) {
+      log.error(errorMessage, {
+        snapshot: { id: baseSnapshot.id },
+        gearComparison: { status: response?.status },
+      });
+    }
+
     const candidateIds = new Set(availableSnapshots.map(({ id }) => id));
     for (const { snapshot, weaponTraits, armorSets, subclass } of data?.items ??
       []) {
