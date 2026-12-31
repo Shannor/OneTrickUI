@@ -1,9 +1,7 @@
-import { Link } from 'react-router';
 import { ClassStatsRadar } from '~/charts/ClassStatsRadar';
 import { ArmorSet } from '~/components/armor-set';
 import { Empty } from '~/components/empty';
 import { SubClassDetails } from '~/components/sub-class';
-import { Button } from '~/components/ui/button';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import { Weapon } from '~/components/weapon';
 import { getDetailWeapons, useClassStats } from '~/hooks/use-loadout';
@@ -14,8 +12,7 @@ import {
 import { SubClassProvider } from '~/providers/sub-class-provider';
 
 export function LoadoutDetails() {
-  const loadout = useLoadoutData();
-  const { snapshot, error, path } = loadout;
+  const { snapshot, error, path } = useLoadoutData();
   const { profile } = useOptionalProfileData() ?? {};
   const values = useClassStats(snapshot);
   const data = getDetailWeapons(snapshot?.loadout);
@@ -70,15 +67,6 @@ export function LoadoutDetails() {
     <TooltipProvider>
       <div className="flex flex-col gap-10 sm:gap-12">
         {metaTags}
-        {loadout.canReviewMergedSources && (
-          <Button asChild variant="outline" className="min-h-11 self-start">
-            <Link
-              to={`../loadouts/merged?view=all#merged-${encodeURIComponent(snapshot.id)}`}
-            >
-              Review Merged Sources
-            </Link>
-          </Button>
-        )}
         <section className="flex flex-col gap-8 sm:gap-10 lg:flex-row lg:items-center">
           <SubClassProvider snapshot={snapshot}>
             <SubClassDetails />

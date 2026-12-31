@@ -32,7 +32,6 @@ export default [
           }),
         ]),
         route('loadouts', 'routes/loadouts.tsx'),
-        route('loadouts/merged', 'routes/loadouts-merged.tsx'),
         route('loadouts/compare', 'routes/loadout-comparison.tsx'),
         route('loadouts/:snapshotId', 'routes/loadout.tsx', [
           index('routes/loadout-details.tsx', { id: 'loadout-details' }),
@@ -45,6 +44,7 @@ export default [
           route('similar', 'routes/loadout-similar.tsx', {
             id: 'loadout-similar',
           }),
+          route('merged', 'routes/loadout-merged.tsx'),
         ]),
         route('metrics', 'routes/character-metrics.tsx', {
           id: 'character-metrics',
