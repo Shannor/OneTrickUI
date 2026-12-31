@@ -50,21 +50,32 @@ export async function loader({ params, request, context }: Route.LoaderArgs) {
     throw notFound();
   }
 
-  const { data: snapshot } = await getCachedSnapshot(request, snapshotId);
+  const {
+    data: snapshot,
+    error: snapshotError,
+    response: snapshotResponse,
+  } = await getCachedSnapshot(request, snapshotId);
+  const log = getRequestLogger(context);
+  log.set({
+    route: 'routes/loadout-merged',
+    mergedBuilds: { userId, characterId, snapshotId },
+  });
+  if (!snapshot) {
+    if (snapshotError && snapshotResponse?.status !== 404) {
+      log.error('Failed to fetch primary snapshot for merged loadouts', {
+        mergedBuilds: { status: snapshotResponse?.status },
+      });
+      return data({ review: undefined }, { headers: privateHeaders });
+    }
+    throw notFound();
+  }
   if (
-    !snapshot ||
     !snapshotBelongsToProfile(snapshot, userId, characterId) ||
     !snapshot.mergedFromIds?.length ||
     snapshot.mergedIntoId
   ) {
     throw notFound();
   }
-
-  const log = getRequestLogger(context);
-  log.set({
-    route: 'routes/loadout-merged',
-    mergedBuilds: { userId, characterId, snapshotId },
-  });
   const { data: result, response } = await getMergedLoadouts({
     path: { userId, characterId },
     auth: auth.accessToken,

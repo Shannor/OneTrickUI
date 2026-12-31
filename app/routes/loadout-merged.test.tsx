@@ -474,3 +474,31 @@ it('recovers from an API error and shows a distinct empty state when there are n
     await screen.findByRole('heading', { name: 'No archived sources' }),
   ).toBeVisible();
 });
+
+it('shows the retry state instead of 404 when the snapshot lookup returns 503', async () => {
+  const user = userEvent.setup();
+  renderRoute(`${libraryUrl}/primary`);
+  const mergedTab = await screen.findByRole('tab', { name: /Merged\s*2/ });
+
+  let failed = false;
+  server.use(
+    http.get(`${getDefaultBaseUrl()}/snapshots/primary`, () => {
+      if (!failed) {
+        failed = true;
+        return new HttpResponse(null, { status: 503 });
+      }
+      return json(primary);
+    }),
+  );
+
+  await user.click(mergedTab);
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Unable to load archived sources',
+  );
+  expect(screen.queryByText(/Loadout Not Found/)).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(
+    await screen.findByRole('button', { name: /Archived Solar/ }),
+  ).toBeVisible();
+});

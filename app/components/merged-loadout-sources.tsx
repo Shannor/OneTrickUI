@@ -125,18 +125,23 @@ function ArchivedBuildRow({
 
       <CollapsibleContent className="flex min-w-0 flex-col gap-3 border-t px-4 py-4 data-[state=closed]:hidden">
         {source.mergedAt ? (
-          <dl className="grid grid-cols-1 gap-3 rounded-md bg-muted/40 px-3 py-2.5 sm:grid-cols-2">
-            <PostMergeUsage
-              label="Archived source activity"
-              count={source.sourcePostMergeMatches}
-              lastPlayed={source.sourcePostMergeLastPlayedAt}
-            />
-            <PostMergeUsage
-              label="Primary loadout activity"
-              count={source.primaryPostMergeMatches}
-              lastPlayed={source.primaryPostMergeLastPlayedAt}
-            />
-          </dl>
+          <div className="space-y-1.5">
+            <dl className="grid grid-cols-1 gap-3 rounded-md bg-muted/40 px-3 py-2.5 sm:grid-cols-2">
+              <PostMergeUsage
+                label="Archived source activity"
+                count={source.sourcePostMergeMatches}
+                lastPlayed={source.sourcePostMergeLastPlayedAt}
+              />
+              <PostMergeUsage
+                label="Primary loadout activity"
+                count={source.primaryPostMergeMatches}
+                lastPlayed={source.primaryPostMergeLastPlayedAt}
+              />
+            </dl>
+            <p className="text-xs text-muted-foreground">
+              Post-merge activity includes matches played after tracking began.
+            </p>
+          </div>
         ) : (
           <p className="rounded-md bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
             Post-merge comparison window unavailable
