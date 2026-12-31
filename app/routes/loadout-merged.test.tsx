@@ -37,7 +37,11 @@ import {
 import { makeItemSnapshot, makeSnapshot } from '~/test/loadout-fixtures';
 import { makeLoaderArgs } from '~/test/router-helpers';
 
-import { Loadout, loader as loadoutLoader } from './loadout';
+import {
+  Loadout,
+  loader as loadoutLoader,
+  shouldRevalidate as shouldRevalidateLoadout,
+} from './loadout';
 import { LoadoutDetails } from './loadout-details';
 import { LoadoutMerged, loader } from './loadout-merged';
 import { Loadouts, loader as libraryLoader } from './loadouts';
@@ -199,6 +203,7 @@ function renderRoute(initialEntry: string) {
               {
                 id: 'routes/loadout',
                 path: 'loadouts/:snapshotId',
+                shouldRevalidate: shouldRevalidateLoadout,
                 loader: ({ request, params: routeParams }) =>
                   loadoutLoader(
                     makeLoaderArgs({
@@ -373,6 +378,11 @@ it('opens a loadout from the library and compares its archived sources on demand
   expect(
     screen.getByText('0', { selector: 'strong' }).closest('dd'),
   ).toHaveTextContent('0 matches since merge');
+  expect(
+    screen.getByText(
+      'Post-merge activity includes matches played after tracking began.',
+    ),
+  ).toBeVisible();
   await user.click(screen.getByRole('tab', { name: 'Loadout' }));
   expect(await screen.findByRole('heading', { name: 'Weapons' })).toBeVisible();
   expect(router.state.location.pathname).toBe(detailUrl);
@@ -475,30 +485,33 @@ it('recovers from an API error and shows a distinct empty state when there are n
   ).toBeVisible();
 });
 
-it('shows the retry state instead of 404 when the snapshot lookup returns 503', async () => {
-  const user = userEvent.setup();
-  renderRoute(`${libraryUrl}/primary`);
-  const mergedTab = await screen.findByRole('tab', { name: /Merged\s*2/ });
+it.each([
+  { failure: 'a 503', response: () => new HttpResponse(null, { status: 503 }) },
+  { failure: 'a network error', response: () => HttpResponse.error() },
+])(
+  'keeps the loadout tabs visible and retries when the snapshot lookup hits $failure',
+  async ({ response }) => {
+    const user = userEvent.setup();
+    renderRoute(detailUrl);
+    const mergedTab = await screen.findByRole('tab', { name: /Merged\s*2/ });
 
-  let failed = false;
-  server.use(
-    http.get(`${getDefaultBaseUrl()}/snapshots/primary`, () => {
-      if (!failed) {
-        failed = true;
-        return new HttpResponse(null, { status: 503 });
-      }
-      return json(primary);
-    }),
-  );
+    server.use(
+      http.get(`${getDefaultBaseUrl()}/snapshots/primary`, response, {
+        once: true,
+      }),
+    );
 
-  await user.click(mergedTab);
-  expect(await screen.findByRole('alert')).toHaveTextContent(
-    'Unable to load archived sources',
-  );
-  expect(screen.queryByText(/Loadout Not Found/)).not.toBeInTheDocument();
+    await user.click(mergedTab);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Unable to load archived sources',
+    );
+    expect(screen.getByRole('tab', { name: 'Loadout' })).toBeVisible();
+    expect(mergedTab).toHaveAttribute('aria-selected', 'true');
+    expect(reviews).not.toHaveBeenCalled();
 
-  await user.click(screen.getByRole('button', { name: 'Try again' }));
-  expect(
-    await screen.findByRole('button', { name: /Archived Solar/ }),
-  ).toBeVisible();
-});
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(
+      await screen.findByRole('button', { name: /Archived Solar/ }),
+    ).toBeVisible();
+  },
+);
