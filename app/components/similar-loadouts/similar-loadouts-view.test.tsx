@@ -1349,9 +1349,7 @@ describe('SimilarLoadoutsView with similarityV2Enabled', () => {
         /active weapon traits, Exotic Armor, armor set bonuses, and Subclass Super, Aspects & Fragments/i,
       ),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(/unavailable gear data/i),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/unavailable gear data/i)).toBeInTheDocument();
 
     const perkSwapCard = screen.getByTestId('similar-candidate-v2-perk-swap');
     expect(
@@ -1405,10 +1403,7 @@ describe('SimilarLoadoutsView with similarityV2Enabled', () => {
     expect(sheet).toHaveTextContent('Perk Swapped Candidate');
     expect(
       within(sheet).getByRole('link', { name: 'Open Full Loadout Page' }),
-    ).toHaveAttribute(
-      'href',
-      '/profile/user-1/c/char-1/loadouts/v2-perk-swap',
-    );
+    ).toHaveAttribute('href', '/profile/user-1/c/char-1/loadouts/v2-perk-swap');
     await user.click(within(sheet).getByRole('button', { name: 'Close' }));
 
     await user.click(
@@ -1426,11 +1421,13 @@ describe('SimilarLoadoutsView with similarityV2Enabled', () => {
     ).not.toBeChecked();
   });
 
-  it('opens Review & Confirm modal, preserves selection on cancel, shows inline error on failure, and confirms merge', async () => {
+  it.each([false, true])('merge retry (%s)', async (enabled) => {
     vi.mocked(mergeSnapshots)
       .mockResolvedValueOnce(
         apiError(
-          makeOneTrickError({ message: 'Server merge conflict' }) as OneTrickError,
+          makeOneTrickError({
+            message: 'Server merge conflict',
+          }) as OneTrickError,
           500,
         ),
       )
@@ -1471,26 +1468,30 @@ describe('SimilarLoadoutsView with similarityV2Enabled', () => {
       ],
     };
 
-    const router = createMemoryRouter([
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/profile/user-1/c/char-1/loadouts/v2-target/similar',
+          element: (
+            <SimilarLoadoutsView
+              initialData={singleCandidateData}
+              similarityV2Enabled={true}
+              mergedBuildReviewEnabled={enabled}
+              userId="user-1"
+              characterId="char-1"
+            />
+          ),
+        },
+        {
+          path: '/profile/user-1/c/char-1/loadouts/v2-target',
+          element: <div>Primary Loadout Page</div>,
+        },
+        makeMergeActionRoute(),
+      ],
       {
-        path: '/profile/user-1/c/char-1/loadouts/v2-target/similar',
-        element: (
-          <SimilarLoadoutsView
-            initialData={singleCandidateData}
-            similarityV2Enabled={true}
-            userId="user-1"
-            characterId="char-1"
-          />
-        ),
+        initialEntries: ['/profile/user-1/c/char-1/loadouts/v2-target/similar'],
       },
-      {
-        path: '/profile/user-1/c/char-1/loadouts/v2-target',
-        element: <div>Primary Loadout Page</div>,
-      },
-      makeMergeActionRoute(),
-    ], {
-      initialEntries: ['/profile/user-1/c/char-1/loadouts/v2-target/similar'],
-    });
+    );
 
     const user = userEvent.setup();
     render(<RouterProvider router={router} />);
@@ -1507,6 +1508,11 @@ describe('SimilarLoadoutsView with similarityV2Enabled', () => {
 
     const dialog = await screen.findByTestId('similar-loadouts-confirm-dialog');
     expect(dialog).toHaveTextContent('Review & Confirm Merge');
+    const warning = within(dialog).getByTestId('confirm-merge-warning');
+    expect(warning).toHaveTextContent(
+      /reassigns match history across all PvP modes and sessions/i,
+    );
+    expect(warning.textContent?.includes('Merged tab')).toBe(enabled);
     expect(dialog).toHaveTextContent('Primary Solar Hunter');
     expect(dialog).toHaveTextContent('Perk Swapped Candidate');
     expect(dialog).toHaveTextContent('Kinetic Traits Differ');
@@ -1701,9 +1707,9 @@ describe('SimilarLoadoutsView with similarityV2Enabled', () => {
     render(<RouterProvider router={router} />);
 
     expect(
-      within(
-        screen.getByTestId('similar-candidate-fb-match'),
-      ).getByTestId('armor-set-bonus-diff-badge'),
+      within(screen.getByTestId('similar-candidate-fb-match')).getByTestId(
+        'armor-set-bonus-diff-badge',
+      ),
     ).toHaveTextContent('Set Bonus Match');
 
     const diffBadge = within(
@@ -1711,14 +1717,18 @@ describe('SimilarLoadoutsView with similarityV2Enabled', () => {
     ).getByTestId('armor-set-bonus-diff-badge');
     await user.click(diffBadge);
     const tooltip = await screen.findByRole('tooltip');
-    expect(tooltip).toHaveTextContent('Different Armor Set Bonuses than Primary');
+    expect(tooltip).toHaveTextContent(
+      'Different Armor Set Bonuses than Primary',
+    );
     expect(tooltip).toHaveTextContent('Iron Resolve (2pc)');
     expect(tooltip).toHaveTextContent('Iron Grip (4pc)');
 
     await user.click(
       screen.getByRole('checkbox', { name: 'Select Fallback Diff' }),
     );
-    await user.click(screen.getByRole('button', { name: 'Merge Selected (1)' }));
+    await user.click(
+      screen.getByRole('button', { name: 'Merge Selected (1)' }),
+    );
     const dialog = await screen.findByTestId('similar-loadouts-confirm-dialog');
     expect(dialog).toHaveTextContent('Armor Set Bonuses Differ');
     expect(dialog).toHaveTextContent('Iron Grip (4pc) -> None');
@@ -1771,7 +1781,9 @@ describe('SimilarLoadoutsView with similarityV2Enabled', () => {
         name: 'Select Unverified High Candidate',
       }),
     );
-    await user.click(screen.getByRole('button', { name: 'Merge Selected (1)' }));
+    await user.click(
+      screen.getByRole('button', { name: 'Merge Selected (1)' }),
+    );
     const dialog = await screen.findByTestId('similar-loadouts-confirm-dialog');
     expect(
       within(dialog).getByTestId('confirm-unavailable-warning'),
@@ -1915,7 +1927,9 @@ describe('SimilarLoadoutsView with similarityV2Enabled', () => {
     expect(healthMod).toBeVisible();
 
     const chestRow = within(swapCard).getByTestId('compare-row-chest-mods');
-    const chestChangedChips = chestRow.querySelectorAll('[data-changed="true"]');
+    const chestChangedChips = chestRow.querySelectorAll(
+      '[data-changed="true"]',
+    );
     expect(chestChangedChips).toHaveLength(2);
     expect(chestRow).toHaveTextContent('+1 matching mod');
 
@@ -1941,9 +1955,9 @@ describe('SimilarLoadoutsView with similarityV2Enabled', () => {
     ).toBeInTheDocument();
 
     const missingCard = screen.getByTestId('similar-candidate-mod-missing');
-    expect(within(missingCard).getByTestId('armor-mod-diff-badge')).toHaveTextContent(
-      'Armor Mods Unavailable (Legs)',
-    );
+    expect(
+      within(missingCard).getByTestId('armor-mod-diff-badge'),
+    ).toHaveTextContent('Armor Mods Unavailable (Legs)');
     expect(
       within(missingCard).getByTestId('compare-row-legs-mods'),
     ).toHaveAttribute('data-diff-state', 'unavailable');
@@ -1957,10 +1971,14 @@ describe('SimilarLoadoutsView with similarityV2Enabled', () => {
       screen.getByRole('checkbox', { name: 'Select Holster Swap Build' }),
     ).toBeChecked();
     expect(
-      screen.getByRole('checkbox', { name: 'Select Legacy Missing Armor Mods' }),
+      screen.getByRole('checkbox', {
+        name: 'Select Legacy Missing Armor Mods',
+      }),
     ).toBeChecked();
 
-    await user.click(screen.getByRole('button', { name: 'Merge Selected (2)' }));
+    await user.click(
+      screen.getByRole('button', { name: 'Merge Selected (2)' }),
+    );
     const dialog = await screen.findByTestId('similar-loadouts-confirm-dialog');
     expect(dialog).toHaveTextContent('Legs Mods Differ');
     expect(dialog).toHaveTextContent('Solar Holster -> Arc Holster');

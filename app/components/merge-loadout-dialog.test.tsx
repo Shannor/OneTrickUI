@@ -179,7 +179,7 @@ describe('MergeLoadoutDialog', () => {
     vi.mocked(getAuth).mockResolvedValue(mockAuth);
   });
 
-  it('shows directional roles, distinguishing option context, and submits default direction after review', async () => {
+  it.each([false, true])('merge flow (%s)', async (enabled) => {
     vi.mocked(mergeSnapshots).mockResolvedValueOnce(apiOk(true));
 
     const snapA = makeSnapshot({
@@ -206,6 +206,7 @@ describe('MergeLoadoutDialog', () => {
             onOpenChange={onOpenChange}
             baseSnapshot={snapA}
             availableSnapshots={[snapA, snapB]}
+            mergedBuildReviewEnabled={enabled}
           />
         ),
       },
@@ -263,7 +264,9 @@ describe('MergeLoadoutDialog', () => {
       /Removed.*Solar Loadout.*Kept \(Primary\).*Solar Loadout/i,
     );
     expect(screen.getByTestId('merge-warning-callout')).toHaveTextContent(
-      /cannot be undone/i,
+      enabled
+        ? /restore archived sources.*change the primary.*Merged tab/i
+        : /cannot be undone/i,
     );
     expect(screen.getByTestId('merge-warning-callout')).toHaveTextContent(
       /every session/i,

@@ -12,6 +12,7 @@ import {
   calculateCombinedStats,
 } from '~/calculations/precision';
 import { LoadingButton } from '~/components/loading-button';
+import { MERGED_LOADOUT_REVIEW_NOTICE } from '~/components/merge-loadout/merge-loadout-utils';
 import { Badge } from '~/components/ui/badge';
 import { Button } from '~/components/ui/button';
 import {
@@ -39,6 +40,7 @@ export interface SimilarLoadoutsConfirmDialogProps {
   combinedStats: CombinedStatsResult;
   statsMap: Record<string, PlayerStats>;
   countMap: Record<string, number>;
+  mergedBuildReviewEnabled?: boolean;
   isMerging: boolean;
   fetcherState: 'idle' | 'submitting' | 'loading';
   errorMessage?: string;
@@ -80,7 +82,9 @@ function CandidateReviewRow({
             aria-hidden="true"
             className="h-3.5 w-3.5 shrink-0 text-emerald-500"
           />
-          <span>No gear, perk, armor mod, armor set, or subclass differences</span>
+          <span>
+            No gear, perk, armor mod, armor set, or subclass differences
+          </span>
         </div>
       ) : (
         <ul className="flex flex-col gap-1.5">
@@ -130,6 +134,7 @@ export function SimilarLoadoutsConfirmDialog({
   combinedStats,
   statsMap,
   countMap,
+  mergedBuildReviewEnabled,
   isMerging,
   fetcherState,
   errorMessage,
@@ -205,15 +210,15 @@ export function SimilarLoadoutsConfirmDialog({
             </div>
             <p className="text-xs text-muted-foreground">
               Combined after merge:{' '}
-              <strong className="font-semibold text-foreground tabular-nums">
+              <strong className="font-semibold tabular-nums text-foreground">
                 {combinedStats.matches} Matches
               </strong>
               {' · '}
-              <strong className="font-semibold text-foreground tabular-nums">
+              <strong className="font-semibold tabular-nums text-foreground">
                 {combinedStats.winPercentage}% Win Rate
               </strong>
               {' · '}
-              <strong className="font-semibold text-foreground tabular-nums">
+              <strong className="font-semibold tabular-nums text-foreground">
                 {combinedStats.kd.toFixed(2)} K/D
               </strong>
             </p>
@@ -266,6 +271,7 @@ export function SimilarLoadoutsConfirmDialog({
               and removes the selected{' '}
               {count === 1 ? 'loadout' : `${count} loadouts`} from the active
               list.
+              {mergedBuildReviewEnabled && ` ${MERGED_LOADOUT_REVIEW_NOTICE}`}
             </span>
           </div>
 

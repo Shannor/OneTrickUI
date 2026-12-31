@@ -2,6 +2,7 @@ import { isRouteErrorResponse } from 'react-router';
 import { getAuth } from '~/.server/auth';
 import { optOutPublicCache } from '~/.server/cache-control';
 import { getRequestLogger } from '~/.server/logger';
+import { isMergedBuildReviewEnabled } from '~/.server/merged-build-review';
 import { isSimilarityV2Enabled } from '~/.server/similarity-v2';
 import { getCachedSimilarSnapshots } from '~/.server/snapshots';
 import { getSessionDetail, getSnapshot, mergeSnapshots } from '~/api';
@@ -17,7 +18,9 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const sessionId = url.searchParams.get('sessionId');
   const baseId = url.searchParams.get('baseSnapshotId');
   const auth = await getAuth(request);
+  const mergedBuildReviewEnabled = isMergedBuildReviewEnabled();
   const unavailable = {
+    mergedBuildReviewEnabled,
     baseSnapshot: null,
     availableSnapshots: [],
     gearComparisons: undefined,
@@ -76,7 +79,12 @@ export async function loader({ request, context }: Route.LoaderArgs) {
           errorName: error instanceof Error ? error.name : undefined,
         },
       });
-      return { baseSnapshot, availableSnapshots, gearComparisons };
+      return {
+        baseSnapshot,
+        availableSnapshots,
+        gearComparisons,
+        mergedBuildReviewEnabled,
+      };
     }
 
     const { data, error, response } = comparisonResult;
@@ -98,7 +106,12 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     }
   }
 
-  return { baseSnapshot, availableSnapshots, gearComparisons };
+  return {
+    baseSnapshot,
+    availableSnapshots,
+    gearComparisons,
+    mergedBuildReviewEnabled,
+  };
 }
 
 export async function action({ request, context }: Route.ActionArgs) {

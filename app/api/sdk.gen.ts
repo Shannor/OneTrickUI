@@ -27,6 +27,7 @@ import {
   getUserSessionsResponseTransformer,
   listCharacterGoalsResponseTransformer,
   loginResponseTransformer,
+  makePrimarySnapshotResponseTransformer,
   refreshTokenResponseTransformer,
   restoreSnapshotResponseTransformer,
   runSessionTickResponseTransformer,
@@ -140,6 +141,9 @@ import type {
   LoginData,
   LoginErrors,
   LoginResponses,
+  MakePrimarySnapshotData,
+  MakePrimarySnapshotErrors,
+  MakePrimarySnapshotResponses,
   MergeSnapshotsData,
   MergeSnapshotsErrors,
   MergeSnapshotsResponses,
@@ -631,6 +635,23 @@ export const restoreSnapshot = <ThrowOnError extends boolean = false>(
     responseTransformer: restoreSnapshotResponseTransformer,
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/snapshots/{snapshotId}/restore',
+    ...options,
+  });
+
+/**
+ * Promote a direct archived merged source snapshot to primary over its current primary while keeping the merged group intact
+ */
+export const makePrimarySnapshot = <ThrowOnError extends boolean = false>(
+  options: Options<MakePrimarySnapshotData, ThrowOnError>,
+) =>
+  (options.client ?? client).post<
+    MakePrimarySnapshotResponses,
+    MakePrimarySnapshotErrors,
+    ThrowOnError
+  >({
+    responseTransformer: makePrimarySnapshotResponseTransformer,
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/snapshots/{snapshotId}/make-primary',
     ...options,
   });
 

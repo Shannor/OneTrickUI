@@ -25,6 +25,7 @@ import type {
   GetUserSessionsResponse,
   ListCharacterGoalsResponse,
   LoginResponse,
+  MakePrimarySnapshotResponse,
   RefreshTokenResponse,
   RestoreSnapshotResponse,
   RunSessionTickResponse,
@@ -351,6 +352,13 @@ export const setSnapshotFocusResponseTransformer = async (
 export const restoreSnapshotResponseTransformer = async (
   data: any,
 ): Promise<RestoreSnapshotResponse> => {
+  data = characterSnapshotSchemaResponseTransformer(data);
+  return data;
+};
+
+export const makePrimarySnapshotResponseTransformer = async (
+  data: any,
+): Promise<MakePrimarySnapshotResponse> => {
   data = characterSnapshotSchemaResponseTransformer(data);
   return data;
 };

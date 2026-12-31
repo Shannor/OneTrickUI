@@ -218,6 +218,7 @@ describe('loadout-similar route loader and component', () => {
       similarData: null,
       error: null,
       similarityV2Enabled: false,
+      mergedBuildReviewEnabled: false,
     });
   });
 
@@ -270,6 +271,7 @@ describe('loadout-similar route loader and component', () => {
       },
       error: null,
       similarityV2Enabled: false,
+      mergedBuildReviewEnabled: false,
     });
 
     const router = createMemoryRouter([
@@ -413,6 +415,7 @@ describe('loadout-similar route loader and component', () => {
       similarData: null,
       error: null,
       similarityV2Enabled: false,
+      mergedBuildReviewEnabled: false,
     });
 
     const router = createMemoryRouter([

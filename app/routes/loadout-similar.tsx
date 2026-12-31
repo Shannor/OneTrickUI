@@ -2,6 +2,7 @@ import type { ShouldRevalidateFunctionArgs } from 'react-router';
 import { getAuth } from '~/.server/auth';
 import { optOutPublicCache } from '~/.server/cache-control';
 import { getRequestLogger } from '~/.server/logger';
+import { isMergedBuildReviewEnabled } from '~/.server/merged-build-review';
 import { isSimilarityV2Enabled } from '~/.server/similarity-v2';
 import { getCachedSimilarSnapshots } from '~/.server/snapshots';
 import { Empty } from '~/components/empty';
@@ -19,6 +20,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   const log = getRequestLogger(context);
   const { id, snapshotId } = params;
   const similarityV2Enabled = isSimilarityV2Enabled();
+  const mergedBuildReviewEnabled = isMergedBuildReviewEnabled();
   log.set({
     route: 'routes/loadout-similar',
     snapshot: { id: snapshotId },
@@ -33,6 +35,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
         similarData: null,
         error: null,
         similarityV2Enabled,
+        mergedBuildReviewEnabled,
       };
     }
   }
@@ -54,6 +57,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
           (error as { message?: string })?.message ||
           'Failed to load similar loadouts',
         similarityV2Enabled,
+        mergedBuildReviewEnabled,
       };
     }
 
@@ -67,6 +71,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
       }),
       error: null,
       similarityV2Enabled,
+      mergedBuildReviewEnabled,
     };
   } catch (err) {
     log.error(
@@ -80,6 +85,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
       error:
         err instanceof Error ? err.message : 'Failed to load similar loadouts',
       similarityV2Enabled,
+      mergedBuildReviewEnabled,
     };
   }
 }
@@ -100,7 +106,8 @@ export function shouldRevalidate({
 }
 
 export function LoadoutSimilar({ loaderData, params }: Route.ComponentProps) {
-  const { similarData, error, similarityV2Enabled } = loaderData;
+  const { similarData, error, similarityV2Enabled, mergedBuildReviewEnabled } =
+    loaderData;
   const { id, characterId } = params;
   const { profile, isOwner } = useOptionalProfileData() ?? {};
   const { snapshot, path } = useLoadoutData();
@@ -161,6 +168,7 @@ export function LoadoutSimilar({ loaderData, params }: Route.ComponentProps) {
         userId={id}
         characterId={characterId}
         similarityV2Enabled={similarityV2Enabled}
+        mergedBuildReviewEnabled={mergedBuildReviewEnabled}
       />
     </div>
   );

@@ -3004,6 +3004,58 @@ export type RestoreSnapshotResponses = {
 export type RestoreSnapshotResponse =
   RestoreSnapshotResponses[keyof RestoreSnapshotResponses];
 
+export type MakePrimarySnapshotData = {
+  body?: never;
+  path: {
+    /**
+     * The unique identifier for the direct merged source snapshot to promote.
+     */
+    snapshotId: string;
+  };
+  query?: never;
+  url: '/snapshots/{snapshotId}/make-primary';
+};
+
+export type MakePrimarySnapshotErrors = {
+  /**
+   * Snapshot is not a direct merged source or request is invalid
+   */
+  400: OneTrickError;
+  /**
+   * Authentication required
+   */
+  401: OneTrickError;
+  /**
+   * Only the snapshot owner can promote a merged loadout
+   */
+  403: OneTrickError;
+  /**
+   * Authenticated user or snapshot not found
+   */
+  404: OneTrickError;
+  /**
+   * Concurrent modification conflict; retry after refreshing state
+   */
+  409: OneTrickError;
+  /**
+   * Internal server error. The snapshot promotion is committed before match links are rebound, so a 500 can occur after the snapshot is already primary and some match links still point to the former primary. Refresh snapshot state before retrying. Retrying after promotion returns 400.
+   */
+  500: OneTrickError;
+};
+
+export type MakePrimarySnapshotError =
+  MakePrimarySnapshotErrors[keyof MakePrimarySnapshotErrors];
+
+export type MakePrimarySnapshotResponses = {
+  /**
+   * Promoted primary snapshot
+   */
+  200: CharacterSnapshot;
+};
+
+export type MakePrimarySnapshotResponse =
+  MakePrimarySnapshotResponses[keyof MakePrimarySnapshotResponses];
+
 export type GetSnapshotSessionsData = {
   body?: never;
   path: {

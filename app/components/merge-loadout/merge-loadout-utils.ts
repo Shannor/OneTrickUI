@@ -19,6 +19,9 @@ import {
   getExotic,
 } from '~/hooks/use-loadout';
 
+export const MERGED_LOADOUT_REVIEW_NOTICE =
+  'Review merged loadouts, restore archived sources, or change the primary in the Merged tab of the kept loadout.';
+
 export type MergeStartingRole = 'keep' | 'remove';
 export type MergeDialogStep = 'select' | 'review';
 

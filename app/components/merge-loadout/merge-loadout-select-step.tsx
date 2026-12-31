@@ -23,6 +23,7 @@ import {
 } from './merge-loadout-summary';
 import {
   type LoadoutDifferenceRow,
+  MERGED_LOADOUT_REVIEW_NOTICE,
   type MergeStartingRole,
   formatLoadoutOptionSubtitle,
 } from './merge-loadout-utils';
@@ -36,6 +37,7 @@ export interface MergeLoadoutSelectStepProps {
   differences?: LoadoutDifferenceRow[];
   similarityV2Enabled: boolean;
   onSelectOther: (snapshotId: string) => void;
+  mergedBuildReviewEnabled?: boolean;
   onSwapDirection: () => void;
   onReview: () => void;
   onCancel: () => void;
@@ -134,6 +136,7 @@ export function MergeLoadoutSelectStep({
   differences,
   similarityV2Enabled,
   onSelectOther,
+  mergedBuildReviewEnabled,
   onSwapDirection,
   onReview,
   onCancel,
@@ -225,7 +228,10 @@ export function MergeLoadoutSelectStep({
           <Globe className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
           <span>
             Global scope: match history across all sessions and PvP modes is
-            reassigned to the kept loadout and cannot be undone.
+            reassigned to the kept loadout
+            {mergedBuildReviewEnabled
+              ? `. ${MERGED_LOADOUT_REVIEW_NOTICE}`
+              : ' and cannot be undone.'}
           </span>
         </div>
       </div>

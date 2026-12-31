@@ -1,6 +1,7 @@
 import { ChevronDown } from 'lucide-react';
 import type { CharacterSnapshot, MergedLoadoutSource } from '~/api';
 import { GearItemPill } from '~/components/gear-item-pill';
+import { MergedLoadoutActionDialog } from '~/components/merged-loadout-action-dialog';
 import {
   type PrimaryTargetComparison,
   buildPrimaryTargetComparison,
@@ -79,9 +80,13 @@ function PostMergeUsage({
 function ArchivedBuildRow({
   source,
   primary,
+  siblings,
+  totalBoundMatches,
 }: {
   source: MergedLoadoutSource;
   primary: PrimaryTargetComparison;
+  siblings: MergedLoadoutSource[];
+  totalBoundMatches: number;
 }) {
   const notes = getCandidateComparisonNotes(source, primary);
 
@@ -166,6 +171,21 @@ function ArchivedBuildRow({
             ))}
           </div>
         )}
+        <div className="flex flex-wrap gap-2">
+          {(['restore', 'make-primary'] as const).map((operation) => (
+            <MergedLoadoutActionDialog
+              key={operation}
+              operation={operation}
+              sourceId={source.snapshot.id}
+              sourceName={source.snapshot.name || 'Unnamed loadout'}
+              primaryName={primary.target.name || 'Unnamed loadout'}
+              primaryFocused={primary.target.isFocused}
+              siblings={siblings.map(({ snapshot }) => snapshot)}
+              sourceMatches={source.sourceLifetimeMatches}
+              totalMatches={totalBoundMatches}
+            />
+          ))}
+        </div>
       </CollapsibleContent>
     </Collapsible>
   );
@@ -174,9 +194,11 @@ function ArchivedBuildRow({
 export function MergedLoadoutSources({
   primary,
   sources,
+  totalBoundMatches,
 }: {
   primary: CharacterSnapshot;
   sources: MergedLoadoutSource[];
+  totalBoundMatches: number;
 }) {
   const comparison = buildPrimaryTargetComparison(primary);
 
@@ -187,6 +209,10 @@ export function MergedLoadoutSources({
           key={source.snapshot.id}
           source={source}
           primary={comparison}
+          siblings={sources.filter(
+            ({ snapshot }) => snapshot.id !== source.snapshot.id,
+          )}
+          totalBoundMatches={totalBoundMatches}
         />
       ))}
     </div>

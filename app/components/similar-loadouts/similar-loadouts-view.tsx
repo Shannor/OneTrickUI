@@ -50,6 +50,7 @@ export interface SimilarLoadoutsViewProps {
    * Enables revised similarity diff badges and the Review & Confirm merge modal.
    */
   similarityV2Enabled?: boolean;
+  mergedBuildReviewEnabled?: boolean;
 }
 
 const EMPTY_ITEMS: SimilarSnapshotItem[] = [];
@@ -64,7 +65,9 @@ export function SimilarLoadoutsView({
   userId,
   characterId,
   similarityV2Enabled = false,
+  mergedBuildReviewEnabled = false,
 }: SimilarLoadoutsViewProps) {
+  const requiresConfirmation = similarityV2Enabled || mergedBuildReviewEnabled;
   const fetcher = useFetcher<{ ok: boolean; error?: string }>();
   const navigate = useNavigate();
 
@@ -252,7 +255,7 @@ export function SimilarLoadoutsView({
     e.preventDefault();
     if (isMerging || !target || selectedIds.length === 0) return;
 
-    if (similarityV2Enabled) {
+    if (requiresConfirmation) {
       setAcknowledgedErrorData(fetcher.data);
       setConfirmOpen(true);
       return;
@@ -418,7 +421,7 @@ export function SimilarLoadoutsView({
               </LoadingButton>
             </div>
 
-            {similarityV2Enabled && (
+            {requiresConfirmation && (
               <SimilarLoadoutsConfirmDialog
                 open={confirmOpen}
                 onOpenChange={setConfirmOpen}
@@ -430,6 +433,7 @@ export function SimilarLoadoutsView({
                 countMap={countMap}
                 isMerging={isMerging}
                 fetcherState={fetcher.state}
+                mergedBuildReviewEnabled={mergedBuildReviewEnabled}
                 errorMessage={actionError}
                 onConfirm={submitMerge}
               />
