@@ -15,6 +15,17 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
+    id: '2026-12-30-merged-loadout-tab',
+    date: 'December 30, 2026',
+    title: 'Merged Sources on Loadout Details (Preview)',
+    changes: [
+      {
+        type: 'improvement',
+        text: 'Where merged loadout review is enabled, open the Merged tab on your primary loadout and expand an archived source to compare its gear and match activity since the merge.',
+      },
+    ],
+  },
+  {
     id: '2026-12-30-session-merge-diffs',
     date: 'December 30, 2026',
     title: 'Gear Differences in Session Merges (Preview)',

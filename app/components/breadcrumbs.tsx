@@ -131,11 +131,6 @@ export function generateBreadcrumbs(
         const loadoutsUrl = `${parentUrl}/loadouts`;
         crumbs.push({ label: 'Loadouts', url: loadoutsUrl });
 
-        if (nextSeg === 'merged' && i + 2 === segments.length) {
-          crumbs.push({ label: 'Merged Builds' });
-          break;
-        }
-
         const loadoutLabel = ctx.loadoutName || 'Loadout';
 
         if (segments[i + 2] === 'metrics') {
@@ -144,10 +139,15 @@ export function generateBreadcrumbs(
           crumbs.push({ label: 'Metrics' });
           i += 3;
           continue;
-        } else if (segments[i + 2] === 'similar') {
+        } else if (
+          segments[i + 2] === 'similar' ||
+          segments[i + 2] === 'merged'
+        ) {
           const loadoutUrl = `${loadoutsUrl}/${nextSeg}`;
           crumbs.push({ label: loadoutLabel, url: loadoutUrl });
-          crumbs.push({ label: 'Similar' });
+          crumbs.push({
+            label: segments[i + 2] === 'merged' ? 'Merged' : 'Similar',
+          });
           i += 3;
           continue;
         } else {

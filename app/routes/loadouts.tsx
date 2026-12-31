@@ -13,7 +13,6 @@ import {
 } from '~/.server/cache-control';
 import { isLoadoutFiltersEnabled } from '~/.server/loadout-filters';
 import { getRequestLogger } from '~/.server/logger';
-import { isMergedBuildReviewEnabled } from '~/.server/merged-build-review';
 import { type GetSnapshotsResponse, getSnapshot, getSnapshots } from '~/api';
 import { Empty } from '~/components/empty';
 import { GameModeSelector } from '~/components/game-mode-selector';
@@ -155,15 +154,9 @@ export async function loader({ params, request, context }: Route.LoaderArgs) {
   const offPageIds = parseLoadoutSelection(compareParam).filter(
     (id) => !visibleIds.has(id),
   );
-  const { mergedGroupCount = 0, ...publicLoadoutsData } =
+  const { mergedGroupCount: _mergedGroupCount, ...publicLoadoutsData } =
     loadoutsData ?? emptyLoadouts;
-  const canReviewMerges = isMergedBuildReviewEnabled() && mergedGroupCount > 0;
-  const owner =
-    offPageIds.length > 0 || canReviewMerges
-      ? await getAuth(request)
-      : undefined;
-  const ownerMergedGroupCount =
-    canReviewMerges && owner?.id === userId ? mergedGroupCount : undefined;
+  const owner = offPageIds.length > 0 ? await getAuth(request) : undefined;
   const selectedLoadouts =
     owner?.id === userId
       ? (
@@ -179,11 +172,7 @@ export async function loader({ params, request, context }: Route.LoaderArgs) {
         )
       : [];
 
-  if (
-    compareParam === null &&
-    !unsupportedFrameFilters &&
-    !ownerMergedGroupCount
-  )
+  if (compareParam === null && !unsupportedFrameFilters)
     markPublicCacheable(context);
   else optOutPublicCache(context);
 
@@ -195,7 +184,6 @@ export async function loader({ params, request, context }: Route.LoaderArgs) {
         }
       : emptyLoadouts,
     selectedLoadouts,
-    ownerMergedGroupCount,
     gameMode: mode,
     minimumGames,
     sortBy: sortParam,
@@ -234,7 +222,6 @@ export function Loadouts({ loaderData, params }: Route.ComponentProps) {
   const {
     loadouts,
     selectedLoadouts = [],
-    ownerMergedGroupCount,
     gameMode = 'allGameModes',
     minimumGames = DEFAULT_MINIMUM_GAMES,
     sortBy = 'created_at',
@@ -458,7 +445,7 @@ export function Loadouts({ loaderData, params }: Route.ComponentProps) {
       <div
         className={cn(
           'flex flex-row items-center justify-between gap-4 border-b pb-4',
-          (libraryEnabled || ownerMergedGroupCount) && 'flex-wrap',
+          libraryEnabled && 'flex-wrap',
         )}
       >
         <div className="flex flex-col">
@@ -504,11 +491,6 @@ export function Loadouts({ loaderData, params }: Route.ComponentProps) {
               tooltip="Copy shareable Loadouts link"
               actionName="loadouts.copy_share_url"
             />
-          )}
-          {isOwner && ownerMergedGroupCount && (
-            <Button asChild variant="outline" className="min-h-11">
-              <Link to="merged">Merged Builds ({ownerMergedGroupCount})</Link>
-            </Button>
           )}
           {isOwner && !isSelecting && (
             <Button

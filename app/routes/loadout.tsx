@@ -84,6 +84,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
       path,
       similarCount: 0 as number | Promise<number>,
       sessionCount: 0 as number | Promise<number>,
+      mergedCount: undefined,
     };
   }
 
@@ -185,6 +186,13 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
       : runWithForkedLogger(log, 'loadout.session_count', fetchSessionCount);
   }
 
+  const mergedCount =
+    isOwner &&
+    isMergedBuildReviewEnabled() &&
+    snapshotBelongsToProfile(snapshot, id, characterId)
+      ? (snapshot.mergedFromIds?.length ?? 0)
+      : 0;
+
   if (!auth) {
     markPublicCacheable(context);
   }
@@ -195,12 +203,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     path,
     similarCount,
     sessionCount,
-    ...(isMergedBuildReviewEnabled() &&
-    isOwner &&
-    snapshotBelongsToProfile(snapshot, id, characterId) &&
-    snapshot.mergedFromIds?.length
-      ? { canReviewMergedSources: true }
-      : {}),
+    ...(mergedCount > 0 ? { mergedCount } : {}),
   };
 }
 
@@ -273,6 +276,7 @@ function resolveLoadoutTab(pathname: string): string {
     metrics: /\/metrics\/?$/,
     sessions: /\/sessions\/?$/,
     similar: /\/similar\/?$/,
+    merged: /\/loadouts\/[^/]+\/merged\/?$/,
     loadout: /.*/,
   };
 
@@ -311,8 +315,10 @@ export function Loadout({ loaderData }: Route.ComponentProps) {
     path,
     similarCount = 0,
     sessionCount = 0,
+    mergedCount = 0,
   } = loaderData;
   const { profile, character, isOwner } = useProfileData();
+  const showMergedTab = isOwner && mergedCount > 0;
   const { id, characterId } = useParams();
   const sessionsData =
     useRouteLoaderData<typeof sessionsLoader>('loadout-sessions');
@@ -418,7 +424,12 @@ export function Loadout({ loaderData }: Route.ComponentProps) {
         )}
       </div>
       <Tabs value={currentTab}>
-        <TabsList className="max-w-full justify-start overflow-x-auto [scrollbar-width:none] sm:justify-center [&::-webkit-scrollbar]:hidden">
+        <TabsList
+          className={cn(
+            'max-w-full justify-start overflow-x-auto [scrollbar-width:none] sm:justify-center [&::-webkit-scrollbar]:hidden',
+            showMergedTab && 'flex-wrap',
+          )}
+        >
           <TabsTrigger value="loadout" className={loadoutTabClassName} asChild>
             <NavLink to="." end state={tabNavigationState} prefetch="intent">
               <span>Loadout</span>
@@ -469,6 +480,18 @@ export function Loadout({ loaderData }: Route.ComponentProps) {
                     snapshotId={snapshot.id}
                     similarCount={similarCount}
                   />
+                )}
+              </NavLink>
+            </TabsTrigger>
+          )}
+          {showMergedTab && (
+            <TabsTrigger value="merged" className={loadoutTabClassName} asChild>
+              <NavLink to="merged" state={tabNavigationState}>
+                <span>Merged</span>
+                {pendingTab === 'merged' ? (
+                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                ) : (
+                  <TabCountBadge snapshotId={snapshot.id} count={mergedCount} />
                 )}
               </NavLink>
             </TabsTrigger>
