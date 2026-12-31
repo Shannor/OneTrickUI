@@ -249,6 +249,23 @@ function renderRoute(initialEntry: string) {
   return router;
 }
 
+it('returns a private 404 without loading merged sources when the primary snapshot is missing', async () => {
+  server.use(
+    http.get(`${getDefaultBaseUrl()}/snapshots/primary`, () =>
+      HttpResponse.json({ message: 'Snapshot not found' }, { status: 404 }),
+    ),
+  );
+  await expect(
+    loader(makeLoaderArgs({ params: reviewParams })),
+  ).rejects.toSatisfy(
+    (error: unknown) =>
+      error instanceof Response &&
+      error.status === 404 &&
+      error.headers.get('Cache-Control') === PRIVATE_NO_STORE_CACHE_CONTROL,
+  );
+  expect(reviews).not.toHaveBeenCalled();
+});
+
 it('returns a private 404 when the API cannot find the character', async () => {
   server.use(
     http.get(endpoint, () =>

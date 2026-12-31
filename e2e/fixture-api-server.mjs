@@ -859,6 +859,20 @@ export function createFixtureApiServer() {
       return sendJson(res, 200, { ok: true });
     }
 
+    if (pathname === '/login' && req.method === 'POST') {
+      return sendJson(res, 200, {
+        id: USER_ID,
+        accessToken: 'smoke-access-token',
+        tokenType: 'Bearer',
+        expiresIn: 3600,
+        refreshToken: 'smoke-refresh-token',
+        refreshExpiresIn: 3600,
+        membershipId: profile.membershipId,
+        primaryMembershipId: profile.membershipId,
+        timestamp: new Date().toISOString(),
+      });
+    }
+
     if (pathname === '/sessions') {
       const status = url.searchParams.get('status');
       if (status === 'pending') {

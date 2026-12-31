@@ -2,6 +2,7 @@ import { type Page, expect, test } from '@playwright/test';
 
 const HYDRATION_WARNING_RE =
   /hydration|did not match|tree hydrated|server rendered html/i;
+const PREFETCH_OBSERVATION_MS = 500;
 
 const KNOWN_EXTERNAL_IMAGE_HOSTS = new Set(['www.bungie.net', 'bungie.net']);
 const KNOWN_EXTERNAL_FONT_HOSTS = new Set([
@@ -218,6 +219,53 @@ test.describe('SSR smoke journeys', () => {
       page.getByRole('tab', { name: /eff(iciency)?/i }),
     ).toBeVisible();
 
+    await guards.assertClean();
+  });
+
+  test('Merged loads archived sources only when the owner activates the tab', async ({
+    page,
+  }) => {
+    const login = await page.request.get('/oauth?code=smoke-owner', {
+      maxRedirects: 0,
+    });
+    expect(login.status()).toBe(302);
+    const guards = await attachRuntimeGuards(page);
+    const detailPath =
+      '/profile/smoke-user/c/char-hunter/loadouts/snap-smoke-1';
+    const mergedPath = `${detailPath}/merged`;
+    const mergedDataPath = `${mergedPath}.data`;
+    const mergedRequests: string[] = [];
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname === mergedDataPath) {
+        mergedRequests.push(request.url());
+      }
+    });
+
+    await page.goto(detailPath, { waitUntil: 'networkidle' });
+    const mergedTab = page.getByRole('tab', { name: /Merged\s*2/ });
+    await mergedTab.hover();
+    await page.waitForTimeout(PREFETCH_OBSERVATION_MS);
+    expect(mergedRequests, 'Merged data requests after hover').toEqual([]);
+    await page.mouse.move(0, 0);
+
+    await page.getByRole('tab', { name: 'Loadout', exact: true }).focus();
+    await page.keyboard.press('End');
+    await expect(mergedTab).toBeFocused();
+    await page.waitForTimeout(PREFETCH_OBSERVATION_MS);
+    expect(mergedRequests, 'Merged data requests after focus').toEqual([]);
+
+    const mergedResponse = page.waitForResponse(
+      (response) => new URL(response.url()).pathname === mergedDataPath,
+    );
+    await page.keyboard.press('Enter');
+    expect((await mergedResponse).ok()).toBe(true);
+    await expect(page).toHaveURL(mergedPath);
+    await expect(
+      page.getByRole('button', { name: /Solar Hunter – Edge Transit/ }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: /Quiet Solar Hunter/ }),
+    ).toBeVisible();
     await guards.assertClean();
   });
 
