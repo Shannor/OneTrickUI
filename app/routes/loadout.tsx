@@ -486,7 +486,7 @@ export function Loadout({ loaderData }: Route.ComponentProps) {
           )}
           {showMergedTab && (
             <TabsTrigger value="merged" className={loadoutTabClassName} asChild>
-              <NavLink to="merged" state={tabNavigationState} prefetch="intent">
+              <NavLink to="merged" state={tabNavigationState}>
                 <span>Merged</span>
                 {pendingTab === 'merged' ? (
                   <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
