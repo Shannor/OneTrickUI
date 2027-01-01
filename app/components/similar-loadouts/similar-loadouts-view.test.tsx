@@ -1059,15 +1059,17 @@ describe('SimilarLoadoutsView', () => {
     ).getByTestId('armor-set-bonus-diff-badge');
     await user.click(diffBadge);
     expect(
-      screen.getAllByText(
-        'Different Armor Set Bonuses than Primary (Cruel Electrum (4pc))',
+      (
+        await screen.findAllByText(
+          'Different Armor Set Bonuses than Primary (Cruel Electrum (4pc))',
+        )
       ).length,
     ).toBeGreaterThan(0);
     expect(
-      screen.getAllByText("This Loadout's Set Bonuses").length,
+      (await screen.findAllByText("This Loadout's Set Bonuses")).length,
     ).toBeGreaterThan(0);
     expect(
-      screen.getAllByText("Primary Target's Set Bonuses").length,
+      (await screen.findAllByText("Primary Target's Set Bonuses")).length,
     ).toBeGreaterThan(0);
 
     await user.click(diffBadge);
@@ -1077,12 +1079,14 @@ describe('SimilarLoadoutsView', () => {
     ).getByTestId('armor-set-bonus-diff-badge');
     await user.click(noneVsActiveBadge);
     expect(
-      screen.getAllByText(
-        'No active Armor Set Bonuses (Primary has Cruel Electrum (4pc))',
+      (
+        await screen.findAllByText(
+          'No active Armor Set Bonuses (Primary has Cruel Electrum (4pc))',
+        )
       ).length,
     ).toBeGreaterThan(0);
     expect(
-      screen.getAllByText("Primary Target's Set Bonuses").length,
+      (await screen.findAllByText("Primary Target's Set Bonuses")).length,
     ).toBeGreaterThan(0);
   });
 
