@@ -98,6 +98,7 @@ export async function action({ params, request, context }: Route.ActionArgs) {
       return data(
         {
           ok: false as const,
+          refreshRequired: true,
           error: `This loadout is no longer available in this merged group. ${refresh}`,
         },
         { status: 409, headers: privateHeaders },
@@ -123,14 +124,15 @@ export async function action({ params, request, context }: Route.ActionArgs) {
     if (!updated) {
       const status = response?.status ?? 502;
       log.error(fallback, { mergedBuilds: { status } });
-      const refreshRequired = status >= 500 || status < 400;
+      const updateUncertain = status >= 500 || status < 400;
       const apiMessage = error?.message || fallback;
-      const message = status === 409 ? `${apiMessage} ${refresh}` : apiMessage;
+      const conflict = status === 409;
+      const message = conflict ? `${apiMessage} ${refresh}` : apiMessage;
       return data(
         {
           ok: false as const,
-          refreshRequired,
-          error: refreshRequired ? uncertainUpdate : message,
+          refreshRequired: updateUncertain || conflict,
+          error: updateUncertain ? uncertainUpdate : message,
         },
         { status: status >= 400 ? status : 502, headers: privateHeaders },
       );

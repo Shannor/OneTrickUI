@@ -1,4 +1,5 @@
 import { useFetcher, useRevalidator } from 'react-router';
+import type { MergedLoadoutSource } from '~/api';
 import { LoadingButton } from '~/components/loading-button';
 import { Button } from '~/components/ui/button';
 import {
@@ -13,13 +14,45 @@ import {
 } from '~/components/ui/dialog';
 import type { clientAction } from '~/routes/loadout-merged';
 
+export function MergedLoadoutSiblings({
+  sources,
+  sourceId,
+  remainingPrimaryName,
+  restore,
+}: {
+  sources: MergedLoadoutSource[];
+  sourceId: string;
+  remainingPrimaryName: string;
+  restore: boolean;
+}) {
+  const siblings = sources.filter(({ snapshot }) => snapshot.id !== sourceId);
+  if (siblings.length === 0) {
+    return restore ? (
+      <p>This is the last archived source in the group.</p>
+    ) : null;
+  }
+
+  return (
+    <div>
+      <p>
+        Other archived sources will stay merged under {remainingPrimaryName}:
+      </p>
+      <ul className="list-disc pl-5">
+        {siblings.map(({ snapshot }) => (
+          <li key={snapshot.id}>{snapshot.name || 'Unnamed loadout'}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function MergedLoadoutActionDialog({
   operation,
   sourceId,
   sourceName,
   primaryName,
   primaryFocused,
-  siblings,
+  sources,
   sourceMatches,
   totalMatches,
 }: {
@@ -28,7 +61,7 @@ export function MergedLoadoutActionDialog({
   sourceName: string;
   primaryName: string;
   primaryFocused: boolean;
-  siblings: { id: string; name?: string }[];
+  sources: MergedLoadoutSource[];
   sourceMatches: number;
   totalMatches: number;
 }) {
@@ -93,22 +126,12 @@ export function MergedLoadoutActionDialog({
               {totalMatches === 1 ? 'match' : 'matches'}.
             </p>
           )}
-          {siblings.length > 0 ? (
-            <div>
-              <p>
-                Other archived sources will stay merged under{' '}
-                {restore ? primaryName : sourceName}:
-              </p>
-              <ul className="list-disc pl-5">
-                {siblings.map(({ id, name }) => (
-                  <li key={id}>{name || 'Unnamed loadout'}</li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-          {restore && siblings.length === 0 && (
-            <p>This is the last archived source in the group.</p>
-          )}
+          <MergedLoadoutSiblings
+            sources={sources}
+            sourceId={sourceId}
+            remainingPrimaryName={restore ? primaryName : sourceName}
+            restore={restore}
+          />
           {!restore && primaryFocused && (
             <p>
               Focus will move from {primaryName} to {sourceName}.

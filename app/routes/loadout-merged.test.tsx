@@ -2,6 +2,7 @@ import type { RouteConfig } from '@react-router/dev/routes';
 import {
   render,
   screen,
+  waitFor,
   waitForElementToBeRemoved,
   within,
 } from '@testing-library/react';
@@ -188,7 +189,7 @@ vi.mock('~/.server/auth', async (importOriginal) => ({
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterAll(() => server.close());
 beforeEach(() => {
-  vi.stubEnv('ENABLE_MERGED_BUILD_REVIEW', 'true');
+  vi.stubEnv('ENABLE_MERGED_BUILD_REVIEW', undefined);
   vi.mocked(getAuth).mockResolvedValue(auth);
   vi.clearAllMocks();
 });
@@ -498,23 +499,17 @@ it('registers Merged as a detail tab and drops the standalone route', async () =
 });
 
 it.each([
-  { enabled: false, viewer: auth, sources: ['active'] },
-  { enabled: true, viewer: undefined, sources: ['active'] },
+  { flag: 'false', viewer: auth },
+  { flag: undefined, viewer: undefined },
   {
-    enabled: true,
+    flag: undefined,
     viewer: makeAuthResponse({ id: 'other-viewer' }),
-    sources: ['active'],
   },
 ])(
   'hides the Merged tab and denies direct access outside the enabled owner journey (%#)',
-  async ({ enabled, viewer, sources }) => {
-    vi.stubEnv('ENABLE_MERGED_BUILD_REVIEW', String(enabled));
+  async ({ flag, viewer }) => {
+    vi.stubEnv('ENABLE_MERGED_BUILD_REVIEW', flag);
     vi.mocked(getAuth).mockResolvedValue(viewer);
-    server.use(
-      http.get(`${getDefaultBaseUrl()}/snapshots/primary`, () =>
-        json({ ...primary, mergedFromIds: sources }),
-      ),
-    );
     renderRoute(detailUrl);
     await screen.findByRole('heading', { name: 'Weapons' });
     expect(
@@ -605,7 +600,7 @@ it.each([
   },
 );
 
-it('keeps Restore open during submission and on error, then refreshes the group and offers a link to the restored build', async () => {
+it('keeps Restore open and requires a group refresh after a conflict before retrying', async () => {
   const baseUrl = getDefaultBaseUrl();
   const restored = { ...active.snapshot, mergedIntoId: undefined };
   let didRestore = false;
@@ -668,12 +663,40 @@ it('keeps Restore open during submission and on error, then refreshes the group 
 
   finishFailure?.();
   expect(await dialog.findByRole('alert')).toHaveTextContent(
-    'Snapshot changed',
+    'Snapshot changed Refresh the merged group before trying again.',
   );
+  const confirm = dialog.getByRole('button', { name: 'Confirm Restore' });
+  expect(confirm).toBeDisabled();
+  const refresh = holdResponse();
+  server.use(http.get(endpoint, () => refresh.promise, { once: true }));
+  await user.click(
+    dialog.getByRole('button', { name: 'Refresh merged group' }),
+  );
+  expect(
+    await dialog.findByRole('button', { name: 'Refreshing…' }),
+  ).toBeDisabled();
+  expect(confirm).toBeDisabled();
+  expect(restore).not.toHaveBeenCalled();
+  refresh.resolve?.(
+    json({
+      groups: [
+        {
+          ...group,
+          sources: [{ ...active, sourceLifetimeMatches: 22 }],
+        },
+      ],
+    }),
+  );
+  expect(await dialog.findByText('22')).toBeVisible();
+  expect(
+    dialog.getByText('This is the last archived source in the group.'),
+  ).toBeVisible();
+  await waitFor(() => expect(confirm).toBeEnabled());
+
   const closed = waitForElementToBeRemoved(() =>
     screen.queryByRole('dialog', { name: 'Restore Loadout' }),
   );
-  await user.click(dialog.getByRole('button', { name: 'Confirm Restore' }));
+  await user.click(confirm);
   await closed;
   await screen.findByText('Archived Solar restored');
   expect(
@@ -734,6 +757,86 @@ it('requires fresh group data before confirming again after an uncertain restore
   );
   expect(await dialog.findByText('18')).toBeVisible();
   expect(confirm).toBeEnabled();
+});
+
+it('requires a fresh group before confirming Make Primary again after an API conflict', async () => {
+  const baseUrl = getDefaultBaseUrl();
+  const promote = vi.fn(() =>
+    HttpResponse.json({ message: 'Snapshot changed' }, { status: 409 }),
+  );
+  server.use(
+    http.get(`${baseUrl}/snapshots/active`, () => json(active.snapshot)),
+    http.post(`${baseUrl}/snapshots/active/make-primary`, promote),
+  );
+
+  const user = userEvent.setup();
+  renderRoute(reviewUrl);
+  await user.click(
+    await screen.findByRole('button', { name: /Archived Solar/ }),
+  );
+  await user.click(screen.getByRole('button', { name: 'Make Primary' }));
+  const dialog = within(screen.getByRole('dialog', { name: 'Make Primary' }));
+  const confirm = dialog.getByRole('button', { name: 'Confirm Make Primary' });
+  await user.click(confirm);
+  expect(await dialog.findByRole('alert')).toHaveTextContent(
+    'Snapshot changed Refresh the merged group before trying again.',
+  );
+  expect(confirm).toBeDisabled();
+
+  const refresh = holdResponse();
+  server.use(http.get(endpoint, () => refresh.promise, { once: true }));
+  await user.click(
+    dialog.getByRole('button', { name: 'Refresh merged group' }),
+  );
+  expect(
+    await dialog.findByRole('button', { name: 'Refreshing…' }),
+  ).toBeDisabled();
+  expect(confirm).toBeDisabled();
+  expect(promote).toHaveBeenCalledOnce();
+
+  refresh.resolve?.(
+    json({
+      groups: [
+        {
+          ...group,
+          primary: { ...primary, isFocused: false },
+          sources: [active],
+          totalBoundMatches: 30,
+        },
+      ],
+    }),
+  );
+  expect(await dialog.findByText('30')).toBeVisible();
+  expect(dialog.queryByText(/Focus will move/)).not.toBeInTheDocument();
+  expect(dialog.queryByText('Quiet Solar')).not.toBeInTheDocument();
+  expect(confirm).toBeEnabled();
+});
+
+it('requires a fresh group when pre-flight source check returns 409', async () => {
+  const baseUrl = getDefaultBaseUrl();
+  server.use(
+    http.get(`${baseUrl}/snapshots/active`, () =>
+      json({ ...active.snapshot, mergedIntoId: 'other-primary' }),
+    ),
+  );
+
+  const user = userEvent.setup();
+  renderRoute(reviewUrl);
+  await user.click(
+    await screen.findByRole('button', { name: /Archived Solar/ }),
+  );
+  await user.click(screen.getByRole('button', { name: 'Make Primary' }));
+  const dialog = within(screen.getByRole('dialog', { name: 'Make Primary' }));
+  const confirm = dialog.getByRole('button', { name: 'Confirm Make Primary' });
+  await user.click(confirm);
+
+  expect(await dialog.findByRole('alert')).toHaveTextContent(
+    /This loadout is no longer available in this merged group\./,
+  );
+  expect(
+    dialog.getByRole('button', { name: 'Refresh merged group' }),
+  ).toBeVisible();
+  expect(confirm).toBeDisabled();
 });
 
 it('promotes an archived source and navigates to its refreshed group', async () => {
@@ -808,13 +911,13 @@ it('promotes an archived source and navigates to its refreshed group', async () 
 });
 
 it.each([
-  { enabled: false, viewer: auth },
-  { enabled: true, viewer: undefined },
-  { enabled: true, viewer: makeAuthResponse({ id: 'other-viewer' }) },
+  { flag: 'false', viewer: auth },
+  { flag: undefined, viewer: undefined },
+  { flag: undefined, viewer: makeAuthResponse({ id: 'other-viewer' }) },
 ])(
   'rejects archived-source mutations outside the enabled owner journey (%#)',
-  async ({ enabled, viewer }) => {
-    vi.stubEnv('ENABLE_MERGED_BUILD_REVIEW', String(enabled));
+  async ({ flag, viewer }) => {
+    vi.stubEnv('ENABLE_MERGED_BUILD_REVIEW', flag);
     vi.mocked(getAuth).mockResolvedValue(viewer);
     const mutation = vi.fn();
     server.use(

@@ -218,7 +218,7 @@ describe('loadout-similar route loader and component', () => {
       similarData: null,
       error: null,
       similarityV2Enabled: false,
-      mergedBuildReviewEnabled: false,
+      mergedBuildReviewEnabled: true,
     });
   });
 
@@ -292,6 +292,42 @@ describe('loadout-similar route loader and component', () => {
     expect(screen.getByTestId('high-similarity-group')).toHaveTextContent(
       'Roll B',
     );
+  });
+
+  it('reviews a legacy merge with the Merged tab notice and legacy armor set differences', async () => {
+    const props = makeLoadoutSimilarProps({
+      similarData: {
+        target: targetSnapshot,
+        items: [makeSimilarSnapshot({ armorSetBonusMatch: false })],
+        stats: {},
+        count: {},
+      },
+      error: null,
+      similarityV2Enabled: false,
+      mergedBuildReviewEnabled: true,
+    });
+    const router = createMemoryRouter([
+      { path: '/', element: <LoadoutSimilar {...props} /> },
+    ]);
+
+    const user = userEvent.setup();
+    render(<RouterProvider router={router} />);
+    await user.click(
+      screen.getByRole('checkbox', { name: 'Select Similar Loadout' }),
+    );
+    await user.click(
+      screen.getByRole('button', { name: 'Merge Selected (1)' }),
+    );
+
+    const dialog = within(
+      await screen.findByRole('dialog', { name: 'Review & Confirm Merge' }),
+    );
+    expect(
+      dialog.getByText(/restore archived sources.*in the Merged tab/),
+    ).toBeVisible();
+    expect(dialog.getByText('Armor Set Bonuses Differ')).toBeVisible();
+    expect(dialog.queryByText(/data unavailable/i)).not.toBeInTheDocument();
+    expect(dialog.queryByText(/missing legacy/i)).not.toBeInTheDocument();
   });
 
   it('renders aspect and fragment differences from the slimmed loader payload', async () => {
