@@ -3,7 +3,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getAuth } from '~/.server/auth';
 import {
   type CharacterSnapshot,
@@ -84,6 +84,7 @@ describe('loadout-similar route loader and component', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubEnv('ENABLE_SIMILARITY_V2', undefined);
     mockUseOptionalProfileData.mockReturnValue({
       type: 'owner',
       isOwner: true,
@@ -95,6 +96,8 @@ describe('loadout-similar route loader and component', () => {
       path: 'https://d2onetrick.com/profile/user-1/c/char-1/loadouts/snap-target',
     });
   });
+
+  afterEach(() => vi.unstubAllEnvs());
 
   it('deduplicates getSimilarSnapshots across parent loadout and child loadout-similar loaders on the same request', async () => {
     vi.mocked(getAuth).mockResolvedValue(makeAuthResponse({ id: 'user-1' }));
@@ -217,15 +220,18 @@ describe('loadout-similar route loader and component', () => {
     expect(result).toEqual({
       similarData: null,
       error: null,
-      similarityV2Enabled: false,
+      similarityV2Enabled: true,
       mergedBuildReviewEnabled: true,
     });
   });
 
-  it('passes similarityV2Enabled from ENABLE_SIMILARITY_V2 env var in loader', async () => {
-    const previous = process.env.ENABLE_SIMILARITY_V2;
-    process.env.ENABLE_SIMILARITY_V2 = 'true';
-    try {
+  it.each([
+    { value: undefined, enabled: true },
+    { value: 'false', enabled: false },
+  ])(
+    'returns similarityV2Enabled=$enabled when ENABLE_SIMILARITY_V2 is $value',
+    async ({ value, enabled }) => {
+      vi.stubEnv('ENABLE_SIMILARITY_V2', value);
       vi.mocked(getAuth).mockResolvedValueOnce(
         makeAuthResponse({ id: 'user-1' }),
       );
@@ -242,15 +248,9 @@ describe('loadout-similar route loader and component', () => {
         }),
       );
 
-      expect(result.similarityV2Enabled).toBe(true);
-    } finally {
-      if (previous === undefined) {
-        delete process.env.ENABLE_SIMILARITY_V2;
-      } else {
-        process.env.ENABLE_SIMILARITY_V2 = previous;
-      }
-    }
-  });
+      expect(result.similarityV2Enabled).toBe(enabled);
+    },
+  );
 
   it('renders SimilarLoadoutsView when user is owner', () => {
     const props = makeLoadoutSimilarProps({

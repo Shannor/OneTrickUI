@@ -15,6 +15,21 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
+    id: '2027-01-01',
+    date: 'January 1, 2027',
+    title: 'Clearer Loadout Comparisons and Merges',
+    changes: [
+      {
+        type: 'improvement',
+        text: 'Similar Loadouts groups your closest matches under High Similarity and broader matches under Base Similarity, so you can decide which builds to combine.',
+      },
+      {
+        type: 'improvement',
+        text: 'Before merging, use Review & Confirm to check differences in weapon traits, armor sets and mods, and subclass Supers, Aspects, and Fragments. Older loadouts show when gear details are unavailable.',
+      },
+    ],
+  },
+  {
     id: '2026-12-31',
     date: 'December 31, 2026',
     title: 'Review and Restore Merged Builds',
