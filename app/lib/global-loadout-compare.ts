@@ -1,0 +1,63 @@
+import {
+  LOADOUT_COMPARE_PARAM,
+  MAX_COMPARED_LOADOUTS,
+  parseLoadoutSelection,
+} from '~/lib/query-params';
+
+export type ComparedBuild = { id: string; name?: string };
+
+export const COMPARE_FROM_PARAM = 'compareFrom';
+export const COMPARE_DOCK_ID = 'loadout-compare-dock';
+
+export function toggleComparedBuild(
+  builds: ComparedBuild[],
+  build: ComparedBuild,
+) {
+  if (builds.some(({ id }) => id === build.id)) {
+    return builds.filter(({ id }) => id !== build.id);
+  }
+  return builds.length < MAX_COMPARED_LOADOUTS ? [...builds, build] : builds;
+}
+
+export function getCompareOrigin(
+  raw: string | null,
+  characterPath: string,
+  remaining: string[],
+) {
+  const fallback = { href: `${characterPath}/loadouts`, label: 'Loadouts' };
+  const base = 'https://d2onetrick.com';
+  if (!raw?.startsWith(`${characterPath}/`) && raw !== characterPath) {
+    return fallback;
+  }
+  if (!raw || !URL.canParse(raw, base)) return fallback;
+  const url = new URL(raw, base);
+  const section = url.pathname.slice(characterPath.length).replace(/^\//, '');
+  if (
+    url.origin !== base ||
+    (url.pathname !== characterPath &&
+      !url.pathname.startsWith(`${characterPath}/`)) ||
+    /^loadouts\/compare\/?$/i.test(section)
+  ) {
+    return fallback;
+  }
+
+  const [sectionName, detail] = section.split('/');
+  const labels = new Map([
+    ['loadouts', detail ? 'Loadout' : 'Loadouts'],
+    ['sessions', detail ? 'Session' : 'Sessions'],
+    ['metrics', 'Metrics'],
+    ['fireteam', 'Fireteam'],
+    ['activities', 'Activity'],
+  ]);
+  const label = labels.get(sectionName) ?? 'Overview';
+
+  const ids = url.searchParams.get(LOADOUT_COMPARE_PARAM);
+  if (
+    ids !== null &&
+    parseLoadoutSelection(ids).join(',') !== remaining.join(',')
+  ) {
+    url.searchParams.set(LOADOUT_COMPARE_PARAM, remaining.join(','));
+    return { href: `${url.pathname}${url.search}${url.hash}`, label };
+  }
+  return { href: raw, label };
+}

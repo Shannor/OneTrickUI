@@ -3,22 +3,33 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
 import {
+  Link,
+  Outlet,
   RouterProvider,
   createMemoryRouter,
   useLoaderData,
+  useParams,
 } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFixtureAuth, getAuth } from '~/.server/auth';
 import {
   type CharacterSnapshot,
   type SnapshotLibraryFacets,
+  getLoadoutComparison,
   getSnapshot,
   getSnapshots,
 } from '~/api';
+import { LoadoutCompareStore } from '~/components/loadout-compare-store';
+import { CharacterLayout } from '~/layouts/character-layout';
 import { apiOk, makeCharacter, makeProfile } from '~/test/api-helpers';
 import { makeSnapshot } from '~/test/loadout-fixtures';
 import { makeLoaderArgs } from '~/test/router-helpers';
 
+import {
+  LoadoutComparison,
+  loader as comparisonLoader,
+  shouldRevalidate as shouldRevalidateComparison,
+} from './loadout-comparison';
 import { Loadouts, loader, shouldRevalidate } from './loadouts';
 
 type LoadoutsProps = ComponentProps<typeof Loadouts>;
@@ -83,6 +94,7 @@ vi.mock('~/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('~/api')>();
   return {
     ...actual,
+    getLoadoutComparison: vi.fn(),
     getSnapshot: vi.fn(),
     getSnapshots: vi.fn(),
     getSimilarSnapshots: vi.fn(),
@@ -123,6 +135,268 @@ describe('Loadouts Route Component', () => {
     hash: 'hash-2',
     createdAt: new Date('2024-06-01T00:00:00Z'),
     updatedAt: new Date('2024-06-01T00:00:00Z'),
+  });
+
+  describe('global comparison preview', () => {
+    const library = '/profile/user-1/c/char-1/loadouts';
+    const metrics = '/profile/user-1/c/char-1/metrics?mode=trials&map=Midtown';
+    const builds = Array.from({ length: 11 }, (_, index) =>
+      makeSnapshot({
+        id: `build-${index + 1}`,
+        name: `Build ${index + 1}`,
+        userId: 'user-1',
+        characterId: 'char-1',
+        createdAt: new Date(Date.UTC(2026, 11, 31 - index)),
+      }),
+    );
+
+    function renderGlobalCompare(
+      initialEntry: string,
+      enabled = true,
+      isOwner = true,
+    ) {
+      mockUseProfileData.mockReturnValue({
+        type: isOwner ? 'owner' : 'viewer',
+        isOwner,
+        isSignedIn: true,
+        globalLoadoutCompare: enabled,
+        profile: {
+          ...ownerProfile,
+          characters: [
+            hunterCharacter,
+            makeCharacter({ id: 'char-2', class: 'Warlock' }),
+          ],
+        },
+        character: hunterCharacter,
+      });
+      vi.mocked(getAuth).mockResolvedValue(createFixtureAuth('user-1', 'mem'));
+      vi.mocked(getSnapshots).mockImplementation(async ({ query }) => {
+        const start = (query.page ?? 0) * 10;
+        return apiOk({
+          items:
+            query.characterId === 'char-1'
+              ? builds.slice(start, start + 10)
+              : [],
+          count: {},
+          stats: {},
+          similarCounts: {},
+        });
+      });
+      vi.mocked(getLoadoutComparison).mockResolvedValue(
+        apiOk({
+          items: builds.slice(0, 2).map((snapshot) => ({
+            snapshot,
+            matchesPlayed: 8,
+            kd: 1.5,
+            winRate: 0.5,
+          })),
+          unavailableSnapshotIds: ['deleted'],
+        }),
+      );
+      const router = createMemoryRouter(
+        [
+          {
+            Component() {
+              const { id, characterId } = useParams();
+              return (
+                <LoadoutCompareStore
+                  characterPath={
+                    enabled && isOwner && characterId
+                      ? `/profile/${id}/c/${characterId}`
+                      : undefined
+                  }
+                >
+                  <Outlet />
+                </LoadoutCompareStore>
+              );
+            },
+            children: [
+              { path: '/sessions', element: <h1>Community Sessions</h1> },
+              {
+                path: '/profile/:id/c/:characterId',
+                Component: CharacterLayout,
+                HydrateFallback: () => null,
+                children: [
+                  {
+                    id: 'routes/loadouts',
+                    path: 'loadouts',
+                    loader: ({ request, params }) =>
+                      loader(
+                        makeLoaderArgs({
+                          request,
+                          params: {
+                            id: params.id!,
+                            characterId: params.characterId!,
+                          },
+                        }),
+                      ),
+                    shouldRevalidate,
+                    Component() {
+                      const loaderData = useLoaderData<typeof loader>();
+                      const params = useParams<
+                        typeof DEFAULT_PARAMS
+                      >() as typeof DEFAULT_PARAMS;
+                      return (
+                        <Loadouts {...makeLoadoutsProps(loaderData, params)} />
+                      );
+                    },
+                  },
+                  {
+                    path: 'metrics',
+                    element: (
+                      <>
+                        <h1>Metrics</h1>
+                        <Link to={library}>My Loadouts</Link>
+                      </>
+                    ),
+                  },
+                  {
+                    id: 'routes/loadout-comparison',
+                    path: 'loadouts/compare',
+                    loader: ({ request, params }) =>
+                      comparisonLoader(
+                        makeLoaderArgs({
+                          request,
+                          params: {
+                            id: params.id!,
+                            characterId: params.characterId!,
+                          },
+                        }),
+                      ),
+                    shouldRevalidate: shouldRevalidateComparison,
+                    Component() {
+                      const loaderData =
+                        useLoaderData<typeof comparisonLoader>();
+                      return (
+                        <LoadoutComparison
+                          {...({ loaderData } as ComponentProps<
+                            typeof LoadoutComparison
+                          >)}
+                        />
+                      );
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        { initialEntries: [initialEntry] },
+      );
+      render(<RouterProvider router={router} />);
+      return router;
+    }
+
+    const dock = () => screen.getByRole('region', { name: 'Compare dock' });
+    const card = (name: string) =>
+      within(screen.getByRole('heading', { name }).closest('[tabindex="0"]')!);
+
+    it('keeps full cards, caps selection across pages, and restores the tray after switching characters', async () => {
+      const user = userEvent.setup();
+      const router = renderGlobalCompare(library);
+      await screen.findByRole('heading', { name: 'My Loadouts' });
+      expect(screen.queryByRole('region', { name: 'Compare dock' })).toBeNull();
+
+      await user.click(
+        card('Build 1').getByRole('button', { name: '+ Compare' }),
+      );
+      expect(card('Build 1').getByText('Win Rate')).toBeVisible();
+      expect(
+        card('Build 1').getByRole('button', { name: 'In Compare (1/3)' }),
+      ).toHaveAttribute('aria-pressed', 'true');
+      expect(
+        within(dock()).getByRole('button', { name: /^Compare$/ }),
+      ).toBeDisabled();
+      await user.click(
+        card('Build 2').getByRole('button', { name: '+ Compare' }),
+      );
+
+      await act(async () => router.navigate(`${library}?page=2`));
+      await user.click(
+        card('Build 11').getByRole('button', { name: '+ Compare' }),
+      );
+      await act(async () => router.navigate(library));
+      expect(
+        card('Build 3').getByRole('button', { name: 'Compare full' }),
+      ).toBeDisabled();
+
+      await act(async () => router.navigate(metrics));
+      expect(
+        within(dock()).getByRole('link', { name: 'Compare (3/3)' }),
+      ).toBeVisible();
+      await act(async () =>
+        router.navigate('/profile/user-1/c/char-2/metrics'),
+      );
+      expect(screen.queryByRole('region', { name: 'Compare dock' })).toBeNull();
+      await act(async () => router.navigate(metrics));
+      expect(within(dock()).getByText('Build 11')).toBeVisible();
+
+      await act(async () => router.navigate('/sessions'));
+      expect(screen.queryByRole('region', { name: 'Compare dock' })).toBeNull();
+      await act(async () => router.navigate(metrics));
+      expect(within(dock()).getByText('Build 11')).toBeVisible();
+
+      await user.click(
+        within(dock()).getByRole('link', { name: 'Compare (3/3)' }),
+      );
+      expect(
+        await screen.findByRole('heading', { name: 'Compare Loadouts' }),
+      ).toBeVisible();
+      expect(screen.queryByRole('region', { name: 'Compare dock' })).toBeNull();
+      const back = screen.getByRole('link', { name: 'Back to Metrics' });
+      expect(back).toHaveAttribute('href', metrics);
+      await user.click(back);
+      await user.click(within(dock()).getByRole('button', { name: 'Clear' }));
+      expect(screen.queryByRole('region', { name: 'Compare dock' })).toBeNull();
+    });
+
+    it('restores a comparison deep link and prunes unavailable builds from the tray and return URL', async () => {
+      const user = userEvent.setup();
+      const origin = `${library}?minimum=0&compare=build-1,build-2,deleted`;
+      const query = new URLSearchParams({
+        compare: 'build-1,build-2,deleted',
+        compareFrom: origin,
+      });
+      const router = renderGlobalCompare(`${library}/compare?${query}`);
+      expect(
+        await screen.findByText('One selected loadout is no longer available.'),
+      ).toBeVisible();
+      const back = screen.getByRole('link', { name: 'Back to Loadouts' });
+      expect(back).toHaveAttribute(
+        'href',
+        `${library}?minimum=0&compare=build-1%2Cbuild-2`,
+      );
+      await user.click(back);
+      expect(
+        await screen.findByRole('link', { name: 'Compare (2/3)' }),
+      ).toBeVisible();
+      await user.click(
+        within(dock()).getByRole('button', { name: 'Remove Build 2' }),
+      );
+      expect(
+        new URLSearchParams(router.state.location.search).get('compare'),
+      ).toBe('build-1');
+      expect(
+        card('Build 2').getByRole('button', { name: '+ Compare' }),
+      ).toHaveAttribute('aria-pressed', 'false');
+    });
+
+    it('keeps the legacy checkbox route when the preview is disabled', async () => {
+      const user = userEvent.setup();
+      renderGlobalCompare(library, false);
+      await user.click(
+        await screen.findByRole('button', { name: /^Compare$/ }),
+      );
+      expect(screen.getAllByRole('checkbox')).toHaveLength(10);
+      expect(screen.queryByRole('region', { name: 'Compare dock' })).toBeNull();
+    });
+
+    it('keeps inline controls and deep-linked selections private to the owner', async () => {
+      renderGlobalCompare(`${library}?compare=build-1,build-2`, true, false);
+      await screen.findByRole('heading', { name: 'Build 1' });
+      expect(screen.queryByRole('button', { name: /compare/i })).toBeNull();
+      expect(screen.queryByRole('region', { name: 'Compare dock' })).toBeNull();
+    });
   });
 
   it('renders loadouts in chronological order (newest first)', () => {
@@ -1708,9 +1982,7 @@ describe('Loadouts Route Component', () => {
       expect(
         within(drawer).queryByRole('tab', { name: 'Weapon breakdown' }),
       ).not.toBeInTheDocument();
-      expect(
-        within(drawer).queryByText('0 loadouts'),
-      ).not.toBeInTheDocument();
+      expect(within(drawer).queryByText('0 loadouts')).not.toBeInTheDocument();
       expect(
         within(drawer).getByRole('button', { name: 'Apply filters' }),
       ).toBeDisabled();
@@ -1741,9 +2013,9 @@ describe('Loadouts Route Component', () => {
         expect(params.has('weaponType')).toBe(false);
         expect(params.has('weaponFrame')).toBe(false);
       });
-      expect(vi.mocked(getSnapshots).mock.calls.at(-1)?.[0].query).toMatchObject(
-        { kineticType: 'Hand Cannon' },
-      );
+      expect(
+        vi.mocked(getSnapshots).mock.calls.at(-1)?.[0].query,
+      ).toMatchObject({ kineticType: 'Hand Cannon' });
       expect(
         vi.mocked(getSnapshots).mock.calls.at(-1)?.[0].query,
       ).not.toHaveProperty('weaponType');

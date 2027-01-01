@@ -6,6 +6,7 @@ import {
   SwordsIcon,
   TrophyIcon,
 } from 'lucide-react';
+import type { ReactNode } from 'react';
 import type { CharacterSnapshot } from '~/api';
 import {
   ArmorSetBonusPill,
@@ -43,6 +44,7 @@ export interface LoadoutCardProps {
   onSimilarClick?: (snapshot: CharacterSnapshot) => void;
   onClick?: () => void;
   compact?: boolean;
+  footerAction?: ReactNode;
   className?: string;
 }
 
@@ -54,6 +56,7 @@ export function LoadoutCard({
   onSimilarClick,
   onClick,
   compact = false,
+  footerAction,
   className,
 }: LoadoutCardProps) {
   return (
@@ -99,7 +102,14 @@ export function LoadoutCard({
               <LoadoutCardSetBonuses snapshot={snapshot} compact={compact} />
             </div>
           </div>
-          <LoadoutCardFooter />
+          {footerAction ? (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {footerAction}
+              <LoadoutCardFooter />
+            </div>
+          ) : (
+            <LoadoutCardFooter />
+          )}
         </CardContent>
       </Card>
     </TooltipProvider>

@@ -1,5 +1,10 @@
 import { Outlet, useLocation, useParams } from 'react-router';
 import { CharacterSwitcher } from '~/components/character-switcher';
+import { LoadoutCompareDock } from '~/components/loadout-compare-dock';
+import {
+  LoadoutCompareTrayContext,
+  useCharacterCompareTray,
+} from '~/hooks/use-loadout-compare-tray';
 import { useProfileData } from '~/hooks/use-route-loaders';
 
 const PRESERVED_SUB_ROUTES = new Set([
@@ -62,8 +67,40 @@ export function CharacterLayout() {
         isInspecting={!response.isOwner && response.isSignedIn}
       />
 
-      <Outlet />
+      {response.type === 'owner' &&
+      response.globalLoadoutCompare &&
+      characterId ? (
+        <CharacterComparison
+          characterPath={`/profile/${profile.id}/c/${characterId}`}
+        />
+      ) : (
+        <Outlet />
+      )}
     </div>
+  );
+}
+
+export function CharacterComparison({
+  characterPath,
+}: {
+  characterPath: string;
+}) {
+  const { tray, comparePage } = useCharacterCompareTray(characterPath);
+  const showDock = !comparePage && tray.builds.length > 0;
+
+  return (
+    <LoadoutCompareTrayContext.Provider value={tray}>
+      <Outlet />
+      {showDock && (
+        <>
+          <div
+            aria-hidden="true"
+            className="h-[max(3rem,env(safe-area-inset-bottom))] md:h-12"
+          />
+          <LoadoutCompareDock />
+        </>
+      )}
+    </LoadoutCompareTrayContext.Provider>
   );
 }
 
