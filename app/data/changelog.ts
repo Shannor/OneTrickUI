@@ -15,6 +15,17 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
+    id: '2026-12-31',
+    date: 'December 31, 2026',
+    title: 'Review and Restore Merged Builds',
+    changes: [
+      {
+        type: 'feature',
+        text: 'Open the Merged tab on your primary loadout to compare gear and match activity since the merge. Restore an archived build and its matches, or make it the primary while keeping the group’s combined match history.',
+      },
+    ],
+  },
+  {
     id: '2026-12-30-merged-loadout-tab',
     date: 'December 30, 2026',
     title: 'Merged Sources on Loadout Details (Preview)',

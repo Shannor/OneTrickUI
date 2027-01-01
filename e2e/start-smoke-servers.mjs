@@ -28,7 +28,6 @@ const uiChild = spawn(process.execPath, ['./server.js'], {
     ...process.env,
     NODE_ENV: 'production',
     ENABLE_LOADOUT_FILTERS: 'true',
-    ENABLE_MERGED_BUILD_REVIEW: 'true',
     HOST: '127.0.0.1',
     PORT: String(uiPort),
     API_URL: `http://127.0.0.1:${apiPort}`,

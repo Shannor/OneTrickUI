@@ -188,7 +188,7 @@ vi.mock('~/.server/auth', async (importOriginal) => ({
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterAll(() => server.close());
 beforeEach(() => {
-  vi.stubEnv('ENABLE_MERGED_BUILD_REVIEW', 'true');
+  vi.stubEnv('ENABLE_MERGED_BUILD_REVIEW', undefined);
   vi.mocked(getAuth).mockResolvedValue(auth);
   vi.clearAllMocks();
 });
@@ -498,23 +498,17 @@ it('registers Merged as a detail tab and drops the standalone route', async () =
 });
 
 it.each([
-  { enabled: false, viewer: auth, sources: ['active'] },
-  { enabled: true, viewer: undefined, sources: ['active'] },
+  { flag: 'false', viewer: auth },
+  { flag: undefined, viewer: undefined },
   {
-    enabled: true,
+    flag: undefined,
     viewer: makeAuthResponse({ id: 'other-viewer' }),
-    sources: ['active'],
   },
 ])(
   'hides the Merged tab and denies direct access outside the enabled owner journey (%#)',
-  async ({ enabled, viewer, sources }) => {
-    vi.stubEnv('ENABLE_MERGED_BUILD_REVIEW', String(enabled));
+  async ({ flag, viewer }) => {
+    vi.stubEnv('ENABLE_MERGED_BUILD_REVIEW', flag);
     vi.mocked(getAuth).mockResolvedValue(viewer);
-    server.use(
-      http.get(`${getDefaultBaseUrl()}/snapshots/primary`, () =>
-        json({ ...primary, mergedFromIds: sources }),
-      ),
-    );
     renderRoute(detailUrl);
     await screen.findByRole('heading', { name: 'Weapons' });
     expect(
@@ -808,13 +802,13 @@ it('promotes an archived source and navigates to its refreshed group', async () 
 });
 
 it.each([
-  { enabled: false, viewer: auth },
-  { enabled: true, viewer: undefined },
-  { enabled: true, viewer: makeAuthResponse({ id: 'other-viewer' }) },
+  { flag: 'false', viewer: auth },
+  { flag: undefined, viewer: undefined },
+  { flag: undefined, viewer: makeAuthResponse({ id: 'other-viewer' }) },
 ])(
   'rejects archived-source mutations outside the enabled owner journey (%#)',
-  async ({ enabled, viewer }) => {
-    vi.stubEnv('ENABLE_MERGED_BUILD_REVIEW', String(enabled));
+  async ({ flag, viewer }) => {
+    vi.stubEnv('ENABLE_MERGED_BUILD_REVIEW', flag);
     vi.mocked(getAuth).mockResolvedValue(viewer);
     const mutation = vi.fn();
     server.use(

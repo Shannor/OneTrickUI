@@ -370,7 +370,7 @@ describe('merge preview loader', () => {
       }
 
       await expect(loader(previewArgs)).resolves.toEqual({
-        mergedBuildReviewEnabled: false,
+        mergedBuildReviewEnabled: true,
         baseSnapshot: base,
         availableSnapshots: [compatible],
         gearComparisons:
@@ -419,7 +419,7 @@ describe('merge preview loader', () => {
     );
 
     await expect(loader(args)).resolves.toEqual({
-      mergedBuildReviewEnabled: false,
+      mergedBuildReviewEnabled: true,
       baseSnapshot: null,
       availableSnapshots: [],
       gearComparisons: undefined,

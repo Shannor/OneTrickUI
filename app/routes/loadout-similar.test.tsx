@@ -218,7 +218,7 @@ describe('loadout-similar route loader and component', () => {
       similarData: null,
       error: null,
       similarityV2Enabled: false,
-      mergedBuildReviewEnabled: false,
+      mergedBuildReviewEnabled: true,
     });
   });
 
