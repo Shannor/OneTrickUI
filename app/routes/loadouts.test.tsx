@@ -433,6 +433,64 @@ describe('Loadouts Route Component', () => {
       expect(url.searchParams.get('compare')).toBe('build-1,build-2');
     });
 
+    it('recovers a restored loadout in the comparison deep link and lets the owner reselect it', async () => {
+      const user = userEvent.setup();
+      const restored = makeSnapshot({
+        id: 'deleted',
+        name: 'Restored Build',
+        userId: 'user-1',
+        characterId: 'char-1',
+      });
+      const selection = '?compare=build-1,build-2,deleted';
+      const router = renderGlobalCompare(`${library}/compare${selection}`);
+      expect(
+        await screen.findByText('One selected loadout is no longer available.'),
+      ).toBeVisible();
+
+      vi.mocked(getSnapshot).mockResolvedValueOnce(
+        apiOk({ ...restored, mergedIntoId: 'build-1' }),
+      );
+      await act(async () => router.navigate(`${library}${selection}`));
+      expect(
+        within(dock()).getByRole('link', { name: 'Compare (2/3)' }),
+      ).toBeVisible();
+
+      vi.mocked(getSnapshots).mockResolvedValueOnce(
+        apiOk({
+          items: [...builds.slice(0, 2), restored],
+          count: {},
+          stats: {},
+          similarCounts: {},
+        }),
+      );
+      await act(async () => router.revalidate());
+      expect(
+        within(dock()).getByRole('button', { name: 'Remove Restored Build' }),
+      ).toBeVisible();
+
+      await user.click(
+        within(dock()).getByRole('button', { name: 'Remove Restored Build' }),
+      );
+      await user.click(
+        card('Restored Build').getByRole('button', { name: '+ Compare' }),
+      );
+      expect(
+        card('Restored Build').getByRole('button', {
+          name: 'In Compare (3/3)',
+        }),
+      ).toHaveAttribute('aria-pressed', 'true');
+      expect(
+        new URLSearchParams(router.state.location.search).get('compare'),
+      ).toBe('build-1,build-2,deleted');
+
+      await act(async () =>
+        router.navigate(`${metrics}&compare=build-1,build-2,deleted`),
+      );
+      expect(
+        within(dock()).getByRole('button', { name: 'Remove Restored Build' }),
+      ).toBeVisible();
+    });
+
     it('keeps the legacy checkbox route when the preview is disabled', async () => {
       const user = userEvent.setup();
       renderGlobalCompare(library, false);

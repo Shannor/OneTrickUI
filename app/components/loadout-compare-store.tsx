@@ -15,6 +15,7 @@ type CompareSource = {
   characterPath: string | undefined;
   pathname: string;
   query: string | null;
+  library: Awaited<ReturnType<typeof libraryLoader>> | undefined;
   comparison: Awaited<
     ReturnType<typeof comparisonLoader>
   >['data']['comparison'];
@@ -45,33 +46,48 @@ export function LoadoutCompareStore({
     source?.characterPath !== characterPath ||
     source?.pathname !== pathname ||
     source?.query !== query ||
+    source?.library !== library ||
     source?.comparison !== comparison
   ) {
-    setSource({ characterPath, pathname, query, comparison });
-    if (characterPath && query !== null) {
-      const previous = trays[characterPath] ?? [];
-      const unavailable = new Set(unavailableByCharacter[characterPath]);
+    setSource({ characterPath, pathname, query, library, comparison });
+    const librarySnapshots = [
+      ...(library?.loadouts.items ?? []),
+      ...(library?.selectedLoadouts ?? []),
+    ];
+    const cachedUnavailable = characterPath
+      ? unavailableByCharacter[characterPath]
+      : undefined;
+    const restoredSnapshots = librarySnapshots.filter(
+      ({ id, mergedIntoId }) => !mergedIntoId && cachedUnavailable?.has(id),
+    );
+    if (characterPath && (query !== null || restoredSnapshots.length > 0)) {
+      const unavailable = new Set(cachedUnavailable);
       if (comparison) {
         for (const id of comparison.unavailableSnapshotIds) unavailable.add(id);
         for (const { snapshot } of comparison.items)
           unavailable.delete(snapshot.id);
+      }
+      for (const { id } of restoredSnapshots) unavailable.delete(id);
+      if (comparison || restoredSnapshots.length > 0) {
         setUnavailableByCharacter({
           ...unavailableByCharacter,
           [characterPath]: unavailable,
         });
       }
-      const names = new Map(previous.map(({ id, name }) => [id, name]));
-      for (const snapshot of [
-        ...(library?.loadouts.items ?? []),
-        ...(library?.selectedLoadouts ?? []),
-        ...(comparison?.items.map(({ snapshot }) => snapshot) ?? []),
-      ]) {
-        if (snapshot.name) names.set(snapshot.id, snapshot.name);
+      if (query !== null) {
+        const previous = trays[characterPath] ?? [];
+        const names = new Map(previous.map(({ id, name }) => [id, name]));
+        for (const snapshot of [
+          ...librarySnapshots,
+          ...(comparison?.items.map(({ snapshot }) => snapshot) ?? []),
+        ]) {
+          if (snapshot.name) names.set(snapshot.id, snapshot.name);
+        }
+        const next = parseLoadoutSelection(query)
+          .filter((id) => !unavailable.has(id))
+          .map((id) => ({ id, name: names.get(id) }));
+        setTrays({ ...trays, [characterPath]: next });
       }
-      const next = parseLoadoutSelection(query)
-        .filter((id) => !unavailable.has(id))
-        .map((id) => ({ id, name: names.get(id) }));
-      setTrays({ ...trays, [characterPath]: next });
     }
   }
 
