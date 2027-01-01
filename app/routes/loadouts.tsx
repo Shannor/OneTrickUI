@@ -21,7 +21,10 @@ import { LoadoutCard } from '~/components/loadout-card';
 import { LoadoutComparisonOption } from '~/components/loadout-comparison-option';
 import { LoadoutLibraryEmptyState } from '~/components/loadout-library-empty-state';
 import { LoadoutLibraryResultStrip } from '~/components/loadout-library-result-strip';
-import { LoadoutLibraryToolbar } from '~/components/loadout-library-toolbar';
+import {
+  LOADOUT_TOOLBAR_GEAR_TRIGGER_CLASS,
+  LoadoutLibraryToolbar,
+} from '~/components/loadout-library-toolbar';
 import { PaginationStepper } from '~/components/pagination-stepper';
 import { ShareLinkButton } from '~/components/share-link-button';
 import { Button } from '~/components/ui/button';
@@ -570,7 +573,8 @@ export function Loadouts({ loaderData, params }: Route.ComponentProps) {
               slotTypeFrames={slotTypeFrames}
               breakdown={library.weaponBreakdown}
               countUnit="loadout"
-              compactTriggerClassName="col-span-4 col-start-9 row-start-2 lg:col-span-1 lg:col-start-4 lg:row-start-1"
+              compact
+              triggerClassName={LOADOUT_TOOLBAR_GEAR_TRIGGER_CLASS}
               apply={(gear, weaponBreakdown) => {
                 updateSearchParams((params) => {
                   const current = parseLoadoutLibraryFilters(params);

@@ -24,6 +24,9 @@ import {
 } from '~/lib/query-params';
 import { cn } from '~/lib/utils';
 
+export const LOADOUT_TOOLBAR_GEAR_TRIGGER_CLASS =
+  'col-span-4 col-start-9 row-start-2 lg:col-span-1 lg:col-start-4 lg:row-start-1';
+
 const sortFields = {
   created_at: { label: 'Date created', short: 'Date' },
   win_rate: { label: 'Win rate', short: 'Win rate' },

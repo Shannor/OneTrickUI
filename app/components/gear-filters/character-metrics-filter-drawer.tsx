@@ -46,7 +46,8 @@ export interface CharacterMetricsFilterDrawerProps {
   filters: GearFilterSelection;
   options: GearFilterOptions;
   countUnit?: GearCountUnit;
-  compactTriggerClassName?: string;
+  compact?: boolean;
+  triggerClassName?: string;
   totalMatches?: number;
   matchedCount?: number;
   preview?: (filters: GearFilterSelection) => GearFilterPreview;
@@ -91,7 +92,8 @@ export function CharacterMetricsFilterDrawer({
   filters,
   options,
   countUnit = 'match',
-  compactTriggerClassName,
+  compact = false,
+  triggerClassName,
   totalMatches,
   matchedCount,
   preview,
@@ -268,15 +270,13 @@ export function CharacterMetricsFilterDrawer({
     <div
       role="group"
       aria-label="Gear filters"
-      className={
-        compactTriggerClassName ? 'contents' : 'flex min-w-0 flex-col gap-2'
-      }
+      className={compact ? 'contents' : 'flex min-w-0 flex-col gap-2'}
     >
       <div
-        className={
-          compactTriggerClassName ??
-          'flex flex-wrap items-center gap-x-3 gap-y-2'
-        }
+        className={cn(
+          !compact && 'flex flex-wrap items-center gap-x-3 gap-y-2',
+          triggerClassName,
+        )}
       >
         <Sheet
           open={draft !== null}
@@ -308,12 +308,12 @@ export function CharacterMetricsFilterDrawer({
               }
               className={cn(
                 'min-h-11 gap-2 sm:min-h-9',
-                compactTriggerClassName &&
+                compact &&
                   'h-11 w-full gap-1.5 px-2 sm:min-h-11 lg:h-10 lg:min-h-10 lg:gap-2 lg:px-3',
               )}
             >
               <SlidersHorizontal className="size-4" aria-hidden="true" />
-              {compactTriggerClassName ? (
+              {compact ? (
                 <>
                   <span className="lg:hidden">Filters</span>
                   <span className="hidden lg:inline">Gear filters</span>
