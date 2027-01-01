@@ -19,6 +19,7 @@ export interface MergeLoadoutDialogProps {
   baseSnapshot: CharacterSnapshot | null;
   availableSnapshots: CharacterSnapshot[];
   gearComparisons?: ReadonlyMap<string, MergeGearComparison>;
+  mergedBuildReviewEnabled?: boolean;
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
 }
@@ -27,6 +28,7 @@ interface MergeLoadoutDialogFormProps {
   baseSnapshot: CharacterSnapshot;
   availableSnapshots: CharacterSnapshot[];
   gearComparisons?: ReadonlyMap<string, MergeGearComparison>;
+  mergedBuildReviewEnabled?: boolean;
   onMergingChange: (merging: boolean) => void;
   onSuccess: () => void;
   onCancel: () => void;
@@ -36,6 +38,7 @@ function MergeLoadoutDialogForm({
   baseSnapshot,
   availableSnapshots,
   gearComparisons,
+  mergedBuildReviewEnabled,
   onMergingChange,
   onSuccess,
   onCancel,
@@ -154,6 +157,7 @@ function MergeLoadoutDialogForm({
           removedSnapshot={removedSnapshot}
           differences={differences}
           similarityV2Enabled={similarityV2Enabled}
+          mergedBuildReviewEnabled={mergedBuildReviewEnabled}
           isMerging={isMerging}
           fetcherState={fetcher.state}
           errorMessage={errorMessage}
@@ -172,6 +176,7 @@ function MergeLoadoutDialogForm({
       startingRole={startingRole}
       differences={differences}
       similarityV2Enabled={similarityV2Enabled}
+      mergedBuildReviewEnabled={mergedBuildReviewEnabled}
       onSelectOther={handleSelectOther}
       onSwapDirection={handleSwapDirection}
       onReview={handleReview}
@@ -184,6 +189,7 @@ export function MergeLoadoutDialog({
   baseSnapshot,
   availableSnapshots,
   gearComparisons,
+  mergedBuildReviewEnabled,
   isOpen,
   onOpenChange,
 }: MergeLoadoutDialogProps) {
@@ -246,6 +252,7 @@ export function MergeLoadoutDialog({
             baseSnapshot={activeSnapshot}
             availableSnapshots={availableSnapshots}
             gearComparisons={gearComparisons}
+            mergedBuildReviewEnabled={mergedBuildReviewEnabled}
             onMergingChange={handleMergingChange}
             onSuccess={handleSuccess}
             onCancel={handleCancel}

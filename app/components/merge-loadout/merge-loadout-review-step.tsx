@@ -23,6 +23,7 @@ import {
 } from './merge-loadout-summary';
 import {
   type LoadoutDifferenceRow,
+  MERGED_LOADOUT_REVIEW_NOTICE,
   getMergeButtonLoadingText,
   getMergeProgressText,
 } from './merge-loadout-utils';
@@ -32,6 +33,7 @@ export interface MergeLoadoutReviewStepProps {
   removedSnapshot: CharacterSnapshot;
   differences: LoadoutDifferenceRow[];
   similarityV2Enabled: boolean;
+  mergedBuildReviewEnabled?: boolean;
   isMerging: boolean;
   fetcherState: 'idle' | 'submitting' | 'loading';
   errorMessage?: string;
@@ -43,6 +45,7 @@ export function MergeLoadoutReviewStep({
   removedSnapshot,
   differences,
   similarityV2Enabled,
+  mergedBuildReviewEnabled,
   isMerging,
   fetcherState,
   errorMessage,
@@ -135,7 +138,9 @@ export function MergeLoadoutReviewStep({
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
           <div className="flex flex-col gap-0.5">
             <span className="font-medium text-foreground">
-              Permanent global merge — cannot be undone
+              {mergedBuildReviewEnabled
+                ? 'Global merge'
+                : 'Permanent global merge — cannot be undone'}
             </span>
             <span>
               All matches recorded under{' '}
@@ -150,7 +155,9 @@ export function MergeLoadoutReviewStep({
               <strong className="font-medium text-foreground">
                 {removedName}
               </strong>{' '}
-              will be permanently removed.
+              {mergedBuildReviewEnabled
+                ? `will be archived. ${MERGED_LOADOUT_REVIEW_NOTICE}`
+                : 'will be permanently removed.'}
             </span>
           </div>
         </div>

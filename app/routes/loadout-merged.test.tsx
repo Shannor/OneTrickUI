@@ -1,5 +1,10 @@
 import type { RouteConfig } from '@react-router/dev/routes';
-import { render, screen, within } from '@testing-library/react';
+import {
+  render,
+  screen,
+  waitForElementToBeRemoved,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
 import { setupServer } from 'msw/node';
@@ -9,9 +14,11 @@ import {
   type RouteObject,
   RouterProvider,
   createMemoryRouter,
+  data,
   matchRoutes,
   useLoaderData,
 } from 'react-router';
+import { Toaster } from 'sonner';
 import {
   afterAll,
   afterEach,
@@ -35,7 +42,11 @@ import {
   makeProfile,
 } from '~/test/api-helpers';
 import { makeItemSnapshot, makeSnapshot } from '~/test/loadout-fixtures';
-import { makeLoaderArgs } from '~/test/router-helpers';
+import {
+  makeActionArgs,
+  makeFormRequest,
+  makeLoaderArgs,
+} from '~/test/router-helpers';
 
 import {
   Loadout,
@@ -43,7 +54,13 @@ import {
   shouldRevalidate as shouldRevalidateLoadout,
 } from './loadout';
 import { LoadoutDetails } from './loadout-details';
-import { LoadoutMerged, loader } from './loadout-merged';
+import {
+  LoadoutMerged,
+  action,
+  clientAction,
+  loader,
+  shouldRevalidate,
+} from './loadout-merged';
 import { Loadouts, loader as libraryLoader } from './loadouts';
 import { loader as profileLoader } from './profile-state';
 
@@ -62,6 +79,7 @@ const legendaryHelmet = makeItemSnapshot({ name: 'Legendary Helmet' });
 const primary = makeSnapshot({
   id: 'primary',
   name: 'Current Solar',
+  isFocused: true,
   mergedFromIds: ['active', 'quiet'],
   loadout: {
     [HELMET_BUCKET]: legendaryHelmet,
@@ -133,6 +151,14 @@ function json(data: object) {
   );
 }
 
+function holdResponse() {
+  let resolve: ((response: ReturnType<typeof json>) => void) | undefined;
+  const promise = new Promise<ReturnType<typeof json>>((finish) => {
+    resolve = finish;
+  });
+  return { promise, resolve };
+}
+
 const reviews = vi.fn(({ request }: { request: Request }) =>
   request.headers.get('Authorization') === `Bearer ${auth.accessToken}`
     ? json({ groups: [unrelatedGroup, group] })
@@ -179,7 +205,12 @@ function renderRoute(initialEntry: string) {
         path: 'profile/:id',
         loader: ({ request }) =>
           profileLoader(makeLoaderArgs({ request, params })),
-        element: <Outlet />,
+        element: (
+          <>
+            <Outlet />
+            <Toaster />
+          </>
+        ),
         HydrateFallback: () => null,
         children: [
           {
@@ -215,11 +246,15 @@ function renderRoute(initialEntry: string) {
                     }),
                   ),
                 Component: function DetailLayout() {
+                  const loaderData = useLoaderData<typeof loadoutLoader>();
                   return (
                     <Loadout
                       {...({
-                        params: { ...params, snapshotId: primary.id },
-                        loaderData: useLoaderData<typeof loadoutLoader>(),
+                        params: {
+                          ...params,
+                          snapshotId: loaderData.snapshot?.id ?? primary.id,
+                        },
+                        loaderData,
                       } as ComponentProps<typeof Loadout>)}
                     />
                   );
@@ -228,8 +263,34 @@ function renderRoute(initialEntry: string) {
                   { index: true, Component: LoadoutDetails },
                   {
                     path: 'merged',
-                    loader: ({ request }) =>
-                      loader(makeLoaderArgs({ request, params: reviewParams })),
+                    loader: ({ request, params: routeParams }) =>
+                      loader(
+                        makeLoaderArgs({
+                          request,
+                          params: {
+                            ...params,
+                            snapshotId: routeParams.snapshotId ?? '',
+                          },
+                        }),
+                      ),
+                    action: async ({ request, params: routeParams }) => {
+                      const args = makeActionArgs({
+                        request,
+                        params: {
+                          ...params,
+                          snapshotId: routeParams.snapshotId ?? '',
+                        },
+                      });
+                      const result = await action(args);
+                      const clientResult = await clientAction({
+                        ...args,
+                        serverAction: async () => result.data,
+                      });
+                      return clientResult instanceof Response
+                        ? clientResult
+                        : data(clientResult, result.init ?? undefined);
+                    },
+                    shouldRevalidate,
                     Component: LoadoutMerged,
                   },
                 ],
@@ -342,10 +403,22 @@ it('opens a loadout from the library and compares its archived sources on demand
   const entry = await screen.findByRole('tab', { name: /Merged\s*2/ });
   expect(reviews).not.toHaveBeenCalled();
 
+  const response = holdResponse();
+  server.use(http.get(endpoint, () => response.promise, { once: true }));
   await user.click(entry);
+  expect(await screen.findByText('Loading archived sources…')).toHaveRole(
+    'status',
+  );
+  expect(
+    screen.queryByRole('button', { name: /Archived Solar/ }),
+  ).not.toBeInTheDocument();
+  response.resolve?.(json({ groups: [unrelatedGroup, group] }));
   const archived = await screen.findByRole('button', {
     name: /Archived Solar/,
   });
+  expect(
+    screen.queryByText('Loading archived sources…'),
+  ).not.toBeInTheDocument();
   const inactive = screen.getByRole('button', { name: /Quiet Solar/ });
   expect(entry).toHaveAttribute('aria-selected', 'true');
   expect(router.state.location.pathname).toBe(reviewUrl);
@@ -432,7 +505,6 @@ it.each([
     viewer: makeAuthResponse({ id: 'other-viewer' }),
     sources: ['active'],
   },
-  { enabled: true, viewer: auth, sources: [] },
 ])(
   'hides the Merged tab and denies direct access outside the enabled owner journey (%#)',
   async ({ enabled, viewer, sources }) => {
@@ -530,5 +602,234 @@ it.each([
     expect(
       await screen.findByRole('button', { name: /Archived Solar/ }),
     ).toBeVisible();
+  },
+);
+
+it('keeps Restore open during submission and on error, then refreshes the group and offers a link to the restored build', async () => {
+  const baseUrl = getDefaultBaseUrl();
+  const restored = { ...active.snapshot, mergedIntoId: undefined };
+  let didRestore = false;
+  let finishFailure: (() => void) | undefined;
+  const failure = new Promise<void>((resolve) => {
+    finishFailure = resolve;
+  });
+  const firstAttempt = vi.fn(async () => {
+    await failure;
+    return HttpResponse.json({ message: 'Snapshot changed' }, { status: 409 });
+  });
+  const restore = vi.fn(({ request }: { request: Request }) => {
+    expect(request.headers.get('Authorization')).toBe(
+      `Bearer ${auth.accessToken}`,
+    );
+    didRestore = true;
+    return json(restored);
+  });
+  server.use(
+    http.get(`${baseUrl}/snapshots/primary`, () =>
+      json(didRestore ? { ...primary, mergedFromIds: ['quiet'] } : primary),
+    ),
+    http.get(`${baseUrl}/snapshots/active`, () =>
+      json(didRestore ? restored : active.snapshot),
+    ),
+    http.get(`${baseUrl}/snapshots/active/similar`, () => json({ items: [] })),
+    http.get(`${baseUrl}/snapshots/active/sessions`, () => json({ items: [] })),
+    http.get(endpoint, () =>
+      json({ groups: [didRestore ? { ...group, sources: [quiet] } : group] }),
+    ),
+    http.post(`${baseUrl}/snapshots/active/restore`, firstAttempt, {
+      once: true,
+    }),
+    http.post(`${baseUrl}/snapshots/active/restore`, restore),
+  );
+
+  const user = userEvent.setup();
+  const router = renderRoute(reviewUrl);
+  await user.click(
+    await screen.findByRole('button', { name: /Archived Solar/ }),
+  );
+  await user.click(screen.getByRole('button', { name: 'Restore Loadout' }));
+  const dialog = within(
+    screen.getByRole('dialog', { name: 'Restore Loadout' }),
+  );
+  expect(dialog.getByText('16').parentElement).toHaveTextContent(
+    '16 attributed matches',
+  );
+  expect(dialog.getByText(/stay merged under Current Solar/)).toBeVisible();
+  expect(dialog.getByText('Quiet Solar')).toBeVisible();
+
+  await user.click(dialog.getByRole('button', { name: 'Confirm Restore' }));
+  expect(
+    await dialog.findByRole('button', { name: 'Restoring…' }),
+  ).toBeDisabled();
+  expect(dialog.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+  expect(dialog.getByRole('button', { name: 'Close' })).toBeDisabled();
+  await user.keyboard('{Escape}');
+  expect(screen.getByRole('dialog')).toBeVisible();
+
+  finishFailure?.();
+  expect(await dialog.findByRole('alert')).toHaveTextContent(
+    'Snapshot changed',
+  );
+  const closed = waitForElementToBeRemoved(() =>
+    screen.queryByRole('dialog', { name: 'Restore Loadout' }),
+  );
+  await user.click(dialog.getByRole('button', { name: 'Confirm Restore' }));
+  await closed;
+  await screen.findByText('Archived Solar restored');
+  expect(
+    screen.queryByRole('button', { name: /Archived Solar/ }),
+  ).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /Quiet Solar/ })).toBeVisible();
+  expect(restore).toHaveBeenCalledOnce();
+  screen.getByRole('link', { name: 'Open loadout' }).focus();
+  await user.keyboard('{Enter}');
+  expect(router.state.location.pathname).toBe(`${libraryUrl}/active`);
+});
+
+it('requires fresh group data before confirming again after an uncertain restore', async () => {
+  const baseUrl = getDefaultBaseUrl();
+  const restore = vi.fn(() => new HttpResponse(null, { status: 500 }));
+  server.use(
+    http.get(`${baseUrl}/snapshots/active`, () => json(active.snapshot)),
+    http.post(`${baseUrl}/snapshots/active/restore`, restore),
+  );
+
+  const user = userEvent.setup();
+  renderRoute(reviewUrl);
+  await user.click(
+    await screen.findByRole('button', { name: /Archived Solar/ }),
+  );
+  await user.click(screen.getByRole('button', { name: 'Restore Loadout' }));
+  const dialog = within(
+    screen.getByRole('dialog', { name: 'Restore Loadout' }),
+  );
+  const confirm = dialog.getByRole('button', { name: 'Confirm Restore' });
+  await user.click(confirm);
+  expect(await dialog.findByRole('alert')).toHaveTextContent(
+    'The update may already have applied.',
+  );
+  expect(confirm).toBeDisabled();
+  await user.keyboard('{Escape}');
+  expect(screen.getByRole('dialog', { name: 'Restore Loadout' })).toBeVisible();
+
+  const refresh = holdResponse();
+  server.use(http.get(endpoint, () => refresh.promise, { once: true }));
+  await user.click(
+    dialog.getByRole('button', { name: 'Refresh merged group' }),
+  );
+  expect(
+    await dialog.findByRole('button', { name: 'Refreshing…' }),
+  ).toBeDisabled();
+  expect(confirm).toBeDisabled();
+  expect(restore).toHaveBeenCalledOnce();
+  refresh.resolve?.(
+    json({
+      groups: [
+        {
+          ...group,
+          sources: [{ ...active, sourceLifetimeMatches: 18 }, quiet],
+        },
+      ],
+    }),
+  );
+  expect(await dialog.findByText('18')).toBeVisible();
+  expect(confirm).toBeEnabled();
+});
+
+it('promotes an archived source and navigates to its refreshed group', async () => {
+  const baseUrl = getDefaultBaseUrl();
+  const promoted = {
+    ...active.snapshot,
+    mergedIntoId: undefined,
+    mergedFromIds: ['primary', 'quiet'],
+    isFocused: true,
+  };
+  const archived = {
+    ...primary,
+    mergedFromIds: undefined,
+    mergedIntoId: 'active',
+    isFocused: false,
+  };
+  let didPromote = false;
+  const promote = vi.fn(({ request }: { request: Request }) => {
+    expect(request.headers.get('Authorization')).toBe(
+      `Bearer ${auth.accessToken}`,
+    );
+    didPromote = true;
+    return json(promoted);
+  });
+  server.use(
+    http.get(`${baseUrl}/snapshots/active`, () =>
+      json(didPromote ? promoted : active.snapshot),
+    ),
+    http.get(`${baseUrl}/snapshots/active/similar`, () => json({ items: [] })),
+    http.get(`${baseUrl}/snapshots/active/sessions`, () => json({ items: [] })),
+    http.get(endpoint, () =>
+      json({
+        groups: [
+          didPromote
+            ? {
+                ...group,
+                primary: promoted,
+                sources: [{ ...active, snapshot: archived }, quiet],
+              }
+            : group,
+        ],
+      }),
+    ),
+    http.post(`${baseUrl}/snapshots/active/make-primary`, promote),
+  );
+
+  const user = userEvent.setup();
+  const router = renderRoute(reviewUrl);
+  await user.click(
+    await screen.findByRole('button', { name: /Archived Solar/ }),
+  );
+  await user.click(screen.getByRole('button', { name: 'Make Primary' }));
+  const dialog = within(screen.getByRole('dialog', { name: 'Make Primary' }));
+  expect(dialog.getByText('26').parentElement).toHaveTextContent('26 matches');
+  expect(
+    dialog.getByText(/Focus will move from Current Solar to Archived Solar/),
+  ).toBeVisible();
+  expect(dialog.getByText(/stay merged under Archived Solar/)).toBeVisible();
+  expect(dialog.getByText('Quiet Solar')).toBeVisible();
+  await user.click(
+    dialog.getByRole('button', { name: 'Confirm Make Primary' }),
+  );
+
+  expect(
+    await screen.findByText('Archived Solar is now primary'),
+  ).toBeVisible();
+  expect(
+    await screen.findByRole('button', { name: /Current Solar/ }),
+  ).toBeVisible();
+  expect(router.state.location.pathname).toBe(`${libraryUrl}/active/merged`);
+  expect(promote).toHaveBeenCalledOnce();
+});
+
+it.each([
+  { enabled: false, viewer: auth },
+  { enabled: true, viewer: undefined },
+  { enabled: true, viewer: makeAuthResponse({ id: 'other-viewer' }) },
+])(
+  'rejects archived-source mutations outside the enabled owner journey (%#)',
+  async ({ enabled, viewer }) => {
+    vi.stubEnv('ENABLE_MERGED_BUILD_REVIEW', String(enabled));
+    vi.mocked(getAuth).mockResolvedValue(viewer);
+    const mutation = vi.fn();
+    server.use(
+      http.post(`${getDefaultBaseUrl()}/snapshots/active/restore`, mutation),
+    );
+    const result = await action(
+      makeActionArgs({
+        request: makeFormRequest(`http://localhost${reviewUrl}`, {
+          operation: 'restore',
+          sourceId: 'active',
+        }),
+        params: reviewParams,
+      }),
+    );
+    expect(result.init?.status).toBe(404);
+    expect(mutation).not.toHaveBeenCalled();
   },
 );

@@ -20,6 +20,10 @@ export const CHANGELOG: ReleaseNote[] = [
     title: 'Merged Sources on Loadout Details (Preview)',
     changes: [
       {
+        type: 'feature',
+        text: 'In the Merged tab preview, restore an archived loadout with its matches or make it the primary while keeping the group’s combined history.',
+      },
+      {
         type: 'improvement',
         text: 'Where merged loadout review is enabled, open the Merged tab on your primary loadout and expand an archived source to compare its gear and match activity since the merge.',
       },
