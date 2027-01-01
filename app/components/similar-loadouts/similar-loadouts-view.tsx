@@ -433,6 +433,7 @@ export function SimilarLoadoutsView({
                 countMap={countMap}
                 isMerging={isMerging}
                 fetcherState={fetcher.state}
+                similarityV2Enabled={similarityV2Enabled}
                 mergedBuildReviewEnabled={mergedBuildReviewEnabled}
                 errorMessage={actionError}
                 onConfirm={submitMerge}

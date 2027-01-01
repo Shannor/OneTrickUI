@@ -40,6 +40,7 @@ export interface SimilarLoadoutsConfirmDialogProps {
   combinedStats: CombinedStatsResult;
   statsMap: Record<string, PlayerStats>;
   countMap: Record<string, number>;
+  similarityV2Enabled: boolean;
   mergedBuildReviewEnabled?: boolean;
   isMerging: boolean;
   fetcherState: 'idle' | 'submitting' | 'loading';
@@ -52,11 +53,13 @@ function CandidateReviewRow({
   notes,
   statsMap,
   countMap,
+  similarityV2Enabled,
 }: {
   item: SimilarSnapshotItem;
   notes: ComparisonNote[];
   statsMap: Record<string, PlayerStats>;
   countMap: Record<string, number>;
+  similarityV2Enabled: boolean;
 }) {
   const { snapshot } = item;
   const stats = calculateCombinedStats(snapshot.id, [], statsMap, countMap);
@@ -83,7 +86,9 @@ function CandidateReviewRow({
             className="h-3.5 w-3.5 shrink-0 text-emerald-500"
           />
           <span>
-            No gear, perk, armor mod, armor set, or subclass differences
+            {similarityV2Enabled
+              ? 'No gear, perk, armor mod, armor set, or subclass differences'
+              : 'No differences in the available comparison'}
           </span>
         </div>
       ) : (
@@ -134,6 +139,7 @@ export function SimilarLoadoutsConfirmDialog({
   combinedStats,
   statsMap,
   countMap,
+  similarityV2Enabled,
   mergedBuildReviewEnabled,
   isMerging,
   fetcherState,
@@ -145,10 +151,14 @@ export function SimilarLoadoutsConfirmDialog({
       open
         ? selectedItems.map((item) => ({
             item,
-            notes: getCandidateComparisonNotes(item, targetComparison, true),
+            notes: getCandidateComparisonNotes(
+              item,
+              targetComparison,
+              similarityV2Enabled,
+            ),
           }))
         : [],
-    [open, selectedItems, targetComparison],
+    [open, selectedItems, targetComparison, similarityV2Enabled],
   );
   const hasUnavailableWarnings = useMemo(
     () =>
@@ -239,6 +249,7 @@ export function SimilarLoadoutsConfirmDialog({
                   notes={notes}
                   statsMap={statsMap}
                   countMap={countMap}
+                  similarityV2Enabled={similarityV2Enabled}
                 />
               ))}
             </div>

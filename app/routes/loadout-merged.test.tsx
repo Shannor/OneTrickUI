@@ -730,6 +730,59 @@ it('requires fresh group data before confirming again after an uncertain restore
   expect(confirm).toBeEnabled();
 });
 
+it('requires a fresh group before confirming Make Primary again after an API conflict', async () => {
+  const baseUrl = getDefaultBaseUrl();
+  const promote = vi.fn(() =>
+    HttpResponse.json({ message: 'Snapshot changed' }, { status: 409 }),
+  );
+  server.use(
+    http.get(`${baseUrl}/snapshots/active`, () => json(active.snapshot)),
+    http.post(`${baseUrl}/snapshots/active/make-primary`, promote),
+  );
+
+  const user = userEvent.setup();
+  renderRoute(reviewUrl);
+  await user.click(
+    await screen.findByRole('button', { name: /Archived Solar/ }),
+  );
+  await user.click(screen.getByRole('button', { name: 'Make Primary' }));
+  const dialog = within(screen.getByRole('dialog', { name: 'Make Primary' }));
+  const confirm = dialog.getByRole('button', { name: 'Confirm Make Primary' });
+  await user.click(confirm);
+  expect(await dialog.findByRole('alert')).toHaveTextContent(
+    'Snapshot changed Refresh the merged group before trying again.',
+  );
+  expect(confirm).toBeDisabled();
+
+  const refresh = holdResponse();
+  server.use(http.get(endpoint, () => refresh.promise, { once: true }));
+  await user.click(
+    dialog.getByRole('button', { name: 'Refresh merged group' }),
+  );
+  expect(
+    await dialog.findByRole('button', { name: 'Refreshing…' }),
+  ).toBeDisabled();
+  expect(confirm).toBeDisabled();
+  expect(promote).toHaveBeenCalledOnce();
+
+  refresh.resolve?.(
+    json({
+      groups: [
+        {
+          ...group,
+          primary: { ...primary, isFocused: false },
+          sources: [active],
+          totalBoundMatches: 30,
+        },
+      ],
+    }),
+  );
+  expect(await dialog.findByText('30')).toBeVisible();
+  expect(dialog.queryByText(/Focus will move/)).not.toBeInTheDocument();
+  expect(dialog.queryByText('Quiet Solar')).not.toBeInTheDocument();
+  expect(confirm).toBeEnabled();
+});
+
 it('promotes an archived source and navigates to its refreshed group', async () => {
   const baseUrl = getDefaultBaseUrl();
   const promoted = {
