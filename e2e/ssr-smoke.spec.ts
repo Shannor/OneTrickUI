@@ -320,6 +320,56 @@ test.describe('SSR smoke journeys', () => {
       page.getByText('Control Adaptive Rose', { exact: true }),
     ).toBeVisible();
 
+    const toolbar = page.getByRole('region', { name: 'Loadout filters' });
+    const modeTabs = toolbar.getByRole('group', {
+      name: 'Filter by game mode',
+    });
+    const searchBox = toolbar.getByRole('searchbox');
+    const gearButton = toolbar.getByRole('button', {
+      name: 'Gear filters',
+      exact: true,
+    });
+    const minimumControl = toolbar.getByRole('combobox', {
+      name: 'Minimum Matches',
+    });
+    const sortControl = toolbar.getByRole('combobox', { name: 'Sort' });
+    const [searchBoxY, gearButtonY, minimumY, sortY] = await Promise.all(
+      [searchBox, gearButton, minimumControl, sortControl].map(
+        async (control) => {
+          const box = await control.boundingBox();
+          expect(box).not.toBeNull();
+          return box!.y;
+        },
+      ),
+    );
+    expect(searchBoxY).toBeCloseTo(gearButtonY);
+    expect(minimumY).toBeCloseTo(sortY);
+    if (page.viewportSize()?.width === 390) {
+      expect(minimumY).toBeGreaterThan(searchBoxY);
+    } else {
+      expect(minimumY).toBeCloseTo(searchBoxY);
+      expect((await toolbar.boundingBox())?.height).toBeLessThanOrEqual(118);
+    }
+
+    const quickplay = modeTabs.getByRole('button', { name: 'Quickplay' });
+    await quickplay.click();
+    await expect(quickplay).toHaveAttribute('aria-pressed', 'true');
+    await expect(page).toHaveURL(
+      (url) => url.searchParams.get('mode') === 'quickplay',
+    );
+
+    await toolbar.getByRole('combobox', { name: 'Minimum Matches' }).click();
+    await page.getByRole('option', { name: '10 games' }).click();
+    await expect(page).toHaveURL(
+      (url) =>
+        url.searchParams.get('minimum') === '10' &&
+        url.searchParams.get('mode') === 'quickplay',
+    );
+    await toolbar.getByRole('combobox', { name: 'Minimum Matches' }).click();
+    await page.getByRole('option', { name: 'Off', exact: true }).click();
+    await modeTabs.getByRole('button', { name: 'All', exact: true }).click();
+    await expect(page).toHaveURL((url) => !url.searchParams.has('mode'));
+
     await page
       .getByRole('searchbox', { name: 'Search loadouts' })
       .fill('Trials');
@@ -333,10 +383,21 @@ test.describe('SSR smoke journeys', () => {
     await expect(
       page.getByText('Trials Precision Scout', { exact: true }),
     ).toBeVisible();
-    await expect(page.getByText('Showing 2 of 3 loadouts')).toBeVisible();
+    await expect(page.getByText('2 of 3 loadouts')).toBeVisible();
 
-    await page.getByRole('combobox', { name: 'Direction' }).click();
-    await page.getByRole('option', { name: 'Ascending', exact: true }).click();
+    await toolbar.getByRole('combobox', { name: 'Sort' }).click();
+    await page
+      .getByRole('option', { name: 'K/D · Ascending', exact: true })
+      .click();
+    await expect(page).toHaveURL(
+      (url) =>
+        url.searchParams.get('sortBy') === 'kd_ratio' &&
+        url.searchParams.get('sortDir') === 'asc',
+    );
+    await page.getByRole('combobox', { name: 'Sort' }).click();
+    await page
+      .getByRole('option', { name: 'Date created · Ascending', exact: true })
+      .click();
     await expect(page).toHaveURL(
       (url) => url.searchParams.get('sortDir') === 'asc',
     );
@@ -370,7 +431,7 @@ test.describe('SSR smoke journeys', () => {
     await expect(
       page.getByText('Trials Precision Scout', { exact: true }),
     ).toHaveCount(0);
-    await expect(page.getByText('Showing 1 of 3 loadouts')).toBeVisible();
+    await expect(page.getByText('1 of 3 loadouts')).toBeVisible();
     await expect(
       page.getByRole('button', { name: 'Remove Kinetic Hand Cannon' }),
     ).toBeVisible();
@@ -382,7 +443,7 @@ test.describe('SSR smoke journeys', () => {
       .getByRole('searchbox', { name: 'Search loadouts' })
       .fill('NonexistentBuild');
     await page.getByRole('button', { name: 'Search', exact: true }).click();
-    await expect(page.getByText('Showing 0 of 3 loadouts')).toBeVisible();
+    await expect(page.getByText('0 of 3 loadouts')).toBeVisible();
     await expect(
       page.getByRole('heading', { name: 'No Loadouts Match Your Filters' }),
     ).toBeVisible();
@@ -696,7 +757,7 @@ test.describe('SSR smoke journeys', () => {
     await expect(
       page.getByRole('button', { name: 'Remove weapon breakdown' }),
     ).toBeVisible();
-    await expect(page.getByText('Showing 2 of 3 loadouts')).toBeVisible();
+    await expect(page.getByText('2 of 3 loadouts')).toBeVisible();
     await expect(
       page.getByText('Control Adaptive Rose', { exact: true }),
     ).toBeVisible();
@@ -715,7 +776,7 @@ test.describe('SSR smoke journeys', () => {
 
     await page.getByRole('link', { name: 'View matching Loadouts' }).click();
     await page.waitForLoadState('networkidle');
-    await expect(page.getByText('Showing 2 of 3 loadouts')).toBeVisible();
+    await expect(page.getByText('2 of 3 loadouts')).toBeVisible();
     await guards.assertClean();
   });
 });

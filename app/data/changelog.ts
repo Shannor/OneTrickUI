@@ -15,6 +15,17 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
+    id: '2027-01-01-loadout-filters',
+    date: 'January 1, 2027',
+    title: 'More room for your loadouts (Preview)',
+    changes: [
+      {
+        type: 'improvement',
+        text: 'Switch game modes, search, sort, and filter your Loadouts from a compact toolbar that brings your builds into view sooner on desktop and mobile.',
+      },
+    ],
+  },
+  {
     id: '2026-12-31',
     date: 'December 31, 2026',
     title: 'Review and Restore Merged Builds',

@@ -26,6 +26,7 @@ import {
   type MetricsWeaponFrameSelection,
 } from '~/lib/metrics-url-filters';
 import type { WeaponTypeBreakdown } from '~/lib/metrics-weapon-frames';
+import { cn } from '~/lib/utils';
 
 import {
   type SlotWeaponTypeFrames,
@@ -45,6 +46,7 @@ export interface CharacterMetricsFilterDrawerProps {
   filters: GearFilterSelection;
   options: GearFilterOptions;
   countUnit?: GearCountUnit;
+  compactTriggerClassName?: string;
   totalMatches?: number;
   matchedCount?: number;
   preview?: (filters: GearFilterSelection) => GearFilterPreview;
@@ -89,6 +91,7 @@ export function CharacterMetricsFilterDrawer({
   filters,
   options,
   countUnit = 'match',
+  compactTriggerClassName,
   totalMatches,
   matchedCount,
   preview,
@@ -265,9 +268,16 @@ export function CharacterMetricsFilterDrawer({
     <div
       role="group"
       aria-label="Gear filters"
-      className="flex min-w-0 flex-col gap-2"
+      className={
+        compactTriggerClassName ? 'contents' : 'flex min-w-0 flex-col gap-2'
+      }
     >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <div
+        className={
+          compactTriggerClassName ??
+          'flex flex-wrap items-center gap-x-3 gap-y-2'
+        }
+      >
         <Sheet
           open={draft !== null}
           onOpenChange={(open) =>
@@ -296,10 +306,21 @@ export function CharacterMetricsFilterDrawer({
                   ? `Gear filters, ${activeCount} active`
                   : 'Gear filters'
               }
-              className="min-h-11 gap-2 sm:min-h-9"
+              className={cn(
+                'min-h-11 gap-2 sm:min-h-9',
+                compactTriggerClassName &&
+                  'h-11 w-full gap-1.5 px-2 sm:min-h-11 lg:h-10 lg:min-h-10 lg:gap-2 lg:px-3',
+              )}
             >
               <SlidersHorizontal className="size-4" aria-hidden="true" />
-              Gear filters
+              {compactTriggerClassName ? (
+                <>
+                  <span className="lg:hidden">Filters</span>
+                  <span className="hidden lg:inline">Gear filters</span>
+                </>
+              ) : (
+                'Gear filters'
+              )}
               {activeCount > 0 && (
                 <span className="rounded bg-primary/15 px-1.5 py-0.5 text-xs tabular-nums text-primary">
                   {activeCount}
@@ -455,7 +476,7 @@ export function CharacterMetricsFilterDrawer({
           )}
       </div>
       {chips.length > 0 && (
-        <div className="flex min-w-0 flex-wrap gap-2">
+        <div className="col-span-full flex min-w-0 flex-wrap gap-2">
           {chips.map(({ key, group, label, removeLabel, onRemove }) => (
             <Button
               key={key}
