@@ -298,10 +298,19 @@ describe('merge preview loader', () => {
 
   afterEach(() => vi.unstubAllEnvs());
 
-  it.each(['off', 'on', 'http error', 'transport error', 'rejected'] as const)(
-    'hydrates eligible candidates when preview comparison is %s',
+  it.each([
+    'off',
+    'default',
+    'http error',
+    'transport error',
+    'rejected',
+  ] as const)(
+    'hydrates eligible candidates when comparison is %s',
     async (preview) => {
-      vi.stubEnv('ENABLE_SIMILARITY_V2', preview === 'off' ? 'false' : 'true');
+      vi.stubEnv(
+        'ENABLE_SIMILARITY_V2',
+        preview === 'off' ? 'false' : undefined,
+      );
       const previewArgs = makeLoaderArgs({
         request: request.clone(),
         params: {},
@@ -336,7 +345,7 @@ describe('merge preview loader', () => {
       }
 
       const comparison = makeSimilarityGearComparison();
-      if (preview === 'on') {
+      if (preview === 'default') {
         vi.mocked(getSimilarSnapshots).mockResolvedValueOnce(
           apiOk({
             target: base,
@@ -376,7 +385,9 @@ describe('merge preview loader', () => {
         gearComparisons:
           preview === 'off'
             ? undefined
-            : new Map(preview === 'on' ? [[compatible.id, comparison]] : []),
+            : new Map(
+                preview === 'default' ? [[compatible.id, comparison]] : [],
+              ),
       });
       expect(getSimilarSnapshots).toHaveBeenCalledTimes(
         preview === 'off' ? 0 : 1,
