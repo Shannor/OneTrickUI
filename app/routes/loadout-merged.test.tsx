@@ -799,6 +799,33 @@ it('requires a fresh group before confirming Make Primary again after an API con
   expect(confirm).toBeEnabled();
 });
 
+it('requires a fresh group when pre-flight source check returns 409', async () => {
+  const baseUrl = getDefaultBaseUrl();
+  server.use(
+    http.get(`${baseUrl}/snapshots/active`, () =>
+      json({ ...active.snapshot, mergedIntoId: 'other-primary' }),
+    ),
+  );
+
+  const user = userEvent.setup();
+  renderRoute(reviewUrl);
+  await user.click(
+    await screen.findByRole('button', { name: /Archived Solar/ }),
+  );
+  await user.click(screen.getByRole('button', { name: 'Make Primary' }));
+  const dialog = within(screen.getByRole('dialog', { name: 'Make Primary' }));
+  const confirm = dialog.getByRole('button', { name: 'Confirm Make Primary' });
+  await user.click(confirm);
+
+  expect(await dialog.findByRole('alert')).toHaveTextContent(
+    /This loadout is no longer available in this merged group\./,
+  );
+  expect(
+    dialog.getByRole('button', { name: 'Refresh merged group' }),
+  ).toBeVisible();
+  expect(confirm).toBeDisabled();
+});
+
 it('promotes an archived source and navigates to its refreshed group', async () => {
   const baseUrl = getDefaultBaseUrl();
   const promoted = {

@@ -98,6 +98,7 @@ export async function action({ params, request, context }: Route.ActionArgs) {
       return data(
         {
           ok: false as const,
+          refreshRequired: true,
           error: `This loadout is no longer available in this merged group. ${refresh}`,
         },
         { status: 409, headers: privateHeaders },
