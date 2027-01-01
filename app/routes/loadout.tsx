@@ -498,15 +498,25 @@ export function Loadout({ loaderData }: Route.ComponentProps) {
           )}
         </TabsList>
       </Tabs>
-      <div
-        aria-busy={isSwitchingTab}
-        className={cn(
-          'transition-opacity duration-150',
-          isSwitchingTab && 'opacity-60',
-        )}
-      >
-        <Outlet />
-      </div>
+      {pendingTab === 'merged' ? (
+        <div
+          role="status"
+          className="flex items-center gap-2 py-4 text-sm text-muted-foreground"
+        >
+          <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+          Loading archived sources…
+        </div>
+      ) : (
+        <div
+          aria-busy={isSwitchingTab}
+          className={cn(
+            'transition-opacity duration-150',
+            isSwitchingTab && 'opacity-60',
+          )}
+        >
+          <Outlet />
+        </div>
+      )}
     </div>
   );
 }

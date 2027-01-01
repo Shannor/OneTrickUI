@@ -151,6 +151,14 @@ function json(data: object) {
   );
 }
 
+function holdResponse() {
+  let resolve: ((response: ReturnType<typeof json>) => void) | undefined;
+  const promise = new Promise<ReturnType<typeof json>>((finish) => {
+    resolve = finish;
+  });
+  return { promise, resolve };
+}
+
 const reviews = vi.fn(({ request }: { request: Request }) =>
   request.headers.get('Authorization') === `Bearer ${auth.accessToken}`
     ? json({ groups: [unrelatedGroup, group] })
@@ -395,10 +403,22 @@ it('opens a loadout from the library and compares its archived sources on demand
   const entry = await screen.findByRole('tab', { name: /Merged\s*2/ });
   expect(reviews).not.toHaveBeenCalled();
 
+  const response = holdResponse();
+  server.use(http.get(endpoint, () => response.promise, { once: true }));
   await user.click(entry);
+  expect(await screen.findByText('Loading archived sources…')).toHaveRole(
+    'status',
+  );
+  expect(
+    screen.queryByRole('button', { name: /Archived Solar/ }),
+  ).not.toBeInTheDocument();
+  response.resolve?.(json({ groups: [unrelatedGroup, group] }));
   const archived = await screen.findByRole('button', {
     name: /Archived Solar/,
   });
+  expect(
+    screen.queryByText('Loading archived sources…'),
+  ).not.toBeInTheDocument();
   const inactive = screen.getByRole('button', { name: /Quiet Solar/ });
   expect(entry).toHaveAttribute('aria-selected', 'true');
   expect(router.state.location.pathname).toBe(reviewUrl);
@@ -664,6 +684,56 @@ it('keeps Restore open during submission and on error, then refreshes the group 
   screen.getByRole('link', { name: 'Open loadout' }).focus();
   await user.keyboard('{Enter}');
   expect(router.state.location.pathname).toBe(`${libraryUrl}/active`);
+});
+
+it('requires fresh group data before confirming again after an uncertain restore', async () => {
+  const baseUrl = getDefaultBaseUrl();
+  const restore = vi.fn(() => new HttpResponse(null, { status: 500 }));
+  server.use(
+    http.get(`${baseUrl}/snapshots/active`, () => json(active.snapshot)),
+    http.post(`${baseUrl}/snapshots/active/restore`, restore),
+  );
+
+  const user = userEvent.setup();
+  renderRoute(reviewUrl);
+  await user.click(
+    await screen.findByRole('button', { name: /Archived Solar/ }),
+  );
+  await user.click(screen.getByRole('button', { name: 'Restore Loadout' }));
+  const dialog = within(
+    screen.getByRole('dialog', { name: 'Restore Loadout' }),
+  );
+  const confirm = dialog.getByRole('button', { name: 'Confirm Restore' });
+  await user.click(confirm);
+  expect(await dialog.findByRole('alert')).toHaveTextContent(
+    'The update may already have applied.',
+  );
+  expect(confirm).toBeDisabled();
+  await user.keyboard('{Escape}');
+  expect(screen.getByRole('dialog', { name: 'Restore Loadout' })).toBeVisible();
+
+  const refresh = holdResponse();
+  server.use(http.get(endpoint, () => refresh.promise, { once: true }));
+  await user.click(
+    dialog.getByRole('button', { name: 'Refresh merged group' }),
+  );
+  expect(
+    await dialog.findByRole('button', { name: 'Refreshing…' }),
+  ).toBeDisabled();
+  expect(confirm).toBeDisabled();
+  expect(restore).toHaveBeenCalledOnce();
+  refresh.resolve?.(
+    json({
+      groups: [
+        {
+          ...group,
+          sources: [{ ...active, sourceLifetimeMatches: 18 }, quiet],
+        },
+      ],
+    }),
+  );
+  expect(await dialog.findByText('18')).toBeVisible();
+  expect(confirm).toBeEnabled();
 });
 
 it('promotes an archived source and navigates to its refreshed group', async () => {

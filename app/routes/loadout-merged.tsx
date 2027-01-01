@@ -34,6 +34,8 @@ import { useLoadoutData } from '~/hooks/use-route-loaders';
 import type { Route } from './+types/loadout-merged';
 
 const privateHeaders = { 'Cache-Control': PRIVATE_NO_STORE_CACHE_CONTROL };
+const uncertainUpdate =
+  'The update may already have applied. Refresh the merged group before trying again.';
 
 export const headers: Route.HeadersFunction = () => privateHeaders;
 
@@ -113,16 +115,22 @@ export async function action({ params, request, context }: Route.ActionArgs) {
       auth: auth.accessToken,
       headers: { 'X-User-ID': auth.id },
       signal: request.signal,
-    });
+    }).catch(() => ({
+      data: undefined,
+      error: undefined,
+      response: undefined,
+    }));
     if (!updated) {
       const status = response?.status ?? 502;
       log.error(fallback, { mergedBuilds: { status } });
-      const message = error?.message || fallback;
+      const refreshRequired = status >= 500 || status < 400;
+      const apiMessage = error?.message || fallback;
+      const message = status === 409 ? `${apiMessage} ${refresh}` : apiMessage;
       return data(
         {
           ok: false as const,
-          error:
-            status >= 500 || status === 409 ? `${message} ${refresh}` : message,
+          refreshRequired,
+          error: refreshRequired ? uncertainUpdate : message,
         },
         { status: status >= 400 ? status : 502, headers: privateHeaders },
       );
@@ -166,8 +174,8 @@ export async function clientAction({ serverAction }: Route.ClientActionArgs) {
   } catch {
     return {
       ok: false as const,
-      error:
-        'Couldn’t confirm the update. Refresh the merged group before trying again.',
+      error: uncertainUpdate,
+      refreshRequired: true,
     };
   }
 }

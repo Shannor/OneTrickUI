@@ -1,4 +1,4 @@
-import { useFetcher } from 'react-router';
+import { useFetcher, useRevalidator } from 'react-router';
 import { LoadingButton } from '~/components/loading-button';
 import { Button } from '~/components/ui/button';
 import {
@@ -33,14 +33,25 @@ export function MergedLoadoutActionDialog({
   totalMatches: number;
 }) {
   const fetcher = useFetcher<typeof clientAction>();
+  const revalidator = useRevalidator();
   const pending = fetcher.state !== 'idle';
+  const refreshRequired =
+    fetcher.data?.ok === false &&
+    'refreshRequired' in fetcher.data &&
+    fetcher.data.refreshRequired === true;
+  const preventDismissal = pending || refreshRequired;
   const restore = operation === 'restore';
   const label = restore ? 'Restore Loadout' : 'Make Primary';
+
+  async function refreshGroup() {
+    await revalidator.revalidate();
+    fetcher.reset();
+  }
 
   return (
     <Dialog
       onOpenChange={(open) => {
-        if (!open && !pending) fetcher.reset();
+        if (!open && !preventDismissal) fetcher.reset();
       }}
     >
       <DialogTrigger asChild>
@@ -52,12 +63,12 @@ export function MergedLoadoutActionDialog({
         mobileSheet
         className="flex max-h-[88dvh] flex-col gap-0 overflow-hidden p-0"
         onEscapeKeyDown={(event) => {
-          if (pending) event.preventDefault();
+          if (preventDismissal) event.preventDefault();
         }}
         onInteractOutside={(event) => {
-          if (pending) event.preventDefault();
+          if (preventDismissal) event.preventDefault();
         }}
-        closeDisabled={pending}
+        closeDisabled={preventDismissal}
       >
         <DialogHeader className="shrink-0 border-b px-4 pb-3 pr-12 pt-4 text-left sm:px-6 sm:pr-12">
           <DialogTitle>{label}</DialogTitle>
@@ -104,16 +115,30 @@ export function MergedLoadoutActionDialog({
             </p>
           )}
           {fetcher.data && !fetcher.data.ok && !pending && (
-            <p
-              role="alert"
-              className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-destructive"
-            >
-              {fetcher.data.error}
-            </p>
+            <div className="space-y-3 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-destructive">
+              <p role="alert">{fetcher.data.error}</p>
+              {refreshRequired && (
+                <LoadingButton
+                  type="button"
+                  variant="outline"
+                  className="min-h-11"
+                  isLoading={revalidator.state !== 'idle'}
+                  loadingText="Refreshing…"
+                  onClick={() => void refreshGroup()}
+                >
+                  Refresh merged group
+                </LoadingButton>
+              )}
+            </div>
           )}
         </div>
 
-        <fetcher.Form method="post">
+        <fetcher.Form
+          method="post"
+          onSubmit={(event) => {
+            if (preventDismissal) event.preventDefault();
+          }}
+        >
           <input type="hidden" name="operation" value={operation} />
           <input type="hidden" name="sourceId" value={sourceId} />
           <DialogFooter className="flex-row justify-end gap-2 space-x-0 border-t px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 sm:px-6">
@@ -122,7 +147,7 @@ export function MergedLoadoutActionDialog({
                 type="button"
                 variant="outline"
                 className="min-h-11"
-                disabled={pending}
+                disabled={preventDismissal}
               >
                 Cancel
               </Button>
@@ -130,6 +155,7 @@ export function MergedLoadoutActionDialog({
             <LoadingButton
               type="submit"
               className="min-h-11"
+              disabled={refreshRequired}
               isLoading={pending}
               loadingText={restore ? 'Restoring…' : 'Updating primary…'}
             >
