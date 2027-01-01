@@ -345,8 +345,12 @@ test.describe('SSR smoke journeys', () => {
     expect(searchBoxY).toBeCloseTo(gearButtonY);
     expect(minimumY).toBeCloseTo(sortY);
     if (page.viewportSize()?.width === 390) {
+      await expect(gearButton).toHaveText('Filters', { useInnerText: true });
       expect(minimumY).toBeGreaterThan(searchBoxY);
     } else {
+      await expect(gearButton).toHaveText('Gear filters', {
+        useInnerText: true,
+      });
       expect(minimumY).toBeCloseTo(searchBoxY);
       expect((await toolbar.boundingBox())?.height).toBeLessThanOrEqual(118);
     }
@@ -385,7 +389,10 @@ test.describe('SSR smoke journeys', () => {
     ).toBeVisible();
     await expect(page.getByText('2 of 3 loadouts')).toBeVisible();
 
-    await toolbar.getByRole('combobox', { name: 'Sort' }).click();
+    const matchingLoadouts = page.getByText(
+      /^(Solar Rose Hunter|Trials Precision Scout)$/,
+    );
+    await sortControl.click();
     await page
       .getByRole('option', { name: 'K/D · Ascending', exact: true })
       .click();
@@ -394,7 +401,7 @@ test.describe('SSR smoke journeys', () => {
         url.searchParams.get('sortBy') === 'kd_ratio' &&
         url.searchParams.get('sortDir') === 'asc',
     );
-    await page.getByRole('combobox', { name: 'Sort' }).click();
+    await sortControl.click();
     await page
       .getByRole('option', { name: 'Date created · Ascending', exact: true })
       .click();
@@ -403,9 +410,31 @@ test.describe('SSR smoke journeys', () => {
         !url.searchParams.has('sortBy') &&
         url.searchParams.get('sortDir') === 'asc',
     );
-    await expect(
-      page.getByText(/^(Solar Rose Hunter|Trials Precision Scout)$/),
-    ).toHaveText(['Solar Rose Hunter', 'Trials Precision Scout']);
+    await expect(matchingLoadouts).toHaveText([
+      'Solar Rose Hunter',
+      'Trials Precision Scout',
+    ]);
+
+    await sortControl.click();
+    await page
+      .getByRole('option', { name: 'Date created · Descending', exact: true })
+      .click();
+    await expect(page).toHaveURL(
+      (url) =>
+        !url.searchParams.has('sortBy') && !url.searchParams.has('sortDir'),
+    );
+    await expect(matchingLoadouts).toHaveText([
+      'Trials Precision Scout',
+      'Solar Rose Hunter',
+    ]);
+
+    await sortControl.click();
+    await page
+      .getByRole('option', { name: 'Date created · Ascending', exact: true })
+      .click();
+    await expect(page).toHaveURL(
+      (url) => url.searchParams.get('sortDir') === 'asc',
+    );
 
     await page
       .getByRole('button', { name: 'Gear filters', exact: true })
