@@ -46,7 +46,11 @@ export function useCharacterCompareTray(characterPath: string) {
     setTrays?.((current) => ({ ...current, [characterPath]: next }));
     if (query !== null) {
       const params = new URLSearchParams(location.search);
-      params.set(LOADOUT_COMPARE_PARAM, next.map(({ id }) => id).join(','));
+      if (next.length === 0) {
+        params.delete(LOADOUT_COMPARE_PARAM);
+      } else {
+        params.set(LOADOUT_COMPARE_PARAM, next.map(({ id }) => id).join(','));
+      }
       void navigate(
         { search: params.toString(), hash: location.hash },
         { replace: true, preventScrollReset: true, state: location.state },

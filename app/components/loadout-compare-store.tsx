@@ -37,6 +37,9 @@ export function LoadoutCompareStore({
     : null;
   const [source, setSource] = useState<CompareSource | null>(null);
   const [trays, setTrays] = useState<CharacterCompareTrays>({});
+  const [unavailableByCharacter, setUnavailableByCharacter] = useState<
+    Record<string, ReadonlySet<string>>
+  >({});
 
   if (
     source?.characterPath !== characterPath ||
@@ -47,6 +50,16 @@ export function LoadoutCompareStore({
     setSource({ characterPath, pathname, query, comparison });
     if (characterPath && query !== null) {
       const previous = trays[characterPath] ?? [];
+      const unavailable = new Set(unavailableByCharacter[characterPath]);
+      if (comparison) {
+        for (const id of comparison.unavailableSnapshotIds) unavailable.add(id);
+        for (const { snapshot } of comparison.items)
+          unavailable.delete(snapshot.id);
+        setUnavailableByCharacter({
+          ...unavailableByCharacter,
+          [characterPath]: unavailable,
+        });
+      }
       const names = new Map(previous.map(({ id, name }) => [id, name]));
       for (const snapshot of [
         ...(library?.loadouts.items ?? []),
@@ -55,7 +68,6 @@ export function LoadoutCompareStore({
       ]) {
         if (snapshot.name) names.set(snapshot.id, snapshot.name);
       }
-      const unavailable = new Set(comparison?.unavailableSnapshotIds);
       const next = parseLoadoutSelection(query)
         .filter((id) => !unavailable.has(id))
         .map((id) => ({ id, name: names.get(id) }));

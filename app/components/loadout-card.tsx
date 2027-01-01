@@ -104,7 +104,9 @@ export function LoadoutCard({
           </div>
           {footerAction ? (
             <div className="flex flex-wrap items-center justify-between gap-2">
-              {footerAction}
+              <div onClick={(event) => event.stopPropagation()}>
+                {footerAction}
+              </div>
               <LoadoutCardFooter />
             </div>
           ) : (

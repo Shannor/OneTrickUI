@@ -26,10 +26,13 @@ export function getCompareOrigin(
 ) {
   const fallback = { href: `${characterPath}/loadouts`, label: 'Loadouts' };
   const base = 'https://d2onetrick.com';
-  if (!raw?.startsWith(`${characterPath}/`) && raw !== characterPath) {
+  if (
+    !raw?.startsWith('/') ||
+    /^\/[\\/]/.test(raw) ||
+    !URL.canParse(raw, base)
+  ) {
     return fallback;
   }
-  if (!raw || !URL.canParse(raw, base)) return fallback;
   const url = new URL(raw, base);
   const section = url.pathname.slice(characterPath.length).replace(/^\//, '');
   if (

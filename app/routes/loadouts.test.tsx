@@ -21,7 +21,13 @@ import {
 } from '~/api';
 import { LoadoutCompareStore } from '~/components/loadout-compare-store';
 import { CharacterLayout } from '~/layouts/character-layout';
-import { apiOk, makeCharacter, makeProfile } from '~/test/api-helpers';
+import {
+  apiError,
+  apiOk,
+  makeCharacter,
+  makeOneTrickError,
+  makeProfile,
+} from '~/test/api-helpers';
 import { makeSnapshot } from '~/test/loadout-fixtures';
 import { makeLoaderArgs } from '~/test/router-helpers';
 
@@ -316,9 +322,12 @@ describe('Loadouts Route Component', () => {
         card('Build 11').getByRole('button', { name: '+ Compare' }),
       );
       await act(async () => router.navigate(library));
-      expect(
-        card('Build 3').getByRole('button', { name: 'Compare full' }),
-      ).toBeDisabled();
+      const fullButton = card('Build 3').getByRole('button', {
+        name: 'Compare full',
+      });
+      expect(fullButton).toBeDisabled();
+      await user.click(fullButton.parentElement!);
+      expect(router.state.location.pathname).toBe(library);
 
       await act(async () => router.navigate(metrics));
       expect(
@@ -352,7 +361,7 @@ describe('Loadouts Route Component', () => {
 
     it('restores a comparison deep link and prunes unavailable builds from the tray and return URL', async () => {
       const user = userEvent.setup();
-      const origin = `${library}?minimum=0&compare=build-1,build-2,deleted`;
+      const origin = `${library}?minimum=0&compare=build-1,build-2,deleted#builds`;
       const query = new URLSearchParams({
         compare: 'build-1,build-2,deleted',
         compareFrom: origin,
@@ -364,7 +373,7 @@ describe('Loadouts Route Component', () => {
       const back = screen.getByRole('link', { name: 'Back to Loadouts' });
       expect(back).toHaveAttribute(
         'href',
-        `${library}?minimum=0&compare=build-1%2Cbuild-2`,
+        `${library}?minimum=0&compare=build-1%2Cbuild-2#builds`,
       );
       await user.click(back);
       expect(
@@ -379,6 +388,49 @@ describe('Loadouts Route Component', () => {
       expect(
         card('Build 2').getByRole('button', { name: '+ Compare' }),
       ).toHaveAttribute('aria-pressed', 'false');
+      await user.click(within(dock()).getByRole('button', { name: 'Clear' }));
+      expect(router.state.location.search).toBe('?minimum=0');
+      expect(router.state.location.hash).toBe('#builds');
+      expect(screen.queryByRole('region', { name: 'Compare dock' })).toBeNull();
+    });
+
+    it('keeps unavailable builds pruned after failed revalidation and browser Back', async () => {
+      const user = userEvent.setup();
+      vi.mocked(getSnapshot).mockResolvedValue(
+        apiError(makeOneTrickError({ message: 'Snapshot not found' }), 404),
+      );
+      const router = renderGlobalCompare(
+        `${library}?compare=build-1,build-2,deleted`,
+      );
+      await user.click(
+        await screen.findByRole('link', { name: 'Compare (3/3)' }),
+      );
+      expect(
+        await screen.findByText('One selected loadout is no longer available.'),
+      ).toBeVisible();
+
+      vi.mocked(getLoadoutComparison).mockResolvedValueOnce(
+        apiError(makeOneTrickError()),
+      );
+      await act(async () => router.revalidate());
+      expect(
+        await screen.findByText(
+          'Unable to load this comparison. Try again in a moment.',
+        ),
+      ).toBeVisible();
+
+      await act(async () => router.navigate(-1));
+      expect(router.state.location.search).toBe(
+        '?compare=build-1,build-2,deleted',
+      );
+      const compareLink = await screen.findByRole('link', {
+        name: 'Compare (2/3)',
+      });
+      const url = new URL(
+        compareLink.getAttribute('href')!,
+        'http://localhost',
+      );
+      expect(url.searchParams.get('compare')).toBe('build-1,build-2');
     });
 
     it('keeps the legacy checkbox route when the preview is disabled', async () => {

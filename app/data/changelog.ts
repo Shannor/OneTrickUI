@@ -15,17 +15,6 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
-    id: '2027-01-01-global-loadout-compare',
-    date: 'January 1, 2027',
-    title: 'Compare Loadouts Across Your Character (Preview)',
-    changes: [
-      {
-        type: 'feature',
-        text: 'Where the comparison preview is enabled, pick up to three builds from My Loadouts, keep them queued while browsing your character, and return to the same page and filters after comparing them.',
-      },
-    ],
-  },
-  {
     id: '2026-12-30-merged-loadout-tab',
     date: 'December 30, 2026',
     title: 'Merged Sources on Loadout Details (Preview)',
