@@ -491,6 +491,46 @@ describe('Loadouts Route Component', () => {
       ).toBeVisible();
     });
 
+    it('clears cached unavailability when a restored build appears in My Loadouts without a comparison query', async () => {
+      const user = userEvent.setup();
+      const restored = makeSnapshot({
+        id: 'deleted',
+        name: 'Restored Build',
+        userId: 'user-1',
+        characterId: 'char-1',
+      });
+      const selection = 'build-1,build-2,deleted';
+      const router = renderGlobalCompare(
+        `${library}/compare?compare=${selection}`,
+      );
+      expect(
+        await screen.findByText('One selected loadout is no longer available.'),
+      ).toBeVisible();
+
+      vi.mocked(getSnapshots).mockResolvedValueOnce(
+        apiOk({
+          items: [restored],
+          count: {},
+          stats: {},
+          similarCounts: {},
+        }),
+      );
+      await act(async () => router.navigate(library));
+      await user.click(
+        card('Restored Build').getByRole('button', { name: '+ Compare' }),
+      );
+      expect(
+        card('Restored Build').getByRole('button', {
+          name: 'In Compare (3/3)',
+        }),
+      ).toHaveAttribute('aria-pressed', 'true');
+
+      await act(async () => router.navigate(`${metrics}&compare=${selection}`));
+      expect(
+        within(dock()).getByRole('button', { name: 'Remove Restored Build' }),
+      ).toBeVisible();
+    });
+
     it('keeps the legacy checkbox route when the preview is disabled', async () => {
       const user = userEvent.setup();
       renderGlobalCompare(library, false);
