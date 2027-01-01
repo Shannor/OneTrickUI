@@ -399,7 +399,9 @@ test.describe('SSR smoke journeys', () => {
       .getByRole('option', { name: 'Date created · Ascending', exact: true })
       .click();
     await expect(page).toHaveURL(
-      (url) => url.searchParams.get('sortDir') === 'asc',
+      (url) =>
+        !url.searchParams.has('sortBy') &&
+        url.searchParams.get('sortDir') === 'asc',
     );
     await expect(
       page.getByText(/^(Solar Rose Hunter|Trials Precision Scout)$/),
