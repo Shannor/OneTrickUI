@@ -2,6 +2,7 @@ import type { RouteConfig } from '@react-router/dev/routes';
 import {
   render,
   screen,
+  waitFor,
   waitForElementToBeRemoved,
   within,
 } from '@testing-library/react';
@@ -599,7 +600,7 @@ it.each([
   },
 );
 
-it('keeps Restore open during submission and on error, then refreshes the group and offers a link to the restored build', async () => {
+it('keeps Restore open and requires a group refresh after a conflict before retrying', async () => {
   const baseUrl = getDefaultBaseUrl();
   const restored = { ...active.snapshot, mergedIntoId: undefined };
   let didRestore = false;
@@ -662,12 +663,27 @@ it('keeps Restore open during submission and on error, then refreshes the group 
 
   finishFailure?.();
   expect(await dialog.findByRole('alert')).toHaveTextContent(
-    'Snapshot changed',
+    'Snapshot changed Refresh the merged group before trying again.',
   );
+  const confirm = dialog.getByRole('button', { name: 'Confirm Restore' });
+  expect(confirm).toBeDisabled();
+  const refresh = holdResponse();
+  server.use(http.get(endpoint, () => refresh.promise, { once: true }));
+  await user.click(
+    dialog.getByRole('button', { name: 'Refresh merged group' }),
+  );
+  expect(
+    await dialog.findByRole('button', { name: 'Refreshing…' }),
+  ).toBeDisabled();
+  expect(confirm).toBeDisabled();
+  expect(restore).not.toHaveBeenCalled();
+  refresh.resolve?.(json({ groups: [group] }));
+  await waitFor(() => expect(confirm).toBeEnabled());
+
   const closed = waitForElementToBeRemoved(() =>
     screen.queryByRole('dialog', { name: 'Restore Loadout' }),
   );
-  await user.click(dialog.getByRole('button', { name: 'Confirm Restore' }));
+  await user.click(confirm);
   await closed;
   await screen.findByText('Archived Solar restored');
   expect(

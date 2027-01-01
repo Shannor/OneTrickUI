@@ -130,8 +130,7 @@ export async function action({ params, request, context }: Route.ActionArgs) {
       return data(
         {
           ok: false as const,
-          refreshRequired:
-            updateUncertain || (conflict && operation === 'make-primary'),
+          refreshRequired: updateUncertain || conflict,
           error: updateUncertain ? uncertainUpdate : message,
         },
         { status: status >= 400 ? status : 502, headers: privateHeaders },

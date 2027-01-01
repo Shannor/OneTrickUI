@@ -80,12 +80,12 @@ function PostMergeUsage({
 function ArchivedBuildRow({
   source,
   primary,
-  siblings,
+  sources,
   totalBoundMatches,
 }: {
   source: MergedLoadoutSource;
   primary: PrimaryTargetComparison;
-  siblings: MergedLoadoutSource[];
+  sources: MergedLoadoutSource[];
   totalBoundMatches: number;
 }) {
   const notes = getCandidateComparisonNotes(source, primary);
@@ -180,7 +180,7 @@ function ArchivedBuildRow({
               sourceName={source.snapshot.name || 'Unnamed loadout'}
               primaryName={primary.target.name || 'Unnamed loadout'}
               primaryFocused={primary.target.isFocused}
-              siblings={siblings.map(({ snapshot }) => snapshot)}
+              sources={sources}
               sourceMatches={source.sourceLifetimeMatches}
               totalMatches={totalBoundMatches}
             />
@@ -209,9 +209,7 @@ export function MergedLoadoutSources({
           key={source.snapshot.id}
           source={source}
           primary={comparison}
-          siblings={sources.filter(
-            ({ snapshot }) => snapshot.id !== source.snapshot.id,
-          )}
+          sources={sources}
           totalBoundMatches={totalBoundMatches}
         />
       ))}
