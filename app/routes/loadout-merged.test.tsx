@@ -677,7 +677,20 @@ it('keeps Restore open and requires a group refresh after a conflict before retr
   ).toBeDisabled();
   expect(confirm).toBeDisabled();
   expect(restore).not.toHaveBeenCalled();
-  refresh.resolve?.(json({ groups: [group] }));
+  refresh.resolve?.(
+    json({
+      groups: [
+        {
+          ...group,
+          sources: [{ ...active, sourceLifetimeMatches: 22 }],
+        },
+      ],
+    }),
+  );
+  expect(await dialog.findByText('22')).toBeVisible();
+  expect(
+    dialog.getByText('This is the last archived source in the group.'),
+  ).toBeVisible();
   await waitFor(() => expect(confirm).toBeEnabled());
 
   const closed = waitForElementToBeRemoved(() =>
