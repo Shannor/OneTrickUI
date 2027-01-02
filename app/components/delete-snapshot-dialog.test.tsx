@@ -114,7 +114,9 @@ describe('DeleteSnapshotDialog', () => {
       expect(router.state.location.pathname).toBe(
         '/profile/user-789/c/char-456/loadouts',
       );
-      expect(router.state.location.search).toBe('?toast=snapshot_deleted');
+      expect(router.state.location.search).toBe(
+        '?toast=snapshot_deleted&deletedSnapshot=snap-123',
+      );
     });
   });
 
@@ -145,7 +147,7 @@ describe('DeleteSnapshotDialog', () => {
         '/profile/user-789/c/char-456/loadouts',
       );
       expect(router.state.location.search).toBe(
-        '?kinetic=1001&mode=trials&toast=snapshot_deleted',
+        '?kinetic=1001&mode=trials&toast=snapshot_deleted&deletedSnapshot=snap-123',
       );
     });
   });

@@ -165,10 +165,9 @@ test.describe('SSR smoke journeys', () => {
     await guards.assertClean();
   });
 
-  test('Owner compares Top Loadouts and returns to their Character Overview', async ({
+  test('Owner queues from Overview and My Loadouts, compares, and reads the release note', async ({
     page,
   }) => {
-    test.skip(process.env.ENABLE_GLOBAL_LOADOUT_COMPARE !== 'true');
     const login = await page.request.get('/oauth?code=smoke-owner', {
       maxRedirects: 0,
     });
@@ -186,11 +185,31 @@ test.describe('SSR smoke journeys', () => {
     });
     await expect(add).toHaveCount(2);
     await add.first().click();
-    await expect(page).toHaveURL(overviewPath);
-    await add.click();
-    await expect(page).toHaveURL(overviewPath);
 
     const dock = page.getByRole('region', { name: 'Compare dock' });
+    const navigateViaSidebar = async (name: string) => {
+      if (page.viewportSize()?.width === 390) {
+        await page.getByRole('button', { name: 'Toggle Sidebar' }).click();
+      }
+      await page.getByRole('link', { name, exact: true }).first().click();
+    };
+    await navigateViaSidebar('Loadouts');
+    await expect(page).toHaveURL(`${overviewPath}/loadouts`);
+    await expect(
+      page.getByRole('heading', { name: 'My Loadouts' }),
+    ).toBeVisible();
+    await expect(
+      dock.getByRole('button', { name: 'Compare', exact: true }),
+    ).toBeDisabled();
+    await expect(page.getByRole('checkbox')).toHaveCount(0);
+    await page
+      .getByRole('heading', { name: 'Trials Precision Scout', exact: true })
+      .locator('xpath=ancestor::*[@tabindex="0"][1]')
+      .getByRole('button', { name: '+ Compare' })
+      .click();
+
+    await navigateViaSidebar('Overview');
+    await expect(page).toHaveURL(overviewPath);
     await dock.getByRole('link', { name: 'Compare (2/3)' }).click();
     await expect(page).toHaveURL(/\/loadouts\/compare\?/);
     await expect(
@@ -219,6 +238,18 @@ test.describe('SSR smoke journeys', () => {
     await expect(
       dock.getByRole('link', { name: 'Compare (2/3)' }),
     ).toBeVisible();
+
+    await page.getByRole('button', { name: "What's New" }).click();
+    const releaseNotes = page.getByRole('dialog', {
+      name: "What's New in 1 Trick",
+    });
+    await expect(
+      releaseNotes.getByRole('heading', {
+        name: 'Compare Your Loadouts as You Browse',
+      }),
+    ).toBeVisible();
+    await releaseNotes.getByRole('button', { name: 'Close' }).click();
+    await expect(page).toHaveURL(overviewPath);
     await guards.assertClean();
   });
 
@@ -251,7 +282,6 @@ test.describe('SSR smoke journeys', () => {
   test('Owner compares a session build with their scoreboard build and returns to the match', async ({
     page,
   }) => {
-    test.skip(process.env.ENABLE_GLOBAL_LOADOUT_COMPARE !== 'true');
     const login = await page.request.get('/oauth?code=smoke-owner', {
       maxRedirects: 0,
     });
@@ -361,10 +391,6 @@ test.describe('SSR smoke journeys', () => {
   test('Compare Dock carries detail and Similar picks through a head-to-head comparison', async ({
     page,
   }) => {
-    test.skip(
-      process.env.ENABLE_GLOBAL_LOADOUT_COMPARE !== 'true',
-      'Compare Dock preview is disabled',
-    );
     const login = await page.request.get('/oauth?code=smoke-owner', {
       maxRedirects: 0,
     });

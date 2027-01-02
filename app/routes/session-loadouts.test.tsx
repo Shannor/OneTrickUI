@@ -7,15 +7,7 @@ import {
   RouterProvider,
   createMemoryRouter,
 } from 'react-router';
-import {
-  afterEach,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getAuth } from '~/.server/auth';
 import { action as mergeLoadoutAction } from '~/actions/merge-loadout';
 import {
@@ -99,8 +91,6 @@ async function selectCompatibleOption(
   await user.keyboard('{ArrowDown}');
   await user.click(screen.getByRole('option', { name: optionTextMatch }));
 }
-
-afterEach(() => vi.unstubAllEnvs());
 
 const mockUseSessionData = vi.fn();
 const mockUseProfileData = vi.fn();
@@ -251,7 +241,6 @@ describe('Session Loadouts comparison loader', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.stubEnv('ENABLE_GLOBAL_LOADOUT_COMPARE', 'true');
   });
 
   it.each([
@@ -378,7 +367,6 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
   ])(
     'restores only comparable builds from a saved session link ($saved)',
     async ({ saved, available }) => {
-      vi.stubEnv('ENABLE_GLOBAL_LOADOUT_COMPARE', 'true');
       vi.mocked(getAuth).mockResolvedValueOnce(
         makeAuthResponse({ id: 'user-1' }),
       );
@@ -712,12 +700,10 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
     ).toBeInTheDocument();
   });
 
-  it.each(['disabled', 'dock only', 'URL selection'])(
+  it.each(['dock only', 'URL selection'])(
     'merges with an empty preview map and updates the comparison selection (%s)',
     async (mode) => {
-      const enabled = mode !== 'disabled';
       const hasCompareQuery = mode === 'URL selection';
-      vi.stubEnv('ENABLE_GLOBAL_LOADOUT_COMPARE', String(enabled));
       const user = userEvent.setup();
       const base = makeLoadoutSnapshot({ id: 'base', name: 'Base Loadout' });
       const candidate = makeLoadoutSnapshot({
@@ -761,11 +747,11 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
         {
           path: `${characterPath}/sessions/sess-1`,
           HydrateFallback: () => null,
-          element: enabled ? (
+          element: (
             <LoadoutCompareStore characterPath={characterPath}>
               <CharacterComparison characterPath={characterPath} />
             </LoadoutCompareStore>
-          ) : undefined,
+          ),
           children: [
             {
               path: 'loadouts',
@@ -802,7 +788,7 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
         expect(
           await screen.findByRole('link', { name: 'Compare (3/3)' }),
         ).toBeVisible();
-      } else if (enabled) {
+      } else {
         const buttons = await screen.findAllByRole('button', {
           name: '+ Compare',
         });
@@ -812,10 +798,6 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
         expect(
           await screen.findByRole('link', { name: 'Compare (2/3)' }),
         ).toBeVisible();
-      } else {
-        await screen.findByRole('link', { name: 'Base Loadout' });
-        expect(screen.queryByRole('button', { name: '+ Compare' })).toBeNull();
-        expect(getSnapshot).not.toHaveBeenCalled();
       }
 
       await user.click(
@@ -863,7 +845,7 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
           'https://example.com',
         );
         expect(compareUrl.searchParams.get('compare')).toBe('base,unrelated');
-      } else if (enabled) {
+      } else {
         expect(within(dock()).getByText(base.name!)).toBeVisible();
         expect(within(dock()).queryByText(candidate.name!)).toBeNull();
         expect(

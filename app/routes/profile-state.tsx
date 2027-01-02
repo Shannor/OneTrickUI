@@ -4,7 +4,6 @@ import {
   markPublicCacheable,
   optOutPublicCache,
 } from '~/.server/cache-control';
-import { isGlobalLoadoutCompareEnabled } from '~/.server/global-loadout-compare';
 import { getRequestLogger } from '~/.server/logger';
 
 import type { Route } from './+types/character-select';
@@ -49,7 +48,6 @@ export async function loader({ params, request, context }: Route.LoaderArgs) {
         isSignedIn: true,
         type: 'owner',
         auth,
-        globalLoadoutCompare: isGlobalLoadoutCompareEnabled(),
       } as const,
       headers,
     );

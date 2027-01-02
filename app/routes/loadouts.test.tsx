@@ -143,7 +143,7 @@ describe('Loadouts Route Component', () => {
     updatedAt: new Date('2024-06-01T00:00:00Z'),
   });
 
-  describe('global comparison preview', () => {
+  describe('global comparison', () => {
     const library = '/profile/user-1/c/char-1/loadouts';
     const metrics = '/profile/user-1/c/char-1/metrics?mode=trials&map=Midtown';
     const builds = Array.from({ length: 11 }, (_, index) =>
@@ -156,16 +156,11 @@ describe('Loadouts Route Component', () => {
       }),
     );
 
-    function renderGlobalCompare(
-      initialEntry: string,
-      enabled = true,
-      isOwner = true,
-    ) {
+    function renderGlobalCompare(initialEntry: string, isOwner = true) {
       mockUseProfileData.mockReturnValue({
         type: isOwner ? 'owner' : 'viewer',
         isOwner,
         isSignedIn: true,
-        globalLoadoutCompare: enabled,
         profile: {
           ...ownerProfile,
           characters: [
@@ -176,6 +171,12 @@ describe('Loadouts Route Component', () => {
         character: hunterCharacter,
       });
       vi.mocked(getAuth).mockResolvedValue(createFixtureAuth('user-1', 'mem'));
+      vi.mocked(getSnapshot).mockImplementation(async ({ path }) => {
+        const snapshot = builds.find(({ id }) => id === path.snapshotId);
+        return snapshot
+          ? apiOk(snapshot)
+          : apiError(makeOneTrickError({ message: 'Snapshot not found' }), 404);
+      });
       vi.mocked(getSnapshots).mockImplementation(async ({ query }) => {
         const start = (query.page ?? 0) * 10;
         return apiOk({
@@ -207,7 +208,7 @@ describe('Loadouts Route Component', () => {
               return (
                 <LoadoutCompareStore
                   characterPath={
-                    enabled && isOwner && characterId
+                    isOwner && characterId
                       ? `/profile/${id}/c/${characterId}`
                       : undefined
                   }
@@ -531,18 +532,47 @@ describe('Loadouts Route Component', () => {
       ).toBeVisible();
     });
 
-    it('keeps the legacy checkbox route when the preview is disabled', async () => {
+    it('opens an older selection link with full cards and keeps its comparison filters across pages', async () => {
       const user = userEvent.setup();
-      renderGlobalCompare(library, false);
-      await user.click(
-        await screen.findByRole('button', { name: /^Compare$/ }),
+      const router = renderGlobalCompare(
+        `${library}?compare=build-1,build-2&compareMode=trials&minimum=0&map=Midtown&fireteam=solo`,
       );
-      expect(screen.getAllByRole('checkbox')).toHaveLength(10);
+      const pager = await screen.findByRole('navigation', {
+        name: 'Loadouts pagination',
+      });
+      expect(screen.queryByRole('checkbox')).toBeNull();
+      expect(
+        card('Build 1').getByRole('button', { pressed: true }),
+      ).toBeVisible();
+
+      await user.click(within(pager).getByRole('link', { name: 'Next' }));
+      await screen.findByRole('heading', { name: 'Build 11' });
+      await user.click(
+        card('Build 11').getByRole('button', { name: '+ Compare' }),
+      );
+
+      const compare = within(dock()).getByRole('link', {
+        name: 'Compare (3/3)',
+      });
+      const url = new URL(compare.getAttribute('href')!, 'https://example.com');
+      expect(url.pathname).toBe(`${library}/compare`);
+      expect(url.searchParams.get('compare')).toBe('build-1,build-2,build-11');
+      expect(url.searchParams.get('mode')).toBe('trials');
+      expect(url.searchParams.get('map')).toBe('Midtown');
+      expect(url.searchParams.get('fireteam')).toBe('solo');
+
+      await user.click(within(dock()).getByRole('button', { name: 'Clear' }));
+      expect(
+        new URLSearchParams(router.state.location.search).has('compare'),
+      ).toBe(false);
       expect(screen.queryByRole('region', { name: 'Compare dock' })).toBeNull();
+      expect(
+        card('Build 11').getByRole('button', { name: '+ Compare' }),
+      ).toBeVisible();
     });
 
     it('keeps inline controls and deep-linked selections private to the owner', async () => {
-      renderGlobalCompare(`${library}?compare=build-1,build-2`, true, false);
+      renderGlobalCompare(`${library}?compare=build-1,build-2`, false);
       await screen.findByRole('heading', { name: 'Build 1' });
       expect(screen.queryByRole('button', { name: /compare/i })).toBeNull();
       expect(screen.queryByRole('region', { name: 'Compare dock' })).toBeNull();
@@ -609,123 +639,6 @@ describe('Loadouts Route Component', () => {
       screen.queryByRole('button', { name: 'Compare' }),
     ).not.toBeInTheDocument();
   });
-
-  it.each([
-    {
-      name: 'new selection',
-      search: '?mode=trials',
-      listMode: 'trials',
-      selectFirstPair: true,
-      map: null,
-      fireteam: null,
-    },
-    {
-      name: 'replacement',
-      search:
-        '?compare=snap-1,snap-2&compareMode=trials&minimum=0&map=Midtown&fireteam=solo',
-      listMode: 'allGameModes',
-      selectFirstPair: false,
-      map: 'Midtown',
-      fireteam: 'solo',
-    },
-  ] as const)(
-    'preserves the $name across pages and compares in Trials',
-    async ({ search, listMode, selectFirstPair, map, fireteam }) => {
-      const user = userEvent.setup();
-      const items = [
-        olderSnapshot,
-        newerSnapshot,
-        ...Array.from({ length: 8 }, (_, i) =>
-          makeSnapshot({
-            ...olderSnapshot,
-            id: `extra-${i}`,
-            name: `Extra loadout ${i}`,
-          }),
-        ),
-      ];
-      const router = createMemoryRouter(
-        [
-          {
-            path: '/loadouts',
-            loader: ({ request }) => ({
-              page: new URL(request.url).searchParams.has('page') ? 2 : 1,
-            }),
-            shouldRevalidate,
-            Component: function List() {
-              const { page } = useLoaderData<{ page: number }>();
-              return (
-                <Loadouts
-                  {...makeLoadoutsProps({
-                    loadouts: {
-                      items:
-                        page === 1
-                          ? items
-                          : [
-                              makeSnapshot({
-                                ...olderSnapshot,
-                                id: 'third',
-                                name: 'Third loadout',
-                              }),
-                            ],
-                    },
-                    page,
-                    gameMode: listMode,
-                    selectedLoadouts: page === 2 ? [olderSnapshot] : [],
-                  })}
-                />
-              );
-            },
-          },
-        ],
-        { initialEntries: [`/loadouts${search}`] },
-      );
-      render(<RouterProvider router={router} />);
-      if (selectFirstPair) {
-        await user.click(
-          await screen.findByRole('button', { name: /^Compare$/ }),
-        );
-        const pendingCompare = screen.getByRole('button', {
-          name: 'Compare loadouts',
-        });
-        expect(pendingCompare).toBeDisabled();
-        await user.click(
-          await screen.findByRole('checkbox', { name: /older loadout/i }),
-        );
-        expect(pendingCompare).toBeDisabled();
-        await user.click(
-          await screen.findByRole('checkbox', { name: /newer loadout/i }),
-        );
-      }
-      const pagination = await screen.findByRole('navigation', {
-        name: 'Loadouts pagination',
-      });
-      await user.click(within(pagination).getByRole('link', { name: 'Next' }));
-      const pinned = await screen.findByRole('region', {
-        name: 'Selected loadouts',
-      });
-      expect(
-        within(pinned).getByRole('checkbox', { name: /older loadout/i }),
-      ).toBeChecked();
-      await user.click(
-        await screen.findByRole('checkbox', { name: /third loadout/i }),
-      );
-      expect(screen.getByText('3 of 3 selected')).toBeInTheDocument();
-      const compare = screen.getByRole('link', { name: 'Compare loadouts' });
-      const url = new URL(compare.getAttribute('href')!, 'http://localhost');
-      expect(url.pathname).toBe('/loadouts/compare');
-      expect(url.searchParams.get('compare')).toBe('snap-1,snap-2,third');
-      expect(url.searchParams.get('mode')).toBe('trials');
-      expect(url.searchParams.get('map')).toBe(map);
-      expect(url.searchParams.get('fireteam')).toBe(fireteam);
-      await user.click(
-        within(pinned).getByRole('checkbox', { name: /older loadout/i }),
-      );
-      expect(screen.getByText('2 of 3 selected')).toBeVisible();
-      expect(
-        new URLSearchParams(router.state.location.search).get('compare'),
-      ).toBe('snap-2,third');
-    },
-  );
 
   it('loads only off-page selections for the owner and keeps the current character’s snapshots', async () => {
     const args = makeLoaderArgs({
@@ -1429,14 +1342,6 @@ describe('Loadouts Route Component', () => {
         kineticType: 'Hand Cannon',
         energyType: 'Shotgun',
       });
-
-      await user.click(screen.getByRole('button', { name: 'Cancel' }));
-      await waitFor(() => {
-        const params = new URLSearchParams(router.state.location.search);
-        expect(params.has('compare')).toBe(false);
-        expect(params.get('search')).toBe('Solar');
-        expect(params.get('kineticType')).toBe('Hand Cannon');
-      });
     });
 
     it('filters by Weapon type then Frame in the Weapon breakdown tab and resets frame when type changes', async () => {
@@ -1583,50 +1488,6 @@ describe('Loadouts Route Component', () => {
         'href',
         `${path}?search=Solar&page=2`,
       );
-    });
-
-    it('keeps rapid Compare selections and enforces the limit against the pending list', async () => {
-      const user = userEvent.setup();
-      const pending = createDeferred();
-      const items = [
-        olderSnapshot,
-        newerSnapshot,
-        makeSnapshot({ id: 'snap-3', name: 'Third Loadout' }),
-        makeSnapshot({ id: 'snap-4', name: 'Fourth Loadout' }),
-      ];
-      vi.mocked(getSnapshots).mockImplementation(async ({ query }) => {
-        if (query.search) await pending.promise;
-        return apiOk({ items, facets, totalCount: items.length });
-      });
-      const { router } = renderLibraryRoute('?compare=snap-1');
-
-      const box = await screen.findByRole('searchbox', {
-        name: 'Search loadouts',
-      });
-      await user.type(box, 'Solar');
-      await user.click(screen.getByRole('button', { name: 'Search' }));
-      expect(screen.getByRole('status')).toHaveTextContent('Updating…');
-      await user.click(
-        screen.getByRole('checkbox', { name: 'Include Newer Loadout' }),
-      );
-      await user.click(
-        screen.getByRole('checkbox', { name: 'Include Third Loadout' }),
-      );
-      await user.click(
-        screen.getByRole('checkbox', { name: 'Include Fourth Loadout' }),
-      );
-
-      await act(async () => pending.resolve());
-      const params = new URLSearchParams(router.state.location.search);
-      expect(params.get('search')).toBe('Solar');
-      expect(params.get('compare')).toBe('snap-1,snap-2,snap-3');
-      expect(screen.getByText('3 of 3 selected')).toBeInTheDocument();
-      expect(
-        screen.getByRole('checkbox', { name: 'Include Fourth Loadout' }),
-      ).toBeDisabled();
-      expect(
-        screen.getByRole('link', { name: 'Compare loadouts' }),
-      ).toBeVisible();
     });
 
     it('clears an in-flight search before the first query has committed', async () => {

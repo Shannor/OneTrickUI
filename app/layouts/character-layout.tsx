@@ -67,9 +67,7 @@ export function CharacterLayout() {
         isInspecting={!response.isOwner && response.isSignedIn}
       />
 
-      {response.type === 'owner' &&
-      response.globalLoadoutCompare &&
-      characterId ? (
+      {response.type === 'owner' && characterId ? (
         <CharacterComparison
           characterPath={`/profile/${profile.id}/c/${characterId}`}
         />
