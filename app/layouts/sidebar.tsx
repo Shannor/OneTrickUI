@@ -27,6 +27,7 @@ import {
   type InspectionContext,
   InspectionContextBar,
 } from '~/components/inspection-context';
+import { LoadoutCompareStore } from '~/components/loadout-compare-store';
 import { Logo } from '~/components/logo';
 import { ModeToggle } from '~/components/mode-toggle';
 import { NavUser } from '~/components/nav-user';
@@ -350,7 +351,18 @@ export function Sidebar() {
         )}
         <div className="relative flex w-full min-w-0 max-w-full flex-1 flex-col overflow-y-auto overflow-x-hidden px-2.5 pb-4 sm:px-6 xl:mx-auto 2xl:max-w-[1440px] 2xl:p-6">
           <NavigationPendingIndicator scope={navigationState.scope} />
-          <Outlet />
+          <LoadoutCompareStore
+            key={signedInUserId}
+            characterPath={
+              profileResponse?.type === 'owner' &&
+              profileResponse.globalLoadoutCompare &&
+              characterId
+                ? `/profile/${profileResponse.profile.id}/c/${characterId}`
+                : undefined
+            }
+          >
+            <Outlet />
+          </LoadoutCompareStore>
         </div>
       </SidebarInset>
     </SidebarProvider>

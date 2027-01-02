@@ -37,9 +37,11 @@ import {
   SelectValue,
 } from '~/components/ui/select';
 import { slimSnapshotForCard } from '~/hooks/use-loadout';
+import { useLoadoutCompareTray } from '~/hooks/use-loadout-compare-tray';
 import { useNavigationState, useProfileData } from '~/hooks/use-route-loaders';
 import { useSearchParamUpdater } from '~/hooks/use-search-param-updater';
 import { buildGearHandoffSearch } from '~/lib/gear-filters';
+import { COMPARE_DOCK_ID } from '~/lib/global-loadout-compare';
 import {
   type LoadoutLibraryEmptyKind,
   type LoadoutLibraryFilters,
@@ -249,7 +251,8 @@ export function Loadouts({ loaderData, params }: Route.ComponentProps) {
     [facets],
   );
   const compareParam = searchParams.get(LOADOUT_COMPARE_PARAM);
-  const isSelecting = isOwner && compareParam !== null;
+  const tray = useLoadoutCompareTray();
+  const isSelecting = isOwner && !tray && compareParam !== null;
   const selected = isSelecting ? parseLoadoutSelection(compareParam) : [];
   const pinnedLoadouts = selectedLoadouts.filter(({ id }) =>
     selected.includes(id),
@@ -494,7 +497,19 @@ export function Loadouts({ loaderData, params }: Route.ComponentProps) {
               className="px-2.5 sm:px-3"
             />
           )}
-          {isOwner && !isSelecting && (
+          {tray && (
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-11"
+              disabled={tray.builds.length === 0}
+              aria-controls={tray.builds.length ? COMPARE_DOCK_ID : undefined}
+              onClick={() => document.getElementById(COMPARE_DOCK_ID)?.focus()}
+            >
+              Compare ({tray.builds.length}/{MAX_COMPARED_LOADOUTS})
+            </Button>
+          )}
+          {isOwner && !tray && !isSelecting && (
             <Button
               type="button"
               variant="outline"
@@ -698,12 +713,38 @@ export function Loadouts({ loaderData, params }: Route.ComponentProps) {
             );
           }
 
+          const inCompare = tray?.builds.some(({ id }) => id === snapshot.id);
+          const compareFull = tray?.builds.length === MAX_COMPARED_LOADOUTS;
+          const addCompareLabel = compareFull ? 'Compare full' : '+ Compare';
           return (
             <LoadoutCard
               key={snapshot.id}
               snapshot={snapshot}
               stats={stats}
               gamesCount={matches}
+              className={cn(inCompare && 'border-primary')}
+              footerAction={
+                tray && (
+                  <Button
+                    type="button"
+                    variant={inCompare ? 'secondary' : 'outline'}
+                    size="sm"
+                    className="min-h-11"
+                    aria-pressed={Boolean(inCompare)}
+                    disabled={
+                      !inCompare && (compareFull || !canUseCommittedResults)
+                    }
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      tray.toggle({ id: snapshot.id, name: snapshot.name });
+                    }}
+                  >
+                    {inCompare
+                      ? `In Compare (${tray.builds.length}/${MAX_COMPARED_LOADOUTS})`
+                      : addCompareLabel}
+                  </Button>
+                )
+              }
               compact
               similarCount={
                 isOwner ? (loadouts?.similarCounts?.[snapshot.id] ?? 0) : 0

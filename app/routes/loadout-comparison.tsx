@@ -18,6 +18,11 @@ import { LoadoutGearComparison } from '~/components/loadout-gear-comparison';
 import { LoadoutPerformanceComparison } from '~/components/loadout-performance-comparison';
 import { Button } from '~/components/ui/button';
 import { slimSnapshotForComparison } from '~/hooks/use-loadout';
+import { useLoadoutCompareTray } from '~/hooks/use-loadout-compare-tray';
+import {
+  COMPARE_FROM_PARAM,
+  getCompareOrigin,
+} from '~/lib/global-loadout-compare';
 import {
   type PerformanceFilters,
   readPerformanceFilters,
@@ -106,6 +111,11 @@ export function LoadoutComparison({ loaderData }: Route.ComponentProps) {
   const filters = readPerformanceFilters(searchParams);
   const unavailable = new Set(comparison?.unavailableSnapshotIds);
   const remaining = selection.filter((id) => !unavailable.has(id));
+  const tray = useLoadoutCompareTray();
+  const originParam = searchParams.get(COMPARE_FROM_PARAM);
+  const origin = tray
+    ? getCompareOrigin(originParam, tray.characterPath, remaining)
+    : undefined;
   const selectionQuery = new URLSearchParams({
     [LOADOUT_COMPARE_PARAM]: remaining.join(','),
     [LOADOUT_COMPARE_MODE_PARAM]: filters.gameMode,
@@ -119,6 +129,7 @@ export function LoadoutComparison({ loaderData }: Route.ComponentProps) {
     const next = new URLSearchParams({
       [LOADOUT_COMPARE_PARAM]: selection.join(','),
     });
+    if (tray && originParam !== null) next.set(COMPARE_FROM_PARAM, originParam);
     if (gameMode !== 'allGameModes') next.set('mode', gameMode);
     if (map !== null) next.set('map', map);
     if (fireteam !== 'all') next.set('fireteam', fireteam);
@@ -138,11 +149,15 @@ export function LoadoutComparison({ loaderData }: Route.ComponentProps) {
           Compare Loadouts
         </h1>
         <Button asChild variant="outline" className="min-h-11">
-          <Link to={`../loadouts?${selectionQuery}`}>
-            {unavailable.size > 0
-              ? 'Replace unavailable loadouts'
-              : 'Change selection'}
-          </Link>
+          {origin ? (
+            <Link to={origin.href}>Back to {origin.label}</Link>
+          ) : (
+            <Link to={`../loadouts?${selectionQuery}`}>
+              {unavailable.size > 0
+                ? 'Replace unavailable loadouts'
+                : 'Change selection'}
+            </Link>
+          )}
         </Button>
       </div>
       {message && (

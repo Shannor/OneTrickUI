@@ -4,6 +4,7 @@ import {
   markPublicCacheable,
   optOutPublicCache,
 } from '~/.server/cache-control';
+import { isGlobalLoadoutCompareEnabled } from '~/.server/global-loadout-compare';
 import { getRequestLogger } from '~/.server/logger';
 
 import type { Route } from './+types/character-select';
@@ -42,9 +43,16 @@ export async function loader({ params, request, context }: Route.LoaderArgs) {
 
   if (auth && params.id === auth.id) {
     const headers = await refreshHeaders(request, auth);
-    return data({ profile, isSignedIn: true, type: 'owner', auth } as const, {
-      ...headers,
-    });
+    return data(
+      {
+        profile,
+        isSignedIn: true,
+        type: 'owner',
+        auth,
+        globalLoadoutCompare: isGlobalLoadoutCompareEnabled(),
+      } as const,
+      headers,
+    );
   }
   if (auth && params.id !== auth.id) {
     const headers = await refreshHeaders(request, auth);
@@ -74,6 +82,8 @@ export function shouldRevalidate({
   return currentParams.id !== nextParams.id;
 }
 
-export default function ProfileState() {
+export function ProfileState() {
   return <Outlet />;
 }
+
+export default ProfileState;
