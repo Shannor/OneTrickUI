@@ -9,9 +9,9 @@ export type ComparedBuild = { id: string; name?: string };
 export const COMPARE_FROM_PARAM = 'compareFrom';
 export const COMPARE_DOCK_ID = 'loadout-compare-dock';
 export const DELETED_SNAPSHOT_PARAM = 'deletedSnapshot';
-export const SIMILAR_LOADOUT_MERGE_FETCHER = 'similar-loadout-merge';
+export const COMPARE_LOADOUT_MERGE_FETCHER = 'compare-loadout-merge';
 
-export type SimilarLoadoutMergeResult = {
+export type CompareLoadoutMergeResult = {
   ok: boolean;
   error?: string;
   compareCleanup?: { characterPath: string; sourceIds: string[] };
@@ -54,12 +54,13 @@ export function getCompareOrigin(
 
   const [sectionName, detail, tab] = section.split('/');
   const loadoutDetailLabel = tab === 'similar' ? 'Similar Loadouts' : 'Loadout';
+  const sessionLabel = detail ? 'Session' : 'Sessions';
   const labels = new Map([
     ['loadouts', detail ? loadoutDetailLabel : 'Loadouts'],
-    ['sessions', detail ? 'Session' : 'Sessions'],
+    ['sessions', tab === 'activities' ? 'Match' : sessionLabel],
     ['metrics', 'Metrics'],
     ['fireteam', 'Fireteam'],
-    ['activities', 'Activity'],
+    ['activities', 'Match'],
   ]);
   const label = labels.get(sectionName) ?? 'Overview';
 

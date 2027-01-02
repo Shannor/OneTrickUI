@@ -53,6 +53,18 @@ describe('loadout comparison tray', () => {
     });
   });
 
+  it.each([
+    ['/activities/match-1', 'Match'],
+    ['/sessions/session-1/activities/match-1', 'Match'],
+    ['/sessions/session-1/loadouts', 'Session'],
+  ])('returns to the exact session or match origin %s', (path, label) => {
+    const href = `${character}${path}?map=Banner%20Fall#scoreboard`;
+    expect(getCompareOrigin(href, character, ['one', 'two'])).toEqual({
+      href,
+      label,
+    });
+  });
+
   it('links directly back to Similar Loadouts with the original query and hash', () => {
     const href = `${character}/loadouts/one/similar?mode=trials#candidates`;
     expect(getCompareOrigin(href, character, ['one', 'two'])).toEqual({

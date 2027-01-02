@@ -5,9 +5,9 @@ import {
   LoadoutCompareStoreContext,
 } from '~/hooks/use-loadout-compare-tray';
 import {
+  COMPARE_LOADOUT_MERGE_FETCHER,
+  type CompareLoadoutMergeResult,
   DELETED_SNAPSHOT_PARAM,
-  SIMILAR_LOADOUT_MERGE_FETCHER,
-  type SimilarLoadoutMergeResult,
 } from '~/lib/global-loadout-compare';
 import {
   LOADOUT_COMPARE_PARAM,
@@ -15,6 +15,7 @@ import {
 } from '~/lib/query-params';
 import type { loader as comparisonLoader } from '~/routes/loadout-comparison';
 import type { loader as libraryLoader } from '~/routes/loadouts';
+import type { loader as sessionLoadoutsLoader } from '~/routes/session-loadouts';
 
 type CompareSource = {
   characterPath: string | undefined;
@@ -22,6 +23,9 @@ type CompareSource = {
   query: string | null;
   deletedSnapshotId: string | null;
   library: Awaited<ReturnType<typeof libraryLoader>> | undefined;
+  sessionSelection: Awaited<
+    ReturnType<typeof sessionLoadoutsLoader>
+  >['compareSelection'];
   comparison: Awaited<
     ReturnType<typeof comparisonLoader>
   >['data']['comparison'];
@@ -36,11 +40,15 @@ export function LoadoutCompareStore({
 }) {
   const { pathname, search } = useLocation();
   const library = useRouteLoaderData<typeof libraryLoader>('routes/loadouts');
+  const sessionSelection =
+    useRouteLoaderData<typeof sessionLoadoutsLoader>(
+      'session-loadout',
+    )?.compareSelection;
   const comparison = useRouteLoaderData<typeof comparisonLoader>(
     'routes/loadout-comparison',
   )?.comparison;
-  const merge = useFetcher<SimilarLoadoutMergeResult>({
-    key: SIMILAR_LOADOUT_MERGE_FETCHER,
+  const merge = useFetcher<CompareLoadoutMergeResult>({
+    key: COMPARE_LOADOUT_MERGE_FETCHER,
   });
   const cleanup = merge.data?.compareCleanup;
   const [handledMerge, setHandledMerge] = useState<typeof cleanup>();
@@ -78,6 +86,7 @@ export function LoadoutCompareStore({
     source?.query !== query ||
     source?.deletedSnapshotId !== deletedSnapshotId ||
     source?.library !== library ||
+    source?.sessionSelection !== sessionSelection ||
     source?.comparison !== comparison
   ) {
     setSource({
@@ -86,6 +95,7 @@ export function LoadoutCompareStore({
       query,
       deletedSnapshotId,
       library,
+      sessionSelection,
       comparison,
     });
     const librarySnapshots = [
@@ -125,9 +135,13 @@ export function LoadoutCompareStore({
         ]) {
           if (snapshot.name) names.set(snapshot.id, snapshot.name);
         }
-        const next = parseLoadoutSelection(query)
-          .filter((id) => !unavailable.has(id))
-          .map((id) => ({ id, name: names.get(id) }));
+        const next = (
+          sessionSelection ??
+          parseLoadoutSelection(query).map((id) => ({
+            id,
+            name: names.get(id),
+          }))
+        ).filter(({ id }) => !unavailable.has(id));
         setTrays({ ...trays, [characterPath]: next });
       } else if (deletedSnapshotId) {
         setTrays({

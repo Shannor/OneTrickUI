@@ -1,20 +1,110 @@
 import { ExternalLink, GitMerge } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import { Link, useFetcher } from 'react-router';
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { Link, useFetcher, useLocation } from 'react-router';
+import { getAuth } from '~/.server/auth';
+import { optOutPublicCache } from '~/.server/cache-control';
+import { isGlobalLoadoutCompareEnabled } from '~/.server/global-loadout-compare';
+import { snapshotBelongsToProfile } from '~/.server/snapshots';
 import type { loader as mergePreviewLoader } from '~/actions/merge-loadout';
+import { getSnapshot } from '~/api';
 import { CondensedLoadout } from '~/components/condensed-loadout';
 import { Empty } from '~/components/empty';
+import { LoadoutCompareToggle } from '~/components/loadout-compare-toggle';
 import { MergeLoadoutDialog } from '~/components/merge-loadout-dialog';
 import { Button } from '~/components/ui/button';
+import { toast } from '~/components/ui/sonner';
+import { useLoadoutCompareTray } from '~/hooks/use-loadout-compare-tray';
 import { useProfileData, useSessionData } from '~/hooks/use-route-loaders';
+import type { ComparedBuild } from '~/lib/global-loadout-compare';
 import { buildSessionOgImageUrl } from '~/lib/og-url';
+import {
+  LOADOUT_COMPARE_PARAM,
+  parseLoadoutSelection,
+} from '~/lib/query-params';
 import { getSessionLoadoutCompatibilityKey } from '~/lib/session-loadout';
 
 import type { Route } from './+types/session-loadouts';
 
+export async function loader({ params, request, context }: Route.LoaderArgs) {
+  const selection = parseLoadoutSelection(
+    new URL(request.url).searchParams.get(LOADOUT_COMPARE_PARAM),
+  );
+  if (selection.length === 0 || !isGlobalLoadoutCompareEnabled()) {
+    return { compareSelection: undefined };
+  }
+
+  optOutPublicCache(context);
+  const { id: userId, characterId } = params;
+  const auth = await getAuth(request);
+  if (auth?.id !== userId) return { compareSelection: [] };
+
+  const snapshots = await Promise.all(
+    selection.map((snapshotId) =>
+      getSnapshot({ path: { snapshotId }, signal: request.signal }).catch(
+        () => undefined,
+      ),
+    ),
+  );
+
+  return {
+    compareSelection: snapshots.flatMap((result, index) => {
+      const snapshot = result?.data;
+      return snapshot &&
+        snapshot.id === selection[index] &&
+        !snapshot.mergedIntoId &&
+        snapshotBelongsToProfile(snapshot, userId, characterId)
+        ? [{ id: snapshot.id, name: snapshot.name }]
+        : [];
+    }),
+  };
+}
+
 export function SessionLoadouts({ params }: Route.ComponentProps) {
   const { loadouts, matches, session, path } = useSessionData();
-  const { profile, isOwner } = useProfileData();
+  const { profile, isOwner, auth } = useProfileData();
+  const tray = useLoadoutCompareTray();
+  const canCompare =
+    isOwner &&
+    tray &&
+    session &&
+    session.userId === auth?.id &&
+    session.characterId === params.characterId;
+  const { pathname } = useLocation();
+  const compareCheck = useFetcher<typeof loader>();
+  const pendingCompare = useRef<{ id: string; pathname: string }>(undefined);
+  const checkingCompare = compareCheck.state !== 'idle';
+
+  function checkCompare(snapshotId: string) {
+    if (pendingCompare.current) return;
+    pendingCompare.current = { id: snapshotId, pathname };
+    const query = new URLSearchParams({ [LOADOUT_COMPARE_PARAM]: snapshotId });
+    void compareCheck.load(`${pathname}?${query}`);
+  }
+
+  const addCheckedBuild = useEffectEvent(
+    (requestPath: string, build?: ComparedBuild) => {
+      if (!canCompare || !tray || requestPath !== pathname) return;
+      if (!build) {
+        toast.error('This loadout is unavailable for comparison.');
+        return;
+      }
+      if (!tray.builds.some(({ id }) => id === build.id)) {
+        tray.toggle(build);
+      }
+    },
+  );
+
+  useEffect(() => {
+    const pending = pendingCompare.current;
+    if (!pending || checkingCompare || !compareCheck.data) return;
+
+    pendingCompare.current = undefined;
+    compareCheck.reset();
+    const build = compareCheck.data.compareSelection?.find(
+      ({ id }) => id === pending.id,
+    );
+    addCheckedBuild(pending.pathname, build);
+  }, [checkingCompare, compareCheck]);
 
   const sessionName = session?.name || 'Session';
   const displayName = profile?.displayName;
@@ -122,7 +212,7 @@ export function SessionLoadouts({ params }: Route.ComponentProps) {
                     type="button"
                     variant="outline"
                     size="sm"
-                    disabled={!hasCandidates || loadingMerge}
+                    disabled={!hasCandidates || loadingMerge || checkingCompare}
                     onClick={() => {
                       setSelectedId(loadout.id);
                       const query = new URLSearchParams({
@@ -140,6 +230,18 @@ export function SessionLoadouts({ params }: Route.ComponentProps) {
                         : 'Merge Into This Loadout'}
                     </span>
                   </Button>
+                )}
+                {canCompare && (
+                  <LoadoutCompareToggle
+                    disabled={checkingCompare}
+                    onAdd={checkCompare}
+                    snapshot={{
+                      id: loadout.id,
+                      name: loadout.name,
+                      userId: session.userId,
+                      characterId: session.characterId,
+                    }}
+                  />
                 )}
               </div>
               {mergeUnavailable && selectedId === loadout.id && (
@@ -163,6 +265,7 @@ export function SessionLoadouts({ params }: Route.ComponentProps) {
           baseSnapshot={mergeData?.baseSnapshot ?? null}
           availableSnapshots={mergeData?.availableSnapshots ?? []}
           gearComparisons={mergeData?.gearComparisons}
+          compareCharacterId={canCompare ? session.characterId : undefined}
           mergedBuildReviewEnabled={mergeData?.mergedBuildReviewEnabled}
         />
       )}
