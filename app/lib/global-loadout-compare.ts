@@ -32,14 +32,13 @@ export function getCompareOrigin(
   characterPath: string,
   remaining: string[],
 ) {
-  const fallback = { href: `${characterPath}/loadouts`, label: 'Loadouts' };
   const base = 'https://d2onetrick.com';
   if (
     !raw?.startsWith('/') ||
     /^\/[\\/]/.test(raw) ||
     !URL.canParse(raw, base)
   ) {
-    return fallback;
+    return null;
   }
   const url = new URL(raw, base);
   const section = url.pathname.slice(characterPath.length).replace(/^\//, '');
@@ -49,7 +48,7 @@ export function getCompareOrigin(
       !url.pathname.startsWith(`${characterPath}/`)) ||
     /^loadouts\/compare\/?$/i.test(section)
   ) {
-    return fallback;
+    return null;
   }
 
   const [sectionName, detail, tab] = section.split('/');

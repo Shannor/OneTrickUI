@@ -1,4 +1,4 @@
-import { Outlet, useLocation, useParams } from 'react-router';
+import { Outlet, useLocation, useMatch, useParams } from 'react-router';
 import { CharacterSwitcher } from '~/components/character-switcher';
 import { LoadoutCompareDock } from '~/components/loadout-compare-dock';
 import {
@@ -6,6 +6,7 @@ import {
   useCharacterCompareTray,
 } from '~/hooks/use-loadout-compare-tray';
 import { useProfileData } from '~/hooks/use-route-loaders';
+import { useSearchParamUpdater } from '~/hooks/use-search-param-updater';
 
 const PRESERVED_SUB_ROUTES = new Set([
   'loadouts',
@@ -83,12 +84,18 @@ export function CharacterComparison({
 }: {
   characterPath: string;
 }) {
-  const { tray, comparePage } = useCharacterCompareTray(characterPath);
+  const { updateSearchParams } = useSearchParamUpdater();
+  const isLoadouts = useMatch('/profile/:id/c/:characterId/loadouts');
+  const updateLoadoutsSearch = isLoadouts ? updateSearchParams : undefined;
+  const { tray, comparePage } = useCharacterCompareTray(
+    characterPath,
+    updateLoadoutsSearch,
+  );
   const showDock = !comparePage && tray.builds.length > 0;
 
   return (
     <LoadoutCompareTrayContext.Provider value={tray}>
-      <Outlet />
+      <Outlet context={updateLoadoutsSearch} />
       {showDock && (
         <>
           <div

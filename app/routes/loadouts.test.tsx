@@ -395,6 +395,98 @@ describe('Loadouts Route Component', () => {
       expect(screen.queryByRole('region', { name: 'Compare dock' })).toBeNull();
     });
 
+    it.each([
+      ['without an origin', null],
+      ['with an invalid origin', '/profile/other/c/char-1/loadouts'],
+    ])(
+      'keeps comparison filters on a round trip %s',
+      async (_label, origin) => {
+        const user = userEvent.setup();
+        const query = new URLSearchParams({
+          compare: 'build-1,build-2,deleted',
+          mode: 'trials',
+          map: 'Midtown',
+          fireteam: 'solo',
+        });
+        if (origin) query.set('compareFrom', origin);
+        const router = renderGlobalCompare(`${library}/compare?${query}`);
+
+        await user.click(
+          await screen.findByRole('link', {
+            name: 'Replace unavailable loadouts',
+          }),
+        );
+        const compare = await screen.findByRole('link', {
+          name: 'Compare (2/3)',
+        });
+        expect(router.state.location.pathname).toBe(library);
+        expect(
+          Object.fromEntries(
+            new URLSearchParams(router.state.location.search),
+          ),
+        ).toEqual({
+          compare: 'build-1,build-2',
+          compareMode: 'trials',
+          minimum: '0',
+          map: 'Midtown',
+          fireteam: 'solo',
+        });
+
+        await user.click(compare);
+        expect(
+          await screen.findByRole('heading', { name: 'Compare Loadouts' }),
+        ).toBeVisible();
+        const reopened = new URLSearchParams(router.state.location.search);
+        expect(reopened.get('compare')).toBe('build-1,build-2');
+        expect(reopened.get('mode')).toBe('trials');
+        expect(reopened.get('map')).toBe('Midtown');
+        expect(reopened.get('fireteam')).toBe('solo');
+      },
+    );
+
+    it.each([
+      ['Remove Build 2', 'build-1'],
+      ['Clear', null],
+    ])(
+      'keeps a pending library search when the dock action is %s',
+      async (action, remaining) => {
+        vi.stubEnv('ENABLE_LOADOUT_FILTERS', 'true');
+        const user = userEvent.setup();
+        const pending = createDeferred();
+        const router = renderGlobalCompare(
+          `${library}?compare=build-1,build-2&page=2#builds`,
+        );
+        await screen.findByRole('searchbox', { name: 'Search loadouts' });
+        vi.mocked(getSnapshots).mockImplementation(async ({ query }) => {
+          if (query.search) await pending.promise;
+          return apiOk({ items: builds.slice(0, 2), totalCount: 2 });
+        });
+
+        try {
+          await user.type(
+            screen.getByRole('searchbox', { name: 'Search loadouts' }),
+            'Solar',
+          );
+          await user.click(screen.getByRole('button', { name: 'Search' }));
+          expect(router.state.navigation.location?.search).toContain(
+            'search=Solar',
+          );
+          await user.click(
+            within(dock()).getByRole('button', { name: action }),
+          );
+        } finally {
+          await act(async () => pending.resolve());
+          vi.unstubAllEnvs();
+        }
+
+        const params = new URLSearchParams(router.state.location.search);
+        expect(params.get('search')).toBe('Solar');
+        expect(params.get('compare')).toBe(remaining);
+        expect(params.has('page')).toBe(false);
+        expect(router.state.location.hash).toBe('#builds');
+      },
+    );
+
     it('keeps unavailable builds pruned after failed revalidation and browser Back', async () => {
       const user = userEvent.setup();
       vi.mocked(getSnapshot).mockResolvedValue(

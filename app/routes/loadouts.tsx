@@ -5,6 +5,7 @@ import {
   type ShouldRevalidateFunctionArgs,
   useLocation,
   useNavigate,
+  useOutletContext,
 } from 'react-router';
 import { getAuth } from '~/.server/auth';
 import {
@@ -38,7 +39,10 @@ import {
 import { slimSnapshotForCard } from '~/hooks/use-loadout';
 import { useLoadoutCompareTray } from '~/hooks/use-loadout-compare-tray';
 import { useNavigationState, useProfileData } from '~/hooks/use-route-loaders';
-import { useSearchParamUpdater } from '~/hooks/use-search-param-updater';
+import {
+  type SearchParamMutator,
+  useSearchParamUpdater,
+} from '~/hooks/use-search-param-updater';
 import { buildGearHandoffSearch } from '~/lib/gear-filters';
 import { COMPARE_DOCK_ID } from '~/lib/global-loadout-compare';
 import {
@@ -237,7 +241,11 @@ export function Loadouts({ loaderData, params }: Route.ComponentProps) {
   const location = useLocation();
   const { profile, isOwner } = useProfileData();
   const { isSameRoute: isUpdating } = useNavigationState();
-  const { updateSearchParams } = useSearchParamUpdater();
+  const { updateSearchParams: updateLocalSearchParams } =
+    useSearchParamUpdater();
+  const updateSearchParams =
+    useOutletContext<SearchParamMutator | undefined>() ??
+    updateLocalSearchParams;
   const searchParams = sanitizeSearchParams(location.search);
   const libraryEnabled = library !== undefined;
   const canUseCommittedResults = !libraryEnabled || !isUpdating;
