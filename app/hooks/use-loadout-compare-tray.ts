@@ -6,6 +6,7 @@ import {
   useContext,
 } from 'react';
 import { useLocation, useNavigate } from 'react-router';
+import type { SearchParamMutator } from '~/hooks/use-search-param-updater';
 import {
   type CompareLoadoutMergeResult,
   type ComparedBuild,
@@ -65,7 +66,10 @@ export function useReplaceMergedCompareSelection() {
   );
 }
 
-export function useCharacterCompareTray(characterPath: string) {
+export function useCharacterCompareTray(
+  characterPath: string,
+  updateSearchParams?: SearchParamMutator,
+) {
   const location = useLocation();
   const navigate = useNavigate();
   const store = useContext(LoadoutCompareStoreContext);
@@ -78,18 +82,30 @@ export function useCharacterCompareTray(characterPath: string) {
 
   function updateBuilds(next: ComparedBuild[]) {
     setTrays?.((current) => ({ ...current, [characterPath]: next }));
-    if (query !== null) {
-      const params = new URLSearchParams(location.search);
+    if (query === null) return;
+
+    function writeSelection(params: URLSearchParams) {
       if (next.length === 0) {
         params.delete(LOADOUT_COMPARE_PARAM);
       } else {
-        params.set(LOADOUT_COMPARE_PARAM, next.map(({ id }) => id).join(','));
+        params.set(
+          LOADOUT_COMPARE_PARAM,
+          next.map(({ id }) => id).join(','),
+        );
       }
-      void navigate(
-        { search: params.toString(), hash: location.hash },
-        { replace: true, preventScrollReset: true, state: location.state },
-      );
     }
+
+    if (updateSearchParams) {
+      updateSearchParams(writeSelection, location.hash);
+      return;
+    }
+
+    const params = new URLSearchParams(location.search);
+    writeSelection(params);
+    void navigate(
+      { search: params.toString(), hash: location.hash },
+      { replace: true, preventScrollReset: true, state: location.state },
+    );
   }
 
   const tray: Tray = {

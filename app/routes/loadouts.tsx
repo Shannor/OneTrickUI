@@ -5,6 +5,7 @@ import {
   type ShouldRevalidateFunctionArgs,
   useLocation,
   useNavigate,
+  useOutletContext,
 } from 'react-router';
 import { getAuth } from '~/.server/auth';
 import {
@@ -18,7 +19,6 @@ import { Empty } from '~/components/empty';
 import { GameModeSelector } from '~/components/game-mode-selector';
 import { CharacterMetricsFilterDrawer } from '~/components/gear-filters';
 import { LoadoutCard } from '~/components/loadout-card';
-import { LoadoutComparisonOption } from '~/components/loadout-comparison-option';
 import { LoadoutLibraryEmptyState } from '~/components/loadout-library-empty-state';
 import { LoadoutLibraryResultStrip } from '~/components/loadout-library-result-strip';
 import {
@@ -39,7 +39,10 @@ import {
 import { slimSnapshotForCard } from '~/hooks/use-loadout';
 import { useLoadoutCompareTray } from '~/hooks/use-loadout-compare-tray';
 import { useNavigationState, useProfileData } from '~/hooks/use-route-loaders';
-import { useSearchParamUpdater } from '~/hooks/use-search-param-updater';
+import {
+  type SearchParamMutator,
+  useSearchParamUpdater,
+} from '~/hooks/use-search-param-updater';
 import { buildGearHandoffSearch } from '~/lib/gear-filters';
 import { COMPARE_DOCK_ID } from '~/lib/global-loadout-compare';
 import {
@@ -56,7 +59,6 @@ import {
   toLoadoutSlotTypeFrames,
   writeLoadoutLibraryFilters,
 } from '~/lib/loadout-library-filters';
-import { readPerformanceFilters } from '~/lib/loadout-performance';
 import {
   LOADOUT_COMPARE_MODE_PARAM,
   LOADOUT_COMPARE_PARAM,
@@ -227,7 +229,6 @@ export function shouldRevalidate({
 export function Loadouts({ loaderData, params }: Route.ComponentProps) {
   const {
     loadouts,
-    selectedLoadouts = [],
     gameMode = 'allGameModes',
     minimumGames = DEFAULT_MINIMUM_GAMES,
     sortBy = 'created_at',
@@ -240,7 +241,11 @@ export function Loadouts({ loaderData, params }: Route.ComponentProps) {
   const location = useLocation();
   const { profile, isOwner } = useProfileData();
   const { isSameRoute: isUpdating } = useNavigationState();
-  const { updateSearchParams } = useSearchParamUpdater();
+  const { updateSearchParams: updateLocalSearchParams } =
+    useSearchParamUpdater();
+  const updateSearchParams =
+    useOutletContext<SearchParamMutator | undefined>() ??
+    updateLocalSearchParams;
   const searchParams = sanitizeSearchParams(location.search);
   const libraryEnabled = library !== undefined;
   const canUseCommittedResults = !libraryEnabled || !isUpdating;
@@ -250,14 +255,7 @@ export function Loadouts({ loaderData, params }: Route.ComponentProps) {
     () => toLoadoutSlotTypeFrames(facets),
     [facets],
   );
-  const compareParam = searchParams.get(LOADOUT_COMPARE_PARAM);
   const tray = useLoadoutCompareTray();
-  const isSelecting = isOwner && !tray && compareParam !== null;
-  const selected = isSelecting ? parseLoadoutSelection(compareParam) : [];
-  const pinnedLoadouts = selectedLoadouts.filter(({ id }) =>
-    selected.includes(id),
-  );
-  const savedCompareMode = searchParams.get(LOADOUT_COMPARE_MODE_PARAM);
   const returnSearchParams = new URLSearchParams(searchParams);
   returnSearchParams.delete('toast');
   const returnSearch = returnSearchParams.toString();
@@ -266,62 +264,6 @@ export function Loadouts({ loaderData, params }: Route.ComponentProps) {
         loadoutsReturnTo: `/profile/${userId}/c/${characterId}/loadouts?${returnSearch}`,
       }
     : undefined;
-
-  function updateComparisonSearch(mutate: (params: URLSearchParams) => void) {
-    if (libraryEnabled) {
-      updateSearchParams(mutate);
-      return;
-    }
-
-    const next = new URLSearchParams(searchParams);
-    mutate(next);
-    navigate(
-      { search: next.toString() },
-      { replace: true, preventScrollReset: true, flushSync: true },
-    );
-  }
-
-  function setComparisonMode(active: boolean) {
-    updateComparisonSearch((params) => {
-      if (active) {
-        if (!params.has(LOADOUT_COMPARE_PARAM)) {
-          params.set(LOADOUT_COMPARE_PARAM, '');
-        }
-        return;
-      }
-
-      params.delete(LOADOUT_COMPARE_PARAM);
-      params.delete(LOADOUT_COMPARE_MODE_PARAM);
-      params.delete('map');
-      params.delete('fireteam');
-    });
-  }
-
-  function toggleSelection(snapshotId: string) {
-    updateComparisonSearch((params) => {
-      const comparison = params.get(LOADOUT_COMPARE_PARAM);
-      if (comparison === null) return;
-
-      const ids = parseLoadoutSelection(comparison);
-      if (ids.includes(snapshotId)) {
-        params.set(
-          LOADOUT_COMPARE_PARAM,
-          ids.filter((id) => id !== snapshotId).join(','),
-        );
-      } else if (ids.length < MAX_COMPARED_LOADOUTS) {
-        params.set(LOADOUT_COMPARE_PARAM, [...ids, snapshotId].join(','));
-      }
-    });
-  }
-
-  const compareQuery = new URLSearchParams({
-    [LOADOUT_COMPARE_PARAM]: selected.join(','),
-    mode:
-      savedCompareMode === null ? gameMode : parseGameMode(savedCompareMode),
-  });
-  const { map, fireteam } = readPerformanceFilters(searchParams);
-  if (map !== null) compareQuery.set('map', map);
-  if (fireteam !== 'all') compareQuery.set('fireteam', fireteam);
 
   const rawItems = loadouts?.items ?? [];
   const displayLoadouts =
@@ -438,12 +380,7 @@ export function Loadouts({ loaderData, params }: Route.ComponentProps) {
     : '';
 
   return (
-    <div
-      className={cn(
-        'flex w-full flex-col gap-4',
-        isSelecting && 'pb-32 md:pb-0',
-      )}
-    >
+    <div className="flex w-full flex-col gap-4">
       <title>{pageTitle}</title>
       <meta name="description" content={pageDescription} />
       <meta property="og:title" content={pageTitle} />
@@ -509,66 +446,8 @@ export function Loadouts({ loaderData, params }: Route.ComponentProps) {
               Compare ({tray.builds.length}/{MAX_COMPARED_LOADOUTS})
             </Button>
           )}
-          {isOwner && !tray && !isSelecting && (
-            <Button
-              type="button"
-              variant="outline"
-              className={cn(
-                'min-h-11',
-                libraryEnabled && 'px-2.5 sm:h-9 sm:min-h-9 sm:px-3',
-              )}
-              onClick={() => setComparisonMode(true)}
-            >
-              Compare
-            </Button>
-          )}
         </div>
       </div>
-      {isSelecting && (
-        <section
-          aria-label="Loadouts selected for comparison"
-          className="fixed inset-x-0 bottom-0 z-40 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t bg-background px-2.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 shadow-md md:static md:gap-x-4 md:border-b md:border-t-0 md:px-0 md:pb-3 md:pt-0 md:shadow-none"
-        >
-          <p className="text-sm font-medium" aria-live="polite">
-            {selected.length === 0
-              ? 'Select 2 or 3 loadouts.'
-              : `${selected.length} of ${MAX_COMPARED_LOADOUTS} selected`}
-          </p>
-          <div className="ml-auto flex shrink-0 items-center gap-1 md:gap-2">
-            <Button
-              size="sm"
-              variant="ghost"
-              type="button"
-              onClick={() => setComparisonMode(false)}
-            >
-              Cancel
-            </Button>
-            {selected.length >= 2 && canUseCommittedResults ? (
-              <Button asChild size="sm">
-                <Link to={`compare?${compareQuery}`}>Compare loadouts</Link>
-              </Button>
-            ) : (
-              <Button type="button" disabled size="sm">
-                Compare loadouts
-              </Button>
-            )}
-          </div>
-        </section>
-      )}
-      {pinnedLoadouts.length > 0 && (
-        <section aria-label="Selected loadouts" className="grid gap-2">
-          <h2 className="text-sm font-semibold">Selected loadouts</h2>
-          {pinnedLoadouts.map((snapshot) => (
-            <LoadoutComparisonOption
-              key={snapshot.id}
-              snapshot={snapshot}
-              checked
-              disabled={false}
-              onChange={() => toggleSelection(snapshot.id)}
-            />
-          ))}
-        </section>
-      )}
       {library ? (
         <LoadoutLibraryToolbar
           mode={gameMode}
@@ -580,7 +459,7 @@ export function Loadouts({ loaderData, params }: Route.ComponentProps) {
           onSortChange={updateLibrarySort}
           search={library.search}
           onSearch={(search) => updateLibraryFilter('search', search)}
-          analyzeHref={isSelecting ? undefined : metricsHref}
+          analyzeHref={metricsHref}
           gearFilters={
             <CharacterMetricsFilterDrawer
               filters={library.gear}
@@ -689,30 +568,13 @@ export function Loadouts({ loaderData, params }: Route.ComponentProps) {
       <div
         aria-busy={isUpdating}
         className={cn(
-          'grid grid-cols-1 transition-opacity duration-150 xl:grid-cols-2',
-          isSelecting ? 'gap-2' : 'gap-4',
+          'grid grid-cols-1 gap-4 transition-opacity duration-150 xl:grid-cols-2',
           isUpdating && 'opacity-60',
         )}
       >
         {displayLoadouts.map((snapshot) => {
           const stats = loadouts?.stats?.[snapshot.id];
           const matches = loadouts?.count?.[snapshot.id] ?? 0;
-          if (isSelecting) {
-            const checked = selected.includes(snapshot.id);
-            return (
-              <LoadoutComparisonOption
-                key={snapshot.id}
-                snapshot={snapshot}
-                matches={matches}
-                kd={stats?.kd?.value}
-                winRate={stats?.standing?.value}
-                checked={checked}
-                disabled={!checked && selected.length >= MAX_COMPARED_LOADOUTS}
-                onChange={() => toggleSelection(snapshot.id)}
-              />
-            );
-          }
-
           const inCompare = tray?.builds.some(({ id }) => id === snapshot.id);
           const compareFull = tray?.builds.length === MAX_COMPARED_LOADOUTS;
           const addCompareLabel = compareFull ? 'Compare full' : '+ Compare';

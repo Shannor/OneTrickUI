@@ -81,7 +81,6 @@ const mockLoadout: Loadout = {
 
 describe('LoadoutHeaderActions', () => {
   afterEach(() => {
-    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 
@@ -117,7 +116,6 @@ describe('LoadoutHeaderActions', () => {
   });
 
   it('toggles the detail build and removes it only after a successful delete', async () => {
-    vi.stubEnv('ENABLE_GLOBAL_LOADOUT_COMPARE', 'true');
     const auth = makeAuthResponse({ id: 'user-1' });
     vi.mocked(getAuth).mockResolvedValue(auth);
     vi.mocked(deleteSnapshot)

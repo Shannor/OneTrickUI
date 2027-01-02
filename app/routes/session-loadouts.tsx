@@ -3,7 +3,6 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { Link, useFetcher, useLocation } from 'react-router';
 import { getAuth } from '~/.server/auth';
 import { optOutPublicCache } from '~/.server/cache-control';
-import { isGlobalLoadoutCompareEnabled } from '~/.server/global-loadout-compare';
 import { snapshotBelongsToProfile } from '~/.server/snapshots';
 import type { loader as mergePreviewLoader } from '~/actions/merge-loadout';
 import { getSnapshot } from '~/api';
@@ -29,7 +28,7 @@ export async function loader({ params, request, context }: Route.LoaderArgs) {
   const selection = parseLoadoutSelection(
     new URL(request.url).searchParams.get(LOADOUT_COMPARE_PARAM),
   );
-  if (selection.length === 0 || !isGlobalLoadoutCompareEnabled()) {
+  if (selection.length === 0) {
     return { compareSelection: undefined };
   }
 

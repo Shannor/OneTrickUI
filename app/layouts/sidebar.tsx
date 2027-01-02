@@ -354,9 +354,7 @@ export function Sidebar() {
           <LoadoutCompareStore
             key={signedInUserId}
             characterPath={
-              profileResponse?.type === 'owner' &&
-              profileResponse.globalLoadoutCompare &&
-              characterId
+              profileResponse?.type === 'owner' && characterId
                 ? `/profile/${profileResponse.profile.id}/c/${characterId}`
                 : undefined
             }

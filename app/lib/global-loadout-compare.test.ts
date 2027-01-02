@@ -20,6 +20,7 @@ describe('loadout comparison tray', () => {
   });
 
   it.each([
+    null,
     'https://other.example/profile/owner/c/hunter/metrics',
     `https://d2onetrick.com${character}`,
     `//d2onetrick.com${character}`,
@@ -27,11 +28,8 @@ describe('loadout comparison tray', () => {
     `${character}/../warlock/metrics`,
     `${character}/loadouts/compare/`,
     `${character}/loadouts/COMPARE`,
-  ])('returns to the library for an invalid origin %s', (origin) => {
-    expect(getCompareOrigin(origin, character, [])).toEqual({
-      href: `${character}/loadouts`,
-      label: 'Loadouts',
-    });
+  ])('rejects an unusable origin %s', (origin) => {
+    expect(getCompareOrigin(origin, character, [])).toBeNull();
   });
 
   it.each(['?view=all', '#matches', '?view=all#matches'])(

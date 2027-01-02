@@ -111,7 +111,7 @@ describe('deleteSnapshot action', () => {
 
     expect(response.status).toBe(302);
     expect(response.headers.get('Location')).toBe(
-      '/profile/user-auth-1/c/char-456/loadouts?toast=snapshot_deleted',
+      '/profile/user-auth-1/c/char-456/loadouts?toast=snapshot_deleted&deletedSnapshot=snap-123',
     );
   });
 
@@ -142,7 +142,7 @@ describe('deleteSnapshot action', () => {
 
     expect(response.status).toBe(302);
     expect(response.headers.get('Location')).toBe(
-      '/profile/user-auth-1/c/char-456/loadouts?kinetic=1001&mode=trials&toast=snapshot_deleted',
+      '/profile/user-auth-1/c/char-456/loadouts?kinetic=1001&mode=trials&toast=snapshot_deleted&deletedSnapshot=snap-123',
     );
   });
 
@@ -182,7 +182,7 @@ describe('deleteSnapshot action', () => {
 
       expect(response.status).toBe(302);
       expect(response.headers.get('Location')).toBe(
-        '/profile/user-auth-1/c/char-456/loadouts?toast=snapshot_deleted',
+        '/profile/user-auth-1/c/char-456/loadouts?toast=snapshot_deleted&deletedSnapshot=snap-123',
       );
     },
   );
@@ -217,7 +217,7 @@ describe('deleteSnapshot action', () => {
 
     expect(response.status).toBe(302);
     expect(response.headers.get('Location')).toBe(
-      '/profile/user-auth-1/c/char-456/loadouts?toast=snapshot_deleted',
+      '/profile/user-auth-1/c/char-456/loadouts?toast=snapshot_deleted&deletedSnapshot=snap-123',
     );
   });
 

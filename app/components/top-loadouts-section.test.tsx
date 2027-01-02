@@ -3,8 +3,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { startTransition, useState } from 'react';
 import { Outlet, RouterProvider, createMemoryRouter } from 'react-router';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { isGlobalLoadoutCompareEnabled } from '~/.server/global-loadout-compare';
+import { describe, expect, it, vi } from 'vitest';
 import type { CharacterSnapshot } from '~/api';
 import { LoadoutCompareStore } from '~/components/loadout-compare-store';
 import { CharacterLayout } from '~/layouts/character-layout';
@@ -61,17 +60,9 @@ function renderWithRouter(ui: React.ReactElement, isOwner = true) {
 }
 
 describe('TopLoadoutsSection', () => {
-  afterEach(() => vi.unstubAllEnvs());
-
-  it.each([
-    { enabled: false, isOwner: false },
-    { enabled: false, isOwner: true },
-    { enabled: true, isOwner: false },
-    { enabled: true, isOwner: true },
-  ])(
-    'only lets an owner toggle Compare when enabled ($enabled, owner $isOwner)',
-    async ({ enabled, isOwner }) => {
-      vi.stubEnv('ENABLE_GLOBAL_LOADOUT_COMPARE', String(enabled));
+  it.each([{ isOwner: false }, { isOwner: true }])(
+    'only lets an owner toggle Compare (owner $isOwner)',
+    async ({ isOwner }) => {
       const user = userEvent.setup();
       const onSelectLoadout = vi.fn();
       const characterPath = '/profile/user-1/c/char-1';
@@ -85,7 +76,6 @@ describe('TopLoadoutsSection', () => {
             type: 'owner',
             isSignedIn: true,
             auth: makeAuthResponse(),
-            globalLoadoutCompare: isGlobalLoadoutCompareEnabled(),
           }
         : { profile, type: 'viewer', isSignedIn: false };
       const router = createMemoryRouter(
@@ -132,7 +122,7 @@ describe('TopLoadoutsSection', () => {
       );
       render(<RouterProvider router={router} />);
 
-      if (enabled && isOwner) {
+      if (isOwner) {
         const toggle = screen.getByRole('button', { name: '+ Compare' });
         expect(toggle).toHaveAttribute('aria-pressed', 'false');
         await user.click(toggle);

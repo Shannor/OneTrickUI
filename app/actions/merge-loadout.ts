@@ -1,7 +1,6 @@
 import { isRouteErrorResponse } from 'react-router';
 import { getAuth } from '~/.server/auth';
 import { optOutPublicCache } from '~/.server/cache-control';
-import { isGlobalLoadoutCompareEnabled } from '~/.server/global-loadout-compare';
 import { getRequestLogger } from '~/.server/logger';
 import { isMergedBuildReviewEnabled } from '~/.server/merged-build-review';
 import { isSimilarityV2Enabled } from '~/.server/similarity-v2';
@@ -207,11 +206,7 @@ export async function action({
     }
 
     const characterId = formData.get('compareCharacterId');
-    if (
-      isGlobalLoadoutCompareEnabled() &&
-      typeof characterId === 'string' &&
-      /^[\w-]+$/.test(characterId)
-    ) {
+    if (typeof characterId === 'string' && /^[\w-]+$/.test(characterId)) {
       return {
         ok: true,
         compareCleanup: {

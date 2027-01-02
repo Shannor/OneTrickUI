@@ -974,7 +974,6 @@ const mergedGroups = [
 ];
 
 export function createFixtureApiServer() {
-  const compareEnabled = process.env.ENABLE_GLOBAL_LOADOUT_COMPARE === 'true';
   const unavailable = new Set();
   return http.createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://127.0.0.1');
@@ -1014,6 +1013,24 @@ export function createFixtureApiServer() {
       return sendJson(res, 200, [completedSession]);
     }
 
+    if (
+      pathname === `/users/${USER_ID}/characters/${HUNTER_ID}/equipped-build`
+    ) {
+      return sendJson(res, 200, {
+        checkedAt: firstSessionMatch.period,
+        weapons: [
+          {
+            itemHash: '882778888',
+            bucketHash: KINETIC_BUCKET,
+            name: 'Rose',
+            icon: '/logo.svg',
+            isExotic: false,
+          },
+        ],
+        exoticArmor: [],
+      });
+    }
+
     if (pathname === '/metrics/best-performing-loadouts') {
       return sendJson(res, 200, {
         items: overviewComparisonLoadouts.map(({ snapshot }) => snapshot),
@@ -1044,17 +1061,17 @@ export function createFixtureApiServer() {
       ) {
         return sendJson(res, 401, { message: 'Unauthorized' });
       }
-      const candidates = [...overviewComparisonLoadouts];
-      if (compareEnabled) {
-        const { matchesPlayed, kills, deaths, wins } =
-          comparisonStats[comparisonVariant.id];
-        candidates.push({
+      const { matchesPlayed, kills, deaths, wins } =
+        comparisonStats[comparisonVariant.id];
+      const candidates = [
+        ...overviewComparisonLoadouts,
+        {
           snapshot: comparisonVariant,
           matchesPlayed,
           kd: kills / deaths,
           winRate: wins / matchesPlayed,
-        });
-      }
+        },
+      ];
       const items = [];
       const unavailableSnapshotIds = [];
       for (const id of url.searchParams
@@ -1150,7 +1167,7 @@ export function createFixtureApiServer() {
     }
 
     if (pathname === `/snapshots/${SNAPSHOT_ID}`) {
-      if (compareEnabled && req.method === 'DELETE') {
+      if (req.method === 'DELETE') {
         unavailable.add(SNAPSHOT_ID);
         res.writeHead(204).end();
         return;
@@ -1159,7 +1176,6 @@ export function createFixtureApiServer() {
     }
 
     if (
-      compareEnabled &&
       pathname === `/snapshots/${SNAPSHOT_ID}/merge` &&
       req.method === 'POST'
     ) {
@@ -1184,7 +1200,7 @@ export function createFixtureApiServer() {
     }
 
     if (pathname === `/snapshots/${SNAPSHOT_ID}/similar`) {
-      if (compareEnabled && !unavailable.has(comparisonVariant.id)) {
+      if (!unavailable.has(comparisonVariant.id)) {
         return sendJson(res, 200, {
           target: snapshot,
           items: [
