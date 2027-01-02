@@ -9,12 +9,7 @@ const KNOWN_EXTERNAL_FONT_HOSTS = new Set([
   'fonts.googleapis.com',
   'fonts.gstatic.com',
 ]);
-const KNOWN_EXTERNAL_ANALYTICS_HOSTS = new Set([
-  'www.googletagmanager.com',
-  'www.google-analytics.com',
-  'region1.google-analytics.com',
-  'cdn.logr-in.com',
-]);
+const KNOWN_EXTERNAL_ANALYTICS_HOSTS = new Set(['cdn.logr-in.com']);
 
 const PLACEHOLDER_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"></svg>';

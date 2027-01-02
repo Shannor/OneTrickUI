@@ -15,6 +15,21 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
+    id: '2027-01-02',
+    date: 'January 2, 2027',
+    title: 'Lighter, Cookie-Free Analytics',
+    changes: [
+      {
+        type: 'improvement',
+        text: 'Switched site traffic insights to cookie-free analytics by removing third-party Google tracking scripts across the app.',
+      },
+      {
+        type: 'fix',
+        text: 'Signing out now starts a fresh anonymous session so later browsing is no longer linked to your previous account.',
+      },
+    ],
+  },
+  {
     id: '2027-01-01-compare-dock',
     date: 'January 1, 2027',
     title: 'Compare Your Loadouts as You Browse',

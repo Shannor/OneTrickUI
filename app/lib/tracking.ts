@@ -13,6 +13,21 @@ export interface UserTrackData {
 type LogRocketClient = typeof import('logrocket');
 
 let cachedLogRocketPromise: Promise<LogRocketClient | null> | null = null;
+let identifiedUserId: string | null = null;
+let trackSessionSeq = 0;
+
+function isTrackingEnabled(): boolean {
+  if (typeof window === 'undefined') {
+    return false;
+  }
+  if (
+    import.meta.env.DEV &&
+    import.meta.env.VITE_ENABLE_DEV_ANALYTICS !== 'true'
+  ) {
+    return false;
+  }
+  return true;
+}
 
 function loadLogRocket(): Promise<LogRocketClient | null> {
   if (!cachedLogRocketPromise) {
@@ -37,7 +52,7 @@ function loadLogRocket(): Promise<LogRocketClient | null> {
 }
 
 export async function initTracking(): Promise<void> {
-  if (typeof window === 'undefined') {
+  if (!isTrackingEnabled()) {
     return;
   }
   await loadLogRocket();
@@ -46,9 +61,25 @@ export async function initTracking(): Promise<void> {
 export async function trackUserSession(
   user: UserTrackData | null | undefined,
 ): Promise<void> {
-  if (typeof window === 'undefined' || !user?.id) {
+  if (!isTrackingEnabled()) {
     return;
   }
+
+  const seq = ++trackSessionSeq;
+
+  if (!user?.id) {
+    if (identifiedUserId === null) {
+      return;
+    }
+    const LogRocket = await loadLogRocket();
+    if (!LogRocket || seq !== trackSessionSeq || identifiedUserId === null) {
+      return;
+    }
+    identifiedUserId = null;
+    LogRocket.startNewSession();
+    return;
+  }
+
   const traits: Record<string, string | number | boolean> = {};
   if (user.name) {
     traits.name = user.name;
@@ -65,12 +96,20 @@ export async function trackUserSession(
   if (user.primaryMembershipId) {
     traits.primaryMembershipId = user.primaryMembershipId;
   }
+
   const LogRocket = await loadLogRocket();
-  LogRocket?.identify(user.id, traits);
+  if (!LogRocket || seq !== trackSessionSeq) {
+    return;
+  }
+  if (identifiedUserId !== null && identifiedUserId !== user.id) {
+    LogRocket.startNewSession();
+  }
+  identifiedUserId = user.id;
+  LogRocket.identify(user.id, traits);
 }
 
 export async function trackError(error: unknown): Promise<void> {
-  if (typeof window === 'undefined') {
+  if (!isTrackingEnabled()) {
     return;
   }
 
