@@ -1,7 +1,12 @@
 import { ExternalLink, GitMerge } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useFetcher } from 'react-router';
+import { getAuth } from '~/.server/auth';
+import { optOutPublicCache } from '~/.server/cache-control';
+import { isGlobalLoadoutCompareEnabled } from '~/.server/global-loadout-compare';
+import { snapshotBelongsToProfile } from '~/.server/snapshots';
 import type { loader as mergePreviewLoader } from '~/actions/merge-loadout';
+import { getSnapshot } from '~/api';
 import { CondensedLoadout } from '~/components/condensed-loadout';
 import { Empty } from '~/components/empty';
 import { LoadoutCompareToggle } from '~/components/loadout-compare-toggle';
@@ -10,9 +15,47 @@ import { Button } from '~/components/ui/button';
 import { useLoadoutCompareTray } from '~/hooks/use-loadout-compare-tray';
 import { useProfileData, useSessionData } from '~/hooks/use-route-loaders';
 import { buildSessionOgImageUrl } from '~/lib/og-url';
+import {
+  LOADOUT_COMPARE_PARAM,
+  parseLoadoutSelection,
+} from '~/lib/query-params';
 import { getSessionLoadoutCompatibilityKey } from '~/lib/session-loadout';
 
 import type { Route } from './+types/session-loadouts';
+
+export async function loader({ params, request, context }: Route.LoaderArgs) {
+  const selection = parseLoadoutSelection(
+    new URL(request.url).searchParams.get(LOADOUT_COMPARE_PARAM),
+  );
+  if (selection.length === 0 || !isGlobalLoadoutCompareEnabled()) {
+    return { compareSelection: undefined };
+  }
+
+  optOutPublicCache(context);
+  const { id: userId, characterId } = params;
+  const auth = await getAuth(request);
+  if (auth?.id !== userId) return { compareSelection: [] };
+
+  const snapshots = await Promise.all(
+    selection.map((snapshotId) =>
+      getSnapshot({ path: { snapshotId }, signal: request.signal }).catch(
+        () => undefined,
+      ),
+    ),
+  );
+
+  return {
+    compareSelection: snapshots.flatMap((result, index) => {
+      const snapshot = result?.data;
+      return snapshot &&
+        snapshot.id === selection[index] &&
+        !snapshot.mergedIntoId &&
+        snapshotBelongsToProfile(snapshot, userId, characterId)
+        ? [{ id: snapshot.id, name: snapshot.name }]
+        : [];
+    }),
+  };
+}
 
 export function SessionLoadouts({ params }: Route.ComponentProps) {
   const { loadouts, matches, session, path } = useSessionData();

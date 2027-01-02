@@ -21,6 +21,7 @@ import { action as mergeLoadoutAction } from '~/actions/merge-loadout';
 import {
   type CharacterSnapshot,
   type SessionLoadout,
+  getSnapshot,
   mergeSnapshots,
 } from '~/api';
 import { LoadoutCompareStore } from '~/components/loadout-compare-store';
@@ -42,14 +43,14 @@ import {
   makeSimilarityGearComparison,
   makeSnapshot,
 } from '~/test/loadout-fixtures';
-import { makeActionArgs } from '~/test/router-helpers';
+import { makeActionArgs, makeLoaderArgs } from '~/test/router-helpers';
 import {
   makeSession,
   makeSessionLoadout,
   makeSessionLoadoutWeapon,
 } from '~/test/session-fixtures';
 
-import { SessionLoadouts } from './session-loadouts';
+import { SessionLoadouts, loader } from './session-loadouts';
 
 type SessionLoadoutsProps = ComponentProps<typeof SessionLoadouts>;
 
@@ -62,7 +63,10 @@ const DEFAULT_PARAMS: SessionLoadoutsProps['params'] = {
 function makeSessionLoadoutsProps(
   params: SessionLoadoutsProps['params'] = DEFAULT_PARAMS,
 ): SessionLoadoutsProps {
-  return { params, loaderData: undefined } as SessionLoadoutsProps;
+  return {
+    params,
+    loaderData: { compareSelection: undefined },
+  } as SessionLoadoutsProps;
 }
 
 beforeAll(() => {
@@ -99,6 +103,7 @@ vi.mock('~/.server/auth', () => ({ getAuth: vi.fn() }));
 
 vi.mock('~/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('~/api')>()),
+  getSnapshot: vi.fn(),
   mergeSnapshots: vi.fn(),
 }));
 
@@ -304,6 +309,94 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
     expect(screen.getByRole('link', { name: 'Base Loadout' })).toBeVisible();
     expect(screen.queryByRole('button', { name: '+ Compare' })).toBeNull();
   });
+
+  it.each([
+    { saved: 'merged,primary,other', available: 'primary,other' },
+    { saved: 'merged', available: '' },
+  ])(
+    'restores only comparable builds from a saved session link ($saved)',
+    async ({ saved, available }) => {
+      vi.stubEnv('ENABLE_GLOBAL_LOADOUT_COMPARE', 'true');
+      vi.mocked(getAuth).mockResolvedValueOnce(
+        makeAuthResponse({ id: 'user-1' }),
+      );
+
+      const primary = makeLoadoutSnapshot({
+        id: 'primary',
+        name: 'Kept Build',
+      });
+      const merged = makeLoadoutSnapshot({
+        id: 'merged',
+        name: 'Merged Build',
+      });
+      const other = makeSnapshot({
+        id: 'other',
+        name: 'Build From Another Session',
+      });
+      const snapshots = new Map([
+        [primary.id, primary],
+        [merged.id, { ...merged, mergedIntoId: primary.id }],
+        [other.id, other],
+      ]);
+      vi.mocked(getSnapshot).mockImplementation(
+        async ({ path: { snapshotId } }) => apiOk(snapshots.get(snapshotId)!),
+      );
+      mockUseSessionData.mockReturnValue({
+        session: makeSession(),
+        loadouts: { primary: toLoadout(primary), merged: toLoadout(merged) },
+      });
+
+      const characterPath = '/profile/user-1/c/char-1';
+      const sessionPath = `${characterPath}/sessions/sess-1/loadouts`;
+      const router = createMemoryRouter(
+        [
+          {
+            path: sessionPath,
+            HydrateFallback: () => null,
+            element: (
+              <LoadoutCompareStore characterPath={characterPath}>
+                <CharacterComparison characterPath={characterPath} />
+              </LoadoutCompareStore>
+            ),
+            children: [
+              {
+                id: 'session-loadout',
+                index: true,
+                loader: ({ request }) =>
+                  loader(makeLoaderArgs({ request, params: DEFAULT_PARAMS })),
+                element: <SessionLoadouts {...makeSessionLoadoutsProps()} />,
+              },
+            ],
+          },
+        ],
+        { initialEntries: [`${sessionPath}?compare=${saved}`] },
+      );
+      render(<RouterProvider router={router} />);
+
+      expect(
+        await screen.findByRole('link', { name: 'Merged Build' }),
+      ).toBeVisible();
+      if (!available) {
+        expect(
+          screen.queryByRole('region', { name: 'Compare dock' }),
+        ).toBeNull();
+        return;
+      }
+
+      const dock = screen.getByRole('region', { name: 'Compare dock' });
+      expect(
+        within(dock).getByText('Build From Another Session'),
+      ).toBeInTheDocument();
+      expect(within(dock).queryByText('Merged Build')).toBeNull();
+      const compare = within(dock).getByRole('link', { name: 'Compare (2/3)' });
+      expect(
+        new URL(
+          compare.getAttribute('href')!,
+          'https://example.com',
+        ).searchParams.get('compare'),
+      ).toBe(available);
+    },
+  );
 
   it('excludes loadouts with different Subclass or weapons and disables Merge button when none are compatible', () => {
     const baseSnap = makeLoadoutSnapshot({
