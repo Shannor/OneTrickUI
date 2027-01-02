@@ -14,6 +14,7 @@ type LogRocketClient = typeof import('logrocket');
 
 let cachedLogRocketPromise: Promise<LogRocketClient | null> | null = null;
 let identifiedUserId: string | null = null;
+let trackSessionSeq = 0;
 
 function isTrackingEnabled(): boolean {
   if (typeof window === 'undefined') {
@@ -64,13 +65,18 @@ export async function trackUserSession(
     return;
   }
 
+  const seq = ++trackSessionSeq;
+
   if (!user?.id) {
     if (identifiedUserId === null) {
       return;
     }
-    identifiedUserId = null;
     const LogRocket = await loadLogRocket();
-    LogRocket?.startNewSession();
+    if (!LogRocket || seq !== trackSessionSeq || identifiedUserId === null) {
+      return;
+    }
+    identifiedUserId = null;
+    LogRocket.startNewSession();
     return;
   }
 
@@ -91,12 +97,11 @@ export async function trackUserSession(
     traits.primaryMembershipId = user.primaryMembershipId;
   }
 
-  const previousUserId = identifiedUserId;
   const LogRocket = await loadLogRocket();
-  if (!LogRocket) {
+  if (!LogRocket || seq !== trackSessionSeq) {
     return;
   }
-  if (previousUserId !== null && previousUserId !== user.id) {
+  if (identifiedUserId !== null && identifiedUserId !== user.id) {
     LogRocket.startNewSession();
   }
   identifiedUserId = user.id;

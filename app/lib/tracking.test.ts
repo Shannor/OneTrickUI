@@ -16,6 +16,26 @@ async function loadFreshTracking() {
   return import('./tracking');
 }
 
+async function loadTrackingWithDeferredLogRocket() {
+  let releaseImport!: () => void;
+  const importGate = new Promise<void>((resolve) => {
+    releaseImport = resolve;
+  });
+
+  vi.resetModules();
+  vi.doMock('logrocket', async () => {
+    await importGate;
+    return { default: LogRocket };
+  });
+
+  const tracking = await import('./tracking');
+  return { tracking, releaseImport };
+}
+
+function restoreLogRocketMock() {
+  vi.doMock('logrocket', () => ({ default: LogRocket }));
+}
+
 describe('tracking DEV gating', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -180,6 +200,65 @@ describe('trackUserSession', () => {
 
     expect(LogRocket.startNewSession).toHaveBeenCalledTimes(1);
     expect(LogRocket.identify).toHaveBeenCalledWith('user-456', {});
+  });
+
+  it('does not identify the former user if logout occurs while LogRocket is loading', async () => {
+    const { tracking, releaseImport } =
+      await loadTrackingWithDeferredLogRocket();
+
+    try {
+      const pendingSignIn = tracking.trackUserSession({
+        id: 'user-a',
+        displayName: 'Alpha',
+      });
+      await tracking.trackUserSession(null);
+
+      releaseImport();
+      await pendingSignIn;
+
+      expect(LogRocket.identify).not.toHaveBeenCalled();
+      expect(LogRocket.startNewSession).not.toHaveBeenCalled();
+
+      await tracking.trackUserSession({ id: 'user-b' });
+      expect(LogRocket.startNewSession).not.toHaveBeenCalled();
+      expect(LogRocket.identify).toHaveBeenCalledTimes(1);
+      expect(LogRocket.identify).toHaveBeenCalledWith('user-b', {});
+    } finally {
+      restoreLogRocketMock();
+    }
+  });
+
+  it('only identifies the latest user when accounts switch while LogRocket is loading', async () => {
+    const { tracking, releaseImport } =
+      await loadTrackingWithDeferredLogRocket();
+
+    try {
+      const firstSignIn = tracking.trackUserSession({ id: 'user-a' });
+      const secondSignIn = tracking.trackUserSession({ id: 'user-b' });
+
+      releaseImport();
+      await Promise.all([firstSignIn, secondSignIn]);
+
+      expect(LogRocket.identify).toHaveBeenCalledTimes(1);
+      expect(LogRocket.identify).toHaveBeenCalledWith('user-b', {});
+      expect(LogRocket.startNewSession).not.toHaveBeenCalled();
+    } finally {
+      restoreLogRocketMock();
+    }
+  });
+
+  it('starts a new session when logout and another sign-in race after a prior session', async () => {
+    const tracking = await loadFreshTracking();
+    await tracking.trackUserSession({ id: 'user-a' });
+    vi.clearAllMocks();
+
+    const logout = tracking.trackUserSession(null);
+    const nextSignIn = tracking.trackUserSession({ id: 'user-b' });
+    await Promise.all([logout, nextSignIn]);
+
+    expect(LogRocket.startNewSession).toHaveBeenCalledTimes(1);
+    expect(LogRocket.identify).toHaveBeenCalledTimes(1);
+    expect(LogRocket.identify).toHaveBeenCalledWith('user-b', {});
   });
 });
 
