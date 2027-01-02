@@ -645,6 +645,30 @@ const libraryLoadouts = [
   },
 ];
 
+const overviewComparisonLoadouts = [
+  { snapshot, matchesPlayed: 12, kd: 2, winRate: 0.75 },
+  {
+    snapshot: {
+      ...libraryLoadouts[1].snapshot,
+      mergedFromIds: [],
+      loadout: {
+        ...snapshot.loadout,
+        [KINETIC_BUCKET]: makeWeaponItem({
+          itemHash: 3504336176,
+          instanceId: 'inst-scout',
+          name: 'Hung Jury SR4',
+          itemType: 'Scout Rifle',
+          tierType: 5,
+          tierTypeName: 'Legendary',
+        }),
+      },
+    },
+    matchesPlayed: 10,
+    kd: 1.5,
+    winRate: 0.6,
+  },
+];
+
 const libraryFrameNames = {
   601: 'Adaptive Frame',
   602: 'Precision Frame',
@@ -891,17 +915,51 @@ export function createFixtureApiServer() {
 
     if (pathname === '/metrics/best-performing-loadouts') {
       return sendJson(res, 200, {
-        items: [snapshot],
-        count: { [SNAPSHOT_ID]: 12 },
-        stats: {
-          [SNAPSHOT_ID]: {
-            kills: 180,
-            deaths: 90,
-            assists: 60,
-            wins: 9,
-            losses: 3,
-          },
-        },
+        items: overviewComparisonLoadouts.map(({ snapshot }) => snapshot),
+        count: Object.fromEntries(
+          overviewComparisonLoadouts.map(({ snapshot, matchesPlayed }) => [
+            snapshot.id,
+            matchesPlayed,
+          ]),
+        ),
+        stats: Object.fromEntries(
+          overviewComparisonLoadouts.map(({ snapshot, kd, winRate }) => [
+            snapshot.id,
+            { kd: { value: kd }, standing: { value: winRate } },
+          ]),
+        ),
+      });
+    }
+
+    if (
+      pathname ===
+      `/users/${USER_ID}/characters/${HUNTER_ID}/loadout-comparison`
+    ) {
+      if (req.headers.authorization !== 'Bearer smoke-access-token') {
+        return sendJson(res, 401, { message: 'Unauthorized' });
+      }
+      const items = [];
+      const unavailableSnapshotIds = [];
+      for (const id of url.searchParams.getAll('snapshotIds')) {
+        const item = overviewComparisonLoadouts.find(
+          ({ snapshot }) => snapshot.id === id,
+        );
+        if (item) items.push(item);
+        else unavailableSnapshotIds.push(id);
+      }
+      return sendJson(res, 200, {
+        items,
+        unavailableSnapshotIds,
+        splits: items.map(({ snapshot, matchesPlayed, kd, winRate }) => ({
+          snapshotId: snapshot.id,
+          map: 'Javelin-4',
+          gameMode: 'trials',
+          fireteamContext: 'solo',
+          matchesPlayed,
+          wins: Math.round(matchesPlayed * winRate),
+          kills: matchesPlayed * 10 * kd,
+          deaths: matchesPlayed * 10,
+        })),
       });
     }
 
