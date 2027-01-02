@@ -606,6 +606,10 @@ test.describe('SSR smoke journeys', () => {
     page,
   }) => {
     await page.clock.setFixedTime(new Date('2026-12-20T18:00:00Z'));
+    const login = await page.request.get('/oauth?code=smoke-owner', {
+      maxRedirects: 0,
+    });
+    expect(login.status()).toBe(302);
     const guards = await attachRuntimeGuards(page);
 
     const response = await page.goto(
@@ -620,6 +624,12 @@ test.describe('SSR smoke journeys', () => {
       name: 'Filter by known gear',
     });
     await expect(launchpad).toBeVisible();
+    await page.getByRole('button', { name: 'All Time', exact: true }).click();
+    await page.getByRole('button', { name: 'This Month', exact: true }).click();
+    await expect(page).toHaveURL(
+      (url) => url.searchParams.get('time') === 'one-month',
+    );
+
     await launchpad
       .getByRole('button', { name: /View all 4 matches/i })
       .click();
@@ -638,19 +648,20 @@ test.describe('SSR smoke journeys', () => {
       (url) => url.searchParams.get('mapSearch') === 'Javelin',
     );
 
-    await page.getByRole('button', { name: 'All Time', exact: true }).click();
-    await page.getByRole('button', { name: 'This Month', exact: true }).click();
-    await expect(page).toHaveURL(
-      (url) => url.searchParams.get('time') === 'one-month',
-    );
-
-    const mobileMode = page.getByRole('combobox', { name: 'Game Mode' });
-    if (await mobileMode.isVisible()) {
-      await mobileMode.click();
-      await page.getByRole('option', { name: 'Trials', exact: true }).click();
+    const modeTabs = page.getByRole('group', { name: 'Filter by game mode' });
+    const trials = modeTabs.getByRole('button', { name: 'Trials' });
+    await expect(
+      modeTabs.getByRole('button', { name: 'All', exact: true }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    if (page.viewportSize()?.width === 390) {
+      await trials.tap();
     } else {
-      await page.getByRole('button', { name: 'Trials', exact: true }).click();
+      await modeTabs.getByRole('button', { name: 'Competitive' }).focus();
+      await page.keyboard.press('Tab');
+      await expect(trials).toBeFocused();
+      await page.keyboard.press('Enter');
     }
+    await expect(trials).toHaveAttribute('aria-pressed', 'true');
     await expect(page).toHaveURL(
       (url) => url.searchParams.get('mode') === 'trials',
     );

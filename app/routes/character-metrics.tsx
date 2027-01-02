@@ -18,12 +18,13 @@ import {
   CharacterMetricsWindowEmptyState,
 } from '~/components/character-metrics';
 import { Empty } from '~/components/empty';
-import { MetricsFilterBar } from '~/components/metrics-filter-bar';
+import { GameModeTabs } from '~/components/game-mode-tabs';
 import { MetricsGearLaunchpad } from '~/components/metrics-gear-launchpad';
 import { MetricsWeaponFunnel } from '~/components/metrics-weapon-funnel';
 import { ShareLinkButton } from '~/components/share-link-button';
 import { TelemetryTruncationNotice } from '~/components/telemetry-truncation-notice';
 import { Button } from '~/components/ui/button';
+import { DateRangePicker } from '~/components/ui/date-range-picker';
 import { useMetricsGearFilters } from '~/hooks/use-metrics-gear-filters';
 import { useMetricsUrlFilters } from '~/hooks/use-metrics-url-filters';
 import { useOptionalProfileData } from '~/hooks/use-route-loaders';
@@ -493,13 +494,18 @@ export function CharacterMetrics({ loaderData, params }: Route.ComponentProps) {
           )}
 
           <div className="flex flex-col gap-3">
-            <MetricsFilterBar
-              time={time}
-              onTimeChange={setTime}
-              gameMode={gameMode}
-              onGameModeChange={setGameMode}
-              className="min-[360px]:grid min-[360px]:grid-cols-2 sm:flex"
-            />
+            <div className="flex min-w-0 flex-col gap-2 lg:flex-row lg:items-center lg:gap-3">
+              <GameModeTabs
+                mode={gameMode}
+                onModeChange={setGameMode}
+                className="lg:flex-1"
+              />
+              <DateRangePicker
+                value={time}
+                onValueChange={setTime}
+                className="w-full lg:w-auto"
+              />
+            </div>
             {isStepTwo && (
               <CharacterMetricsStepTwoToolbar
                 gearFilters={gearFilters}
