@@ -1,9 +1,15 @@
 import { redirect } from 'react-router';
 import { getAuth } from '~/.server/auth';
+import { isGlobalLoadoutCompareEnabled } from '~/.server/global-loadout-compare';
 import { getRequestLogger } from '~/.server/logger';
 import { deleteSnapshot } from '~/api';
+import { DELETED_SNAPSHOT_PARAM } from '~/lib/global-loadout-compare';
+import {
+  LOADOUT_COMPARE_PARAM,
+  parseLoadoutSelection,
+} from '~/lib/query-params';
 
-import type { Route } from '../../.react-router/types/app/routes/+types/sessions.ts';
+import type { Route } from './+types/delete-snapshot';
 
 export async function action({ request, context }: Route.ActionArgs) {
   const log = getRequestLogger(context);
@@ -67,6 +73,7 @@ export async function action({ request, context }: Route.ActionArgs) {
       auth.id,
       characterId,
       new URL(request.url).origin,
+      isGlobalLoadoutCompareEnabled() ? snapshotId.toString() : undefined,
     ),
   );
 }
@@ -78,6 +85,7 @@ function resolveDeleteRedirect(
   authId: string,
   characterId: FormDataEntryValue | null,
   origin: string,
+  deletedSnapshotId?: string,
 ): string {
   const rawCharacterId = characterId?.toString();
   const safeCharacterId =
@@ -103,6 +111,18 @@ function resolveDeleteRedirect(
     }
   }
   target.searchParams.set('toast', 'snapshot_deleted');
+  if (safeCharacterId && deletedSnapshotId) {
+    const ids = target.searchParams.get(LOADOUT_COMPARE_PARAM);
+    if (ids !== null) {
+      target.searchParams.set(
+        LOADOUT_COMPARE_PARAM,
+        parseLoadoutSelection(ids)
+          .filter((id) => id !== deletedSnapshotId)
+          .join(','),
+      );
+    }
+    target.searchParams.set(DELETED_SNAPSHOT_PARAM, deletedSnapshotId);
+  }
   if (target.origin !== origin || !/^\/(?![/\\])/.test(target.pathname)) {
     return `${profilePath}?toast=snapshot_deleted`;
   }

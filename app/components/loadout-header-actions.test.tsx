@@ -1,13 +1,37 @@
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { RouterProvider } from 'react-router';
-import { describe, expect, it, vi } from 'vitest';
-import type { Loadout } from '~/api';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { Outlet, RouterProvider, createMemoryRouter } from 'react-router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { getAuth } from '~/.server/auth';
+import { action as deleteSnapshotAction } from '~/actions/delete-snapshot';
+import { type Loadout, deleteSnapshot } from '~/api';
+import { LoadoutCompareStore } from '~/components/loadout-compare-store';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import { HELMET_BUCKET, KINETIC_BUCKET } from '~/hooks/use-loadout';
-import { createProfileTestRouter } from '~/test/router-helpers';
+import { CharacterComparison } from '~/layouts/character-layout';
+import {
+  apiError,
+  apiOk,
+  makeAuthResponse,
+  makeOneTrickError,
+  makeProfile,
+} from '~/test/api-helpers';
+import { createProfileTestRouter, makeActionArgs } from '~/test/router-helpers';
 
 import { LoadoutHeaderActions } from './loadout-header-actions';
+
+vi.mock('~/.server/auth', () => ({ getAuth: vi.fn() }));
+vi.mock('~/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/api')>()),
+  deleteSnapshot: vi.fn(),
+}));
 
 const mockLoadout: Loadout = {
   [KINETIC_BUCKET]: {
@@ -55,6 +79,11 @@ const mockLoadout: Loadout = {
 };
 
 describe('LoadoutHeaderActions', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
   function renderActions({
     isOwner,
     ...props
@@ -78,6 +107,101 @@ describe('LoadoutHeaderActions', () => {
     expect(
       screen.getByRole('button', { name: /delete loadout/i }),
     ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: '+ Compare' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('toggles the detail build and removes it only after a successful delete', async () => {
+    vi.stubEnv('ENABLE_GLOBAL_LOADOUT_COMPARE', 'true');
+    const auth = makeAuthResponse({ id: 'user-1' });
+    vi.mocked(getAuth).mockResolvedValue(auth);
+    vi.mocked(deleteSnapshot)
+      .mockResolvedValueOnce(
+        apiError(makeOneTrickError({ message: 'Delete failed' }), 500),
+      )
+      .mockResolvedValueOnce(apiOk(undefined, 204));
+    const characterPath = '/profile/user-1/c/char-1';
+    const detailPath = `${characterPath}/loadouts/snap-1`;
+    const id = 'routes/profile-state';
+    const profileData = {
+      type: 'owner',
+      isSignedIn: true,
+      profile: makeProfile({ id: auth.id }),
+      auth,
+    };
+    const router = createMemoryRouter(
+      [
+        {
+          id,
+          loader: () => profileData,
+          element: (
+            <LoadoutCompareStore characterPath={characterPath}>
+              <Outlet />
+            </LoadoutCompareStore>
+          ),
+          children: [
+            {
+              element: <CharacterComparison characterPath={characterPath} />,
+              children: [
+                {
+                  path: detailPath,
+                  element: (
+                    <TooltipProvider>
+                      <LoadoutHeaderActions
+                        snapshotId="snap-1"
+                        snapshotName="Primary"
+                        characterId="char-1"
+                        userId="user-1"
+                      />
+                    </TooltipProvider>
+                  ),
+                },
+                {
+                  path: `${characterPath}/loadouts`,
+                  element: <h1>Loadout library</h1>,
+                },
+              ],
+            },
+            {
+              path: '/action/delete-snapshot',
+              action: ({ request }) =>
+                deleteSnapshotAction(makeActionArgs({ request })),
+            },
+          ],
+        },
+      ],
+      {
+        initialEntries: [detailPath],
+        hydrationData: { loaderData: { [id]: profileData } },
+      },
+    );
+    const user = userEvent.setup();
+    render(<RouterProvider router={router} />);
+
+    await user.click(screen.getByRole('button', { name: '+ Compare' }));
+    expect(
+      screen.getByRole('button', { name: 'In Compare', pressed: true }),
+    ).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'In Compare' }));
+    expect(
+      screen.queryByRole('region', { name: 'Compare dock' }),
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '+ Compare' }));
+
+    await user.click(screen.getByRole('button', { name: 'Delete Loadout' }));
+    const dialog = within(screen.getByRole('dialog'));
+    await user.click(dialog.getByRole('button', { name: 'Delete Loadout' }));
+    expect(await dialog.findByRole('alert')).toHaveTextContent('Delete failed');
+    expect(screen.getByText('Primary')).toBeInTheDocument();
+
+    await user.click(dialog.getByRole('button', { name: 'Delete Loadout' }));
+    expect(
+      await screen.findByRole('heading', { name: 'Loadout library' }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole('region', { name: 'Compare dock' }),
+    ).not.toBeInTheDocument();
   });
 
   it('renders share button when shareUrl is provided', () => {
@@ -92,11 +216,10 @@ describe('LoadoutHeaderActions', () => {
 
   it('copies share link when share button is clicked', async () => {
     const writeTextMock = vi.fn().mockResolvedValue(undefined);
-    Object.assign(navigator, {
-      clipboard: {
-        writeText: writeTextMock,
-      },
-    });
+    userEvent.setup();
+    vi.spyOn(navigator.clipboard, 'writeText').mockImplementation(
+      writeTextMock,
+    );
 
     renderActions({
       isOwner: false,
@@ -153,11 +276,10 @@ describe('LoadoutHeaderActions', () => {
 
   it('copies DIM search query and shows tooltip feedback when Copy DIM Query is clicked', async () => {
     const writeTextMock = vi.fn().mockResolvedValue(undefined);
-    Object.assign(navigator, {
-      clipboard: {
-        writeText: writeTextMock,
-      },
-    });
+    userEvent.setup();
+    vi.spyOn(navigator.clipboard, 'writeText').mockImplementation(
+      writeTextMock,
+    );
 
     renderActions({
       isOwner: true,
@@ -182,11 +304,10 @@ describe('LoadoutHeaderActions', () => {
     const writeTextMock = vi
       .fn()
       .mockRejectedValue(new Error('Clipboard unavailable'));
-    Object.assign(navigator, {
-      clipboard: {
-        writeText: writeTextMock,
-      },
-    });
+    userEvent.setup();
+    vi.spyOn(navigator.clipboard, 'writeText').mockImplementation(
+      writeTextMock,
+    );
 
     renderActions({
       isOwner: true,

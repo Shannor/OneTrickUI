@@ -3,6 +3,7 @@ import { Copy, ExternalLink, Share2, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import type { Loadout } from '~/api';
 import { DeleteSnapshotDialog } from '~/components/delete-snapshot-dialog';
+import { LoadoutCompareToggle } from '~/components/loadout-compare-toggle';
 import { Button } from '~/components/ui/button';
 import {
   Tooltip,
@@ -10,7 +11,9 @@ import {
   TooltipTrigger,
 } from '~/components/ui/tooltip';
 import { buildDimSearchQuery } from '~/hooks/use-loadout';
+import { useLoadoutCompareTray } from '~/hooks/use-loadout-compare-tray';
 import { useProfileData } from '~/hooks/use-route-loaders';
+import { LOADOUT_COMPARE_PARAM } from '~/lib/query-params';
 
 export interface LoadoutHeaderActionsProps {
   snapshotId: string;
@@ -34,9 +37,22 @@ export function LoadoutHeaderActions({
   dimLoadoutUrl,
 }: LoadoutHeaderActionsProps) {
   const { isOwner } = useProfileData();
+  const tray = useLoadoutCompareTray();
   const [copyStatus, setCopyStatus] = useState('');
   const [dimCopyStatus, setDimCopyStatus] = useState('');
   const dimQuery = buildDimSearchQuery(loadout);
+  let deleteRedirect = redirectTo;
+  if (tray && redirectTo) {
+    const [pathname, search] = redirectTo.split('?');
+    const params = new URLSearchParams(search);
+    if (params.has(LOADOUT_COMPARE_PARAM)) {
+      params.set(
+        LOADOUT_COMPARE_PARAM,
+        tray.builds.map(({ id }) => id).join(','),
+      );
+      deleteRedirect = `${pathname}?${params}`;
+    }
+  }
 
   const handleCopy = async () => {
     if (!shareUrl) return;
@@ -136,6 +152,10 @@ export function LoadoutHeaderActions({
       )}
 
       {isOwner && (
+        <LoadoutCompareToggle build={{ id: snapshotId, name: snapshotName }} />
+      )}
+
+      {isOwner && (
         <Tooltip disableTapTrigger>
           <TooltipTrigger asChild>
             <span className="inline-flex">
@@ -144,7 +164,7 @@ export function LoadoutHeaderActions({
                 snapshotName={snapshotName}
                 characterId={characterId}
                 userId={userId}
-                redirectTo={redirectTo}
+                redirectTo={deleteRedirect}
                 trigger={
                   <Button
                     variant="ghost"

@@ -1,6 +1,7 @@
 import { isRouteErrorResponse } from 'react-router';
 import { getAuth } from '~/.server/auth';
 import { optOutPublicCache } from '~/.server/cache-control';
+import { isGlobalLoadoutCompareEnabled } from '~/.server/global-loadout-compare';
 import { getRequestLogger } from '~/.server/logger';
 import { isMergedBuildReviewEnabled } from '~/.server/merged-build-review';
 import { isSimilarityV2Enabled } from '~/.server/similarity-v2';
@@ -8,6 +9,7 @@ import { getCachedSimilarSnapshots } from '~/.server/snapshots';
 import { getSessionDetail, getSnapshot, mergeSnapshots } from '~/api';
 import type { MergeGearComparison } from '~/components/merge-loadout/merge-loadout-utils';
 import { areSnapshotsCompatible } from '~/hooks/use-loadout';
+import type { SimilarLoadoutMergeResult } from '~/lib/global-loadout-compare';
 import { getSessionLoadoutCompatibilityKey } from '~/lib/session-loadout';
 
 import type { Route } from './+types/merge-loadout';
@@ -114,7 +116,10 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   };
 }
 
-export async function action({ request, context }: Route.ActionArgs) {
+export async function action({
+  request,
+  context,
+}: Route.ActionArgs): Promise<SimilarLoadoutMergeResult> {
   const log = getRequestLogger(context);
   log.set({ action: 'mergeLoadout', route: 'actions/merge-loadout' });
   const formData = await request.formData();
@@ -187,14 +192,12 @@ export async function action({ request, context }: Route.ActionArgs) {
       },
     });
 
-    if (result?.error) {
-      const errorMessage =
-        (result.error as { message?: string })?.message ||
-        'Failed to merge loadouts';
+    if (result?.error || result?.data !== true) {
+      const errorMessage = result?.error?.message || 'Failed to merge loadouts';
       log.error('Failed to merge loadouts', {
         loadoutMerge: {
           baseLoadoutId,
-          error: result.error,
+          error: result?.error,
         },
       });
       return {
@@ -203,6 +206,20 @@ export async function action({ request, context }: Route.ActionArgs) {
       };
     }
 
+    const characterId = formData.get('compareCharacterId');
+    if (
+      isGlobalLoadoutCompareEnabled() &&
+      typeof characterId === 'string' &&
+      /^[\w-]+$/.test(characterId)
+    ) {
+      return {
+        ok: true,
+        compareCleanup: {
+          characterPath: `/profile/${auth.id}/c/${characterId}`,
+          sourceIds: sourceSnapshotIds,
+        },
+      };
+    }
     return { ok: true };
   } catch (err) {
     const errorMessage =

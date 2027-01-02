@@ -4,10 +4,11 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import {
   type ActionFunctionArgs,
+  Outlet,
   RouterProvider,
   createMemoryRouter,
 } from 'react-router';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getAuth } from '~/.server/auth';
 import { action as mergeLoadoutAction } from '~/actions/merge-loadout';
 import {
@@ -20,6 +21,8 @@ import {
   type Socket,
   mergeSnapshots,
 } from '~/api';
+import { LoadoutCompareStore } from '~/components/loadout-compare-store';
+import { LoadoutCompareToggle } from '~/components/loadout-compare-toggle';
 import {
   CHEST_BUCKET,
   ENERGY_BUCKET,
@@ -28,6 +31,7 @@ import {
   POWER_BUCKET,
   SUBCLASS_BUCKET,
 } from '~/hooks/use-loadout';
+import { CharacterComparison } from '~/layouts/character-layout';
 import {
   apiError,
   apiOk,
@@ -65,6 +69,8 @@ vi.mock('~/components/ui/sonner', () => ({
     error: vi.fn(),
   },
 }));
+
+afterEach(() => vi.unstubAllEnvs());
 
 const mockAuth = makeAuthResponse({
   refreshToken: 'refresh-token',
@@ -571,6 +577,95 @@ describe('SimilarLoadoutsView', () => {
       'href',
       '/profile/user-1/c/char-1/loadouts/cand-base',
     );
+  });
+
+  it('keeps compare independent from merge selection and clears merged candidates after success', async () => {
+    vi.stubEnv('ENABLE_GLOBAL_LOADOUT_COMPARE', 'true');
+    vi.mocked(getAuth).mockResolvedValue(makeAuthResponse({ id: 'user-1' }));
+    vi.mocked(mergeSnapshots)
+      .mockResolvedValueOnce(
+        apiError(makeOneTrickError({ message: 'Merge failed' }), 500),
+      )
+      .mockResolvedValueOnce(apiOk(true));
+    const characterPath = '/profile/user-1/c/char-1';
+    const similarPath = `${characterPath}/loadouts/target-1/similar`;
+    const router = createMemoryRouter(
+      [
+        {
+          element: (
+            <LoadoutCompareStore characterPath={characterPath}>
+              <Outlet />
+            </LoadoutCompareStore>
+          ),
+          children: [
+            {
+              element: <CharacterComparison characterPath={characterPath} />,
+              children: [
+                {
+                  path: similarPath,
+                  element: (
+                    <>
+                      <LoadoutCompareToggle
+                        build={{ id: 'target-1', name: 'Primary' }}
+                      />
+                      <LoadoutCompareToggle
+                        build={{ id: 'other', name: 'Other build' }}
+                      />
+                      <SimilarLoadoutsView
+                        initialData={mockInitialData}
+                        characterId="char-1"
+                      />
+                    </>
+                  ),
+                },
+              ],
+            },
+            makeMergeActionRoute(),
+          ],
+        },
+      ],
+      { initialEntries: [similarPath] },
+    );
+    const user = userEvent.setup();
+    render(<RouterProvider router={router} />);
+
+    const high = within(screen.getByTestId('similar-candidate-cand-high'));
+    const base = within(screen.getByTestId('similar-candidate-cand-base'));
+    const checkbox = high.getByRole('checkbox');
+    await user.click(high.getByRole('button', { name: '+ Compare' }));
+    expect(checkbox).not.toBeChecked();
+    expect(
+      screen.getByRole('button', { name: 'Merge Selected (0)' }),
+    ).toBeDisabled();
+    await user.click(base.getByRole('button', { name: '+ Compare' }));
+    await user.click(screen.getAllByRole('button', { name: '+ Compare' })[0]);
+    expect(screen.getByRole('button', { name: 'Compare full' })).toBeDisabled();
+    expect(
+      high.getByRole('button', { name: 'In Compare', pressed: true }),
+    ).toBeEnabled();
+
+    await user.click(checkbox);
+    const merge = screen.getByRole('button', { name: 'Merge Selected (1)' });
+    await user.click(merge);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Merge failed');
+    expect(
+      high.getByRole('button', { name: 'In Compare', pressed: true }),
+    ).toBeVisible();
+
+    await user.click(merge);
+    await waitFor(() =>
+      expect(
+        high.getByRole('button', { name: '+ Compare', pressed: false }),
+      ).toBeVisible(),
+    );
+    expect(
+      base.getByRole('button', { name: 'In Compare', pressed: true }),
+    ).toBeVisible();
+    const dock = within(screen.getByRole('region', { name: 'Compare dock' }));
+    expect(dock.getByText('Primary')).toBeInTheDocument();
+    expect(
+      dock.queryByText(highCandidateSnapshot.name!),
+    ).not.toBeInTheDocument();
   });
 
   it('submitting all candidates merges into the primary target and navigates to its overview page', async () => {

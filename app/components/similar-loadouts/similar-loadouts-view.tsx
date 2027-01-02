@@ -14,6 +14,11 @@ import { Button } from '~/components/ui/button';
 import { toast } from '~/components/ui/sonner';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import { useClassStats } from '~/hooks/use-loadout';
+import { useLoadoutCompareTray } from '~/hooks/use-loadout-compare-tray';
+import {
+  SIMILAR_LOADOUT_MERGE_FETCHER,
+  type SimilarLoadoutMergeResult,
+} from '~/lib/global-loadout-compare';
 import { cn } from '~/lib/utils';
 
 import {
@@ -68,7 +73,10 @@ export function SimilarLoadoutsView({
   mergedBuildReviewEnabled = false,
 }: SimilarLoadoutsViewProps) {
   const requiresConfirmation = similarityV2Enabled || mergedBuildReviewEnabled;
-  const fetcher = useFetcher<{ ok: boolean; error?: string }>();
+  const tray = useLoadoutCompareTray();
+  const fetcher = useFetcher<SimilarLoadoutMergeResult>({
+    key: tray ? SIMILAR_LOADOUT_MERGE_FETCHER : undefined,
+  });
   const navigate = useNavigate();
 
   const target = initialData?.target ?? null;
@@ -237,6 +245,7 @@ export function SimilarLoadoutsView({
     formData.set('baseLoadoutId', target.id);
     // Serialize as a single field so multi-select merges avoid duplicate form keys blocked by Cloud Armor WAF.
     formData.set('sourceSnapshotIds', selectedIds.join(','));
+    if (tray && characterId) formData.set('compareCharacterId', characterId);
     setSubmittedTargetId(target.id);
     mergeContextRef.current = {
       mergedAll: items.length > 0 && selectedIds.length >= items.length,

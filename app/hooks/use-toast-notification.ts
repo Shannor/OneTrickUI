@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { toast } from '~/components/ui/sonner';
+import { DELETED_SNAPSHOT_PARAM } from '~/lib/global-loadout-compare';
 
 const TOAST_MESSAGES: Record<string, string> = {
   session_deleted: 'Session deleted successfully',
@@ -27,6 +28,8 @@ export function useToastNotification() {
     // Remove toast query param from URL while keeping other search params
     const newParams = new URLSearchParams(searchParams);
     newParams.delete('toast');
+    if (toastParam === 'snapshot_deleted')
+      newParams.delete(DELETED_SNAPSHOT_PARAM);
 
     const searchString = newParams.toString();
     const newUrl = searchString
