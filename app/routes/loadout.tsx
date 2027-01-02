@@ -394,6 +394,7 @@ export function Loadout({ loaderData }: Route.ComponentProps) {
           <LoadoutHeaderActions
             snapshotId={snapshot.id}
             snapshotName={snapshot.name}
+            compareSnapshot={snapshot}
             characterId={characterId}
             userId={profile?.id}
             redirectTo={loadoutsReturnTo}

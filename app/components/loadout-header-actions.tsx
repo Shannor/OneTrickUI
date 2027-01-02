@@ -3,7 +3,10 @@ import { Copy, ExternalLink, Share2, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import type { Loadout } from '~/api';
 import { DeleteSnapshotDialog } from '~/components/delete-snapshot-dialog';
-import { LoadoutCompareToggle } from '~/components/loadout-compare-toggle';
+import {
+  type CompareSnapshot,
+  LoadoutCompareToggle,
+} from '~/components/loadout-compare-toggle';
 import { Button } from '~/components/ui/button';
 import {
   Tooltip,
@@ -18,6 +21,7 @@ import { LOADOUT_COMPARE_PARAM } from '~/lib/query-params';
 export interface LoadoutHeaderActionsProps {
   snapshotId: string;
   snapshotName?: string;
+  compareSnapshot?: CompareSnapshot;
   characterId?: string;
   userId?: string;
   redirectTo?: string;
@@ -29,6 +33,7 @@ export interface LoadoutHeaderActionsProps {
 export function LoadoutHeaderActions({
   snapshotId,
   snapshotName,
+  compareSnapshot,
   characterId,
   userId,
   redirectTo,
@@ -151,8 +156,8 @@ export function LoadoutHeaderActions({
         </Tooltip>
       )}
 
-      {isOwner && (
-        <LoadoutCompareToggle build={{ id: snapshotId, name: snapshotName }} />
+      {isOwner && compareSnapshot && (
+        <LoadoutCompareToggle snapshot={compareSnapshot} />
       )}
 
       {isOwner && (

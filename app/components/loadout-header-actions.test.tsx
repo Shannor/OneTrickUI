@@ -122,6 +122,7 @@ describe('LoadoutHeaderActions', () => {
       )
       .mockResolvedValueOnce(apiOk(undefined, 204));
     const characterPath = '/profile/user-1/c/char-1';
+    const libraryPath = `${characterPath}/loadouts`;
     const detailPath = `${characterPath}/loadouts/snap-1`;
     const id = 'routes/profile-state';
     const profileData = {
@@ -151,14 +152,21 @@ describe('LoadoutHeaderActions', () => {
                       <LoadoutHeaderActions
                         snapshotId="snap-1"
                         snapshotName="Primary"
+                        compareSnapshot={{
+                          id: 'snap-1',
+                          name: 'Primary',
+                          characterId: 'char-1',
+                          userId: 'user-1',
+                        }}
                         characterId="char-1"
                         userId="user-1"
+                        redirectTo={`${libraryPath}?mode=trials&compare=snap-1`}
                       />
                     </TooltipProvider>
                   ),
                 },
                 {
-                  path: `${characterPath}/loadouts`,
+                  path: libraryPath,
                   element: <h1>Loadout library</h1>,
                 },
               ],
@@ -202,6 +210,9 @@ describe('LoadoutHeaderActions', () => {
     expect(
       screen.queryByRole('region', { name: 'Compare dock' }),
     ).not.toBeInTheDocument();
+    const params = new URLSearchParams(router.state.location.search);
+    expect(params.has('compare')).toBe(false);
+    expect(params.get('mode')).toBe('trials');
   });
 
   it('renders share button when shareUrl is provided', () => {

@@ -149,7 +149,7 @@ export function SimilarLoadoutCandidateCard({
       </div>
 
       <LoadoutCompareToggle
-        build={{ id: snapshot.id, name: snapshot.name }}
+        snapshot={snapshot}
         disabled={isMerging}
         className="self-start"
       />

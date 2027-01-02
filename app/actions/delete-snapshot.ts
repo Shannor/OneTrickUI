@@ -114,12 +114,14 @@ function resolveDeleteRedirect(
   if (safeCharacterId && deletedSnapshotId) {
     const ids = target.searchParams.get(LOADOUT_COMPARE_PARAM);
     if (ids !== null) {
-      target.searchParams.set(
-        LOADOUT_COMPARE_PARAM,
-        parseLoadoutSelection(ids)
-          .filter((id) => id !== deletedSnapshotId)
-          .join(','),
+      const remaining = parseLoadoutSelection(ids).filter(
+        (id) => id !== deletedSnapshotId,
       );
+      if (remaining.length > 0) {
+        target.searchParams.set(LOADOUT_COMPARE_PARAM, remaining.join(','));
+      } else {
+        target.searchParams.delete(LOADOUT_COMPARE_PARAM);
+      }
     }
     target.searchParams.set(DELETED_SNAPSHOT_PARAM, deletedSnapshotId);
   }

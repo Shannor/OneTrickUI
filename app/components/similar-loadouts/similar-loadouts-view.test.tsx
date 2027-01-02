@@ -579,7 +579,7 @@ describe('SimilarLoadoutsView', () => {
     );
   });
 
-  it('keeps compare independent from merge selection and clears merged candidates after success', async () => {
+  it('keeps compare independent from merge selection and preserves remaining builds on refresh after a partial merge', async () => {
     vi.stubEnv('ENABLE_GLOBAL_LOADOUT_COMPARE', 'true');
     vi.mocked(getAuth).mockResolvedValue(makeAuthResponse({ id: 'user-1' }));
     vi.mocked(mergeSnapshots)
@@ -589,55 +589,86 @@ describe('SimilarLoadoutsView', () => {
       .mockResolvedValueOnce(apiOk(true));
     const characterPath = '/profile/user-1/c/char-1';
     const similarPath = `${characterPath}/loadouts/target-1/similar`;
-    const router = createMemoryRouter(
-      [
-        {
-          element: (
-            <LoadoutCompareStore characterPath={characterPath}>
-              <Outlet />
-            </LoadoutCompareStore>
-          ),
-          children: [
-            {
-              element: <CharacterComparison characterPath={characterPath} />,
-              children: [
-                {
-                  path: similarPath,
-                  element: (
-                    <>
-                      <LoadoutCompareToggle
-                        build={{ id: 'target-1', name: 'Primary' }}
-                      />
-                      <LoadoutCompareToggle
-                        build={{ id: 'other', name: 'Other build' }}
-                      />
-                      <SimilarLoadoutsView
-                        initialData={mockInitialData}
-                        characterId="char-1"
-                      />
-                    </>
-                  ),
-                },
-              ],
-            },
-            makeMergeActionRoute(),
-          ],
-        },
+    const initialData = {
+      ...mockInitialData,
+      items: [
+        ...mockInitialData.items,
+        makeSimilarSnapshot({
+          snapshot: {
+            ...highCandidateSnapshot,
+            id: 'wrong-user',
+            userId: 'user-2',
+          },
+        }),
+        makeSimilarSnapshot({
+          snapshot: {
+            ...highCandidateSnapshot,
+            id: 'wrong-character',
+            characterId: 'char-2',
+          },
+        }),
       ],
-      { initialEntries: [similarPath] },
+    };
+    const createRouter = (entry: string, data: GetSimilarSnapshotsResponse) =>
+      createMemoryRouter(
+        [
+          {
+            element: (
+              <LoadoutCompareStore characterPath={characterPath}>
+                <Outlet />
+              </LoadoutCompareStore>
+            ),
+            children: [
+              {
+                element: <CharacterComparison characterPath={characterPath} />,
+                children: [
+                  {
+                    path: similarPath,
+                    element: (
+                      <>
+                        <LoadoutCompareToggle snapshot={data.target} />
+                        <LoadoutCompareToggle
+                          snapshot={makeSnapshot({
+                            id: 'other',
+                            name: 'Other build',
+                          })}
+                        />
+                        <SimilarLoadoutsView
+                          initialData={data}
+                          userId="user-1"
+                          characterId="char-1"
+                        />
+                      </>
+                    ),
+                  },
+                ],
+              },
+              makeMergeActionRoute(),
+            ],
+          },
+        ],
+        { initialEntries: [entry] },
+      );
+    const router = createRouter(
+      `${similarPath}?compare=cand-base&mode=trials#similar`,
+      initialData,
     );
     const user = userEvent.setup();
-    render(<RouterProvider router={router} />);
+    const { unmount } = render(<RouterProvider router={router} />);
 
     const high = within(screen.getByTestId('similar-candidate-cand-high'));
     const base = within(screen.getByTestId('similar-candidate-cand-base'));
+    for (const id of ['wrong-user', 'wrong-character']) {
+      const candidate = within(screen.getByTestId(`similar-candidate-${id}`));
+      expect(candidate.getByRole('checkbox')).toBeVisible();
+      expect(candidate.queryByRole('button', { name: /compare/i })).toBeNull();
+    }
     const checkbox = high.getByRole('checkbox');
     await user.click(high.getByRole('button', { name: '+ Compare' }));
     expect(checkbox).not.toBeChecked();
     expect(
       screen.getByRole('button', { name: 'Merge Selected (0)' }),
     ).toBeDisabled();
-    await user.click(base.getByRole('button', { name: '+ Compare' }));
     await user.click(screen.getAllByRole('button', { name: '+ Compare' })[0]);
     expect(screen.getByRole('button', { name: 'Compare full' })).toBeDisabled();
     expect(
@@ -651,6 +682,9 @@ describe('SimilarLoadoutsView', () => {
     expect(
       high.getByRole('button', { name: 'In Compare', pressed: true }),
     ).toBeVisible();
+    expect(
+      new URLSearchParams(router.state.location.search).get('compare'),
+    ).toBe('cand-base,cand-high,target-1');
 
     await user.click(merge);
     await waitFor(() =>
@@ -662,10 +696,35 @@ describe('SimilarLoadoutsView', () => {
       base.getByRole('button', { name: 'In Compare', pressed: true }),
     ).toBeVisible();
     const dock = within(screen.getByRole('region', { name: 'Compare dock' }));
-    expect(dock.getByText('Primary')).toBeInTheDocument();
+    expect(dock.getByText('Defensive Dominant')).toBeInTheDocument();
     expect(
       dock.queryByText(highCandidateSnapshot.name!),
     ).not.toBeInTheDocument();
+
+    await waitFor(() =>
+      expect(
+        new URLSearchParams(router.state.location.search).get('compare'),
+      ).toBe('cand-base,target-1'),
+    );
+    const { pathname, search, hash } = router.state.location;
+    expect(pathname).toBe(similarPath);
+    expect(new URLSearchParams(search).get('mode')).toBe('trials');
+    expect(hash).toBe('#similar');
+    unmount();
+
+    const refreshedRouter = createRouter(pathname + search + hash, {
+      ...initialData,
+      items: initialData.items.filter(
+        ({ snapshot }) => snapshot.id !== 'cand-high',
+      ),
+    });
+    render(<RouterProvider router={refreshedRouter} />);
+    const compare = screen.getByRole('link', { name: 'Compare (2/3)' });
+    const compareUrl = new URL(
+      compare.getAttribute('href')!,
+      'https://example.com',
+    );
+    expect(compareUrl.searchParams.get('compare')).toBe('cand-base,target-1');
   });
 
   it('submitting all candidates merges into the primary target and navigates to its overview page', async () => {
