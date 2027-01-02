@@ -2,6 +2,7 @@ import { Hourglass, Info, SquareLibrary } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import type { CharacterSnapshot, WeaponInstanceMetrics } from '~/api';
+import { LoadoutCompareToggle } from '~/components/loadout-compare-toggle';
 import { LoadoutSnapshotBody } from '~/components/loadout-snapshot-body';
 import { Avatar, AvatarFallback, AvatarImage } from '~/components/ui/avatar';
 import { Button } from '~/components/ui/button';
@@ -86,6 +87,7 @@ interface SheetActionsFooterProps {
   sessionId?: string;
   snapshotId?: string;
   hasSnapshot: boolean;
+  compareSnapshot?: CharacterSnapshot;
 }
 
 function SheetActionsFooter({
@@ -94,6 +96,7 @@ function SheetActionsFooter({
   sessionId,
   snapshotId,
   hasSnapshot,
+  compareSnapshot,
 }: SheetActionsFooterProps) {
   const showSessionLink = Boolean(userId && sessionId);
   const showLoadoutLink = Boolean(userId && snapshotId && hasSnapshot);
@@ -140,6 +143,12 @@ function SheetActionsFooter({
               <span className="truncate">View Loadout</span>
             </Link>
           </Button>
+        )}
+        {compareSnapshot && (
+          <LoadoutCompareToggle
+            snapshot={compareSnapshot}
+            className="col-span-2 w-full"
+          />
         )}
       </div>
     </div>
@@ -258,6 +267,15 @@ export function ParticipantLoadoutSheet({
   const { participant, snapshot, subclass, trackingKind, stats, weapons } =
     activeEntry;
   const targetUserId = participant.userId || snapshot?.userId;
+  const compareSnapshot =
+    trackingKind === 'loadout' &&
+    snapshot &&
+    !snapshot.mergedIntoId &&
+    snapshot.id === participant.snapshotId &&
+    snapshot.characterId === participant.characterId &&
+    snapshot.userId === targetUserId
+      ? snapshot
+      : undefined;
   const emblemSrc = setBungieUrl(participant.emblemIconUrl);
   const initial = participant.displayName.charAt(0).toUpperCase() || '?';
   const classSummary = formatClassSummary(
@@ -334,6 +352,7 @@ export function ParticipantLoadoutSheet({
           sessionId={participant.sessionId}
           snapshotId={participant.snapshotId}
           hasSnapshot={Boolean(snapshot)}
+          compareSnapshot={compareSnapshot}
         />
       </SheetContent>
     </Sheet>

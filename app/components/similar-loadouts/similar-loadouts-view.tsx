@@ -16,8 +16,8 @@ import { TooltipProvider } from '~/components/ui/tooltip';
 import { useClassStats } from '~/hooks/use-loadout';
 import { useLoadoutCompareTray } from '~/hooks/use-loadout-compare-tray';
 import {
-  SIMILAR_LOADOUT_MERGE_FETCHER,
-  type SimilarLoadoutMergeResult,
+  COMPARE_LOADOUT_MERGE_FETCHER,
+  type CompareLoadoutMergeResult,
 } from '~/lib/global-loadout-compare';
 import {
   LOADOUT_COMPARE_PARAM,
@@ -78,8 +78,8 @@ export function SimilarLoadoutsView({
 }: SimilarLoadoutsViewProps) {
   const requiresConfirmation = similarityV2Enabled || mergedBuildReviewEnabled;
   const tray = useLoadoutCompareTray();
-  const fetcher = useFetcher<SimilarLoadoutMergeResult>({
-    key: tray ? SIMILAR_LOADOUT_MERGE_FETCHER : undefined,
+  const fetcher = useFetcher<CompareLoadoutMergeResult>({
+    key: tray ? COMPARE_LOADOUT_MERGE_FETCHER : undefined,
   });
   const navigate = useNavigate();
   const location = useLocation();

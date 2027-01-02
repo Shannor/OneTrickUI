@@ -14,12 +14,17 @@ import {
 import { Dialog, DialogContent } from '~/components/ui/dialog';
 import { toast } from '~/components/ui/sonner';
 import { areSnapshotsCompatible } from '~/hooks/use-loadout';
+import {
+  COMPARE_LOADOUT_MERGE_FETCHER,
+  type CompareLoadoutMergeResult,
+} from '~/lib/global-loadout-compare';
 
 export interface MergeLoadoutDialogProps {
   baseSnapshot: CharacterSnapshot | null;
   availableSnapshots: CharacterSnapshot[];
   gearComparisons?: ReadonlyMap<string, MergeGearComparison>;
   mergedBuildReviewEnabled?: boolean;
+  compareCharacterId?: string;
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
 }
@@ -29,6 +34,7 @@ interface MergeLoadoutDialogFormProps {
   availableSnapshots: CharacterSnapshot[];
   gearComparisons?: ReadonlyMap<string, MergeGearComparison>;
   mergedBuildReviewEnabled?: boolean;
+  compareCharacterId?: string;
   onMergingChange: (merging: boolean) => void;
   onSuccess: () => void;
   onCancel: () => void;
@@ -39,11 +45,14 @@ function MergeLoadoutDialogForm({
   availableSnapshots,
   gearComparisons,
   mergedBuildReviewEnabled,
+  compareCharacterId,
   onMergingChange,
   onSuccess,
   onCancel,
 }: MergeLoadoutDialogFormProps) {
-  const fetcher = useFetcher<{ ok: boolean; error?: string }>();
+  const fetcher = useFetcher<CompareLoadoutMergeResult>({
+    key: compareCharacterId ? COMPARE_LOADOUT_MERGE_FETCHER : undefined,
+  });
   const [step, setStep] = useState<MergeDialogStep>('select');
   const [selectedOtherId, setSelectedOtherId] = useState('');
   const [startingRole, setStartingRole] = useState<MergeStartingRole>('keep');
@@ -146,6 +155,13 @@ function MergeLoadoutDialogForm({
         onSubmit={handleSubmit}
         className="flex min-h-0 min-w-0 flex-1 flex-col"
       >
+        {compareCharacterId && (
+          <input
+            type="hidden"
+            name="compareCharacterId"
+            value={compareCharacterId}
+          />
+        )}
         <input type="hidden" name="baseLoadoutId" value={keptSnapshot.id} />
         <input
           type="hidden"
@@ -190,6 +206,7 @@ export function MergeLoadoutDialog({
   availableSnapshots,
   gearComparisons,
   mergedBuildReviewEnabled,
+  compareCharacterId,
   isOpen,
   onOpenChange,
 }: MergeLoadoutDialogProps) {
@@ -253,6 +270,7 @@ export function MergeLoadoutDialog({
             availableSnapshots={availableSnapshots}
             gearComparisons={gearComparisons}
             mergedBuildReviewEnabled={mergedBuildReviewEnabled}
+            compareCharacterId={compareCharacterId}
             onMergingChange={handleMergingChange}
             onSuccess={handleSuccess}
             onCancel={handleCancel}

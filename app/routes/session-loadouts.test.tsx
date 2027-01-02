@@ -3,7 +3,15 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import { getAuth } from '~/.server/auth';
 import { action as mergeLoadoutAction } from '~/actions/merge-loadout';
 import {
@@ -11,6 +19,7 @@ import {
   type SessionLoadout,
   mergeSnapshots,
 } from '~/api';
+import { LoadoutCompareStore } from '~/components/loadout-compare-store';
 import { MergeLoadoutDialog } from '~/components/merge-loadout-dialog';
 import {
   ENERGY_BUCKET,
@@ -20,6 +29,7 @@ import {
   areSnapshotsCompatible,
   effectiveInstanceId,
 } from '~/hooks/use-loadout';
+import { CharacterComparison } from '~/layouts/character-layout';
 import { apiOk, makeAuthResponse, makeProfile } from '~/test/api-helpers';
 import {
   makeBaseItemInfo,
@@ -74,6 +84,8 @@ async function selectCompatibleOption(
   await user.keyboard('{ArrowDown}');
   await user.click(screen.getByRole('option', { name: optionTextMatch }));
 }
+
+afterEach(() => vi.unstubAllEnvs());
 
 const mockUseSessionData = vi.fn();
 const mockUseProfileData = vi.fn();
@@ -484,70 +496,104 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
     ).toBeInTheDocument();
   });
 
-  it('shows unavailable gear differences on both steps and merges when the preview map is empty', async () => {
-    const user = userEvent.setup();
-    const base = makeLoadoutSnapshot({ id: 'base', name: 'Base Loadout' });
-    const candidate = makeLoadoutSnapshot({
-      id: 'candidate',
-      name: 'Candidate Loadout',
-    });
-    const auth = makeAuthResponse({ id: 'user-1' });
-    vi.mocked(getAuth).mockResolvedValueOnce(auth);
-    vi.mocked(mergeSnapshots).mockResolvedValueOnce(apiOk(true));
-    mockUseSessionData.mockReturnValue({
-      loadouts: {
-        base: toLoadout(base),
-        candidate: toLoadout(candidate),
-      },
-    });
+  it.each([false, true])(
+    'merges with an empty preview map and updates the dock when comparison is enabled (%s)',
+    async (enabled) => {
+      vi.stubEnv('ENABLE_GLOBAL_LOADOUT_COMPARE', String(enabled));
+      const user = userEvent.setup();
+      const base = makeLoadoutSnapshot({ id: 'base', name: 'Base Loadout' });
+      const candidate = makeLoadoutSnapshot({
+        id: 'candidate',
+        name: 'Candidate Loadout',
+      });
+      const auth = makeAuthResponse({ id: 'user-1' });
+      vi.mocked(getAuth).mockResolvedValueOnce(auth);
+      vi.mocked(mergeSnapshots).mockResolvedValueOnce(apiOk(true));
+      mockUseSessionData.mockReturnValue({
+        loadouts: {
+          base: toLoadout(base),
+          candidate: toLoadout(candidate),
+        },
+      });
 
-    const router = createMemoryRouter([
-      {
-        path: '/',
-        element: <SessionLoadouts {...makeSessionLoadoutsProps()} />,
-      },
-      {
-        path: '/action/merge-loadout',
-        loader: () => ({
-          baseSnapshot: base,
-          availableSnapshots: [candidate],
-          gearComparisons: new Map(),
-        }),
-        action: ({ request }) =>
-          mergeLoadoutAction(makeActionArgs({ request })),
-      },
-    ]);
+      const characterPath = '/profile/user-1/c/char-1';
+      const router = createMemoryRouter([
+        {
+          path: '/',
+          element: enabled ? (
+            <LoadoutCompareStore characterPath={characterPath}>
+              <CharacterComparison characterPath={characterPath} />
+            </LoadoutCompareStore>
+          ) : undefined,
+          children: [
+            {
+              index: true,
+              element: <SessionLoadouts {...makeSessionLoadoutsProps()} />,
+            },
+          ],
+        },
+        {
+          path: '/action/merge-loadout',
+          loader: () => ({
+            baseSnapshot: base,
+            availableSnapshots: [candidate],
+            gearComparisons: new Map(),
+          }),
+          action: ({ request }) =>
+            mergeLoadoutAction(makeActionArgs({ request })),
+        },
+      ]);
 
-    render(<RouterProvider router={router} />);
+      render(<RouterProvider router={router} />);
 
-    await user.click(
-      screen.getAllByRole('button', { name: /merge into this loadout/i })[0],
-    );
-    await screen.findByText('Step 1 of 2');
-    await selectCompatibleOption(user, /Candidate Loadout/i);
-    expect(screen.getByTestId('merge-differences-summary')).toHaveTextContent(
-      'Kinetic TraitsKeepUnavailableRemoveUnavailable',
-    );
+      const dock = () => screen.getByRole('region', { name: 'Compare dock' });
+      if (enabled) {
+        const buttons = screen.getAllByRole('button', { name: '+ Compare' });
+        await user.click(buttons[0]);
+        await user.click(buttons[1]);
+        expect(
+          within(dock()).getByRole('link', { name: 'Compare (2/3)' }),
+        ).toBeVisible();
+      } else {
+        expect(screen.queryByRole('button', { name: '+ Compare' })).toBeNull();
+      }
 
-    await user.click(screen.getByRole('button', { name: /review merge/i }));
-    expect(screen.getByText('Step 2 of 2')).toBeInTheDocument();
-    expect(screen.getByTestId('merge-differences-summary')).toHaveTextContent(
-      'Kinetic TraitsKeepUnavailableRemoveUnavailable',
-    );
-    await user.click(screen.getByRole('button', { name: /confirm merge/i }));
+      await user.click(
+        screen.getAllByRole('button', { name: /merge into this loadout/i })[0],
+      );
+      await screen.findByText('Step 1 of 2');
+      await selectCompatibleOption(user, /Candidate Loadout/i);
+      expect(screen.getByTestId('merge-differences-summary')).toHaveTextContent(
+        'Kinetic TraitsKeepUnavailableRemoveUnavailable',
+      );
 
-    await waitFor(() =>
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
-    );
-    expect(mergeSnapshots).toHaveBeenCalledExactlyOnceWith({
-      path: { snapshotId: base.id },
-      body: { sourceSnapshotIds: [candidate.id] },
-      headers: {
-        Authorization: `Bearer ${auth.accessToken}`,
-        'X-User-ID': auth.id,
-      },
-    });
-  });
+      await user.click(screen.getByRole('button', { name: /review merge/i }));
+      expect(screen.getByText('Step 2 of 2')).toBeInTheDocument();
+      expect(screen.getByTestId('merge-differences-summary')).toHaveTextContent(
+        'Kinetic TraitsKeepUnavailableRemoveUnavailable',
+      );
+      await user.click(screen.getByRole('button', { name: /confirm merge/i }));
+
+      await waitFor(() =>
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+      );
+      if (enabled) {
+        expect(within(dock()).getByText(base.name!)).toBeVisible();
+        expect(within(dock()).queryByText(candidate.name!)).toBeNull();
+        expect(
+          within(dock()).queryByRole('link', { name: 'Compare (2/3)' }),
+        ).toBeNull();
+      }
+      expect(mergeSnapshots).toHaveBeenCalledExactlyOnceWith({
+        path: { snapshotId: base.id },
+        body: { sourceSnapshotIds: [candidate.id] },
+        headers: {
+          Authorization: `Bearer ${auth.accessToken}`,
+          'X-User-ID': auth.id,
+        },
+      });
+    },
+  );
 
   it('waits for a fresh preview when reopening the same loadout', async () => {
     const user = userEvent.setup();

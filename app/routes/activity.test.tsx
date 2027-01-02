@@ -1,10 +1,13 @@
 import '@testing-library/jest-dom';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { createLogger } from 'evlog';
 import { createRoutesStub } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { loggerContext } from '~/.server/logger';
 import { type GetActivityResponse, getActivity, getSession } from '~/api';
+import { LoadoutCompareStore } from '~/components/loadout-compare-store';
+import { CharacterComparison } from '~/layouts/character-layout';
 import { apiError, apiOk, makeOneTrickError } from '~/test/api-helpers';
 import { makeSnapshot } from '~/test/loadout-fixtures';
 import { makeLoaderArgs, makeRouterContext } from '~/test/router-helpers';
@@ -294,6 +297,103 @@ describe('Activity route component', () => {
     expect(screen.getByText('OpponentOne')).toBeInTheDocument();
     expect(screen.queryByText('Viewing')).not.toBeInTheDocument();
   });
+
+  it.each([
+    {
+      label: 'owner with a matched build',
+      characterId: 'char-1',
+      userId: 'user-1',
+      matched: true,
+      eligible: true,
+    },
+    {
+      label: 'owner with session metrics only',
+      characterId: 'char-1',
+      userId: 'user-1',
+      matched: false,
+      eligible: false,
+    },
+    {
+      label: 'another player with a matched build',
+      characterId: 'char-1',
+      userId: 'another-user',
+      matched: true,
+      eligible: false,
+    },
+    {
+      label: 'owner viewing a different character',
+      characterId: 'another-character',
+      userId: 'user-1',
+      matched: true,
+      eligible: false,
+    },
+  ])(
+    'offers scoreboard comparison for the $label when eligible',
+    async ({ characterId, userId, matched, eligible }) => {
+      const user = userEvent.setup();
+      const characterPath = `/profile/user-1/c/${characterId}`;
+      const snapshot = {
+        ...sampleActivityResponse.snapshots['char-1'],
+        userId,
+      };
+      const participant = {
+        ...sampleActivityResponse.participants[0],
+        userId,
+        snapshotId: matched ? snapshot.id : undefined,
+      };
+      const Stub = createRoutesStub([
+        {
+          path: '/profile/:id/c/:characterId',
+          Component: () => (
+            <LoadoutCompareStore characterPath={characterPath}>
+              <CharacterComparison characterPath={characterPath} />
+            </LoadoutCompareStore>
+          ),
+          children: [
+            {
+              id: 'activity',
+              path: 'activities/:instanceId',
+              Component: Activity,
+            },
+          ],
+        },
+      ]);
+      render(
+        <Stub
+          initialEntries={[`${characterPath}/activities/17183272072`]}
+          hydrationData={{
+            loaderData: {
+              activity: {
+                activityDetails: {
+                  ...sampleActivityResponse,
+                  participants: [participant],
+                  snapshots: matched ? { 'char-1': snapshot } : {},
+                },
+                error: undefined,
+                session: undefined,
+              },
+            },
+          }}
+        />,
+      );
+
+      await user.click(
+        screen.getByRole('button', { name: /inspect .* for zone 6 weegee/i }),
+      );
+      const sheet = within(screen.getByRole('dialog'));
+      if (!eligible) {
+        expect(sheet.queryByRole('button', { name: '+ Compare' })).toBeNull();
+        return;
+      }
+      await user.click(sheet.getByRole('button', { name: '+ Compare' }));
+      expect(
+        sheet.getByRole('button', { name: 'In Compare', pressed: true }),
+      ).toBeVisible();
+      await user.click(sheet.getByRole('button', { name: 'Close' }));
+      const dock = screen.getByRole('region', { name: 'Compare dock' });
+      expect(within(dock).getByText('Hunter Loadout')).toBeVisible();
+    },
+  );
 
   it('renders not-found empty state when activityDetails is missing', () => {
     renderActivityRoute(

@@ -248,6 +248,85 @@ test.describe('SSR smoke journeys', () => {
     await guards.assertClean();
   });
 
+  test('Owner compares a session build with their scoreboard build and returns to the match', async ({
+    page,
+  }) => {
+    test.skip(process.env.ENABLE_GLOBAL_LOADOUT_COMPARE !== 'true');
+    const login = await page.request.get('/oauth?code=smoke-owner', {
+      maxRedirects: 0,
+    });
+    expect(login.status()).toBe(302);
+    const guards = await attachRuntimeGuards(page);
+    const session = '/profile/smoke-user/c/char-hunter/sessions/sess-smoke-1';
+    const match = `${session}/activities/inst-match-2`;
+    await page.goto(session);
+    await page.getByRole('tab', { name: 'Loadouts' }).click();
+    await expect(page).toHaveURL(`${session}/loadouts`);
+    await page
+      .getByRole('heading', { name: 'Solar Rose Hunter', exact: true })
+      .locator('../..')
+      .getByRole('button', { name: '+ Compare' })
+      .click();
+
+    const dock = page.getByRole('region', { name: 'Compare dock' });
+    await expect(
+      dock.getByRole('button', { name: 'Compare', exact: true }),
+    ).toBeDisabled();
+    await page.getByRole('tab', { name: 'Games' }).click();
+    await page
+      .locator(`a[href="${match}"]`)
+      .filter({ hasText: 'View Game Details' })
+      .click();
+    await expect(page).toHaveURL(match);
+
+    await page
+      .getByRole('button', { name: 'Inspect build for Smoke Guardian' })
+      .click();
+    const sheet = page.getByRole('dialog', { name: /Smoke Guardian/ });
+    await expect(sheet).toBeVisible();
+    await expect
+      .poll(() =>
+        dock.evaluate((node) => {
+          const button = node.querySelector('button:disabled');
+          if (!button) return false;
+          const { left, top, width, height } = button.getBoundingClientRect();
+          return !node.contains(
+            document.elementFromPoint(left + width / 2, top + height / 2),
+          );
+        }),
+      )
+      .toBe(true);
+    await sheet.getByRole('button', { name: '+ Compare' }).click();
+    await expect(
+      sheet.getByRole('button', { name: 'In Compare', pressed: true }),
+    ).toBeVisible();
+    await sheet.getByRole('button', { name: 'Close' }).click();
+
+    await dock.getByRole('link', { name: 'Compare (2/3)' }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Compare Loadouts' }),
+    ).toBeVisible();
+    for (const build of ['Solar Rose Hunter', 'Trials Precision Scout']) {
+      await expect(
+        page
+          .getByText(build, { exact: true })
+          .filter({ visible: true })
+          .first(),
+      ).toBeVisible();
+    }
+    await page.getByRole('link', { name: 'Back to Match' }).click();
+    await expect(page).toHaveURL(match);
+    await expect(
+      page.getByRole('heading', { name: 'Match Scoreboard' }),
+    ).toBeVisible();
+    await page
+      .getByRole('button', { name: 'Inspect build for Smoke Guardian' })
+      .click();
+    await sheet.getByRole('link', { name: 'View Session' }).click();
+    await expect(page).toHaveURL(session);
+    await guards.assertClean();
+  });
+
   test('Loadout detail route SSRs subclass, weapons, and armor set and hydrates tab navigation', async ({
     page,
   }) => {

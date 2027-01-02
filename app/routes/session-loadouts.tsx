@@ -4,8 +4,10 @@ import { Link, useFetcher } from 'react-router';
 import type { loader as mergePreviewLoader } from '~/actions/merge-loadout';
 import { CondensedLoadout } from '~/components/condensed-loadout';
 import { Empty } from '~/components/empty';
+import { LoadoutCompareToggle } from '~/components/loadout-compare-toggle';
 import { MergeLoadoutDialog } from '~/components/merge-loadout-dialog';
 import { Button } from '~/components/ui/button';
+import { useLoadoutCompareTray } from '~/hooks/use-loadout-compare-tray';
 import { useProfileData, useSessionData } from '~/hooks/use-route-loaders';
 import { buildSessionOgImageUrl } from '~/lib/og-url';
 import { getSessionLoadoutCompatibilityKey } from '~/lib/session-loadout';
@@ -15,6 +17,7 @@ import type { Route } from './+types/session-loadouts';
 export function SessionLoadouts({ params }: Route.ComponentProps) {
   const { loadouts, matches, session, path } = useSessionData();
   const { profile, isOwner } = useProfileData();
+  const tray = useLoadoutCompareTray();
 
   const sessionName = session?.name || 'Session';
   const displayName = profile?.displayName;
@@ -141,6 +144,16 @@ export function SessionLoadouts({ params }: Route.ComponentProps) {
                     </span>
                   </Button>
                 )}
+                {isOwner && tray && (
+                  <LoadoutCompareToggle
+                    snapshot={{
+                      id: loadout.id,
+                      name: loadout.name,
+                      userId: params.id,
+                      characterId: loadout.characterId || params.characterId,
+                    }}
+                  />
+                )}
               </div>
               {mergeUnavailable && selectedId === loadout.id && (
                 <p role="status" className="text-sm text-muted-foreground">
@@ -163,6 +176,7 @@ export function SessionLoadouts({ params }: Route.ComponentProps) {
           baseSnapshot={mergeData?.baseSnapshot ?? null}
           availableSnapshots={mergeData?.availableSnapshots ?? []}
           gearComparisons={mergeData?.gearComparisons}
+          compareCharacterId={tray ? params.characterId : undefined}
           mergedBuildReviewEnabled={mergeData?.mergedBuildReviewEnabled}
         />
       )}

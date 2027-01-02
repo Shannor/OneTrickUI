@@ -5,9 +5,9 @@ import {
   LoadoutCompareStoreContext,
 } from '~/hooks/use-loadout-compare-tray';
 import {
+  COMPARE_LOADOUT_MERGE_FETCHER,
+  type CompareLoadoutMergeResult,
   DELETED_SNAPSHOT_PARAM,
-  SIMILAR_LOADOUT_MERGE_FETCHER,
-  type SimilarLoadoutMergeResult,
 } from '~/lib/global-loadout-compare';
 import {
   LOADOUT_COMPARE_PARAM,
@@ -39,8 +39,8 @@ export function LoadoutCompareStore({
   const comparison = useRouteLoaderData<typeof comparisonLoader>(
     'routes/loadout-comparison',
   )?.comparison;
-  const merge = useFetcher<SimilarLoadoutMergeResult>({
-    key: SIMILAR_LOADOUT_MERGE_FETCHER,
+  const merge = useFetcher<CompareLoadoutMergeResult>({
+    key: COMPARE_LOADOUT_MERGE_FETCHER,
   });
   const cleanup = merge.data?.compareCleanup;
   const [handledMerge, setHandledMerge] = useState<typeof cleanup>();
