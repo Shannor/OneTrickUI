@@ -17,7 +17,7 @@ function formatResultSummary(
 ): string {
   if (totalCount !== undefined && unfilteredTotalCount !== undefined) {
     const unit = unfilteredTotalCount === 1 ? 'loadout' : 'loadouts';
-    return `Showing ${totalCount.toLocaleString('en-US')} of ${unfilteredTotalCount.toLocaleString('en-US')} ${unit}`;
+    return `${totalCount.toLocaleString('en-US')} of ${unfilteredTotalCount.toLocaleString('en-US')} ${unit}`;
   }
   if (totalCount !== undefined) {
     const unit = totalCount === 1 ? 'loadout' : 'loadouts';
@@ -39,19 +39,27 @@ export function LoadoutLibraryResultStrip({
   const showMinimumOff = showActions && !hasActiveFilters && canShowAll;
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 border-y border-border/60 py-2">
+    <div className="flex w-full flex-wrap items-center justify-between gap-x-1.5 lg:w-auto lg:justify-end">
       <p
         aria-live="polite"
-        className="text-sm tabular-nums text-muted-foreground"
+        className="text-xs tabular-nums text-muted-foreground"
       >
         {formatResultSummary(totalCount, unfilteredTotalCount)}
       </p>
+      {(showClear || showMinimumOff) && (
+        <span
+          aria-hidden="true"
+          className="hidden text-muted-foreground lg:inline"
+        >
+          ·
+        </span>
+      )}
       {showClear && (
         <Button
           type="button"
           variant="ghost"
           size="sm"
-          className="min-h-11 gap-1 px-2.5 text-xs text-muted-foreground hover:text-foreground sm:min-h-9"
+          className="min-h-11 gap-1 px-1.5 text-xs text-muted-foreground hover:text-foreground lg:min-h-9"
           onClick={onClearFilters}
         >
           <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -63,10 +71,10 @@ export function LoadoutLibraryResultStrip({
           type="button"
           variant="ghost"
           size="sm"
-          className="min-h-11 px-2.5 text-xs text-muted-foreground hover:text-foreground sm:min-h-9"
+          className="min-h-11 px-1.5 text-xs text-muted-foreground hover:text-foreground lg:min-h-9"
           onClick={onDisableMinimum}
         >
-          Show all loadouts (Minimum Matches: Off)
+          Show all (min 0)
         </Button>
       )}
     </div>

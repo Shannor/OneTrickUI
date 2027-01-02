@@ -1247,7 +1247,7 @@ describe('Loadouts Route Component', () => {
         '?search=Solar&kineticFrame=401&mode=trials&minimum=10&page=2&sortBy=kd_ratio&sortDir=asc&compare=snap-1',
       );
 
-      expect(await screen.findByText('Showing 3 of 42 loadouts')).toBeVisible();
+      expect(await screen.findByText('3 of 42 loadouts')).toBeVisible();
       const clearButton = screen.getByRole('button', {
         name: 'Clear filters',
       });
@@ -1260,13 +1260,11 @@ describe('Loadouts Route Component', () => {
           sortDir: 'asc',
           compare: 'snap-1',
         });
-        expect(
-          screen.queryByText(/Showing \d+ of \d+ loadouts/),
-        ).not.toBeInTheDocument();
+        expect(screen.getByText('42 of 42 loadouts')).toBeVisible();
       });
     });
 
-    it('hides the strip when all loadouts are shown and surfaces hidden default-minimum counts', async () => {
+    it('shows the result count and offers to disable the minimum when it hides loadouts', async () => {
       const user = userEvent.setup();
       vi.mocked(getSnapshots).mockImplementation(async ({ query }) => ({
         ...apiOk({
@@ -1278,24 +1276,23 @@ describe('Loadouts Route Component', () => {
       }));
       const { router } = renderLibraryRoute('');
 
-      expect(
-        await screen.findByText('Showing 12 of 42 loadouts'),
-      ).toBeVisible();
+      expect(await screen.findByText('12 of 42 loadouts')).toBeVisible();
       expect(
         screen.queryByRole('button', { name: 'Clear filters' }),
       ).not.toBeInTheDocument();
 
       await user.click(
         screen.getByRole('button', {
-          name: 'Show all loadouts (Minimum Matches: Off)',
+          name: 'Show all (min 0)',
         }),
       );
       await waitFor(() => {
         expect(
           new URLSearchParams(router.state.location.search).get('minimum'),
         ).toBe('0');
+        expect(screen.getByText('42 of 42 loadouts')).toBeVisible();
         expect(
-          screen.queryByText(/Showing \d+ of \d+ loadouts/),
+          screen.queryByRole('button', { name: 'Show all (min 0)' }),
         ).not.toBeInTheDocument();
       });
     });
@@ -1317,7 +1314,7 @@ describe('Loadouts Route Component', () => {
           name: 'No Loadouts Match Your Filters',
         }),
       ).toBeVisible();
-      expect(screen.getByText('Showing 0 of 42 loadouts')).toBeVisible();
+      expect(screen.getByText('0 of 42 loadouts')).toBeVisible();
       expect(
         screen.getAllByRole('button', { name: 'Clear filters' }),
       ).toHaveLength(1);
@@ -1333,7 +1330,7 @@ describe('Loadouts Route Component', () => {
         expect(params.get('search')).toBe('Solar');
         expect(params.get('kineticFrame')).toBe('401');
       });
-      expect(await screen.findByText('Showing 1 of 42 loadouts')).toBeVisible();
+      expect(await screen.findByText('1 of 42 loadouts')).toBeVisible();
     });
 
     it('hides the Minimum Matches Off action when minimum is already off', async () => {
@@ -1412,9 +1409,7 @@ describe('Loadouts Route Component', () => {
       expect(
         await screen.findByRole('heading', { name: 'Get in the Crucible!' }),
       ).toBeVisible();
-      expect(
-        screen.queryByText(/Showing \d+ of \d+ loadouts/),
-      ).not.toBeInTheDocument();
+      expect(screen.getByText('0 of 0 loadouts')).toBeVisible();
     });
 
     it('keeps Clear filters accessible in the strip when active filters are applied to an empty library', async () => {
@@ -1431,7 +1426,7 @@ describe('Loadouts Route Component', () => {
       expect(
         await screen.findByRole('heading', { name: 'Get in the Crucible!' }),
       ).toBeVisible();
-      expect(screen.getByText('Showing 0 of 0 loadouts')).toBeVisible();
+      expect(screen.getByText('0 of 0 loadouts')).toBeVisible();
       expect(
         screen.getByRole('button', { name: 'Clear filters' }),
       ).toBeVisible();
@@ -1475,7 +1470,7 @@ describe('Loadouts Route Component', () => {
         await screen.findByRole('heading', { name: 'Get in the Crucible!' }),
       ).toBeVisible();
       expect(
-        screen.queryByText(/Showing \d+ of \d+ loadouts/),
+        screen.queryByText(/^\d+ of \d+ loadouts$/),
       ).not.toBeInTheDocument();
       expect(
         screen.queryByRole('button', { name: 'Clear filters' }),
@@ -1663,7 +1658,11 @@ describe('Loadouts Route Component', () => {
       const button = await screen.findByRole('button', {
         name: 'Analyze in Metrics',
       });
-      expect(button).toBeDisabled();
+      expect(button).toHaveAttribute('aria-disabled', 'true');
+      await userEvent.hover(button);
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(
+        'Select a game mode or gear filter to analyze in Metrics.',
+      );
     });
 
     it('disables Analyze in Metrics when only a deprecated intrinsicFrame filter is active', async () => {
@@ -1679,7 +1678,7 @@ describe('Loadouts Route Component', () => {
 
       expect(
         await screen.findByRole('button', { name: 'Analyze in Metrics' }),
-      ).toBeDisabled();
+      ).toHaveAttribute('aria-disabled', 'true');
     });
 
     it('stays in Loadouts slot breakdown mode when slotTypeFrames facets are empty', async () => {

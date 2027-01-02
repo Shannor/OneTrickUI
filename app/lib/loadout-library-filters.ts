@@ -249,7 +249,7 @@ export function resolveLoadoutLibraryViewState({
   return {
     hasActiveFilters,
     hasHiddenByMinimum,
-    showResultStrip: hasActiveFilters || hasHiddenByMinimum,
+    showResultStrip: totalCount !== undefined || hasActiveFilters,
     showStripActions:
       emptyKind !== 'filtered_empty' && emptyKind !== 'minimum_only',
     emptyKind,

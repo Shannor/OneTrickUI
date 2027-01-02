@@ -21,7 +21,10 @@ import { LoadoutCard } from '~/components/loadout-card';
 import { LoadoutComparisonOption } from '~/components/loadout-comparison-option';
 import { LoadoutLibraryEmptyState } from '~/components/loadout-library-empty-state';
 import { LoadoutLibraryResultStrip } from '~/components/loadout-library-result-strip';
-import { LoadoutLibrarySearch } from '~/components/loadout-library-search';
+import {
+  LOADOUT_TOOLBAR_GEAR_TRIGGER_CLASS,
+  LoadoutLibraryToolbar,
+} from '~/components/loadout-library-toolbar';
 import { PaginationStepper } from '~/components/pagination-stepper';
 import { ShareLinkButton } from '~/components/share-link-button';
 import { Button } from '~/components/ui/button';
@@ -40,12 +43,12 @@ import { buildGearHandoffSearch } from '~/lib/gear-filters';
 import {
   type LoadoutLibraryEmptyKind,
   type LoadoutLibraryFilters,
+  type LoadoutSortDirection,
   buildLoadoutLibraryQuery,
   clearLoadoutLibraryFilters,
   hasLoadoutSlotFrame,
   hasLoadoutSlotFrameFacets,
   parseLoadoutLibraryFilters,
-  parseLoadoutSortDirection,
   resolveLoadoutLibraryViewState,
   toLoadoutGearOptions,
   toLoadoutSlotTypeFrames,
@@ -56,6 +59,7 @@ import {
   LOADOUT_COMPARE_MODE_PARAM,
   LOADOUT_COMPARE_PARAM,
   LOADOUT_MINIMUM_GAMES_OPTIONS,
+  type LoadoutSortByOption,
   MAX_COMPARED_LOADOUTS,
   buildLoadoutsFilterUrl,
   buildLoadoutsPageUrl,
@@ -380,6 +384,17 @@ export function Loadouts({ loaderData, params }: Route.ComponentProps) {
     });
   }
 
+  function updateLibrarySort(
+    sortBy: LoadoutSortByOption,
+    sortDir: LoadoutSortDirection,
+  ) {
+    updateSearchParams((params) => {
+      const current = parseLoadoutLibraryFilters(params);
+      setLoadoutListFilter(params, 'sortBy', sortBy, DEFAULT_MINIMUM_GAMES);
+      writeLoadoutLibraryFilters(params, { ...current, sortDir });
+    });
+  }
+
   function clearLibraryFilters() {
     updateSearchParams(clearLoadoutLibraryFilters);
   }
@@ -415,8 +430,7 @@ export function Loadouts({ loaderData, params }: Route.ComponentProps) {
         breakdown: library.weaponBreakdown,
       })
     : '';
-  const hasMetricsHandoffFilter = Boolean(metricsSearch);
-  const metricsHref = library
+  const metricsHref = metricsSearch
     ? `/profile/${userId}/c/${characterId}/metrics${metricsSearch}`
     : '';
 
@@ -444,59 +458,50 @@ export function Loadouts({ loaderData, params }: Route.ComponentProps) {
       <link rel="canonical" href={canonicalUrl} />
       <div
         className={cn(
-          'flex flex-row items-center justify-between gap-4 border-b pb-4',
-          libraryEnabled && 'flex-wrap',
+          'flex flex-row items-center justify-between gap-4',
+          libraryEnabled ? 'flex-wrap gap-2' : 'border-b pb-4',
         )}
       >
         <div className="flex flex-col">
-          <h1 className="scroll-m-20 text-3xl font-normal tracking-wide first:mt-0 sm:text-4xl">
+          <h1
+            className={cn(
+              'scroll-m-20 text-3xl font-normal tracking-wide first:mt-0 sm:text-4xl',
+              libraryEnabled && 'text-2xl',
+            )}
+          >
             {headingTitle}
           </h1>
         </div>
         {isUpdating && (
           <span
             role="status"
-            className="flex items-center gap-1.5 text-xs text-muted-foreground"
+            className={
+              libraryEnabled
+                ? 'sr-only'
+                : 'flex items-center gap-1.5 text-xs text-muted-foreground'
+            }
           >
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
             <span>Updating…</span>
           </span>
         )}
         <div className="flex flex-wrap items-center gap-2">
-          {libraryEnabled &&
-            !isSelecting &&
-            (hasMetricsHandoffFilter ? (
-              <Button
-                asChild
-                variant="outline"
-                size="sm"
-                className="min-h-11 sm:min-h-9"
-              >
-                <Link to={metricsHref}>Analyze in Metrics</Link>
-              </Button>
-            ) : (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="min-h-11 sm:min-h-9"
-                disabled
-              >
-                Analyze in Metrics
-              </Button>
-            ))}
           {libraryEnabled && (
             <ShareLinkButton
               shareUrl={shareUrl}
               tooltip="Copy shareable Loadouts link"
               actionName="loadouts.copy_share_url"
+              className="px-2.5 sm:px-3"
             />
           )}
           {isOwner && !isSelecting && (
             <Button
               type="button"
               variant="outline"
-              className="min-h-11"
+              className={cn(
+                'min-h-11',
+                libraryEnabled && 'px-2.5 sm:h-9 sm:min-h-9 sm:px-3',
+              )}
               onClick={() => setComparisonMode(true)}
             >
               Compare
@@ -549,127 +554,111 @@ export function Loadouts({ loaderData, params }: Route.ComponentProps) {
           ))}
         </section>
       )}
-      <div className="flex flex-col gap-4">
-        {library && (
-          <LoadoutLibrarySearch
-            key={library.search}
-            search={library.search}
-            onSearch={(search) => updateLibraryFilter('search', search)}
-          />
-        )}
-        <GameModeSelector
-          value={gameMode}
-          onValueChange={(val) => handleFilterChange('mode', val)}
-          mobileSelectClassName="w-full"
+      {library ? (
+        <LoadoutLibraryToolbar
+          mode={gameMode}
+          onModeChange={(value) => handleFilterChange('mode', value)}
+          minimum={minimumGames}
+          onMinimumChange={(value) => handleFilterChange('minimum', value)}
+          sortBy={sortBy}
+          sortDirection={library.sortDir}
+          onSortChange={updateLibrarySort}
+          search={library.search}
+          onSearch={(search) => updateLibraryFilter('search', search)}
+          analyzeHref={isSelecting ? undefined : metricsHref}
+          gearFilters={
+            <CharacterMetricsFilterDrawer
+              filters={library.gear}
+              options={gearOptions}
+              slotTypeFrames={slotTypeFrames}
+              breakdown={library.weaponBreakdown}
+              countUnit="loadout"
+              compact
+              triggerClassName={LOADOUT_TOOLBAR_GEAR_TRIGGER_CLASS}
+              apply={(gear, weaponBreakdown) => {
+                updateSearchParams((params) => {
+                  const current = parseLoadoutLibraryFilters(params);
+                  writeLoadoutLibraryFilters(params, {
+                    ...current,
+                    gear,
+                    weaponBreakdown,
+                  });
+                  params.delete('page');
+                });
+              }}
+            />
+          }
+          resultSummary={
+            viewState.showResultStrip && (
+              <LoadoutLibraryResultStrip
+                totalCount={totalCount}
+                unfilteredTotalCount={unfilteredTotalCount}
+                hasActiveFilters={viewState.hasActiveFilters}
+                canShowAll={viewState.hasHiddenByMinimum}
+                showActions={viewState.showStripActions}
+                onClearFilters={clearLibraryFilters}
+                onDisableMinimum={disableMinimumMatches}
+              />
+            )
+          }
         />
+      ) : (
+        <div className="flex flex-col gap-4">
+          <GameModeSelector
+            value={gameMode}
+            onValueChange={(val) => handleFilterChange('mode', val)}
+            mobileSelectClassName="w-full"
+          />
 
-        <div className="flex flex-col gap-4 md:flex-row md:items-start">
-          <div>
-            <FormLabel htmlFor="minimum">Minimum Matches</FormLabel>
-            <Select
-              value={(minimumGames ?? DEFAULT_MINIMUM_GAMES).toString()}
-              name="minimum"
-              onValueChange={(val) => handleFilterChange('minimum', val)}
-            >
-              <SelectTrigger
-                id="minimum"
-                className="h-11 w-full touch-manipulation text-sm md:h-10 md:max-w-[200px]"
-              >
-                <SelectValue placeholder="Minimum Matches" />
-              </SelectTrigger>
-              <SelectContent>
-                {LOADOUT_MINIMUM_GAMES_OPTIONS.map((option) => (
-                  <SelectItem key={option} value={option.toString()}>
-                    {option === 0 ? 'Off' : option.toString()}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Set to 0 to view all loadouts.
-            </p>
-          </div>
-          <div>
-            <FormLabel htmlFor="sortBy">Sort By</FormLabel>
-            <Select
-              value={sortBy}
-              name="sortBy"
-              onValueChange={(val) => handleFilterChange('sortBy', val)}
-            >
-              <SelectTrigger
-                id="sortBy"
-                className="h-11 w-full touch-manipulation text-sm md:h-10 md:max-w-[200px]"
-              >
-                <SelectValue placeholder="Sort By" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="created_at">
-                  {libraryEnabled ? 'Date created' : 'Newest'}
-                </SelectItem>
-                <SelectItem value="win_rate">Win Rate</SelectItem>
-                <SelectItem value="kd_ratio">K/D</SelectItem>
-                <SelectItem value="matches_played">Matches Played</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          {library && (
+          <div className="flex flex-col gap-4 md:flex-row md:items-start">
             <div>
-              <FormLabel htmlFor="loadouts-sort-direction">Direction</FormLabel>
+              <FormLabel htmlFor="minimum">Minimum Matches</FormLabel>
               <Select
-                value={library.sortDir}
-                onValueChange={(value) =>
-                  updateLibraryFilter(
-                    'sortDir',
-                    parseLoadoutSortDirection(value),
-                  )
-                }
+                value={(minimumGames ?? DEFAULT_MINIMUM_GAMES).toString()}
+                name="minimum"
+                onValueChange={(val) => handleFilterChange('minimum', val)}
               >
                 <SelectTrigger
-                  id="loadouts-sort-direction"
-                  className="h-11 w-full touch-manipulation text-sm md:h-10"
+                  id="minimum"
+                  className="h-11 w-full touch-manipulation text-sm md:h-10 md:max-w-[200px]"
                 >
-                  <SelectValue />
+                  <SelectValue placeholder="Minimum Matches" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="desc">Descending</SelectItem>
-                  <SelectItem value="asc">Ascending</SelectItem>
+                  {LOADOUT_MINIMUM_GAMES_OPTIONS.map((option) => (
+                    <SelectItem key={option} value={option.toString()}>
+                      {option === 0 ? 'Off' : option.toString()}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Set to 0 to view all loadouts.
+              </p>
+            </div>
+            <div>
+              <FormLabel htmlFor="sortBy">Sort By</FormLabel>
+              <Select
+                value={sortBy}
+                name="sortBy"
+                onValueChange={(val) => handleFilterChange('sortBy', val)}
+              >
+                <SelectTrigger
+                  id="sortBy"
+                  className="h-11 w-full touch-manipulation text-sm md:h-10 md:max-w-[200px]"
+                >
+                  <SelectValue placeholder="Sort By" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="created_at">Newest</SelectItem>
+                  <SelectItem value="win_rate">Win Rate</SelectItem>
+                  <SelectItem value="kd_ratio">K/D</SelectItem>
+                  <SelectItem value="matches_played">Matches Played</SelectItem>
                 </SelectContent>
               </Select>
             </div>
-          )}
+          </div>
         </div>
-        {library && (
-          <CharacterMetricsFilterDrawer
-            filters={library.gear}
-            options={gearOptions}
-            slotTypeFrames={slotTypeFrames}
-            breakdown={library.weaponBreakdown}
-            countUnit="loadout"
-            apply={(gear, weaponBreakdown) => {
-              updateSearchParams((params) => {
-                const current = parseLoadoutLibraryFilters(params);
-                writeLoadoutLibraryFilters(params, {
-                  ...current,
-                  gear,
-                  weaponBreakdown,
-                });
-                params.delete('page');
-              });
-            }}
-          />
-        )}
-      </div>
-
-      {viewState.showResultStrip && (
-        <LoadoutLibraryResultStrip
-          totalCount={totalCount}
-          unfilteredTotalCount={unfilteredTotalCount}
-          hasActiveFilters={viewState.hasActiveFilters}
-          canShowAll={viewState.hasHiddenByMinimum}
-          showActions={viewState.showStripActions}
-          onClearFilters={clearLibraryFilters}
-          onDisableMinimum={disableMinimumMatches}
-        />
       )}
 
       <LoadoutsEmptyNotice
