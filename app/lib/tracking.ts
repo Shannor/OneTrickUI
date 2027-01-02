@@ -13,6 +13,20 @@ export interface UserTrackData {
 type LogRocketClient = typeof import('logrocket');
 
 let cachedLogRocketPromise: Promise<LogRocketClient | null> | null = null;
+let identifiedUserId: string | null = null;
+
+function isTrackingEnabled(): boolean {
+  if (typeof window === 'undefined') {
+    return false;
+  }
+  if (
+    import.meta.env.DEV &&
+    import.meta.env.VITE_ENABLE_DEV_ANALYTICS !== 'true'
+  ) {
+    return false;
+  }
+  return true;
+}
 
 function loadLogRocket(): Promise<LogRocketClient | null> {
   if (!cachedLogRocketPromise) {
@@ -37,7 +51,7 @@ function loadLogRocket(): Promise<LogRocketClient | null> {
 }
 
 export async function initTracking(): Promise<void> {
-  if (typeof window === 'undefined') {
+  if (!isTrackingEnabled()) {
     return;
   }
   await loadLogRocket();
@@ -46,9 +60,20 @@ export async function initTracking(): Promise<void> {
 export async function trackUserSession(
   user: UserTrackData | null | undefined,
 ): Promise<void> {
-  if (typeof window === 'undefined' || !user?.id) {
+  if (!isTrackingEnabled()) {
     return;
   }
+
+  if (!user?.id) {
+    if (identifiedUserId === null) {
+      return;
+    }
+    identifiedUserId = null;
+    const LogRocket = await loadLogRocket();
+    LogRocket?.startNewSession();
+    return;
+  }
+
   const traits: Record<string, string | number | boolean> = {};
   if (user.name) {
     traits.name = user.name;
@@ -65,12 +90,21 @@ export async function trackUserSession(
   if (user.primaryMembershipId) {
     traits.primaryMembershipId = user.primaryMembershipId;
   }
+
+  const previousUserId = identifiedUserId;
   const LogRocket = await loadLogRocket();
-  LogRocket?.identify(user.id, traits);
+  if (!LogRocket) {
+    return;
+  }
+  if (previousUserId !== null && previousUserId !== user.id) {
+    LogRocket.startNewSession();
+  }
+  identifiedUserId = user.id;
+  LogRocket.identify(user.id, traits);
 }
 
 export async function trackError(error: unknown): Promise<void> {
-  if (typeof window === 'undefined') {
+  if (!isTrackingEnabled()) {
     return;
   }
 

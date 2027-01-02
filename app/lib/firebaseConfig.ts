@@ -8,7 +8,6 @@ const firebaseConfig = {
   storageBucket: 'gruntt-destiny.firebasestorage.app',
   messagingSenderId: '63827765203',
   appId: '1:63827765203:web:7bd098550dcb2140d6f126',
-  measurementId: 'G-EQN0Y59J6B',
 };
 
 export interface PreviewFirebaseConfig {
