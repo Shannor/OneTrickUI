@@ -15,17 +15,6 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
-    id: '2027-01-01-overview-compare',
-    date: 'January 1, 2027',
-    title: 'Compare Top Loadouts from Overview (Preview)',
-    changes: [
-      {
-        type: 'feature',
-        text: 'Where the Compare preview is enabled, select builds from Top Loadouts on your character Overview, compare them side by side, and return with Back to Overview.',
-      },
-    ],
-  },
-  {
     id: '2027-01-01-loadout-filters',
     date: 'January 1, 2027',
     title: 'More room for your loadouts (Preview)',
