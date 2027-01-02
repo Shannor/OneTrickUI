@@ -7,6 +7,7 @@ import {
   Outlet,
   RouterProvider,
   createMemoryRouter,
+  useLoaderData,
 } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getAuth } from '~/.server/auth';
@@ -32,6 +33,7 @@ import {
   SUBCLASS_BUCKET,
 } from '~/hooks/use-loadout';
 import { CharacterComparison } from '~/layouts/character-layout';
+import { shouldRevalidate } from '~/routes/loadout-similar';
 import {
   apiError,
   apiOk,
@@ -609,8 +611,27 @@ describe('SimilarLoadoutsView', () => {
         }),
       ],
     };
-    const createRouter = (entry: string, data: GetSimilarSnapshotsResponse) =>
-      createMemoryRouter(
+    const createRouter = (entry: string, data: GetSimilarSnapshotsResponse) => {
+      const loader = vi.fn(() => ({ ...data }));
+
+      function SimilarRoute() {
+        const initialData = useLoaderData<typeof loader>();
+        return (
+          <>
+            <LoadoutCompareToggle snapshot={initialData.target} />
+            <LoadoutCompareToggle
+              snapshot={makeSnapshot({ id: 'other', name: 'Other build' })}
+            />
+            <SimilarLoadoutsView
+              initialData={initialData}
+              userId="user-1"
+              characterId="char-1"
+            />
+          </>
+        );
+      }
+
+      const router = createMemoryRouter(
         [
           {
             element: (
@@ -624,22 +645,10 @@ describe('SimilarLoadoutsView', () => {
                 children: [
                   {
                     path: similarPath,
-                    element: (
-                      <>
-                        <LoadoutCompareToggle snapshot={data.target} />
-                        <LoadoutCompareToggle
-                          snapshot={makeSnapshot({
-                            id: 'other',
-                            name: 'Other build',
-                          })}
-                        />
-                        <SimilarLoadoutsView
-                          initialData={data}
-                          userId="user-1"
-                          characterId="char-1"
-                        />
-                      </>
-                    ),
+                    loader,
+                    shouldRevalidate,
+                    Component: SimilarRoute,
+                    HydrateFallback: () => null,
                   },
                 ],
               },
@@ -649,14 +658,18 @@ describe('SimilarLoadoutsView', () => {
         ],
         { initialEntries: [entry] },
       );
-    const router = createRouter(
+      return { router, loader };
+    };
+    const { router, loader } = createRouter(
       `${similarPath}?compare=cand-base&mode=trials#similar`,
       initialData,
     );
     const user = userEvent.setup();
     const { unmount } = render(<RouterProvider router={router} />);
 
-    const high = within(screen.getByTestId('similar-candidate-cand-high'));
+    const high = within(
+      await screen.findByTestId('similar-candidate-cand-high'),
+    );
     const base = within(screen.getByTestId('similar-candidate-cand-base'));
     for (const id of ['wrong-user', 'wrong-character']) {
       const candidate = within(screen.getByTestId(`similar-candidate-${id}`));
@@ -669,13 +682,15 @@ describe('SimilarLoadoutsView', () => {
     expect(
       screen.getByRole('button', { name: 'Merge Selected (0)' }),
     ).toBeDisabled();
+    await user.click(checkbox);
     await user.click(screen.getAllByRole('button', { name: '+ Compare' })[0]);
+    expect(checkbox).toBeChecked();
+    expect(loader).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('button', { name: 'Compare full' })).toBeDisabled();
     expect(
       high.getByRole('button', { name: 'In Compare', pressed: true }),
     ).toBeEnabled();
 
-    await user.click(checkbox);
     const merge = screen.getByRole('button', { name: 'Merge Selected (1)' });
     await user.click(merge);
     expect(await screen.findByRole('alert')).toHaveTextContent('Merge failed');
@@ -685,6 +700,7 @@ describe('SimilarLoadoutsView', () => {
     expect(
       new URLSearchParams(router.state.location.search).get('compare'),
     ).toBe('cand-base,cand-high,target-1');
+    expect(loader).toHaveBeenCalledTimes(1);
 
     await user.click(merge);
     await waitFor(() =>
@@ -710,16 +726,17 @@ describe('SimilarLoadoutsView', () => {
     expect(pathname).toBe(similarPath);
     expect(new URLSearchParams(search).get('mode')).toBe('trials');
     expect(hash).toBe('#similar');
+    expect(loader).toHaveBeenCalledTimes(2);
     unmount();
 
-    const refreshedRouter = createRouter(pathname + search + hash, {
+    const { router: refreshedRouter } = createRouter(pathname + search + hash, {
       ...initialData,
       items: initialData.items.filter(
         ({ snapshot }) => snapshot.id !== 'cand-high',
       ),
     });
     render(<RouterProvider router={refreshedRouter} />);
-    const compare = screen.getByRole('link', { name: 'Compare (2/3)' });
+    const compare = await screen.findByRole('link', { name: 'Compare (2/3)' });
     const compareUrl = new URL(
       compare.getAttribute('href')!,
       'https://example.com',

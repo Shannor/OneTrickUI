@@ -392,9 +392,7 @@ export function Loadout({ loaderData }: Route.ComponentProps) {
             Created on {format(new Date(snapshot.createdAt), 'MMMM d, yyyy')}
           </p>
           <LoadoutHeaderActions
-            snapshotId={snapshot.id}
-            snapshotName={snapshot.name}
-            compareSnapshot={snapshot}
+            snapshot={snapshot}
             characterId={characterId}
             userId={profile?.id}
             redirectTo={loadoutsReturnTo}

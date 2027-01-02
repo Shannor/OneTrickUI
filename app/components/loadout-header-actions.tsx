@@ -19,9 +19,7 @@ import { useProfileData } from '~/hooks/use-route-loaders';
 import { LOADOUT_COMPARE_PARAM } from '~/lib/query-params';
 
 export interface LoadoutHeaderActionsProps {
-  snapshotId: string;
-  snapshotName?: string;
-  compareSnapshot?: CompareSnapshot;
+  snapshot: CompareSnapshot;
   characterId?: string;
   userId?: string;
   redirectTo?: string;
@@ -31,9 +29,7 @@ export interface LoadoutHeaderActionsProps {
 }
 
 export function LoadoutHeaderActions({
-  snapshotId,
-  snapshotName,
-  compareSnapshot,
+  snapshot,
   characterId,
   userId,
   redirectTo,
@@ -156,17 +152,15 @@ export function LoadoutHeaderActions({
         </Tooltip>
       )}
 
-      {isOwner && compareSnapshot && (
-        <LoadoutCompareToggle snapshot={compareSnapshot} />
-      )}
+      {isOwner && <LoadoutCompareToggle snapshot={snapshot} />}
 
       {isOwner && (
         <Tooltip disableTapTrigger>
           <TooltipTrigger asChild>
             <span className="inline-flex">
               <DeleteSnapshotDialog
-                snapshotId={snapshotId}
-                snapshotName={snapshotName}
+                snapshotId={snapshot.id}
+                snapshotName={snapshot.name}
                 characterId={characterId}
                 userId={userId}
                 redirectTo={deleteRedirect}

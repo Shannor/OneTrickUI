@@ -23,6 +23,7 @@ import {
   makeOneTrickError,
   makeProfile,
 } from '~/test/api-helpers';
+import { makeSnapshot } from '~/test/loadout-fixtures';
 import { createProfileTestRouter, makeActionArgs } from '~/test/router-helpers';
 
 import { LoadoutHeaderActions } from './loadout-header-actions';
@@ -87,10 +88,15 @@ describe('LoadoutHeaderActions', () => {
   function renderActions({
     isOwner,
     ...props
-  }: Parameters<typeof LoadoutHeaderActions>[0] & { isOwner: boolean }) {
+  }: Omit<Parameters<typeof LoadoutHeaderActions>[0], 'snapshot'> & {
+    isOwner: boolean;
+  }) {
     const router = createProfileTestRouter(
       <TooltipProvider>
-        <LoadoutHeaderActions {...props} />
+        <LoadoutHeaderActions
+          snapshot={makeSnapshot({ name: 'Test Loadout' })}
+          {...props}
+        />
       </TooltipProvider>,
       isOwner,
     );
@@ -100,8 +106,6 @@ describe('LoadoutHeaderActions', () => {
   it('renders trash icon for owner', () => {
     renderActions({
       isOwner: true,
-      snapshotId: 'snap-1',
-      snapshotName: 'Test Loadout',
     });
 
     expect(
@@ -150,9 +154,7 @@ describe('LoadoutHeaderActions', () => {
                   element: (
                     <TooltipProvider>
                       <LoadoutHeaderActions
-                        snapshotId="snap-1"
-                        snapshotName="Primary"
-                        compareSnapshot={{
+                        snapshot={{
                           id: 'snap-1',
                           name: 'Primary',
                           characterId: 'char-1',
@@ -218,7 +220,6 @@ describe('LoadoutHeaderActions', () => {
   it('renders share button when shareUrl is provided', () => {
     renderActions({
       isOwner: false,
-      snapshotId: 'snap-1',
       shareUrl: 'https://d2onetrick.com/share/loadout-1',
     });
 
@@ -234,7 +235,6 @@ describe('LoadoutHeaderActions', () => {
 
     renderActions({
       isOwner: false,
-      snapshotId: 'snap-1',
       shareUrl: 'https://d2onetrick.com/share/loadout-1',
     });
 
@@ -251,7 +251,6 @@ describe('LoadoutHeaderActions', () => {
   it('renders Copy DIM Query button for owner when valid gear instanceIds exist', () => {
     renderActions({
       isOwner: true,
-      snapshotId: 'snap-1',
       loadout: mockLoadout,
     });
 
@@ -263,7 +262,6 @@ describe('LoadoutHeaderActions', () => {
   it('hides Copy DIM Query button for non-owner even when valid gear instanceIds exist', () => {
     renderActions({
       isOwner: false,
-      snapshotId: 'snap-1',
       shareUrl: 'https://d2onetrick.com/share/loadout-1',
       loadout: mockLoadout,
     });
@@ -276,7 +274,6 @@ describe('LoadoutHeaderActions', () => {
   it('hides Copy DIM Query button for owner when loadout has no valid gear instanceIds', () => {
     renderActions({
       isOwner: true,
-      snapshotId: 'snap-1',
       loadout: {},
     });
 
@@ -294,7 +291,6 @@ describe('LoadoutHeaderActions', () => {
 
     renderActions({
       isOwner: true,
-      snapshotId: 'snap-1',
       loadout: mockLoadout,
     });
 
@@ -322,7 +318,6 @@ describe('LoadoutHeaderActions', () => {
 
     renderActions({
       isOwner: true,
-      snapshotId: 'snap-1',
       loadout: mockLoadout,
     });
 
@@ -339,7 +334,6 @@ describe('LoadoutHeaderActions', () => {
       'https://app.destinyitemmanager.com/loadouts?loadout=%7B%22id%22%3A%22onetrick%22%7D';
     renderActions({
       isOwner: true,
-      snapshotId: 'snap-1',
       loadout: mockLoadout,
       dimLoadoutUrl: dimUrl,
     });
@@ -355,7 +349,6 @@ describe('LoadoutHeaderActions', () => {
       'https://app.destinyitemmanager.com/loadouts?loadout=%7B%22id%22%3A%22onetrick%22%7D';
     renderActions({
       isOwner: false,
-      snapshotId: 'snap-1',
       dimLoadoutUrl: dimUrl,
     });
 
@@ -369,7 +362,6 @@ describe('LoadoutHeaderActions', () => {
   it('hides Open in DIM link when dimLoadoutUrl is null or undefined', () => {
     renderActions({
       isOwner: true,
-      snapshotId: 'snap-1',
       dimLoadoutUrl: null,
     });
 
@@ -381,8 +373,6 @@ describe('LoadoutHeaderActions', () => {
   it('renders nothing for non-owner without shareUrl or dimLoadoutUrl', () => {
     const { container } = renderActions({
       isOwner: false,
-      snapshotId: 'snap-1',
-      snapshotName: 'Test Loadout',
     });
 
     expect(container).toBeEmptyDOMElement();
