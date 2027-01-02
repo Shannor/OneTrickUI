@@ -35,7 +35,13 @@ import {
   effectiveInstanceId,
 } from '~/hooks/use-loadout';
 import { CharacterComparison } from '~/layouts/character-layout';
-import { apiOk, makeAuthResponse, makeProfile } from '~/test/api-helpers';
+import {
+  apiError,
+  apiOk,
+  makeAuthResponse,
+  makeOneTrickError,
+  makeProfile,
+} from '~/test/api-helpers';
 import {
   makeBaseItemInfo,
   makeItemProperties,
@@ -234,6 +240,60 @@ function toLoadout(snapshot: CharacterSnapshot): SessionLoadout {
   });
 }
 
+describe('Session Loadouts comparison loader', () => {
+  const savedLink = () =>
+    makeLoaderArgs({
+      params: DEFAULT_PARAMS,
+      request: new Request(
+        'https://example.com/profile/user-1/c/char-1/sessions/sess-1/loadouts?compare=unavailable,valid',
+      ),
+    });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubEnv('ENABLE_GLOBAL_LOADOUT_COMPARE', 'true');
+  });
+
+  it.each([
+    ['anonymous visitor', undefined],
+    ['another player', makeAuthResponse({ id: 'other-user' })],
+  ])('skips snapshot lookups for %s', async (_viewer, auth) => {
+    vi.mocked(getAuth).mockResolvedValueOnce(auth);
+
+    await expect(loader(savedLink())).resolves.toEqual({
+      compareSelection: [],
+    });
+    expect(getSnapshot).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      'a different account',
+      makeSnapshot({ id: 'unavailable', userId: 'other-user' }),
+    ],
+    ['a different snapshot ID', makeSnapshot({ id: 'unexpected' })],
+    ['an upstream API error', undefined],
+    ['a rejected lookup', new Error('Connection lost')],
+  ])('keeps a valid build alongside %s', async (_case, snapshot) => {
+    const valid = makeSnapshot({ id: 'valid', name: 'Available Build' });
+    vi.mocked(getAuth).mockResolvedValueOnce(
+      makeAuthResponse({ id: 'user-1' }),
+    );
+    if (snapshot instanceof Error) {
+      vi.mocked(getSnapshot).mockRejectedValueOnce(snapshot);
+    } else {
+      vi.mocked(getSnapshot).mockResolvedValueOnce(
+        snapshot ? apiOk(snapshot) : apiError(makeOneTrickError(), 503),
+      );
+    }
+    vi.mocked(getSnapshot).mockResolvedValueOnce(apiOk(valid));
+
+    await expect(loader(savedLink())).resolves.toEqual({
+      compareSelection: [{ id: valid.id, name: valid.name }],
+    });
+  });
+});
+
 describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -313,6 +373,8 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
   it.each([
     { saved: 'merged,primary,other', available: 'primary,other' },
     { saved: 'merged', available: '' },
+    { saved: 'missing,primary,other', available: 'primary,other' },
+    { saved: 'foreign,primary,other', available: 'primary,other' },
   ])(
     'restores only comparable builds from a saved session link ($saved)',
     async ({ saved, available }) => {
@@ -333,13 +395,27 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
         id: 'other',
         name: 'Build From Another Session',
       });
+      const foreign = makeSnapshot({
+        id: 'foreign',
+        name: 'Build From Another Character',
+        characterId: 'other-character',
+      });
       const snapshots = new Map([
         [primary.id, primary],
         [merged.id, { ...merged, mergedIntoId: primary.id }],
         [other.id, other],
+        [foreign.id, foreign],
       ]);
       vi.mocked(getSnapshot).mockImplementation(
-        async ({ path: { snapshotId } }) => apiOk(snapshots.get(snapshotId)!),
+        async ({ path: { snapshotId } }) => {
+          const snapshot = snapshots.get(snapshotId);
+          return snapshot
+            ? apiOk(snapshot)
+            : apiError(
+                makeOneTrickError({ message: 'Snapshot not found' }),
+                404,
+              );
+        },
       );
       mockUseSessionData.mockReturnValue({
         session: makeSession(),
@@ -384,6 +460,7 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
       }
 
       const dock = screen.getByRole('region', { name: 'Compare dock' });
+      expect(within(dock).getByText('Kept Build')).toBeVisible();
       expect(
         within(dock).getByText('Build From Another Session'),
       ).toBeInTheDocument();
@@ -648,8 +725,28 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
         name: 'Candidate Loadout',
       });
       const auth = makeAuthResponse({ id: 'user-1' });
-      vi.mocked(getAuth).mockResolvedValueOnce(auth);
-      vi.mocked(mergeSnapshots).mockResolvedValueOnce(apiOk(true));
+      vi.mocked(getAuth).mockResolvedValue(auth);
+      const unrelated = makeSnapshot({ id: 'unrelated', name: 'Other Build' });
+      const snapshots = new Map([
+        [base.id, base],
+        [candidate.id, candidate],
+        [unrelated.id, unrelated],
+      ]);
+      vi.mocked(getSnapshot).mockImplementation(
+        async ({ path: { snapshotId } }) => {
+          const snapshot = snapshots.get(snapshotId);
+          return snapshot
+            ? apiOk(snapshot)
+            : apiError(
+                makeOneTrickError({ message: 'Snapshot not found' }),
+                404,
+              );
+        },
+      );
+      vi.mocked(mergeSnapshots).mockImplementationOnce(async () => {
+        snapshots.set(candidate.id, { ...candidate, mergedIntoId: base.id });
+        return apiOk(true);
+      });
       mockUseSessionData.mockReturnValue({
         session: makeSession(),
         loadouts: {
@@ -662,7 +759,8 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
       const sessionPath = `${characterPath}/sessions/sess-1/loadouts`;
       const routes: RouteObject[] = [
         {
-          path: sessionPath,
+          path: `${characterPath}/sessions/sess-1`,
+          HydrateFallback: () => null,
           element: enabled ? (
             <LoadoutCompareStore characterPath={characterPath}>
               <CharacterComparison characterPath={characterPath} />
@@ -670,7 +768,10 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
           ) : undefined,
           children: [
             {
-              index: true,
+              path: 'loadouts',
+              id: 'session-loadout',
+              loader: ({ request }) =>
+                loader(makeLoaderArgs({ request, params: DEFAULT_PARAMS })),
               element: <SessionLoadouts {...makeSessionLoadoutsProps()} />,
             },
           ],
@@ -699,17 +800,22 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
       const dock = () => screen.getByRole('region', { name: 'Compare dock' });
       if (hasCompareQuery) {
         expect(
-          within(dock()).getByRole('link', { name: 'Compare (3/3)' }),
+          await screen.findByRole('link', { name: 'Compare (3/3)' }),
         ).toBeVisible();
       } else if (enabled) {
-        const buttons = screen.getAllByRole('button', { name: '+ Compare' });
+        const buttons = await screen.findAllByRole('button', {
+          name: '+ Compare',
+        });
         await user.click(buttons[0]);
+        await screen.findByRole('button', { name: 'In Compare' });
         await user.click(buttons[1]);
         expect(
-          within(dock()).getByRole('link', { name: 'Compare (2/3)' }),
+          await screen.findByRole('link', { name: 'Compare (2/3)' }),
         ).toBeVisible();
       } else {
+        await screen.findByRole('link', { name: 'Base Loadout' });
         expect(screen.queryByRole('button', { name: '+ Compare' })).toBeNull();
+        expect(getSnapshot).not.toHaveBeenCalled();
       }
 
       await user.click(
@@ -749,7 +855,7 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
             })}
           />,
         );
-        const compare = within(dock()).getByRole('link', {
+        const compare = await screen.findByRole('link', {
           name: 'Compare (2/3)',
         });
         const compareUrl = new URL(
@@ -759,6 +865,22 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
         expect(compareUrl.searchParams.get('compare')).toBe('base,unrelated');
       } else if (enabled) {
         expect(within(dock()).getByText(base.name!)).toBeVisible();
+        expect(within(dock()).queryByText(candidate.name!)).toBeNull();
+        expect(
+          screen.getByRole('link', { name: 'Candidate Loadout' }),
+        ).toBeVisible();
+        expect(router.state.location.search).toBe('');
+
+        vi.mocked(getSnapshot).mockClear();
+        const addCandidate = screen.getByRole('button', { name: '+ Compare' });
+        await user.click(addCandidate);
+        await waitFor(() => {
+          expect(getSnapshot).toHaveBeenCalledWith({
+            path: { snapshotId: candidate.id },
+            signal: expect.any(AbortSignal),
+          });
+          expect(addCandidate).toBeEnabled();
+        });
         expect(within(dock()).queryByText(candidate.name!)).toBeNull();
         expect(
           within(dock()).queryByRole('link', { name: 'Compare (2/3)' }),

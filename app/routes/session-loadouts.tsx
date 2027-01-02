@@ -1,6 +1,6 @@
 import { ExternalLink, GitMerge } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import { Link, useFetcher } from 'react-router';
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { Link, useFetcher, useLocation } from 'react-router';
 import { getAuth } from '~/.server/auth';
 import { optOutPublicCache } from '~/.server/cache-control';
 import { isGlobalLoadoutCompareEnabled } from '~/.server/global-loadout-compare';
@@ -12,8 +12,10 @@ import { Empty } from '~/components/empty';
 import { LoadoutCompareToggle } from '~/components/loadout-compare-toggle';
 import { MergeLoadoutDialog } from '~/components/merge-loadout-dialog';
 import { Button } from '~/components/ui/button';
+import { toast } from '~/components/ui/sonner';
 import { useLoadoutCompareTray } from '~/hooks/use-loadout-compare-tray';
 import { useProfileData, useSessionData } from '~/hooks/use-route-loaders';
+import type { ComparedBuild } from '~/lib/global-loadout-compare';
 import { buildSessionOgImageUrl } from '~/lib/og-url';
 import {
   LOADOUT_COMPARE_PARAM,
@@ -67,6 +69,42 @@ export function SessionLoadouts({ params }: Route.ComponentProps) {
     session &&
     session.userId === auth?.id &&
     session.characterId === params.characterId;
+  const { pathname } = useLocation();
+  const compareCheck = useFetcher<typeof loader>();
+  const pendingCompare = useRef<{ id: string; pathname: string }>(undefined);
+  const checkingCompare = compareCheck.state !== 'idle';
+
+  function checkCompare(snapshotId: string) {
+    if (pendingCompare.current) return;
+    pendingCompare.current = { id: snapshotId, pathname };
+    const query = new URLSearchParams({ [LOADOUT_COMPARE_PARAM]: snapshotId });
+    void compareCheck.load(`${pathname}?${query}`);
+  }
+
+  const addCheckedBuild = useEffectEvent(
+    (requestPath: string, build?: ComparedBuild) => {
+      if (!canCompare || !tray || requestPath !== pathname) return;
+      if (!build) {
+        toast.error('This loadout is unavailable for comparison.');
+        return;
+      }
+      if (!tray.builds.some(({ id }) => id === build.id)) {
+        tray.toggle(build);
+      }
+    },
+  );
+
+  useEffect(() => {
+    const pending = pendingCompare.current;
+    if (!pending || checkingCompare || !compareCheck.data) return;
+
+    pendingCompare.current = undefined;
+    compareCheck.reset();
+    const build = compareCheck.data.compareSelection?.find(
+      ({ id }) => id === pending.id,
+    );
+    addCheckedBuild(pending.pathname, build);
+  }, [checkingCompare, compareCheck]);
 
   const sessionName = session?.name || 'Session';
   const displayName = profile?.displayName;
@@ -174,7 +212,7 @@ export function SessionLoadouts({ params }: Route.ComponentProps) {
                     type="button"
                     variant="outline"
                     size="sm"
-                    disabled={!hasCandidates || loadingMerge}
+                    disabled={!hasCandidates || loadingMerge || checkingCompare}
                     onClick={() => {
                       setSelectedId(loadout.id);
                       const query = new URLSearchParams({
@@ -195,6 +233,8 @@ export function SessionLoadouts({ params }: Route.ComponentProps) {
                 )}
                 {canCompare && (
                   <LoadoutCompareToggle
+                    disabled={checkingCompare}
+                    onAdd={checkCompare}
                     snapshot={{
                       id: loadout.id,
                       name: loadout.name,
