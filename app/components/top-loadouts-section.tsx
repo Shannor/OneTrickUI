@@ -8,7 +8,10 @@ import { Badge } from '~/components/ui/badge';
 import { Button } from '~/components/ui/button';
 import { Card, CardContent } from '~/components/ui/card';
 import { Skeleton } from '~/components/ui/skeleton';
+import { useLoadoutCompareTray } from '~/hooks/use-loadout-compare-tray';
 import { useProfileData } from '~/hooks/use-route-loaders';
+import { MAX_COMPARED_LOADOUTS } from '~/lib/query-params';
+import { cn } from '~/lib/utils';
 
 export interface TopLoadoutsResult {
   data: GetBestPerformingLoadoutsResponse;
@@ -166,6 +169,7 @@ function TopLoadoutsContent({
   onSelectLoadout: (snapshotId: string) => void;
 }) {
   const { isOwner } = useProfileData();
+  const tray = useLoadoutCompareTray();
   if (result?.error) {
     return (
       <TopLoadoutsErrorState
@@ -185,16 +189,41 @@ function TopLoadoutsContent({
   if (topLoadouts.length > 0) {
     return (
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
-        {topLoadouts.map((snapshot) => (
-          <LoadoutCard
-            key={snapshot.id}
-            snapshot={snapshot}
-            stats={statsRecord[snapshot.id]}
-            gamesCount={countRecord[snapshot.id] ?? 0}
-            compact
-            onClick={() => onSelectLoadout(snapshot.id)}
-          />
-        ))}
+        {topLoadouts.map((snapshot) => {
+          const inCompare = tray?.builds.some(({ id }) => id === snapshot.id);
+          const compareFull = tray?.builds.length === MAX_COMPARED_LOADOUTS;
+          const addCompareLabel = compareFull ? 'Compare full' : '+ Compare';
+
+          return (
+            <LoadoutCard
+              key={snapshot.id}
+              snapshot={snapshot}
+              stats={statsRecord[snapshot.id]}
+              gamesCount={countRecord[snapshot.id] ?? 0}
+              compact
+              className={cn(isOwner && inCompare && 'border-primary')}
+              onClick={() => onSelectLoadout(snapshot.id)}
+              footerAction={
+                isOwner &&
+                tray && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={inCompare ? 'secondary' : 'outline'}
+                    className="min-h-11"
+                    aria-pressed={Boolean(inCompare)}
+                    disabled={!inCompare && compareFull}
+                    onClick={() =>
+                      tray.toggle({ id: snapshot.id, name: snapshot.name })
+                    }
+                  >
+                    {inCompare ? 'In Compare' : addCompareLabel}
+                  </Button>
+                )
+              }
+            />
+          );
+        })}
       </div>
     );
   }

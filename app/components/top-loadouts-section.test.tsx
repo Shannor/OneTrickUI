@@ -1,9 +1,18 @@
 import '@testing-library/jest-dom';
 import { act, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { startTransition, useState } from 'react';
-import { RouterProvider } from 'react-router';
-import { describe, expect, it, vi } from 'vitest';
+import { Outlet, RouterProvider, createMemoryRouter } from 'react-router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { isGlobalLoadoutCompareEnabled } from '~/.server/global-loadout-compare';
 import type { CharacterSnapshot } from '~/api';
+import { LoadoutCompareStore } from '~/components/loadout-compare-store';
+import { CharacterLayout } from '~/layouts/character-layout';
+import {
+  makeAuthResponse,
+  makeCharacter,
+  makeProfile,
+} from '~/test/api-helpers';
 import { createProfileTestRouter } from '~/test/router-helpers';
 
 import {
@@ -52,6 +61,108 @@ function renderWithRouter(ui: React.ReactElement, isOwner = true) {
 }
 
 describe('TopLoadoutsSection', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    { enabled: false, isOwner: false },
+    { enabled: false, isOwner: true },
+    { enabled: true, isOwner: false },
+    { enabled: true, isOwner: true },
+  ])(
+    'only lets an owner toggle Compare when enabled ($enabled, owner $isOwner)',
+    async ({ enabled, isOwner }) => {
+      vi.stubEnv('ENABLE_GLOBAL_LOADOUT_COMPARE', String(enabled));
+      const user = userEvent.setup();
+      const onSelectLoadout = vi.fn();
+      const characterPath = '/profile/user-1/c/char-1';
+      const profile = makeProfile({
+        id: 'user-1',
+        characters: [makeCharacter({ id: 'char-1' })],
+      });
+      const profileData = isOwner
+        ? {
+            profile,
+            type: 'owner',
+            isSignedIn: true,
+            auth: makeAuthResponse(),
+            globalLoadoutCompare: isGlobalLoadoutCompareEnabled(),
+          }
+        : { profile, type: 'viewer', isSignedIn: false };
+      const router = createMemoryRouter(
+        [
+          {
+            id: 'routes/profile-state',
+            element: (
+              <LoadoutCompareStore characterPath={characterPath}>
+                <Outlet />
+              </LoadoutCompareStore>
+            ),
+            loader: () => profileData,
+            children: [
+              {
+                path: '/profile/:id/c/:characterId',
+                Component: CharacterLayout,
+                children: [
+                  {
+                    index: true,
+                    element: (
+                      <TopLoadoutsSection
+                        loadouts={{
+                          data: {
+                            ...EMPTY_TOP_LOADOUTS,
+                            items: [mockSnapshot],
+                          },
+                        }}
+                        hasSessions
+                        onSelectLoadout={onSelectLoadout}
+                      />
+                    ),
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        {
+          initialEntries: [characterPath],
+          hydrationData: {
+            loaderData: { 'routes/profile-state': profileData },
+          },
+        },
+      );
+      render(<RouterProvider router={router} />);
+
+      if (enabled && isOwner) {
+        const toggle = screen.getByRole('button', { name: '+ Compare' });
+        expect(toggle).toHaveAttribute('aria-pressed', 'false');
+        await user.click(toggle);
+        const selected = screen.getByRole('button', { name: 'In Compare' });
+        expect(selected).toHaveAttribute('aria-pressed', 'true');
+        expect(
+          screen.getByRole('region', { name: 'Compare dock' }),
+        ).toBeInTheDocument();
+
+        await user.keyboard('{Enter}');
+        expect(
+          screen.getByRole('button', { name: '+ Compare' }),
+        ).toHaveAttribute('aria-pressed', 'false');
+        expect(
+          screen.queryByRole('region', { name: 'Compare dock' }),
+        ).not.toBeInTheDocument();
+        expect(onSelectLoadout).not.toHaveBeenCalled();
+      } else {
+        expect(
+          screen.queryByRole('button', { name: '+ Compare' }),
+        ).not.toBeInTheDocument();
+      }
+
+      await user.click(
+        screen.getByRole('heading', { name: mockSnapshot.name }),
+      );
+      expect(onSelectLoadout).toHaveBeenCalledExactlyOnceWith(mockSnapshot.id);
+    },
+  );
+
   it('renders heading, badge, and skeleton grid while loadouts promise is pending, then streams cards and link on resolve', async () => {
     const deferred = createDeferred<TopLoadoutsResult>();
     const onSelectLoadout = vi.fn();

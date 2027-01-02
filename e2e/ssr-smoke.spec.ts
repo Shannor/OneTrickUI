@@ -165,6 +165,63 @@ test.describe('SSR smoke journeys', () => {
     await guards.assertClean();
   });
 
+  test('Owner compares Top Loadouts and returns to their Character Overview', async ({
+    page,
+  }) => {
+    test.skip(process.env.ENABLE_GLOBAL_LOADOUT_COMPARE !== 'true');
+    const login = await page.request.get('/oauth?code=smoke-owner', {
+      maxRedirects: 0,
+    });
+    expect(login.status()).toBe(302);
+    const guards = await attachRuntimeGuards(page);
+    const overviewPath = '/profile/smoke-user/c/char-hunter';
+    await page.goto(overviewPath, { waitUntil: 'networkidle' });
+
+    const topLoadouts = page.locator('section').filter({
+      has: page.getByRole('heading', { name: 'Top Loadouts', exact: true }),
+    });
+    const add = topLoadouts.getByRole('button', {
+      name: '+ Compare',
+      exact: true,
+    });
+    await expect(add).toHaveCount(2);
+    await add.first().click();
+    await expect(page).toHaveURL(overviewPath);
+    await add.click();
+    await expect(page).toHaveURL(overviewPath);
+
+    const dock = page.getByRole('region', { name: 'Compare dock' });
+    await dock.getByRole('link', { name: 'Compare (2/3)' }).click();
+    await expect(page).toHaveURL(/\/loadouts\/compare\?/);
+    await expect(
+      page.getByRole('heading', { name: 'Compare Loadouts', exact: true }),
+    ).toBeVisible();
+    await expect(
+      page
+        .getByText('Solar Rose Hunter', { exact: true })
+        .filter({ visible: true })
+        .first(),
+    ).toBeVisible();
+    await expect(
+      page
+        .getByText('Trials Precision Scout', { exact: true })
+        .filter({ visible: true })
+        .first(),
+    ).toBeVisible();
+    await expect(dock).toBeHidden();
+    await guards.assertClean();
+
+    await page.getByRole('link', { name: 'Back to Overview' }).click();
+    await expect(page).toHaveURL(overviewPath);
+    await expect(
+      topLoadouts.getByRole('button', { name: 'In Compare', pressed: true }),
+    ).toHaveCount(2);
+    await expect(
+      dock.getByRole('link', { name: 'Compare (2/3)' }),
+    ).toBeVisible();
+    await guards.assertClean();
+  });
+
   test('Session detail route SSRs matches and switches sub-tabs after hydration', async ({
     page,
   }) => {
