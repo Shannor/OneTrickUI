@@ -16,8 +16,14 @@ import type { Route } from './+types/session-loadouts';
 
 export function SessionLoadouts({ params }: Route.ComponentProps) {
   const { loadouts, matches, session, path } = useSessionData();
-  const { profile, isOwner } = useProfileData();
+  const { profile, isOwner, auth } = useProfileData();
   const tray = useLoadoutCompareTray();
+  const canCompare =
+    isOwner &&
+    tray &&
+    session &&
+    session.userId === auth?.id &&
+    session.characterId === params.characterId;
 
   const sessionName = session?.name || 'Session';
   const displayName = profile?.displayName;
@@ -144,13 +150,13 @@ export function SessionLoadouts({ params }: Route.ComponentProps) {
                     </span>
                   </Button>
                 )}
-                {isOwner && tray && (
+                {canCompare && (
                   <LoadoutCompareToggle
                     snapshot={{
                       id: loadout.id,
                       name: loadout.name,
-                      userId: params.id,
-                      characterId: loadout.characterId || params.characterId,
+                      userId: session.userId,
+                      characterId: session.characterId,
                     }}
                   />
                 )}
@@ -176,7 +182,7 @@ export function SessionLoadouts({ params }: Route.ComponentProps) {
           baseSnapshot={mergeData?.baseSnapshot ?? null}
           availableSnapshots={mergeData?.availableSnapshots ?? []}
           gearComparisons={mergeData?.gearComparisons}
-          compareCharacterId={tray ? params.characterId : undefined}
+          compareCharacterId={canCompare ? session.characterId : undefined}
           mergedBuildReviewEnabled={mergeData?.mergedBuildReviewEnabled}
         />
       )}

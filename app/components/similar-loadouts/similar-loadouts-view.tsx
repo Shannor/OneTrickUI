@@ -1,7 +1,7 @@
 import { AlertCircle } from 'lucide-react';
 import type React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useFetcher, useLocation, useNavigate } from 'react-router';
+import { useFetcher, useNavigate } from 'react-router';
 import type {
   GetSimilarSnapshotsResponse,
   PlayerStats,
@@ -14,15 +14,14 @@ import { Button } from '~/components/ui/button';
 import { toast } from '~/components/ui/sonner';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import { useClassStats } from '~/hooks/use-loadout';
-import { useLoadoutCompareTray } from '~/hooks/use-loadout-compare-tray';
+import {
+  useLoadoutCompareTray,
+  useReplaceMergedCompareSelection,
+} from '~/hooks/use-loadout-compare-tray';
 import {
   COMPARE_LOADOUT_MERGE_FETCHER,
   type CompareLoadoutMergeResult,
 } from '~/lib/global-loadout-compare';
-import {
-  LOADOUT_COMPARE_PARAM,
-  parseLoadoutSelection,
-} from '~/lib/query-params';
 import { cn } from '~/lib/utils';
 
 import {
@@ -82,7 +81,7 @@ export function SimilarLoadoutsView({
     key: tray ? COMPARE_LOADOUT_MERGE_FETCHER : undefined,
   });
   const navigate = useNavigate();
-  const location = useLocation();
+  const replaceMergedCompareSelection = useReplaceMergedCompareSelection();
 
   const target = initialData?.target ?? null;
   const items = initialData?.items ?? EMPTY_ITEMS;
@@ -150,23 +149,8 @@ export function SimilarLoadoutsView({
       return;
     }
 
-    const cleanup = data.compareCleanup;
-    if (!cleanup || cleanup.characterPath !== tray?.characterPath) return;
-    const params = new URLSearchParams(location.search);
-    const selected = parseLoadoutSelection(params.get(LOADOUT_COMPARE_PARAM));
-    const remaining = selected.filter((id) => !cleanup.sourceIds.includes(id));
-    if (remaining.length === selected.length) return;
-
-    if (remaining.length > 0) {
-      params.set(LOADOUT_COMPARE_PARAM, remaining.join(','));
-    } else {
-      params.delete(LOADOUT_COMPARE_PARAM);
-    }
-    void navigate(
-      { search: params.toString(), hash: location.hash },
-      { replace: true, preventScrollReset: true, state: location.state },
-    );
-  }, [fetcher.state, fetcher.data, location, navigate, tray?.characterPath]);
+    replaceMergedCompareSelection(data.compareCleanup);
+  }, [fetcher.state, fetcher.data, navigate, replaceMergedCompareSelection]);
 
   const getLoadoutHref = useCallback(
     (candidateSnapshotId: string) => {

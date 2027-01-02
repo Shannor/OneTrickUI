@@ -2,7 +2,11 @@ import '@testing-library/jest-dom';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
-import { RouterProvider, createMemoryRouter } from 'react-router';
+import {
+  type RouteObject,
+  RouterProvider,
+  createMemoryRouter,
+} from 'react-router';
 import {
   afterEach,
   beforeAll,
@@ -40,6 +44,7 @@ import {
 } from '~/test/loadout-fixtures';
 import { makeActionArgs } from '~/test/router-helpers';
 import {
+  makeSession,
   makeSessionLoadout,
   makeSessionLoadoutWeapon,
 } from '~/test/session-fixtures';
@@ -230,6 +235,7 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
     mockUseProfileData.mockReturnValue({
       type: 'owner',
       isOwner: true,
+      auth: makeAuthResponse({ id: 'user-1' }),
       profile: makeProfile({ id: 'user-1' }),
     });
   });
@@ -257,6 +263,46 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
       '6917529999999999999',
     );
     expect(areSnapshotsCompatible(serverTickSnap, backendSnap)).toBe(true);
+  });
+
+  it.each([
+    { isOwner: true, userId: 'other-user', characterId: 'char-1' },
+    { isOwner: true, userId: 'user-1', characterId: 'other-character' },
+    { isOwner: false, userId: 'user-1', characterId: 'char-1' },
+  ])('hides Compare for an ineligible session (%j)', (testCase) => {
+    const { isOwner, userId, characterId } = testCase;
+    const base = makeLoadoutSnapshot({ id: 'base', name: 'Base Loadout' });
+    mockUseProfileData.mockReturnValue({
+      isOwner,
+      auth: isOwner ? makeAuthResponse({ id: 'user-1' }) : undefined,
+      profile: makeProfile({ id: 'user-1' }),
+    });
+    mockUseSessionData.mockReturnValue({
+      session: makeSession({ userId, characterId }),
+      loadouts: { base: toLoadout(base) },
+    });
+
+    const characterPath = '/profile/user-1/c/char-1';
+    const router = createMemoryRouter([
+      {
+        path: '/',
+        element: (
+          <LoadoutCompareStore characterPath={characterPath}>
+            <CharacterComparison characterPath={characterPath} />
+          </LoadoutCompareStore>
+        ),
+        children: [
+          {
+            index: true,
+            element: <SessionLoadouts {...makeSessionLoadoutsProps()} />,
+          },
+        ],
+      },
+    ]);
+    render(<RouterProvider router={router} />);
+
+    expect(screen.getByRole('link', { name: 'Base Loadout' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: '+ Compare' })).toBeNull();
   });
 
   it('excludes loadouts with different Subclass or weapons and disables Merge button when none are compatible', () => {
@@ -496,9 +542,11 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
     ).toBeInTheDocument();
   });
 
-  it.each([false, true])(
-    'merges with an empty preview map and updates the dock when comparison is enabled (%s)',
-    async (enabled) => {
+  it.each(['disabled', 'dock only', 'URL selection'])(
+    'merges with an empty preview map and updates the comparison selection (%s)',
+    async (mode) => {
+      const enabled = mode !== 'disabled';
+      const hasCompareQuery = mode === 'URL selection';
       vi.stubEnv('ENABLE_GLOBAL_LOADOUT_COMPARE', String(enabled));
       const user = userEvent.setup();
       const base = makeLoadoutSnapshot({ id: 'base', name: 'Base Loadout' });
@@ -510,6 +558,7 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
       vi.mocked(getAuth).mockResolvedValueOnce(auth);
       vi.mocked(mergeSnapshots).mockResolvedValueOnce(apiOk(true));
       mockUseSessionData.mockReturnValue({
+        session: makeSession(),
         loadouts: {
           base: toLoadout(base),
           candidate: toLoadout(candidate),
@@ -517,9 +566,10 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
       });
 
       const characterPath = '/profile/user-1/c/char-1';
-      const router = createMemoryRouter([
+      const sessionPath = `${characterPath}/sessions/sess-1/loadouts`;
+      const routes: RouteObject[] = [
         {
-          path: '/',
+          path: sessionPath,
           element: enabled ? (
             <LoadoutCompareStore characterPath={characterPath}>
               <CharacterComparison characterPath={characterPath} />
@@ -542,12 +592,23 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
           action: ({ request }) =>
             mergeLoadoutAction(makeActionArgs({ request })),
         },
-      ]);
+      ];
+      const router = createMemoryRouter(routes, {
+        initialEntries: [
+          hasCompareQuery
+            ? `${sessionPath}?compare=base,candidate,unrelated&mode=competitive#builds`
+            : sessionPath,
+        ],
+      });
 
-      render(<RouterProvider router={router} />);
+      const { unmount } = render(<RouterProvider router={router} />);
 
       const dock = () => screen.getByRole('region', { name: 'Compare dock' });
-      if (enabled) {
+      if (hasCompareQuery) {
+        expect(
+          within(dock()).getByRole('link', { name: 'Compare (3/3)' }),
+        ).toBeVisible();
+      } else if (enabled) {
         const buttons = screen.getAllByRole('button', { name: '+ Compare' });
         await user.click(buttons[0]);
         await user.click(buttons[1]);
@@ -577,7 +638,33 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
       await waitFor(() =>
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
       );
-      if (enabled) {
+      if (hasCompareQuery) {
+        await waitFor(() => {
+          expect(router.state.location.search).toBe(
+            '?compare=base%2Cunrelated&mode=competitive',
+          );
+        });
+        const { pathname, search, hash } = router.state.location;
+        expect(hash).toBe('#builds');
+        expect(router.state.historyAction).toBe('REPLACE');
+
+        unmount();
+        render(
+          <RouterProvider
+            router={createMemoryRouter(routes, {
+              initialEntries: [`${pathname}${search}${hash}`],
+            })}
+          />,
+        );
+        const compare = within(dock()).getByRole('link', {
+          name: 'Compare (2/3)',
+        });
+        const compareUrl = new URL(
+          compare.getAttribute('href')!,
+          'https://example.com',
+        );
+        expect(compareUrl.searchParams.get('compare')).toBe('base,unrelated');
+      } else if (enabled) {
         expect(within(dock()).getByText(base.name!)).toBeVisible();
         expect(within(dock()).queryByText(candidate.name!)).toBeNull();
         expect(

@@ -15,17 +15,6 @@ export interface ReleaseNote {
 
 export const CHANGELOG: ReleaseNote[] = [
   {
-    id: '2027-01-01-session-loadout-compare',
-    date: 'January 1, 2027',
-    title: 'Compare Loadouts from Sessions and Matches (Preview)',
-    changes: [
-      {
-        type: 'feature',
-        text: 'Where the Compare Dock preview is enabled, queue builds from Session Loadouts or your own matched build on the scoreboard, then compare them and return directly to your match or session.',
-      },
-    ],
-  },
-  {
     id: '2027-01-01-loadout-filters',
     date: 'January 1, 2027',
     title: 'More room for your loadouts (Preview)',

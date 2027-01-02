@@ -239,6 +239,23 @@ function formatClassSummary(
   return `${subclassName} ${characterClass}`;
 }
 
+function getCompareSnapshot(
+  { participant, snapshot, trackingKind }: ScoreboardParticipantEntry,
+  targetUserId: string | undefined,
+): CharacterSnapshot | undefined {
+  if (
+    trackingKind !== 'loadout' ||
+    !snapshot ||
+    snapshot.mergedIntoId ||
+    snapshot.id !== participant.snapshotId ||
+    snapshot.characterId !== participant.characterId ||
+    snapshot.userId !== targetUserId
+  ) {
+    return undefined;
+  }
+  return snapshot;
+}
+
 export function ParticipantLoadoutSheet({
   selectedEntry,
   trackedEntries,
@@ -267,15 +284,7 @@ export function ParticipantLoadoutSheet({
   const { participant, snapshot, subclass, trackingKind, stats, weapons } =
     activeEntry;
   const targetUserId = participant.userId || snapshot?.userId;
-  const compareSnapshot =
-    trackingKind === 'loadout' &&
-    snapshot &&
-    !snapshot.mergedIntoId &&
-    snapshot.id === participant.snapshotId &&
-    snapshot.characterId === participant.characterId &&
-    snapshot.userId === targetUserId
-      ? snapshot
-      : undefined;
+  const compareSnapshot = getCompareSnapshot(activeEntry, targetUserId);
   const emblemSrc = setBungieUrl(participant.emblemIconUrl);
   const initial = participant.displayName.charAt(0).toUpperCase() || '?';
   const classSummary = formatClassSummary(

@@ -2,14 +2,19 @@ import {
   type Dispatch,
   type SetStateAction,
   createContext,
+  useCallback,
   useContext,
 } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import {
+  type CompareLoadoutMergeResult,
   type ComparedBuild,
   toggleComparedBuild,
 } from '~/lib/global-loadout-compare';
-import { LOADOUT_COMPARE_PARAM } from '~/lib/query-params';
+import {
+  LOADOUT_COMPARE_PARAM,
+  parseLoadoutSelection,
+} from '~/lib/query-params';
 
 type Tray = {
   builds: ComparedBuild[];
@@ -29,6 +34,35 @@ export const LoadoutCompareTrayContext = createContext<Tray | null>(null);
 
 export function useLoadoutCompareTray() {
   return useContext(LoadoutCompareTrayContext);
+}
+
+export function useReplaceMergedCompareSelection() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const characterPath = useLoadoutCompareTray()?.characterPath;
+
+  return useCallback(
+    (cleanup: CompareLoadoutMergeResult['compareCleanup']) => {
+      if (!cleanup || cleanup.characterPath !== characterPath) return;
+      const params = new URLSearchParams(location.search);
+      const selected = parseLoadoutSelection(params.get(LOADOUT_COMPARE_PARAM));
+      const remaining = selected.filter(
+        (id) => !cleanup.sourceIds.includes(id),
+      );
+      if (remaining.length === selected.length) return;
+
+      if (remaining.length > 0) {
+        params.set(LOADOUT_COMPARE_PARAM, remaining.join(','));
+      } else {
+        params.delete(LOADOUT_COMPARE_PARAM);
+      }
+      void navigate(
+        { search: params.toString(), hash: location.hash },
+        { replace: true, preventScrollReset: true, state: location.state },
+      );
+    },
+    [characterPath, location, navigate],
+  );
 }
 
 export function useCharacterCompareTray(characterPath: string) {

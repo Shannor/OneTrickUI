@@ -14,6 +14,7 @@ import {
 import { Dialog, DialogContent } from '~/components/ui/dialog';
 import { toast } from '~/components/ui/sonner';
 import { areSnapshotsCompatible } from '~/hooks/use-loadout';
+import { useReplaceMergedCompareSelection } from '~/hooks/use-loadout-compare-tray';
 import {
   COMPARE_LOADOUT_MERGE_FETCHER,
   type CompareLoadoutMergeResult,
@@ -58,6 +59,7 @@ function MergeLoadoutDialogForm({
   const [startingRole, setStartingRole] = useState<MergeStartingRole>('keep');
   const [isErrorDismissed, setIsErrorDismissed] = useState(false);
   const previousState = useRef(fetcher.state);
+  const replaceMergedCompareSelection = useReplaceMergedCompareSelection();
 
   const isMerging = fetcher.state !== 'idle';
 
@@ -72,11 +74,18 @@ function MergeLoadoutDialogForm({
       onMergingChange(false);
       if (fetcher.data?.ok) {
         toast.success('Loadouts merged successfully');
+        replaceMergedCompareSelection(fetcher.data.compareCleanup);
         onSuccess();
       }
     }
     previousState.current = fetcher.state;
-  }, [fetcher.state, fetcher.data, onMergingChange, onSuccess]);
+  }, [
+    fetcher.state,
+    fetcher.data,
+    onMergingChange,
+    onSuccess,
+    replaceMergedCompareSelection,
+  ]);
 
   const compatibleSnapshots = useMemo(
     () =>
