@@ -52,4 +52,12 @@ describe('loadout comparison tray', () => {
       label: 'Metrics',
     });
   });
+
+  it('links directly back to Similar Loadouts with the original query and hash', () => {
+    const href = `${character}/loadouts/one/similar?mode=trials#candidates`;
+    expect(getCompareOrigin(href, character, ['one', 'two'])).toEqual({
+      href,
+      label: 'Similar Loadouts',
+    });
+  });
 });

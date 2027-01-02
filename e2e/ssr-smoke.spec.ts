@@ -279,6 +279,55 @@ test.describe('SSR smoke journeys', () => {
     await guards.assertClean();
   });
 
+  test('Compare Dock carries detail and Similar picks through a head-to-head comparison', async ({
+    page,
+  }) => {
+    test.skip(
+      process.env.ENABLE_GLOBAL_LOADOUT_COMPARE !== 'true',
+      'Compare Dock preview is disabled',
+    );
+    const login = await page.request.get('/oauth?code=smoke-owner', {
+      maxRedirects: 0,
+    });
+    expect(login.status()).toBe(302);
+    const guards = await attachRuntimeGuards(page);
+    const detail = '/profile/smoke-user/c/char-hunter/loadouts/snap-smoke-1';
+    const compare = page.getByRole('button', { name: '+ Compare' });
+    await page.goto(detail);
+    await compare.click();
+
+    for (const tab of [/^Metrics/, /^Sessions/, /^Similar/]) {
+      await page.getByRole('tab', { name: tab }).click();
+      await expect(
+        page.getByRole('button', { name: 'In Compare', pressed: true }),
+      ).toBeVisible();
+    }
+
+    const variant = page.getByTestId('similar-candidate-snap-smoke-variant');
+    await variant.getByRole('button', { name: '+ Compare' }).click();
+    await expect(variant.getByRole('checkbox')).not.toBeChecked();
+    const dock = page.getByRole('region', { name: 'Compare dock' });
+    await dock.getByRole('link', { name: 'Compare (2/3)' }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Compare Loadouts' }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('region', { name: 'Performance breakdown' }),
+    ).toBeVisible();
+    await page.getByText('Compare gear and class stats').click();
+    await expect(
+      page.getByText('Edge Transit', { exact: true }).filter({ visible: true }),
+    ).toBeVisible();
+
+    await page.getByRole('link', { name: 'Back to Similar Loadouts' }).click();
+    await expect(page).toHaveURL(`${detail}/similar`);
+    await expect(
+      variant.getByRole('button', { name: 'In Compare', pressed: true }),
+    ).toBeVisible();
+    await expect(variant.getByRole('checkbox')).not.toBeChecked();
+    await guards.assertClean();
+  });
+
   test('Merged loads archived sources only when the owner activates the tab', async ({
     page,
   }) => {
@@ -571,7 +620,9 @@ test.describe('SSR smoke journeys', () => {
       name: 'Filter by known gear',
     });
     await expect(launchpad).toBeVisible();
-    await launchpad.getByRole('button', { name: /View all 4 matches/i }).click();
+    await launchpad
+      .getByRole('button', { name: /View all 4 matches/i })
+      .click();
     await expect(page).toHaveURL(
       (url) => url.searchParams.get('view') === 'all',
     );
@@ -802,9 +853,7 @@ test.describe('SSR smoke journeys', () => {
       page.getByText('Trials Precision Scout', { exact: true }),
     ).toHaveCount(0);
 
-    await page
-      .getByRole('button', { name: 'Gear filters, 1 active' })
-      .click();
+    await page.getByRole('button', { name: 'Gear filters, 1 active' }).click();
     await drawer
       .getByRole('button', { name: 'Filter by Kinetic weapon type' })
       .click();

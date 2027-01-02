@@ -38,6 +38,10 @@ export const CHANGELOG: ReleaseNote[] = [
         type: 'improvement',
         text: 'Before merging, use Review & Confirm to check differences in weapon traits, armor sets and mods, and subclass Supers, Aspects, and Fragments. Older loadouts show when gear details are unavailable.',
       },
+      {
+        type: 'feature',
+        text: 'Where the Compare Dock preview is enabled, queue builds from Loadout Details and Similar Loadouts, then compare them side by side before choosing which variants to merge.',
+      },
     ],
   },
   {

@@ -645,6 +645,30 @@ const libraryLoadouts = [
   },
 ];
 
+const comparisonVariant = {
+  ...snapshot,
+  id: 'snap-smoke-variant',
+  name: 'Solar Rose · Edge Transit',
+  hash: 'smoke-hash-variant',
+  mergedFromIds: [],
+  loadout: {
+    ...snapshot.loadout,
+    [POWER_BUCKET]: makeWeaponItem({
+      itemHash: 3089417789,
+      instanceId: 'inst-edge-transit',
+      name: 'Edge Transit',
+      itemType: 'Grenade Launcher',
+      tierType: 5,
+      tierTypeName: 'Legendary',
+    }),
+  },
+};
+
+const comparisonStats = {
+  [SNAPSHOT_ID]: { matchesPlayed: 12, wins: 9, kills: 36, deaths: 18 },
+  [comparisonVariant.id]: { matchesPlayed: 8, wins: 5, kills: 24, deaths: 16 },
+};
+
 const overviewComparisonLoadouts = [
   { snapshot, matchesPlayed: 12, kd: 2, winRate: 0.75 },
   {
@@ -875,6 +899,8 @@ const mergedGroups = [
 ];
 
 export function createFixtureApiServer() {
+  const compareEnabled = process.env.ENABLE_GLOBAL_LOADOUT_COMPARE === 'true';
+  const unavailable = new Set();
   return http.createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://127.0.0.1');
     const pathname = url.pathname;
@@ -968,8 +994,10 @@ export function createFixtureApiServer() {
     }
 
     if (pathname === '/snapshots') {
+      const library = getFixtureSnapshotLibrary(url.searchParams);
       return sendJson(res, 200, {
-        ...getFixtureSnapshotLibrary(url.searchParams),
+        ...library,
+        items: library.items.filter(({ id }) => !unavailable.has(id)),
         mergedGroupCount:
           url.searchParams.get('characterId') === HUNTER_ID ? 1 : 0,
       });
@@ -993,7 +1021,56 @@ export function createFixtureApiServer() {
     }
 
     if (pathname === `/snapshots/${SNAPSHOT_ID}`) {
+      if (compareEnabled && req.method === 'DELETE') {
+        unavailable.add(SNAPSHOT_ID);
+        res.writeHead(204).end();
+        return;
+      }
       return sendJson(res, 200, snapshot);
+    }
+
+    if (
+      compareEnabled &&
+      pathname === `/snapshots/${SNAPSHOT_ID}/merge` &&
+      req.method === 'POST'
+    ) {
+      unavailable.add(comparisonVariant.id);
+      return sendJson(res, 200, true);
+    }
+
+    if (
+      compareEnabled &&
+      pathname ===
+        `/users/${USER_ID}/characters/${HUNTER_ID}/loadout-comparison`
+    ) {
+      const selected = url.searchParams
+        .getAll('snapshotIds')
+        .flatMap((ids) => ids.split(','));
+      const builds = selected.flatMap((id) => {
+        if (unavailable.has(id)) return [];
+        return [snapshot, comparisonVariant].filter((build) => build.id === id);
+      });
+      return sendJson(res, 200, {
+        items: builds.map((build) => {
+          const stats = comparisonStats[build.id];
+          return {
+            snapshot: build,
+            matchesPlayed: stats.matchesPlayed,
+            kd: stats.kills / stats.deaths,
+            winRate: stats.wins / stats.matchesPlayed,
+          };
+        }),
+        unavailableSnapshotIds: selected.filter(
+          (id) => !builds.some((build) => build.id === id),
+        ),
+        splits: builds.map(({ id }) => ({
+          ...comparisonStats[id],
+          snapshotId: id,
+          map: 'Javelin-4',
+          gameMode: 'trials',
+          fireteamContext: 'fireteam',
+        })),
+      });
     }
 
     if (pathname === `/snapshots/${DELETED_SNAPSHOT_ID}`) {
@@ -1013,6 +1090,32 @@ export function createFixtureApiServer() {
     }
 
     if (pathname === `/snapshots/${SNAPSHOT_ID}/similar`) {
+      if (compareEnabled && !unavailable.has(comparisonVariant.id)) {
+        return sendJson(res, 200, {
+          target: snapshot,
+          items: [
+            {
+              snapshot: comparisonVariant,
+              tier: 'high',
+              exoticArmorMatch: true,
+              powerWeaponMatch: false,
+            },
+          ],
+          stats: Object.fromEntries(
+            Object.entries(comparisonStats).map(
+              ([id, { kills, deaths, wins, matchesPlayed }]) => [
+                id,
+                {
+                  kills: { value: kills },
+                  deaths: { value: deaths },
+                  standing: { value: wins / matchesPlayed },
+                },
+              ],
+            ),
+          ),
+          count: { [SNAPSHOT_ID]: 12, [comparisonVariant.id]: 8 },
+        });
+      }
       return sendJson(res, 200, {
         target: snapshot,
         items: [],

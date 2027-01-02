@@ -12,6 +12,7 @@ import {
   useLoadoutData,
   useOptionalProfileData,
 } from '~/hooks/use-route-loaders';
+import { LOADOUT_COMPARE_PARAM } from '~/lib/query-params';
 
 import type { Route } from './+types/loadout-similar';
 
@@ -92,7 +93,10 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
 
 export function shouldRevalidate({
   actionResult,
+  currentUrl,
   defaultShouldRevalidate,
+  formMethod,
+  nextUrl,
 }: ShouldRevalidateFunctionArgs) {
   if (
     actionResult &&
@@ -101,6 +105,18 @@ export function shouldRevalidate({
     actionResult.ok === false
   ) {
     return false;
+  }
+  if (
+    !formMethod &&
+    currentUrl.pathname === nextUrl.pathname &&
+    currentUrl.searchParams.get(LOADOUT_COMPARE_PARAM) !==
+      nextUrl.searchParams.get(LOADOUT_COMPARE_PARAM)
+  ) {
+    const current = new URLSearchParams(currentUrl.search);
+    const next = new URLSearchParams(nextUrl.search);
+    current.delete(LOADOUT_COMPARE_PARAM);
+    next.delete(LOADOUT_COMPARE_PARAM);
+    if (current.toString() === next.toString()) return false;
   }
   return defaultShouldRevalidate;
 }

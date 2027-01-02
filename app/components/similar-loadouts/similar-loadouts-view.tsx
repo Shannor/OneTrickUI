@@ -1,7 +1,7 @@
 import { AlertCircle } from 'lucide-react';
 import type React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useFetcher, useNavigate } from 'react-router';
+import { useFetcher, useLocation, useNavigate } from 'react-router';
 import type {
   GetSimilarSnapshotsResponse,
   PlayerStats,
@@ -14,6 +14,15 @@ import { Button } from '~/components/ui/button';
 import { toast } from '~/components/ui/sonner';
 import { TooltipProvider } from '~/components/ui/tooltip';
 import { useClassStats } from '~/hooks/use-loadout';
+import { useLoadoutCompareTray } from '~/hooks/use-loadout-compare-tray';
+import {
+  SIMILAR_LOADOUT_MERGE_FETCHER,
+  type SimilarLoadoutMergeResult,
+} from '~/lib/global-loadout-compare';
+import {
+  LOADOUT_COMPARE_PARAM,
+  parseLoadoutSelection,
+} from '~/lib/query-params';
 import { cn } from '~/lib/utils';
 
 import {
@@ -68,8 +77,12 @@ export function SimilarLoadoutsView({
   mergedBuildReviewEnabled = false,
 }: SimilarLoadoutsViewProps) {
   const requiresConfirmation = similarityV2Enabled || mergedBuildReviewEnabled;
-  const fetcher = useFetcher<{ ok: boolean; error?: string }>();
+  const tray = useLoadoutCompareTray();
+  const fetcher = useFetcher<SimilarLoadoutMergeResult>({
+    key: tray ? SIMILAR_LOADOUT_MERGE_FETCHER : undefined,
+  });
   const navigate = useNavigate();
+  const location = useLocation();
 
   const target = initialData?.target ?? null;
   const items = initialData?.items ?? EMPTY_ITEMS;
@@ -124,19 +137,36 @@ export function SimilarLoadoutsView({
   };
 
   useEffect(() => {
-    if (
-      previousState.current !== 'idle' &&
-      fetcher.state === 'idle' &&
-      fetcher.data?.ok
-    ) {
-      toast.success('Loadouts merged successfully');
-      const { mergedAll, redirectPath } = mergeContextRef.current;
-      if (mergedAll && redirectPath) {
-        navigate(redirectPath);
-      }
+    const state = fetcher.state;
+    const data = fetcher.data;
+    const completed = previousState.current !== 'idle' && state === 'idle';
+    previousState.current = state;
+    if (!completed || !data?.ok) return;
+
+    toast.success('Loadouts merged successfully');
+    const { mergedAll, redirectPath } = mergeContextRef.current;
+    if (mergedAll && redirectPath) {
+      navigate(redirectPath);
+      return;
     }
-    previousState.current = fetcher.state;
-  }, [fetcher.state, fetcher.data, navigate]);
+
+    const cleanup = data.compareCleanup;
+    if (!cleanup || cleanup.characterPath !== tray?.characterPath) return;
+    const params = new URLSearchParams(location.search);
+    const selected = parseLoadoutSelection(params.get(LOADOUT_COMPARE_PARAM));
+    const remaining = selected.filter((id) => !cleanup.sourceIds.includes(id));
+    if (remaining.length === selected.length) return;
+
+    if (remaining.length > 0) {
+      params.set(LOADOUT_COMPARE_PARAM, remaining.join(','));
+    } else {
+      params.delete(LOADOUT_COMPARE_PARAM);
+    }
+    void navigate(
+      { search: params.toString(), hash: location.hash },
+      { replace: true, preventScrollReset: true, state: location.state },
+    );
+  }, [fetcher.state, fetcher.data, location, navigate, tray?.characterPath]);
 
   const getLoadoutHref = useCallback(
     (candidateSnapshotId: string) => {
@@ -237,6 +267,7 @@ export function SimilarLoadoutsView({
     formData.set('baseLoadoutId', target.id);
     // Serialize as a single field so multi-select merges avoid duplicate form keys blocked by Cloud Armor WAF.
     formData.set('sourceSnapshotIds', selectedIds.join(','));
+    if (tray && characterId) formData.set('compareCharacterId', characterId);
     setSubmittedTargetId(target.id);
     mergeContextRef.current = {
       mergedAll: items.length > 0 && selectedIds.length >= items.length,

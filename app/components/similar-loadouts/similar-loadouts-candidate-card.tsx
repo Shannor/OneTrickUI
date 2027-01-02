@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { Link } from 'react-router';
 import type { PlayerStats, SimilarSnapshotItem } from '~/api';
 import { calculateCombinedStats } from '~/calculations/precision';
+import { LoadoutCompareToggle } from '~/components/loadout-compare-toggle';
 import { Button } from '~/components/ui/button';
 import { cn } from '~/lib/utils';
 
@@ -146,6 +147,12 @@ export function SimilarLoadoutCandidateCard({
           </div>
         )}
       </div>
+
+      <LoadoutCompareToggle
+        snapshot={snapshot}
+        disabled={isMerging}
+        className="self-start"
+      />
 
       <SimilarLoadoutCandidateDiffBadges
         item={item}
