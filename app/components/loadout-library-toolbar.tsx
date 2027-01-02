@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { GameMode } from '~/api';
-import { GAME_MODE_OPTIONS } from '~/components/game-mode-selector';
+import { GameModeTabs } from '~/components/game-mode-tabs';
 import { LoadoutLibrarySearch } from '~/components/loadout-library-search';
 import { Button } from '~/components/ui/button';
 import {
@@ -43,11 +43,6 @@ const sortOptions = Object.entries(sortFields).flatMap(([field, labels]) =>
   })),
 );
 
-const compactModeLabels: Partial<Record<GameMode, string>> = {
-  competitive: 'Comp',
-  ironBanner: 'IB',
-};
-
 interface LoadoutLibraryToolbarProps {
   mode: GameMode;
   onModeChange: (value: GameMode) => void;
@@ -85,36 +80,11 @@ export function LoadoutLibraryToolbar({
       aria-label="Loadout filters"
       className="grid min-w-0 grid-cols-12 items-center gap-x-2 gap-y-2 [reading-flow:grid-rows] lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-x-0"
     >
-      <div
-        role="group"
-        aria-label="Filter by game mode"
-        className="col-span-12 row-start-1 flex min-w-0 overflow-x-auto overscroll-x-contain border-b lg:col-span-1"
-      >
-        {GAME_MODE_OPTIONS.map(({ value, label }) => (
-          <button
-            key={value}
-            type="button"
-            aria-label={label}
-            aria-pressed={mode === value}
-            onClick={() => onModeChange(value)}
-            className={cn(
-              'min-h-11 shrink-0 grow whitespace-nowrap border-b-2 px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring lg:grow-0 lg:px-4',
-              mode === value
-                ? 'border-primary text-foreground'
-                : 'border-transparent text-muted-foreground hover:text-foreground',
-            )}
-          >
-            {compactModeLabels[value] ? (
-              <>
-                <span className="lg:hidden">{compactModeLabels[value]}</span>
-                <span className="hidden lg:inline">{label}</span>
-              </>
-            ) : (
-              label
-            )}
-          </button>
-        ))}
-      </div>
+      <GameModeTabs
+        mode={mode}
+        onModeChange={onModeChange}
+        className="col-span-12 row-start-1 lg:col-span-1"
+      />
       <div className="contents lg:col-span-2 lg:row-start-2 lg:grid lg:grid-cols-[minmax(0,1fr)_auto_auto_auto_auto] lg:items-center lg:gap-2">
         <LoadoutLibrarySearch
           key={search}

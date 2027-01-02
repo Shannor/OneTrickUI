@@ -9,7 +9,7 @@ import {
   createMemoryRouter,
   useLoaderData,
 } from 'react-router';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getAuth } from '~/.server/auth';
 import { action as mergeLoadoutAction } from '~/actions/merge-loadout';
 import {
@@ -71,8 +71,6 @@ vi.mock('~/components/ui/sonner', () => ({
     error: vi.fn(),
   },
 }));
-
-afterEach(() => vi.unstubAllEnvs());
 
 const mockAuth = makeAuthResponse({
   refreshToken: 'refresh-token',
@@ -582,7 +580,6 @@ describe('SimilarLoadoutsView', () => {
   });
 
   it('keeps compare independent from merge selection and preserves remaining builds on refresh after a partial merge', async () => {
-    vi.stubEnv('ENABLE_GLOBAL_LOADOUT_COMPARE', 'true');
     vi.mocked(getAuth).mockResolvedValue(makeAuthResponse({ id: 'user-1' }));
     vi.mocked(mergeSnapshots)
       .mockResolvedValueOnce(

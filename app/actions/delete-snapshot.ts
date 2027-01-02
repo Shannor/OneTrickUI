@@ -1,6 +1,5 @@
 import { redirect } from 'react-router';
 import { getAuth } from '~/.server/auth';
-import { isGlobalLoadoutCompareEnabled } from '~/.server/global-loadout-compare';
 import { getRequestLogger } from '~/.server/logger';
 import { deleteSnapshot } from '~/api';
 import { DELETED_SNAPSHOT_PARAM } from '~/lib/global-loadout-compare';
@@ -73,7 +72,7 @@ export async function action({ request, context }: Route.ActionArgs) {
       auth.id,
       characterId,
       new URL(request.url).origin,
-      isGlobalLoadoutCompareEnabled() ? snapshotId.toString() : undefined,
+      snapshotId.toString(),
     ),
   );
 }
@@ -85,7 +84,7 @@ function resolveDeleteRedirect(
   authId: string,
   characterId: FormDataEntryValue | null,
   origin: string,
-  deletedSnapshotId?: string,
+  deletedSnapshotId: string,
 ): string {
   const rawCharacterId = characterId?.toString();
   const safeCharacterId =
@@ -111,7 +110,7 @@ function resolveDeleteRedirect(
     }
   }
   target.searchParams.set('toast', 'snapshot_deleted');
-  if (safeCharacterId && deletedSnapshotId) {
+  if (safeCharacterId) {
     const ids = target.searchParams.get(LOADOUT_COMPARE_PARAM);
     if (ids !== null) {
       const remaining = parseLoadoutSelection(ids).filter(

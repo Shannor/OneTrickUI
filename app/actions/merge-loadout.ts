@@ -1,7 +1,6 @@
 import { isRouteErrorResponse } from 'react-router';
 import { getAuth } from '~/.server/auth';
 import { optOutPublicCache } from '~/.server/cache-control';
-import { isGlobalLoadoutCompareEnabled } from '~/.server/global-loadout-compare';
 import { getRequestLogger } from '~/.server/logger';
 import { isMergedBuildReviewEnabled } from '~/.server/merged-build-review';
 import { isSimilarityV2Enabled } from '~/.server/similarity-v2';
@@ -9,7 +8,7 @@ import { getCachedSimilarSnapshots } from '~/.server/snapshots';
 import { getSessionDetail, getSnapshot, mergeSnapshots } from '~/api';
 import type { MergeGearComparison } from '~/components/merge-loadout/merge-loadout-utils';
 import { areSnapshotsCompatible } from '~/hooks/use-loadout';
-import type { SimilarLoadoutMergeResult } from '~/lib/global-loadout-compare';
+import type { CompareLoadoutMergeResult } from '~/lib/global-loadout-compare';
 import { getSessionLoadoutCompatibilityKey } from '~/lib/session-loadout';
 
 import type { Route } from './+types/merge-loadout';
@@ -119,7 +118,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 export async function action({
   request,
   context,
-}: Route.ActionArgs): Promise<SimilarLoadoutMergeResult> {
+}: Route.ActionArgs): Promise<CompareLoadoutMergeResult> {
   const log = getRequestLogger(context);
   log.set({ action: 'mergeLoadout', route: 'actions/merge-loadout' });
   const formData = await request.formData();
@@ -207,11 +206,7 @@ export async function action({
     }
 
     const characterId = formData.get('compareCharacterId');
-    if (
-      isGlobalLoadoutCompareEnabled() &&
-      typeof characterId === 'string' &&
-      /^[\w-]+$/.test(characterId)
-    ) {
+    if (typeof characterId === 'string' && /^[\w-]+$/.test(characterId)) {
       return {
         ok: true,
         compareCleanup: {

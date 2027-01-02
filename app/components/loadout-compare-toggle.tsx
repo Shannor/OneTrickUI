@@ -12,10 +12,12 @@ export type CompareSnapshot = Pick<
 export function LoadoutCompareToggle({
   snapshot,
   disabled = false,
+  onAdd,
   className,
 }: {
   snapshot: CompareSnapshot;
   disabled?: boolean;
+  onAdd?: (snapshotId: string) => void;
   className?: string;
 }) {
   const tray = useLoadoutCompareTray();
@@ -39,7 +41,13 @@ export function LoadoutCompareToggle({
       className={cn('min-h-11 touch-manipulation sm:min-h-9', className)}
       aria-pressed={selected}
       disabled={disabled || (!selected && full)}
-      onClick={() => tray.toggle({ id: snapshot.id, name: snapshot.name })}
+      onClick={() => {
+        if (!selected && onAdd) {
+          onAdd(snapshot.id);
+          return;
+        }
+        tray.toggle({ id: snapshot.id, name: snapshot.name });
+      }}
     >
       {selected ? 'In Compare' : addLabel}
     </Button>

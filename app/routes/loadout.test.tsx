@@ -1299,12 +1299,12 @@ describe('loadout route loader and component', () => {
         '/profile/user-1/c/char-1/loadouts',
       );
       expect(router.state.location.search).toBe(
-        '?kinetic=1001&mode=trials&toast=snapshot_deleted',
+        '?kinetic=1001&mode=trials&toast=snapshot_deleted&deletedSnapshot=snap-1',
       );
     });
   });
 
-  it('redirects direct loadout visits without filter state to bare loadouts URL after deletion', async () => {
+  it('redirects direct loadout visits to My Loadouts with deletion feedback', async () => {
     vi.mocked(getAuth).mockResolvedValueOnce(
       makeAuthResponse({
         id: 'user-1',
@@ -1374,7 +1374,9 @@ describe('loadout route loader and component', () => {
       expect(router.state.location.pathname).toBe(
         '/profile/user-1/c/char-1/loadouts',
       );
-      expect(router.state.location.search).toBe('?toast=snapshot_deleted');
+      expect(router.state.location.search).toBe(
+        '?toast=snapshot_deleted&deletedSnapshot=snap-1',
+      );
     });
   });
 });

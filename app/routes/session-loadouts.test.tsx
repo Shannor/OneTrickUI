@@ -2,15 +2,21 @@ import '@testing-library/jest-dom';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
-import { RouterProvider, createMemoryRouter } from 'react-router';
+import {
+  type RouteObject,
+  RouterProvider,
+  createMemoryRouter,
+} from 'react-router';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getAuth } from '~/.server/auth';
 import { action as mergeLoadoutAction } from '~/actions/merge-loadout';
 import {
   type CharacterSnapshot,
   type SessionLoadout,
+  getSnapshot,
   mergeSnapshots,
 } from '~/api';
+import { LoadoutCompareStore } from '~/components/loadout-compare-store';
 import { MergeLoadoutDialog } from '~/components/merge-loadout-dialog';
 import {
   ENERGY_BUCKET,
@@ -20,7 +26,14 @@ import {
   areSnapshotsCompatible,
   effectiveInstanceId,
 } from '~/hooks/use-loadout';
-import { apiOk, makeAuthResponse, makeProfile } from '~/test/api-helpers';
+import { CharacterComparison } from '~/layouts/character-layout';
+import {
+  apiError,
+  apiOk,
+  makeAuthResponse,
+  makeOneTrickError,
+  makeProfile,
+} from '~/test/api-helpers';
 import {
   makeBaseItemInfo,
   makeItemProperties,
@@ -28,13 +41,14 @@ import {
   makeSimilarityGearComparison,
   makeSnapshot,
 } from '~/test/loadout-fixtures';
-import { makeActionArgs } from '~/test/router-helpers';
+import { makeActionArgs, makeLoaderArgs } from '~/test/router-helpers';
 import {
+  makeSession,
   makeSessionLoadout,
   makeSessionLoadoutWeapon,
 } from '~/test/session-fixtures';
 
-import { SessionLoadouts } from './session-loadouts';
+import { SessionLoadouts, loader } from './session-loadouts';
 
 type SessionLoadoutsProps = ComponentProps<typeof SessionLoadouts>;
 
@@ -47,7 +61,10 @@ const DEFAULT_PARAMS: SessionLoadoutsProps['params'] = {
 function makeSessionLoadoutsProps(
   params: SessionLoadoutsProps['params'] = DEFAULT_PARAMS,
 ): SessionLoadoutsProps {
-  return { params, loaderData: undefined } as SessionLoadoutsProps;
+  return {
+    params,
+    loaderData: { compareSelection: undefined },
+  } as SessionLoadoutsProps;
 }
 
 beforeAll(() => {
@@ -82,6 +99,7 @@ vi.mock('~/.server/auth', () => ({ getAuth: vi.fn() }));
 
 vi.mock('~/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('~/api')>()),
+  getSnapshot: vi.fn(),
   mergeSnapshots: vi.fn(),
 }));
 
@@ -212,12 +230,66 @@ function toLoadout(snapshot: CharacterSnapshot): SessionLoadout {
   });
 }
 
+describe('Session Loadouts comparison loader', () => {
+  const savedLink = () =>
+    makeLoaderArgs({
+      params: DEFAULT_PARAMS,
+      request: new Request(
+        'https://example.com/profile/user-1/c/char-1/sessions/sess-1/loadouts?compare=unavailable,valid',
+      ),
+    });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it.each([
+    ['anonymous visitor', undefined],
+    ['another player', makeAuthResponse({ id: 'other-user' })],
+  ])('skips snapshot lookups for %s', async (_viewer, auth) => {
+    vi.mocked(getAuth).mockResolvedValueOnce(auth);
+
+    await expect(loader(savedLink())).resolves.toEqual({
+      compareSelection: [],
+    });
+    expect(getSnapshot).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      'a different account',
+      makeSnapshot({ id: 'unavailable', userId: 'other-user' }),
+    ],
+    ['a different snapshot ID', makeSnapshot({ id: 'unexpected' })],
+    ['an upstream API error', undefined],
+    ['a rejected lookup', new Error('Connection lost')],
+  ])('keeps a valid build alongside %s', async (_case, snapshot) => {
+    const valid = makeSnapshot({ id: 'valid', name: 'Available Build' });
+    vi.mocked(getAuth).mockResolvedValueOnce(
+      makeAuthResponse({ id: 'user-1' }),
+    );
+    if (snapshot instanceof Error) {
+      vi.mocked(getSnapshot).mockRejectedValueOnce(snapshot);
+    } else {
+      vi.mocked(getSnapshot).mockResolvedValueOnce(
+        snapshot ? apiOk(snapshot) : apiError(makeOneTrickError(), 503),
+      );
+    }
+    vi.mocked(getSnapshot).mockResolvedValueOnce(apiOk(valid));
+
+    await expect(loader(savedLink())).resolves.toEqual({
+      compareSelection: [{ id: valid.id, name: valid.name }],
+    });
+  });
+});
+
 describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockUseProfileData.mockReturnValue({
       type: 'owner',
       isOwner: true,
+      auth: makeAuthResponse({ id: 'user-1' }),
       profile: makeProfile({ id: 'user-1' }),
     });
   });
@@ -246,6 +318,150 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
     );
     expect(areSnapshotsCompatible(serverTickSnap, backendSnap)).toBe(true);
   });
+
+  it.each([
+    { isOwner: true, userId: 'other-user', characterId: 'char-1' },
+    { isOwner: true, userId: 'user-1', characterId: 'other-character' },
+    { isOwner: false, userId: 'user-1', characterId: 'char-1' },
+  ])('hides Compare for an ineligible session (%j)', (testCase) => {
+    const { isOwner, userId, characterId } = testCase;
+    const base = makeLoadoutSnapshot({ id: 'base', name: 'Base Loadout' });
+    mockUseProfileData.mockReturnValue({
+      isOwner,
+      auth: isOwner ? makeAuthResponse({ id: 'user-1' }) : undefined,
+      profile: makeProfile({ id: 'user-1' }),
+    });
+    mockUseSessionData.mockReturnValue({
+      session: makeSession({ userId, characterId }),
+      loadouts: { base: toLoadout(base) },
+    });
+
+    const characterPath = '/profile/user-1/c/char-1';
+    const router = createMemoryRouter([
+      {
+        path: '/',
+        element: (
+          <LoadoutCompareStore characterPath={characterPath}>
+            <CharacterComparison characterPath={characterPath} />
+          </LoadoutCompareStore>
+        ),
+        children: [
+          {
+            index: true,
+            element: <SessionLoadouts {...makeSessionLoadoutsProps()} />,
+          },
+        ],
+      },
+    ]);
+    render(<RouterProvider router={router} />);
+
+    expect(screen.getByRole('link', { name: 'Base Loadout' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: '+ Compare' })).toBeNull();
+  });
+
+  it.each([
+    { saved: 'merged,primary,other', available: 'primary,other' },
+    { saved: 'merged', available: '' },
+    { saved: 'missing,primary,other', available: 'primary,other' },
+    { saved: 'foreign,primary,other', available: 'primary,other' },
+  ])(
+    'restores only comparable builds from a saved session link ($saved)',
+    async ({ saved, available }) => {
+      vi.mocked(getAuth).mockResolvedValueOnce(
+        makeAuthResponse({ id: 'user-1' }),
+      );
+
+      const primary = makeLoadoutSnapshot({
+        id: 'primary',
+        name: 'Kept Build',
+      });
+      const merged = makeLoadoutSnapshot({
+        id: 'merged',
+        name: 'Merged Build',
+      });
+      const other = makeSnapshot({
+        id: 'other',
+        name: 'Build From Another Session',
+      });
+      const foreign = makeSnapshot({
+        id: 'foreign',
+        name: 'Build From Another Character',
+        characterId: 'other-character',
+      });
+      const snapshots = new Map([
+        [primary.id, primary],
+        [merged.id, { ...merged, mergedIntoId: primary.id }],
+        [other.id, other],
+        [foreign.id, foreign],
+      ]);
+      vi.mocked(getSnapshot).mockImplementation(
+        async ({ path: { snapshotId } }) => {
+          const snapshot = snapshots.get(snapshotId);
+          return snapshot
+            ? apiOk(snapshot)
+            : apiError(
+                makeOneTrickError({ message: 'Snapshot not found' }),
+                404,
+              );
+        },
+      );
+      mockUseSessionData.mockReturnValue({
+        session: makeSession(),
+        loadouts: { primary: toLoadout(primary), merged: toLoadout(merged) },
+      });
+
+      const characterPath = '/profile/user-1/c/char-1';
+      const sessionPath = `${characterPath}/sessions/sess-1/loadouts`;
+      const router = createMemoryRouter(
+        [
+          {
+            path: sessionPath,
+            HydrateFallback: () => null,
+            element: (
+              <LoadoutCompareStore characterPath={characterPath}>
+                <CharacterComparison characterPath={characterPath} />
+              </LoadoutCompareStore>
+            ),
+            children: [
+              {
+                id: 'session-loadout',
+                index: true,
+                loader: ({ request }) =>
+                  loader(makeLoaderArgs({ request, params: DEFAULT_PARAMS })),
+                element: <SessionLoadouts {...makeSessionLoadoutsProps()} />,
+              },
+            ],
+          },
+        ],
+        { initialEntries: [`${sessionPath}?compare=${saved}`] },
+      );
+      render(<RouterProvider router={router} />);
+
+      expect(
+        await screen.findByRole('link', { name: 'Merged Build' }),
+      ).toBeVisible();
+      if (!available) {
+        expect(
+          screen.queryByRole('region', { name: 'Compare dock' }),
+        ).toBeNull();
+        return;
+      }
+
+      const dock = screen.getByRole('region', { name: 'Compare dock' });
+      expect(within(dock).getByText('Kept Build')).toBeVisible();
+      expect(
+        within(dock).getByText('Build From Another Session'),
+      ).toBeInTheDocument();
+      expect(within(dock).queryByText('Merged Build')).toBeNull();
+      const compare = within(dock).getByRole('link', { name: 'Compare (2/3)' });
+      expect(
+        new URL(
+          compare.getAttribute('href')!,
+          'https://example.com',
+        ).searchParams.get('compare'),
+      ).toBe(available);
+    },
+  );
 
   it('excludes loadouts with different Subclass or weapons and disables Merge button when none are compatible', () => {
     const baseSnap = makeLoadoutSnapshot({
@@ -484,70 +700,184 @@ describe('effectiveInstanceId & SessionLoadouts compatibility filtering', () => 
     ).toBeInTheDocument();
   });
 
-  it('shows unavailable gear differences on both steps and merges when the preview map is empty', async () => {
-    const user = userEvent.setup();
-    const base = makeLoadoutSnapshot({ id: 'base', name: 'Base Loadout' });
-    const candidate = makeLoadoutSnapshot({
-      id: 'candidate',
-      name: 'Candidate Loadout',
-    });
-    const auth = makeAuthResponse({ id: 'user-1' });
-    vi.mocked(getAuth).mockResolvedValueOnce(auth);
-    vi.mocked(mergeSnapshots).mockResolvedValueOnce(apiOk(true));
-    mockUseSessionData.mockReturnValue({
-      loadouts: {
-        base: toLoadout(base),
-        candidate: toLoadout(candidate),
-      },
-    });
+  it.each(['dock only', 'URL selection'])(
+    'merges with an empty preview map and updates the comparison selection (%s)',
+    async (mode) => {
+      const hasCompareQuery = mode === 'URL selection';
+      const user = userEvent.setup();
+      const base = makeLoadoutSnapshot({ id: 'base', name: 'Base Loadout' });
+      const candidate = makeLoadoutSnapshot({
+        id: 'candidate',
+        name: 'Candidate Loadout',
+      });
+      const auth = makeAuthResponse({ id: 'user-1' });
+      vi.mocked(getAuth).mockResolvedValue(auth);
+      const unrelated = makeSnapshot({ id: 'unrelated', name: 'Other Build' });
+      const snapshots = new Map([
+        [base.id, base],
+        [candidate.id, candidate],
+        [unrelated.id, unrelated],
+      ]);
+      vi.mocked(getSnapshot).mockImplementation(
+        async ({ path: { snapshotId } }) => {
+          const snapshot = snapshots.get(snapshotId);
+          return snapshot
+            ? apiOk(snapshot)
+            : apiError(
+                makeOneTrickError({ message: 'Snapshot not found' }),
+                404,
+              );
+        },
+      );
+      vi.mocked(mergeSnapshots).mockImplementationOnce(async () => {
+        snapshots.set(candidate.id, { ...candidate, mergedIntoId: base.id });
+        return apiOk(true);
+      });
+      mockUseSessionData.mockReturnValue({
+        session: makeSession(),
+        loadouts: {
+          base: toLoadout(base),
+          candidate: toLoadout(candidate),
+        },
+      });
 
-    const router = createMemoryRouter([
-      {
-        path: '/',
-        element: <SessionLoadouts {...makeSessionLoadoutsProps()} />,
-      },
-      {
-        path: '/action/merge-loadout',
-        loader: () => ({
-          baseSnapshot: base,
-          availableSnapshots: [candidate],
-          gearComparisons: new Map(),
-        }),
-        action: ({ request }) =>
-          mergeLoadoutAction(makeActionArgs({ request })),
-      },
-    ]);
+      const characterPath = '/profile/user-1/c/char-1';
+      const sessionPath = `${characterPath}/sessions/sess-1/loadouts`;
+      const routes: RouteObject[] = [
+        {
+          path: `${characterPath}/sessions/sess-1`,
+          HydrateFallback: () => null,
+          element: (
+            <LoadoutCompareStore characterPath={characterPath}>
+              <CharacterComparison characterPath={characterPath} />
+            </LoadoutCompareStore>
+          ),
+          children: [
+            {
+              path: 'loadouts',
+              id: 'session-loadout',
+              loader: ({ request }) =>
+                loader(makeLoaderArgs({ request, params: DEFAULT_PARAMS })),
+              element: <SessionLoadouts {...makeSessionLoadoutsProps()} />,
+            },
+          ],
+        },
+        {
+          path: '/action/merge-loadout',
+          loader: () => ({
+            baseSnapshot: base,
+            availableSnapshots: [candidate],
+            gearComparisons: new Map(),
+          }),
+          action: ({ request }) =>
+            mergeLoadoutAction(makeActionArgs({ request })),
+        },
+      ];
+      const router = createMemoryRouter(routes, {
+        initialEntries: [
+          hasCompareQuery
+            ? `${sessionPath}?compare=base,candidate,unrelated&mode=competitive#builds`
+            : sessionPath,
+        ],
+      });
 
-    render(<RouterProvider router={router} />);
+      const { unmount } = render(<RouterProvider router={router} />);
 
-    await user.click(
-      screen.getAllByRole('button', { name: /merge into this loadout/i })[0],
-    );
-    await screen.findByText('Step 1 of 2');
-    await selectCompatibleOption(user, /Candidate Loadout/i);
-    expect(screen.getByTestId('merge-differences-summary')).toHaveTextContent(
-      'Kinetic TraitsKeepUnavailableRemoveUnavailable',
-    );
+      const dock = () => screen.getByRole('region', { name: 'Compare dock' });
+      if (hasCompareQuery) {
+        expect(
+          await screen.findByRole('link', { name: 'Compare (3/3)' }),
+        ).toBeVisible();
+      } else {
+        const buttons = await screen.findAllByRole('button', {
+          name: '+ Compare',
+        });
+        await user.click(buttons[0]);
+        await screen.findByRole('button', { name: 'In Compare' });
+        await user.click(buttons[1]);
+        expect(
+          await screen.findByRole('link', { name: 'Compare (2/3)' }),
+        ).toBeVisible();
+      }
 
-    await user.click(screen.getByRole('button', { name: /review merge/i }));
-    expect(screen.getByText('Step 2 of 2')).toBeInTheDocument();
-    expect(screen.getByTestId('merge-differences-summary')).toHaveTextContent(
-      'Kinetic TraitsKeepUnavailableRemoveUnavailable',
-    );
-    await user.click(screen.getByRole('button', { name: /confirm merge/i }));
+      await user.click(
+        screen.getAllByRole('button', { name: /merge into this loadout/i })[0],
+      );
+      await screen.findByText('Step 1 of 2');
+      await selectCompatibleOption(user, /Candidate Loadout/i);
+      expect(screen.getByTestId('merge-differences-summary')).toHaveTextContent(
+        'Kinetic TraitsKeepUnavailableRemoveUnavailable',
+      );
 
-    await waitFor(() =>
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
-    );
-    expect(mergeSnapshots).toHaveBeenCalledExactlyOnceWith({
-      path: { snapshotId: base.id },
-      body: { sourceSnapshotIds: [candidate.id] },
-      headers: {
-        Authorization: `Bearer ${auth.accessToken}`,
-        'X-User-ID': auth.id,
-      },
-    });
-  });
+      await user.click(screen.getByRole('button', { name: /review merge/i }));
+      expect(screen.getByText('Step 2 of 2')).toBeInTheDocument();
+      expect(screen.getByTestId('merge-differences-summary')).toHaveTextContent(
+        'Kinetic TraitsKeepUnavailableRemoveUnavailable',
+      );
+      await user.click(screen.getByRole('button', { name: /confirm merge/i }));
+
+      await waitFor(() =>
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+      );
+      if (hasCompareQuery) {
+        await waitFor(() => {
+          expect(router.state.location.search).toBe(
+            '?compare=base%2Cunrelated&mode=competitive',
+          );
+        });
+        const { pathname, search, hash } = router.state.location;
+        expect(hash).toBe('#builds');
+        expect(router.state.historyAction).toBe('REPLACE');
+
+        unmount();
+        render(
+          <RouterProvider
+            router={createMemoryRouter(routes, {
+              initialEntries: [`${pathname}${search}${hash}`],
+            })}
+          />,
+        );
+        const compare = await screen.findByRole('link', {
+          name: 'Compare (2/3)',
+        });
+        const compareUrl = new URL(
+          compare.getAttribute('href')!,
+          'https://example.com',
+        );
+        expect(compareUrl.searchParams.get('compare')).toBe('base,unrelated');
+      } else {
+        expect(within(dock()).getByText(base.name!)).toBeVisible();
+        expect(within(dock()).queryByText(candidate.name!)).toBeNull();
+        expect(
+          screen.getByRole('link', { name: 'Candidate Loadout' }),
+        ).toBeVisible();
+        expect(router.state.location.search).toBe('');
+
+        vi.mocked(getSnapshot).mockClear();
+        const addCandidate = screen.getByRole('button', { name: '+ Compare' });
+        await user.click(addCandidate);
+        await waitFor(() => {
+          expect(getSnapshot).toHaveBeenCalledWith({
+            path: { snapshotId: candidate.id },
+            signal: expect.any(AbortSignal),
+          });
+          expect(addCandidate).toBeEnabled();
+        });
+        expect(within(dock()).queryByText(candidate.name!)).toBeNull();
+        expect(
+          within(dock()).queryByRole('link', { name: 'Compare (2/3)' }),
+        ).toBeNull();
+      }
+      expect(mergeSnapshots).toHaveBeenCalledExactlyOnceWith({
+        path: { snapshotId: base.id },
+        body: { sourceSnapshotIds: [candidate.id] },
+        headers: {
+          Authorization: `Bearer ${auth.accessToken}`,
+          'X-User-ID': auth.id,
+        },
+      });
+    },
+  );
 
   it('waits for a fresh preview when reopening the same loadout', async () => {
     const user = userEvent.setup();

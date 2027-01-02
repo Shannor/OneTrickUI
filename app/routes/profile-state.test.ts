@@ -2,7 +2,7 @@ import {
   RouterContextProvider,
   type ShouldRevalidateFunctionArgs,
 } from 'react-router';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getAuth, getCachedUser, refreshHeaders } from '~/.server/auth';
 import { cacheControlContext } from '~/.server/cache-control';
 import type { AuthResponse, Profile } from '~/api';
@@ -58,45 +58,34 @@ describe('profile-state loader', () => {
     vi.clearAllMocks();
   });
 
-  afterEach(() => vi.unstubAllEnvs());
+  it('returns a private owner payload with refreshed session headers', async () => {
+    vi.mocked(getAuth).mockResolvedValueOnce(ownerAuth);
+    vi.mocked(getCachedUser).mockResolvedValueOnce({
+      data: baseProfile,
+      error: undefined,
+      response: new Response(null, { status: 200 }),
+    } as Awaited<ReturnType<typeof getCachedUser>>);
+    vi.mocked(refreshHeaders).mockResolvedValueOnce({
+      headers: { 'Set-Cookie': '__auth_session=refreshed; Path=/' },
+    });
 
-  it.each([
-    [undefined, false],
-    ['false', false],
-    ['true', true],
-  ])(
-    'returns a private owner payload with preview flag %s',
-    async (flag, enabled) => {
-      vi.stubEnv('ENABLE_GLOBAL_LOADOUT_COMPARE', flag);
-      vi.mocked(getAuth).mockResolvedValueOnce(ownerAuth);
-      vi.mocked(getCachedUser).mockResolvedValueOnce({
-        data: baseProfile,
-        error: undefined,
-        response: new Response(null, { status: 200 }),
-      } as Awaited<ReturnType<typeof getCachedUser>>);
-      vi.mocked(refreshHeaders).mockResolvedValueOnce({
+    const { context, cacheState } = makeContext();
+    const result = await loader(makeLoaderArgs('user-owner', context));
+
+    expect(refreshHeaders).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({
+      data: {
+        profile: baseProfile,
+        isSignedIn: true,
+        type: 'owner',
+        auth: ownerAuth,
+      },
+      init: {
         headers: { 'Set-Cookie': '__auth_session=refreshed; Path=/' },
-      });
-
-      const { context, cacheState } = makeContext();
-      const result = await loader(makeLoaderArgs('user-owner', context));
-
-      expect(refreshHeaders).toHaveBeenCalledTimes(1);
-      expect(result).toMatchObject({
-        data: {
-          profile: baseProfile,
-          isSignedIn: true,
-          type: 'owner',
-          auth: ownerAuth,
-          globalLoadoutCompare: enabled,
-        },
-        init: {
-          headers: { 'Set-Cookie': '__auth_session=refreshed; Path=/' },
-        },
-      });
-      expect(cacheState).toEqual({ publicEligible: false, optOut: false });
-    },
-  );
+      },
+    });
+    expect(cacheState).toEqual({ publicEligible: false, optOut: false });
+  });
 
   it('returns signed-in viewer payload with refreshed session headers when inspecting another user profile', async () => {
     const otherProfile: Profile = {

@@ -160,10 +160,9 @@ test.describe('SSR smoke journeys', () => {
     await guards.assertClean();
   });
 
-  test('Owner compares Top Loadouts and returns to their Character Overview', async ({
+  test('Owner queues from Overview and My Loadouts, compares, and reads the release note', async ({
     page,
   }) => {
-    test.skip(process.env.ENABLE_GLOBAL_LOADOUT_COMPARE !== 'true');
     const login = await page.request.get('/oauth?code=smoke-owner', {
       maxRedirects: 0,
     });
@@ -181,11 +180,31 @@ test.describe('SSR smoke journeys', () => {
     });
     await expect(add).toHaveCount(2);
     await add.first().click();
-    await expect(page).toHaveURL(overviewPath);
-    await add.click();
-    await expect(page).toHaveURL(overviewPath);
 
     const dock = page.getByRole('region', { name: 'Compare dock' });
+    const navigateViaSidebar = async (name: string) => {
+      if (page.viewportSize()?.width === 390) {
+        await page.getByRole('button', { name: 'Toggle Sidebar' }).click();
+      }
+      await page.getByRole('link', { name, exact: true }).first().click();
+    };
+    await navigateViaSidebar('Loadouts');
+    await expect(page).toHaveURL(`${overviewPath}/loadouts`);
+    await expect(
+      page.getByRole('heading', { name: 'My Loadouts' }),
+    ).toBeVisible();
+    await expect(
+      dock.getByRole('button', { name: 'Compare', exact: true }),
+    ).toBeDisabled();
+    await expect(page.getByRole('checkbox')).toHaveCount(0);
+    await page
+      .getByRole('heading', { name: 'Trials Precision Scout', exact: true })
+      .locator('xpath=ancestor::*[@tabindex="0"][1]')
+      .getByRole('button', { name: '+ Compare' })
+      .click();
+
+    await navigateViaSidebar('Overview');
+    await expect(page).toHaveURL(overviewPath);
     await dock.getByRole('link', { name: 'Compare (2/3)' }).click();
     await expect(page).toHaveURL(/\/loadouts\/compare\?/);
     await expect(
@@ -214,6 +233,18 @@ test.describe('SSR smoke journeys', () => {
     await expect(
       dock.getByRole('link', { name: 'Compare (2/3)' }),
     ).toBeVisible();
+
+    await page.getByRole('button', { name: "What's New" }).click();
+    const releaseNotes = page.getByRole('dialog', {
+      name: "What's New in 1 Trick",
+    });
+    await expect(
+      releaseNotes.getByRole('heading', {
+        name: 'Compare Your Loadouts as You Browse',
+      }),
+    ).toBeVisible();
+    await releaseNotes.getByRole('button', { name: 'Close' }).click();
+    await expect(page).toHaveURL(overviewPath);
     await guards.assertClean();
   });
 
@@ -240,6 +271,84 @@ test.describe('SSR smoke journeys', () => {
     await expect(page).toHaveURL(/\/sessions\/sess-smoke-1\/loadouts$/);
     await expect(page.getByText('Solar Rose Hunter').first()).toBeVisible();
 
+    await guards.assertClean();
+  });
+
+  test('Owner compares a session build with their scoreboard build and returns to the match', async ({
+    page,
+  }) => {
+    const login = await page.request.get('/oauth?code=smoke-owner', {
+      maxRedirects: 0,
+    });
+    expect(login.status()).toBe(302);
+    const guards = await attachRuntimeGuards(page);
+    const session = '/profile/smoke-user/c/char-hunter/sessions/sess-smoke-1';
+    const match = `${session}/activities/inst-match-2`;
+    await page.goto(session);
+    await page.getByRole('tab', { name: 'Loadouts' }).click();
+    await expect(page).toHaveURL(`${session}/loadouts`);
+    await page
+      .getByRole('heading', { name: 'Solar Rose Hunter', exact: true })
+      .locator('../..')
+      .getByRole('button', { name: '+ Compare' })
+      .click();
+
+    const dock = page.getByRole('region', { name: 'Compare dock' });
+    await expect(
+      dock.getByRole('button', { name: 'Compare', exact: true }),
+    ).toBeDisabled();
+    await page.getByRole('tab', { name: 'Games' }).click();
+    await page
+      .locator(`a[href="${match}"]`)
+      .filter({ hasText: 'View Game Details' })
+      .click();
+    await expect(page).toHaveURL(match);
+
+    await page
+      .getByRole('button', { name: 'Inspect build for Smoke Guardian' })
+      .click();
+    const sheet = page.getByRole('dialog', { name: /Smoke Guardian/ });
+    await expect(sheet).toBeVisible();
+    await expect
+      .poll(() =>
+        dock.evaluate((node) => {
+          const button = node.querySelector('button:disabled');
+          if (!button) return false;
+          const { left, top, width, height } = button.getBoundingClientRect();
+          return !node.contains(
+            document.elementFromPoint(left + width / 2, top + height / 2),
+          );
+        }),
+      )
+      .toBe(true);
+    await sheet.getByRole('button', { name: '+ Compare' }).click();
+    await expect(
+      sheet.getByRole('button', { name: 'In Compare', pressed: true }),
+    ).toBeVisible();
+    await sheet.getByRole('button', { name: 'Close' }).click();
+
+    await dock.getByRole('link', { name: 'Compare (2/3)' }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Compare Loadouts' }),
+    ).toBeVisible();
+    for (const build of ['Solar Rose Hunter', 'Trials Precision Scout']) {
+      await expect(
+        page
+          .getByText(build, { exact: true })
+          .filter({ visible: true })
+          .first(),
+      ).toBeVisible();
+    }
+    await page.getByRole('link', { name: 'Back to Match' }).click();
+    await expect(page).toHaveURL(match);
+    await expect(
+      page.getByRole('heading', { name: 'Match Scoreboard' }),
+    ).toBeVisible();
+    await page
+      .getByRole('button', { name: 'Inspect build for Smoke Guardian' })
+      .click();
+    await sheet.getByRole('link', { name: 'View Session' }).click();
+    await expect(page).toHaveURL(session);
     await guards.assertClean();
   });
 
@@ -277,10 +386,6 @@ test.describe('SSR smoke journeys', () => {
   test('Compare Dock carries detail and Similar picks through a head-to-head comparison', async ({
     page,
   }) => {
-    test.skip(
-      process.env.ENABLE_GLOBAL_LOADOUT_COMPARE !== 'true',
-      'Compare Dock preview is disabled',
-    );
     const login = await page.request.get('/oauth?code=smoke-owner', {
       maxRedirects: 0,
     });
@@ -601,6 +706,10 @@ test.describe('SSR smoke journeys', () => {
     page,
   }) => {
     await page.clock.setFixedTime(new Date('2026-12-20T18:00:00Z'));
+    const login = await page.request.get('/oauth?code=smoke-owner', {
+      maxRedirects: 0,
+    });
+    expect(login.status()).toBe(302);
     const guards = await attachRuntimeGuards(page);
 
     const response = await page.goto(
@@ -615,6 +724,12 @@ test.describe('SSR smoke journeys', () => {
       name: 'Filter by known gear',
     });
     await expect(launchpad).toBeVisible();
+    await page.getByRole('button', { name: 'All Time', exact: true }).click();
+    await page.getByRole('button', { name: 'This Month', exact: true }).click();
+    await expect(page).toHaveURL(
+      (url) => url.searchParams.get('time') === 'one-month',
+    );
+
     await launchpad
       .getByRole('button', { name: /View all 4 matches/i })
       .click();
@@ -633,19 +748,20 @@ test.describe('SSR smoke journeys', () => {
       (url) => url.searchParams.get('mapSearch') === 'Javelin',
     );
 
-    await page.getByRole('button', { name: 'All Time', exact: true }).click();
-    await page.getByRole('button', { name: 'This Month', exact: true }).click();
-    await expect(page).toHaveURL(
-      (url) => url.searchParams.get('time') === 'one-month',
-    );
-
-    const mobileMode = page.getByRole('combobox', { name: 'Game Mode' });
-    if (await mobileMode.isVisible()) {
-      await mobileMode.click();
-      await page.getByRole('option', { name: 'Trials', exact: true }).click();
+    const modeTabs = page.getByRole('group', { name: 'Filter by game mode' });
+    const trials = modeTabs.getByRole('button', { name: 'Trials' });
+    await expect(
+      modeTabs.getByRole('button', { name: 'All', exact: true }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    if (page.viewportSize()?.width === 390) {
+      await trials.tap();
     } else {
-      await page.getByRole('button', { name: 'Trials', exact: true }).click();
+      await modeTabs.getByRole('button', { name: 'Competitive' }).focus();
+      await page.keyboard.press('Tab');
+      await expect(trials).toBeFocused();
+      await page.keyboard.press('Enter');
     }
+    await expect(trials).toHaveAttribute('aria-pressed', 'true');
     await expect(page).toHaveURL(
       (url) => url.searchParams.get('mode') === 'trials',
     );

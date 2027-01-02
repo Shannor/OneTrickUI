@@ -30,6 +30,17 @@ export const CHANGELOG: ReleaseNote[] = [
     ],
   },
   {
+    id: '2027-01-01-compare-dock',
+    date: 'January 1, 2027',
+    title: 'Compare Your Loadouts as You Browse',
+    changes: [
+      {
+        type: 'feature',
+        text: 'Use + Compare on your builds in Overview, My Loadouts, Loadout Details, Similar Loadouts, Session Loadouts, or a Match Scoreboard. The Compare Dock keeps up to three builds queued as you browse, so you can compare gear and performance side by side and return to where you left off.',
+      },
+    ],
+  },
+  {
     id: '2027-01-01-loadout-filters',
     date: 'January 1, 2027',
     title: 'More room for your loadouts (Preview)',
@@ -37,6 +48,10 @@ export const CHANGELOG: ReleaseNote[] = [
       {
         type: 'improvement',
         text: 'Switch game modes, search, sort, and filter your Loadouts from a compact toolbar that brings your builds into view sooner on desktop and mobile.',
+      },
+      {
+        type: 'improvement',
+        text: 'Switch game modes in Metrics using the same tabs as My Loadouts. The underline shows which mode you’re viewing, and the tabs scroll horizontally when space is tight.',
       },
     ],
   },
@@ -52,10 +67,6 @@ export const CHANGELOG: ReleaseNote[] = [
       {
         type: 'improvement',
         text: 'Before merging, use Review & Confirm to check differences in weapon traits, armor sets and mods, and subclass Supers, Aspects, and Fragments. Older loadouts show when gear details are unavailable.',
-      },
-      {
-        type: 'feature',
-        text: 'Where the Compare Dock preview is enabled, queue builds from Loadout Details and Similar Loadouts, then compare them side by side before choosing which variants to merge.',
       },
     ],
   },

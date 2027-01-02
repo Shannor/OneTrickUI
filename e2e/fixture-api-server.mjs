@@ -309,6 +309,7 @@ const sessionDetail = {
       activityIcon: '/logo.svg',
       isPrivate: false,
       hasPerformance: true,
+      confidenceLevel: 'high',
       kills: 15,
       deaths: 6,
       assists: 5,
@@ -328,6 +329,7 @@ const sessionDetail = {
       activityIcon: '/logo.svg',
       isPrivate: false,
       hasPerformance: true,
+      confidenceLevel: 'high',
       kills: 13,
       deaths: 6,
       assists: 5,
@@ -693,6 +695,79 @@ const overviewComparisonLoadouts = [
   },
 ];
 
+const sessionMatchSnapshot = overviewComparisonLoadouts[1].snapshot;
+const [firstSessionMatch, secondMatch] = sessionDetail.matches;
+const overviewScout = sessionMatchSnapshot.loadout[KINETIC_BUCKET];
+const secondSessionMatch = {
+  ...secondMatch,
+  snapshotId: sessionMatchSnapshot.id,
+  weaponKills: { [overviewScout.itemHash]: 8, 2563012876: 5 },
+  precisionKills: { [overviewScout.itemHash]: 5, 2563012876: 0 },
+};
+const secondSessionLoadout = {
+  ...sessionDetail.loadouts[SNAPSHOT_ID],
+  id: sessionMatchSnapshot.id,
+  name: sessionMatchSnapshot.name,
+  weapons: sessionDetail.loadouts[SNAPSHOT_ID].weapons.map((weapon) =>
+    weapon.bucketHash === Number(KINETIC_BUCKET)
+      ? {
+          ...weapon,
+          itemHash: overviewScout.itemHash,
+          instanceId: overviewScout.instanceId,
+          name: overviewScout.name,
+          itemTypeDisplayName: 'Scout Rifle',
+        }
+      : weapon,
+  ),
+};
+
+function fixtureSessionActivity(match, build) {
+  return {
+    activity: {
+      ...match,
+      instanceId: match.activityId,
+      description: match.activity,
+      mode: match.activity,
+      referenceId: 1,
+      activityHash: 1,
+    },
+    teams: [
+      { id: '1', teamName: 'Alpha', score: '5', standing: 'Victory' },
+      { id: '2', teamName: 'Bravo', score: '3', standing: 'Defeat' },
+    ],
+    participants: [
+      {
+        userId: USER_ID,
+        characterId: HUNTER_ID,
+        membershipId: profile.membershipId,
+        membershipType: 1,
+        displayName: profile.displayName,
+        displayNameCode: '1234',
+        characterClass: 'Hunter',
+        emblemIconUrl: '/logo.svg',
+        lightLevel: 2010,
+        teamId: '1',
+        standing: 0,
+        completed: true,
+        score: { value: 5 },
+        sessionId: SESSION_ID,
+        snapshotId: build.id,
+        confidenceLevel: 'high',
+        performance: {
+          playerStats: {
+            kills: { value: match.kills },
+            deaths: { value: match.deaths },
+            assists: { value: match.assists },
+          },
+          weapons: {},
+        },
+      },
+    ],
+    snapshots: { [HUNTER_ID]: build },
+    users: {},
+  };
+}
+
 const libraryFrameNames = {
   601: 'Adaptive Frame',
   602: 'Precision Frame',
@@ -899,7 +974,6 @@ const mergedGroups = [
 ];
 
 export function createFixtureApiServer() {
-  const compareEnabled = process.env.ENABLE_GLOBAL_LOADOUT_COMPARE === 'true';
   const unavailable = new Set();
   return http.createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://127.0.0.1');
@@ -939,6 +1013,24 @@ export function createFixtureApiServer() {
       return sendJson(res, 200, [completedSession]);
     }
 
+    if (
+      pathname === `/users/${USER_ID}/characters/${HUNTER_ID}/equipped-build`
+    ) {
+      return sendJson(res, 200, {
+        checkedAt: firstSessionMatch.period,
+        weapons: [
+          {
+            itemHash: '882778888',
+            bucketHash: KINETIC_BUCKET,
+            name: 'Rose',
+            icon: '/logo.svg',
+            isExotic: false,
+          },
+        ],
+        exoticArmor: [],
+      });
+    }
+
     if (pathname === '/metrics/best-performing-loadouts') {
       return sendJson(res, 200, {
         items: overviewComparisonLoadouts.map(({ snapshot }) => snapshot),
@@ -961,14 +1053,32 @@ export function createFixtureApiServer() {
       pathname ===
       `/users/${USER_ID}/characters/${HUNTER_ID}/loadout-comparison`
     ) {
-      if (req.headers.authorization !== 'Bearer smoke-access-token') {
+      if (
+        ![
+          'Bearer smoke-access-token',
+          'Bearer dev-local-access-token',
+        ].includes(req.headers.authorization)
+      ) {
         return sendJson(res, 401, { message: 'Unauthorized' });
       }
+      const { matchesPlayed, kills, deaths, wins } =
+        comparisonStats[comparisonVariant.id];
+      const candidates = [
+        ...overviewComparisonLoadouts,
+        {
+          snapshot: comparisonVariant,
+          matchesPlayed,
+          kd: kills / deaths,
+          winRate: wins / matchesPlayed,
+        },
+      ];
       const items = [];
       const unavailableSnapshotIds = [];
-      for (const id of url.searchParams.getAll('snapshotIds')) {
-        const item = overviewComparisonLoadouts.find(
-          ({ snapshot }) => snapshot.id === id,
+      for (const id of url.searchParams
+        .getAll('snapshotIds')
+        .flatMap((ids) => ids.split(','))) {
+        const item = candidates.find(
+          ({ snapshot }) => snapshot.id === id && !unavailable.has(id),
         );
         if (item) items.push(item);
         else unavailableSnapshotIds.push(id);
@@ -989,8 +1099,44 @@ export function createFixtureApiServer() {
       });
     }
 
+    if (pathname === `/sessions/${SESSION_ID}`) {
+      return sendJson(res, 200, completedSession);
+    }
+
     if (pathname === `/sessions/${SESSION_ID}/detail`) {
-      return sendJson(res, 200, sessionDetail);
+      return sendJson(res, 200, {
+        ...sessionDetail,
+        matches: [firstSessionMatch, secondSessionMatch],
+        loadouts: {
+          ...sessionDetail.loadouts,
+          [sessionMatchSnapshot.id]: secondSessionLoadout,
+        },
+        weaponMetadata: {
+          ...sessionDetail.weaponMetadata,
+          [overviewScout.itemHash]: {
+            name: overviewScout.name,
+            icon: '/logo.svg',
+            itemTypeDisplayName: 'Scout Rifle',
+            tierType: 5,
+          },
+        },
+      });
+    }
+
+    if (pathname === `/activities/${firstSessionMatch.activityId}`) {
+      return sendJson(
+        res,
+        200,
+        fixtureSessionActivity(firstSessionMatch, snapshot),
+      );
+    }
+
+    if (pathname === `/activities/${secondSessionMatch.activityId}`) {
+      return sendJson(
+        res,
+        200,
+        fixtureSessionActivity(secondSessionMatch, sessionMatchSnapshot),
+      );
     }
 
     if (pathname === '/snapshots') {
@@ -1021,7 +1167,7 @@ export function createFixtureApiServer() {
     }
 
     if (pathname === `/snapshots/${SNAPSHOT_ID}`) {
-      if (compareEnabled && req.method === 'DELETE') {
+      if (req.method === 'DELETE') {
         unavailable.add(SNAPSHOT_ID);
         res.writeHead(204).end();
         return;
@@ -1030,47 +1176,11 @@ export function createFixtureApiServer() {
     }
 
     if (
-      compareEnabled &&
       pathname === `/snapshots/${SNAPSHOT_ID}/merge` &&
       req.method === 'POST'
     ) {
       unavailable.add(comparisonVariant.id);
       return sendJson(res, 200, true);
-    }
-
-    if (
-      compareEnabled &&
-      pathname ===
-        `/users/${USER_ID}/characters/${HUNTER_ID}/loadout-comparison`
-    ) {
-      const selected = url.searchParams
-        .getAll('snapshotIds')
-        .flatMap((ids) => ids.split(','));
-      const builds = selected.flatMap((id) => {
-        if (unavailable.has(id)) return [];
-        return [snapshot, comparisonVariant].filter((build) => build.id === id);
-      });
-      return sendJson(res, 200, {
-        items: builds.map((build) => {
-          const stats = comparisonStats[build.id];
-          return {
-            snapshot: build,
-            matchesPlayed: stats.matchesPlayed,
-            kd: stats.kills / stats.deaths,
-            winRate: stats.wins / stats.matchesPlayed,
-          };
-        }),
-        unavailableSnapshotIds: selected.filter(
-          (id) => !builds.some((build) => build.id === id),
-        ),
-        splits: builds.map(({ id }) => ({
-          ...comparisonStats[id],
-          snapshotId: id,
-          map: 'Javelin-4',
-          gameMode: 'trials',
-          fireteamContext: 'fireteam',
-        })),
-      });
     }
 
     if (pathname === `/snapshots/${DELETED_SNAPSHOT_ID}`) {
@@ -1090,7 +1200,7 @@ export function createFixtureApiServer() {
     }
 
     if (pathname === `/snapshots/${SNAPSHOT_ID}/similar`) {
-      if (compareEnabled && !unavailable.has(comparisonVariant.id)) {
+      if (!unavailable.has(comparisonVariant.id)) {
         return sendJson(res, 200, {
           target: snapshot,
           items: [
